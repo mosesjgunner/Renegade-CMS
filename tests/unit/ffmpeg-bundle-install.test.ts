@@ -6,6 +6,7 @@ import { createServer, type Server } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { gzipSync } from 'node:zlib'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -83,6 +84,11 @@ describe('bundled ffmpeg installer script', () => {
     // The same archive with junk appended: valid bytes arrive, but the
     // checksum no longer matches — a download corrupted in transit.
     const corruptedArchive = Buffer.concat([archive, Buffer.from('corrupted-in-transit')])
+    // The archive gzip-encoded for the wire: a fetch client transparently
+    // decodes it, so the download resolves with MORE bytes than the
+    // declared Content-Length — a body whose size disagrees with its
+    // declaration.
+    const gzippedArchive = gzipSync(archive)
     server = createServer((request, response) => {
       const count = (requestCounts.get(request.url ?? '') ?? 0) + 1
       requestCounts.set(request.url ?? '', count)
@@ -105,6 +111,39 @@ describe('bundled ffmpeg installer script', () => {
         if (count === 1) {
           response.writeHead(500)
           response.end()
+          return
+        }
+        response.writeHead(200, { 'content-type': 'application/x-xz' })
+        response.end(archive)
+        return
+      }
+      if (request.url === '/truncated.tar.xz') {
+        if (count === 1) {
+          // Declares the full archive length, then the connection drops
+          // after a few bytes — a download cut short in transit.
+          response.writeHead(200, {
+            'content-type': 'application/x-xz',
+            'content-length': String(archive.length),
+          })
+          response.end(archive.subarray(0, 64))
+          return
+        }
+        response.writeHead(200, { 'content-type': 'application/x-xz' })
+        response.end(archive)
+        return
+      }
+      if (request.url === '/wrong-size.tar.xz') {
+        if (count === 1) {
+          // The declared Content-Length describes the on-the-wire gzip
+          // body; the client decodes it and ends up holding the full
+          // archive — a resolved download whose byte count disagrees
+          // with its declaration.
+          response.writeHead(200, {
+            'content-type': 'application/x-xz',
+            'content-encoding': 'gzip',
+            'content-length': String(gzippedArchive.length),
+          })
+          response.end(gzippedArchive)
           return
         }
         response.writeHead(200, { 'content-type': 'application/x-xz' })
@@ -183,6 +222,36 @@ describe('bundled ffmpeg installer script', () => {
     expect(existsSync(path.join(targetDir, 'ffmpeg'))).toBe(true)
     expect(existsSync(path.join(targetDir, 'ffprobe'))).toBe(true)
     expect(requestCounts.get('/flaky-http.tar.xz')).toBe(2)
+  })
+
+  it('retries a truncated download and installs the verified build', async () => {
+    const targetDir = path.join(workDir, 'truncated')
+    const result = await runInstaller(targetDir, {
+      FFMPEG_BUNDLE_URL: `${baseUrl}/truncated.tar.xz`,
+      FFMPEG_BUNDLE_SHA256: bundleSha256,
+    })
+    expect(result.code, result.stderr).toBe(0)
+    expect(result.stdout).toContain('the download failed')
+    expect(result.stdout).toContain('Checksum verified.')
+    expect(result.stdout).toContain('Audio engine ready: ffmpeg 7.0.2')
+    expect(existsSync(path.join(targetDir, 'ffmpeg'))).toBe(true)
+    expect(existsSync(path.join(targetDir, 'ffprobe'))).toBe(true)
+    expect(requestCounts.get('/truncated.tar.xz')).toBe(2)
+  })
+
+  it('retries a download whose size disagrees with its declared Content-Length', async () => {
+    const targetDir = path.join(workDir, 'wrong-size')
+    const result = await runInstaller(targetDir, {
+      FFMPEG_BUNDLE_URL: `${baseUrl}/wrong-size.tar.xz`,
+      FFMPEG_BUNDLE_SHA256: bundleSha256,
+    })
+    expect(result.code, result.stderr).toBe(0)
+    expect(result.stdout).toContain('wrong size')
+    expect(result.stdout).toContain('Checksum verified.')
+    expect(result.stdout).toContain('Audio engine ready: ffmpeg 7.0.2')
+    expect(existsSync(path.join(targetDir, 'ffmpeg'))).toBe(true)
+    expect(existsSync(path.join(targetDir, 'ffprobe'))).toBe(true)
+    expect(requestCounts.get('/wrong-size.tar.xz')).toBe(2)
   })
 
   it('gives up after 3 corrupted downloads, fails closed, and installs nothing', async () => {
