@@ -1,3 +1,5 @@
+> **Historical snapshot — Fourth Pass baseline audit, August 29, 2026.** The counts, versions, and findings below describe the codebase on that date (24 migrations; pre-RC). RC3 shipped on November 27, 2026, with 180 migrations. Current release truth: the [RC3 release notes](RC3_RELEASE_NOTES.md) and the [RC3 90-area ledger](../rc3/RC3-90-AREA-LEDGER.md). The text below is unchanged from its era.
+
 # Renegade CMS — Fourth Pass Baseline Audit
 
 Date: 2026-08-29

@@ -1,3 +1,5 @@
+> **Historical snapshot — verification run of August 29, 2026.** The pass claims and counts below describe that run only (48 unit test files / 190 tests at the time); they are not the current verification state. RC3 freeze verification (3,043 unit tests and 739 integration tests passing, zero failures, at the frozen candidate) is recorded in the [RC3 freeze evidence](../rc3/evidence/RC3-24/RESULT.md) and the [exit review](../rc3/evidence/RC3-25/RESULT.md). The text below is unchanged from its era.
+
 # Renegade CMS — Verification Report
 
 Date: 2026-08-29  

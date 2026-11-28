@@ -1,6 +1,6 @@
 # Documentation
 
-Start with the guide that matches your task. Dated reports describe the source and environment tested at that time; consult the release ledger for scoped results and outstanding work.
+Start with the guide that matches your task. Dated reports describe the source and environment tested at that time; consult the [RC3 90-area ledger](rc3/RC3-90-AREA-LEDGER.md) for per-area proof levels and outstanding work.
 
 ## Getting started
 
@@ -14,10 +14,13 @@ Start with the guide that matches your task. Dated reports describe the source a
 
 ## Current work and release tracking
 
-- [RC1 subpass ledger](rc/RC1-70-SUBPASS-LEDGER.md)
+- [RC3 release notes](release/RC3_RELEASE_NOTES.md) — what RC3 is, in plain language
+- [RC3 90-area ledger](rc3/RC3-90-AREA-LEDGER.md) — per-area proof levels; the release status source
+- [Feature readiness](release/FEATURE_READINESS.md) — how to read the ledger's proof levels
+- [Project state and audit history](../PROJECT_STATE.md) — historical (pre-RC1 era)
+- [RC1 subpass ledger](rc/RC1-70-SUBPASS-LEDGER.md) — historical
 - [Beta interface and UX audit](beta/GUI-01A-UX-AUDIT.md)
-- [Release notes and historical limitations](release/BETA_RELEASE_NOTES.md)
-- [Project state and audit history](../PROJECT_STATE.md)
+- [Beta release notes](release/BETA_RELEASE_NOTES.md) — historical snapshot (RC1 era)
 
 ## Reference areas
 
@@ -25,7 +28,7 @@ Start with the guide that matches your task. Dated reports describe the source a
 | --------------------------------------------------------- | ------------------------------------------ |
 | [Architecture](architecture/) and [decisions](decisions/) | System design and architectural decisions  |
 | [Editorial](editorial/) and [presentation](presentation/) | Publishing, authoring and page layout      |
-| [Media](media/) and [discovery](discovery/)               | Assets, metadata, search and distribution  |
+| Media and [discovery](discovery/)                         | Assets, metadata, search and distribution  |
 | [Audience](audience/) and [commerce](commerce/)           | Audience workflows and commerce contracts  |
 | [Operations](operations/)                                 | Operator procedures and recovery           |
 | [Requirements](requirements/) and [research](research/)   | Product requirements and investigations    |

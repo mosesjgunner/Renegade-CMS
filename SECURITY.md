@@ -8,10 +8,10 @@ The Renegade CMoS team takes security and sovereign data protection seriously. A
 
 Only the latest active minor release receives official security patches:
 
-| Version        | Supported                    |
-| -------------- | ---------------------------- |
-| `0.1.0-beta.x` | :white_check_mark: Supported |
-| `< 0.1.0`      | :x: Unsupported              |
+| Version                                  | Supported                    |
+| ---------------------------------------- | ---------------------------- |
+| RC3 (latest release)                     | :white_check_mark: Supported |
+| RC1, RC2 / RC2.1, and pre-release builds | :x: Unsupported              |
 
 ---
 

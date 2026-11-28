@@ -4,7 +4,7 @@
 
 ### The Sovereign Content Operating System
 
-[![Release Blocked](https://img.shields.io/badge/Release-Blocked-red.svg?style=for-the-badge)](docs/release/BETA_RELEASE_NOTES.md)
+[![Release: RC3](https://img.shields.io/badge/Release-RC3%20Shipped-green.svg?style=for-the-badge)](docs/release/RC3_RELEASE_NOTES.md)
 [![License: Elastic-2.0](https://img.shields.io/badge/License-Elastic--2.0-orange.svg?style=for-the-badge)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6.svg?style=for-the-badge&logo=typescript)](tsconfig.json)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16%20Turbopack-black.svg?style=for-the-badge&logo=nextdotjs)](https://nextjs.org)
@@ -21,7 +21,7 @@
   <a href="#-production-deployment">Production Deployment</a> •
   <a href="#-architecture--principles">Architecture</a> •
   <a href="#-documentation">Docs</a> •
-  <a href="docs/release/BETA_RELEASE_NOTES.md">Beta Release Notes</a>
+  <a href="docs/release/RC3_RELEASE_NOTES.md">RC3 Release Notes</a>
 </p>
 
 ---
@@ -36,7 +36,7 @@
 
 > **Built for someone with ideas and not much else.** SEO, templates, and community — the three things the average builder gets fleeced on, wrapped in hype, scams, and rugpulls — are in the box, on a server you own. The hope is simple: this lands hard enough that a young builder with no budget finds it and makes something really cool with little friction.
 
-> **Current release: RC2** — code quality & engineering integrity. Complete, unblocked, and ready to use. RC3 work is under way.
+> **Current release: RC3** — the breadth release, shipped November 27, 2026. Every one of the 90 feature areas exists and works at least at a proven first level; what is proven, and to what level, is recorded per area in the [RC3 90-area ledger](docs/rc3/RC3-90-AREA-LEDGER.md). See the [RC3 release notes](docs/release/RC3_RELEASE_NOTES.md).
 
 Traditional web publishing has degraded into **SaaS sprawl**: a WordPress site tethered to Substack or Mailchimp for newsletters, Discourse or Circle for forums, Cloudinary or S3 for assets, Shopify or Gumroad for commerce, and Zapier to glue them together.
 
@@ -46,7 +46,7 @@ Traditional web publishing has degraded into **SaaS sprawl**: a WordPress site t
 
 ## 🏛️ The Nine Product Surfaces
 
-Renegade CMoS is organized into nine product surfaces; current acceptance is recorded in the [RC report](docs/rc/FINAL_RC_REPORT.md):
+Renegade CMoS is organized into nine product surfaces; current acceptance is recorded per area in the [RC3 90-area ledger](docs/rc3/RC3-90-AREA-LEDGER.md):
 
 ```mermaid
 graph TD
@@ -72,17 +72,19 @@ graph TD
     ContentZone --> Interaction
 ```
 
-| #     | Surface                               | Status            | Highlights                                                                                                                                                                                                           |
-| ----- | ------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1** | **Editorial Floor**                   | `Acceptance open` | Canonical document model, multi-author workflows, Lexical rich-text AST, revision history, preview tokens, and unpublishing safety guards.                                                                           |
-| **2** | **Presentation & Page Builder**       | `Beta Module`     | Isolated Puck visual editor (0 byte bundle leak to public routes), custom theme tokens, layout IR schemas, global shell slots (`header`, `footer`, `announcement`, `cta`), and legacy WordPress/WXR site migrations. |
-| **3** | **Media & DAM Governance**            | `Beta Module`     | Sharp responsive variant generation, interactive canvas image editor, audio/podcast ID3 metadata parser, chunked upload sessions, rights/consent governance, and tombstone lifecycle.                                |
-| **4** | **Discovery & Distribution**          | `Acceptance open` | Native PostgreSQL `tsvector` full-text search projections, Schema.org JSON-LD graphs, auto-updating sitemaps, RSS 2.0 / JSON Feed 1.1 / ICS syndication, and 308 redirect loop prevention.                           |
-| **5** | **Workflow & Scheduled Releases**     | `Acceptance open` | Multi-stage review queues, quality assurance gates, DST-safe worker execution, lease locking, and coordinated atomic releases.                                                                                       |
-| **6** | **Audience & Sovereign Telecom**      | `Beta Module`     | Double opt-in consent lifecycle, preference centers, responsive email compilation, RFC compliant direct-to-MX SMTP transport, and quiet-hours-compliant SMS/RCS telecom emulators.                                   |
-| **7** | **Community & Real-Time Interaction** | `Beta Module`     | WebAuthn passkey member authentication, privacy profiles, nested discussion trees, forum spaces, topic locking, moderation triage, and direct messaging with attachments.                                            |
-| **8** | **Commerce Command Center**           | `Beta Module`     | Server-authoritative totals, cart tamper-proofing, deterministic payment webhooks, subscription dunning, donation anonymity walls, affiliate referral tracking, and POD preflight.                                   |
-| **9** | **Operations, Backup & Restore**      | `Acceptance open` | Migration, backup and restore tooling; acceptance and recovery limits are recorded in the release ledger.                                                                                                            |
+| #     | Surface                               | Status           | Highlights                                                                                                                                                                                                           |
+| ----- | ------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1** | **Editorial Floor**                   | `Shipped in RC3` | Canonical document model, multi-author workflows, Lexical rich-text AST, revision history, preview tokens, and unpublishing safety guards.                                                                           |
+| **2** | **Presentation & Page Builder**       | `Shipped in RC3` | Isolated Puck visual editor (0 byte bundle leak to public routes), custom theme tokens, layout IR schemas, global shell slots (`header`, `footer`, `announcement`, `cta`), and legacy WordPress/WXR site migrations. |
+| **3** | **Media & DAM Governance**            | `Shipped in RC3` | Sharp responsive variant generation, interactive canvas image editor, audio/podcast ID3 metadata parser, chunked upload sessions, rights/consent governance, and tombstone lifecycle.                                |
+| **4** | **Discovery & Distribution**          | `Shipped in RC3` | Native PostgreSQL `tsvector` full-text search projections, Schema.org JSON-LD graphs, auto-updating sitemaps, RSS 2.0 / JSON Feed 1.1 / ICS syndication, and 308 redirect loop prevention.                           |
+| **5** | **Workflow & Scheduled Releases**     | `Shipped in RC3` | Multi-stage review queues, quality assurance gates, DST-safe worker execution, lease locking, and coordinated atomic releases.                                                                                       |
+| **6** | **Audience & Sovereign Telecom**      | `Shipped in RC3` | Double opt-in consent lifecycle, preference centers, responsive email compilation, RFC compliant direct-to-MX SMTP transport, and quiet-hours-compliant SMS/RCS telecom emulators.                                   |
+| **7** | **Community & Real-Time Interaction** | `Shipped in RC3` | WebAuthn passkey member authentication, privacy profiles, nested discussion trees, forum spaces, topic locking, moderation triage, and direct messaging with attachments.                                            |
+| **8** | **Commerce Command Center**           | `Shipped in RC3` | Server-authoritative totals, cart tamper-proofing, deterministic payment webhooks, subscription dunning, donation anonymity walls, affiliate referral tracking, and POD preflight.                                   |
+| **9** | **Operations, Backup & Restore**      | `Shipped in RC3` | Migration, backup and restore tooling; acceptance and recovery limits are recorded in the release ledger.                                                                                                            |
+
+"Shipped" means the surface is part of the RC3 release — not that every area in it is at full operational proof. Per-area proof levels (E0–E4) live in the [RC3 90-area ledger](docs/rc3/RC3-90-AREA-LEDGER.md); RC4 takes all 90 areas to E3.
 
 ---
 
@@ -144,7 +146,7 @@ npm run jobs:worker
 
 ## 🚀 Production Deployment
 
-Renegade CMoS includes a Docker Compose deployment configuration. Release acceptance remains open; consult the [subpass ledger](docs/rc/RC1-70-SUBPASS-LEDGER.md) before deploying:
+Renegade CMoS includes a Docker Compose deployment configuration. RC3 shipped on November 27, 2026; per-area proof levels and known limits are recorded in the [RC3 90-area ledger](docs/rc3/RC3-90-AREA-LEDGER.md):
 
 - `postgres`: PostgreSQL 17.6 database (isolated on private Compose network)
 - `migrate`: One-shot migration runner (guarantees schema integrity before boot)
@@ -211,12 +213,12 @@ npm run lint                 # ESLint 9 (0 errors, 0 warnings)
 npm run format:check         # Prettier compliance (100%)
 
 # Test suites
-npm run test                 # Unit test suite; commit-bound results in docs/rc/FINAL_RC_REPORT.md
+npm run test                 # Unit test suite; per-release results in docs/rc3/evidence/
 npm run test:integration     # Integration suite with live PostgreSQL 17
 npm run verify:presentation-bundles  # Proof of 0 Puck bundle leaks to public routes
 
 # Database migration gates
-npm run test:migrations:fresh    # Fresh migration verification; commit-bound results in docs/rc/FINAL_RC_REPORT.md
+npm run test:migrations:fresh    # Fresh migration verification; per-release results in docs/rc3/evidence/
 npm run test:migrations:upgrade  # Non-destructive upgrade migration rehearsal
 ```
 
@@ -243,7 +245,7 @@ Renegade-CMS/
 ├── compose.production.yaml  # Production Docker Compose specification
 ├── install.sh               # Autonomous VPS installation & verification script
 ├── docs/                    # Architectural decision records, release runbooks & guides
-│   ├── release/             # Beta release notes & verification reports
+│   ├── release/             # Release notes & verification reports
 │   └── execution/           # SHOP-08 and nine-surface empirical evidence
 └── tests/                   # Unit, integration, smoke, and Playwright browser suites
 ```
@@ -254,9 +256,11 @@ Renegade-CMS/
 
 Start with the [documentation guide](docs/README.md) for development, operations, UX work and release evidence.
 
-- **[RC1 Subpass Ledger](docs/rc/RC1-70-SUBPASS-LEDGER.md)**: Scoped acceptance results and outstanding work.
+- **[RC3 Release Notes](docs/release/RC3_RELEASE_NOTES.md)**: What RC3 is, in plain language.
+- **[RC3 90-Area Ledger](docs/rc3/RC3-90-AREA-LEDGER.md)**: The single source for per-area proof levels.
+- **[RC1 Subpass Ledger](docs/rc/RC1-70-SUBPASS-LEDGER.md)**: Historical RC1-era acceptance record.
 - **[Beta UX Audit](docs/beta/GUI-01A-UX-AUDIT.md)**: Interface inventory and implementation priorities.
-- **[Beta Release Notes & Runbook](docs/release/BETA_RELEASE_NOTES.md)**: Release tiers, provider matrices, and operator launch guide.
+- **[Beta Release Notes (historical)](docs/release/BETA_RELEASE_NOTES.md)**: RC1-era release draft, kept as a historical snapshot.
 - **[Production Deployment](docs/PRODUCTION_DEPLOYMENT.md)**: Complete guide to VPS deployment, multi-instance setups, and reverse proxy configuration.
 - **[Operational Backup & Restore](docs/OPERATIONAL_BACKUP.md)**: Zero-data-loss backup manifests and cold-start disaster recovery rehearsals.
 - **[Project State & Audit Ledger](PROJECT_STATE.md)**: Chronological verification audit and proof history.

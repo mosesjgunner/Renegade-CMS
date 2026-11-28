@@ -1,3 +1,5 @@
+> **Historical snapshot — Second Pass final evidence, August 2026.** The classifications and counts below (89 unit tests at the time) describe the Second Pass candidate only. Current release truth: the [RC3 release notes](release/RC3_RELEASE_NOTES.md) and the [RC3 90-area ledger](rc3/RC3-90-AREA-LEDGER.md). The text below is unchanged from its era.
+
 # Full-stack completion  Second Pass final evidence
 
 The old reconciliation inventory is superseded. Status is evidence-based.
