@@ -179,7 +179,29 @@ const main = async () => {
             message: `Could not download the audio engine (the server answered ${response.status}).`,
           }
         } else {
-          await writeFile(archivePath, Buffer.from(await response.arrayBuffer()))
+          const bytes = Buffer.from(await response.arrayBuffer())
+          // A download can resolve with a byte count that disagrees with
+          // the Content-Length the server declared — a transfer cut short
+          // in transit, or a body rewritten on the way. When a length was
+          // declared, a disagreement is a failed download: never let the
+          // bytes reach the checksum as a mystery mismatch, and never
+          // install them.
+          const declaredHeader = response.headers.get('content-length')
+          const declaredLength = declaredHeader === null ? null : Number(declaredHeader)
+          if (
+            declaredLength !== null &&
+            Number.isFinite(declaredLength) &&
+            declaredLength !== bytes.byteLength
+          ) {
+            downloadFailure = {
+              detail: `the download arrived with the wrong size (expected ${declaredLength} bytes, got ${bytes.byteLength})`,
+              message:
+                `Could not download the audio engine: expected ${declaredLength} bytes ` +
+                `but received ${bytes.byteLength}.`,
+            }
+          } else {
+            await writeFile(archivePath, bytes)
+          }
         }
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error)
