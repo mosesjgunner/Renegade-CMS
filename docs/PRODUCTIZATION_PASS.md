@@ -1,3 +1,5 @@
+> **Historical snapshot — Productization Pass baseline, reconciled August 29, 2026.** Despite the "live repository plan" title below, this inventory describes the codebase as of that date (migrations through August 29, 2026) and is not a current-state or release-readiness document. Current release truth: the [RC3 release notes](release/RC3_RELEASE_NOTES.md) and the [RC3 90-area ledger](rc3/RC3-90-AREA-LEDGER.md). The text below is unchanged from its era.
+
 # Productization Pass ? live repository plan
 
 Reconciled 2026-08-29; implementation baseline only, not a release-readiness claim.

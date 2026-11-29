@@ -1,4 +1,4 @@
-> Historical release snapshot. Current release truth for source SHA e24fc53d9e370e28f01398c561b0f5adc4884756 is the [RC ledger](docs/rc/README.md). Prior VERIFIED/PASS labels and test/migration counts below do not establish current readiness. RC release verdict: BLOCKED; see the ledger and dependency-ordered blockers.
+> **Historical snapshot — September 2026.** This file is the chronological verification audit log from the pre-RC1 era; the counts and verdicts below were true when written and do not describe the current product. RC3 shipped on November 27, 2026. Current release truth: the [RC3 release notes](docs/release/RC3_RELEASE_NOTES.md) and the [RC3 90-area ledger](docs/rc3/RC3-90-AREA-LEDGER.md).
 
 ## First-Time Operator and Visitor Sweep Passed — 2026-09-24
 
