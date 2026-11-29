@@ -28,10 +28,6 @@
 
 </div>
 
-## License and managed hosting
-
-**Proposed for future releases, pending rights and legal review:** Renegade-developed code is distributed under the [Elastic License 2.0](LICENSE) (source-available, not OSI open source). Individuals, creators, nonprofits, and businesses may self-host their own sites, including commercial sites, without paying Renegade. Offering Renegade itself to third parties as a hosted or managed service providing access to a substantial set of its features requires a separate commercial agreement with the rights holder. Ordinary managed infrastructure and agency arrangements can involve factual edge cases; the license text controls. Existing AGPL-distributed releases retain their previously granted rights, and third-party components retain their own licenses. See [commercial license notes](docs/legal/MANAGED_HOSTING_LICENSE.md).
-
 ## 🌐 Why Renegade CMoS?
 
 > **Built for someone with ideas and not much else.** SEO, templates, and community — the three things the average builder gets fleeced on, wrapped in hype, scams, and rugpulls — are in the box, on a server you own. The hope is simple: this lands hard enough that a young builder with no budget finds it and makes something really cool with little friction.
@@ -273,6 +269,6 @@ We welcome contributions from developers, designers, and open-source advocates. 
 
 ---
 
-## 📄 License
+## License and managed hosting
 
-Renegade CMoS is free software licensed under the **GNU Affero General Public License v3.0 or later** ([AGPL-3.0-or-later](LICENSE)).
+**Proposed for future releases, pending rights and legal review:** Renegade-developed code is distributed under the [Elastic License 2.0](LICENSE) (source-available, not OSI open source). Individuals, creators, nonprofits, and businesses may self-host their own sites, including commercial sites, without paying Renegade. Offering Renegade itself to third parties as a hosted or managed service providing access to a substantial set of its features requires a separate commercial agreement with the rights holder. Ordinary managed infrastructure and agency arrangements can involve factual edge cases; the license text controls. Existing AGPL-distributed releases retain their previously granted rights, and third-party components retain their own licenses. See [commercial license notes](docs/legal/MANAGED_HOSTING_LICENSE.md).
