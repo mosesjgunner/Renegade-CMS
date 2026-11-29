@@ -32,7 +32,11 @@ describe('actual PostgreSQL editorial scheduling transaction', () => {
     const publication = (
       await payload.find({
         collection: 'publications',
-        where: { slug: { equals: 'main' } },
+        // RC4-01: scope to the site above — many seeded worlds have a
+        // 'main' publication in the shared acceptance DB.
+        where: {
+          and: [{ slug: { equals: 'main' } }, { site: { equals: String(site.id) } }],
+        },
         limit: 1,
         overrideAccess: true,
       })

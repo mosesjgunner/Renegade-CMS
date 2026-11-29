@@ -33,10 +33,15 @@ import {
 
 let payload: Payload
 
-const findOne = async (collection: string, slug: string) => {
+const findOne = async (collection: string, slug: string, siteId?: string) => {
   const result = await payload.find({
     collection: collection as never,
-    where: { slug: { equals: slug } },
+    // RC4-01: siteId scopes the lookup to one seeded world — the shared
+    // acceptance DB holds many, and unscoped lookups can bind another
+    // world's records (the tenant-boundary hook now refuses those).
+    where: siteId
+      ? { and: [{ slug: { equals: slug } }, { site: { equals: siteId } }] }
+      : { slug: { equals: slug } },
     limit: 1,
     depth: 0,
     overrideAccess: true,
@@ -57,7 +62,7 @@ afterAll(async () => {
 describe('RC-03 Core Orchestration Pass 1 End-to-End Suite', () => {
   it('1. Editorial Workflow: draft -> request review -> reject -> revise -> approve with permission boundaries & audit trail', async () => {
     const site = await findOne('sites', 'demo-publication')
-    const publication = await findOne('publications', 'main')
+    const publication = await findOne('publications', 'main', site.id)
     const suffix = randomUUID().slice(0, 8)
 
     const usersResult = await payload.find({ collection: 'users', limit: 2, overrideAccess: true })
@@ -194,7 +199,7 @@ describe('RC-03 Core Orchestration Pass 1 End-to-End Suite', () => {
 
   it('2. Scheduled Publication: timezone-aware future scheduling, worker execution, lease locking & idempotency', async () => {
     const site = await findOne('sites', 'demo-publication')
-    const publication = await findOne('publications', 'main')
+    const publication = await findOne('publications', 'main', site.id)
     const suffix = randomUUID().slice(0, 8)
 
     const usersResult = await payload.find({ collection: 'users', limit: 2, overrideAccess: true })
@@ -269,7 +274,7 @@ describe('RC-03 Core Orchestration Pass 1 End-to-End Suite', () => {
 
   it('3. Coordinated Release: rejects invalid article, media, distribution and newsletter references without false success', async () => {
     const site = await findOne('sites', 'demo-publication')
-    const publication = await findOne('publications', 'main')
+    const publication = await findOne('publications', 'main', site.id)
     const suffix = randomUUID().slice(0, 8)
 
     const usersResult = await payload.find({ collection: 'users', limit: 2, overrideAccess: true })

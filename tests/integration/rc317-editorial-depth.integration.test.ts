@@ -173,9 +173,18 @@ beforeAll(async () => {
     site: { equals: site.id },
   })
   seededAuthor = await findOne('authors', { slug: { equals: 'river-morgan' } })
-  section = await findOne('sections', { slug: { equals: 'notes' } })
-  category = await findOne('categories', { slug: { equals: 'field-reports' } })
-  tag = await findOne('tags', { slug: { equals: 'demo' } })
+  // RC4-01: pin taxonomy to this site too — several worlds seed the
+  // same slugs, and the content tenant-boundary hook refuses foreign
+  // sections/categories/tags on an article.
+  section = await findOne('sections', {
+    slug: { equals: 'notes' },
+    site: { equals: site.id },
+  })
+  category = await findOne('categories', {
+    slug: { equals: 'field-reports' },
+    site: { equals: site.id },
+  })
+  tag = await findOne('tags', { slug: { equals: 'demo' }, site: { equals: site.id } })
   source = await findOne('sources', {
     url: { equals: 'https://example.test/source/demo-report' },
   })
@@ -338,11 +347,17 @@ describe('RC3-17 #3 — taxonomy propagation', () => {
     } as never)) as { docs: Record<string, any>[] }
     const foreignContentId = foreignResult.docs[0] ? String(foreignResult.docs[0].id) : ''
     if (foreignContentId && foreignContentId !== article.contentId) {
+      // RC4-01: this write deliberately manufactures the bad state (a
+      // cross-site relation, as legacy data could contain) through the
+      // sanctioned system opt-out, because the assertion under test is
+      // the READ path: published readback must filter the relation out.
+      // Principal writes are refused at write time by the same hook.
       await (payload as any).update({
         collection: 'content',
         id: article.contentId,
         data: { relatedContent: [foreignContentId] },
         overrideAccess: true,
+        context: { skipTenantBoundary: true },
       })
       const guarded = await loadPublishedArticleBySlug(payload, `rc317-rename-watch-${unique}`)
       expect(guarded.relatedContent.map((entry) => entry.id)).not.toContain(foreignContentId)

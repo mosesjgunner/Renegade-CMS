@@ -67,13 +67,19 @@ describe('FLOW-00 editorial pass gate integration', () => {
       ctx.skip()
       return
     }
-    const publication = await findOne('publications', { slug: { equals: 'main' } })
     const site = await findOne('sites', { slug: { equals: 'demo-publication' } })
+    // RC4-01: scope demo lookups to this site — the shared acceptance DB
+    // holds many worlds; unscoped lookups can bind another world's
+    // records, which the tenant-boundary hook now refuses.
+    const onSite = (where: Record<string, unknown>) => ({
+      and: [where, { site: { equals: site.id } }],
+    })
+    const publication = await findOne('publications', onSite({ slug: { equals: 'main' } }))
     const author = await findOne('authors', { slug: { equals: 'river-morgan' } })
     const previewUser = await findOne('users', { email: { equals: 'river@example.test' } })
-    const section = await findOne('sections', { slug: { equals: 'notes' } })
-    const category = await findOne('categories', { slug: { equals: 'field-reports' } })
-    const tag = await findOne('tags', { slug: { equals: 'demo' } })
+    const section = await findOne('sections', onSite({ slug: { equals: 'notes' } }))
+    const category = await findOne('categories', onSite({ slug: { equals: 'field-reports' } }))
+    const tag = await findOne('tags', onSite({ slug: { equals: 'demo' } }))
 
     const unique = randomUUID().slice(0, 8)
     const slug = `flow-00-pass-gate-${unique}`

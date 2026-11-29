@@ -1053,6 +1053,24 @@ export const Content: CollectionConfig = {
   hooks: {
     beforeOperation: [lockEditorialOperation],
     beforeChange: [
+      // RC4-01 (audit A01): content carried no tenant-boundary hook, so a
+      // record on one site could bind another site's publication, space,
+      // taxonomy, media and related records by foreign key alone. The
+      // taxonomy collections already enforce this; content now does too.
+      enforceSiteTenantBoundary([
+        { field: 'publication', collection: 'publications' },
+        { field: 'space', collection: 'spaces' },
+        { field: 'parentPage', collection: 'content' },
+        { field: 'heroMedia', collection: 'media-assets' },
+        { field: 'collections', collection: 'albums' },
+        { field: 'sections', collection: 'sections' },
+        { field: 'categories', collection: 'categories' },
+        { field: 'topics', collection: 'topics' },
+        { field: 'tags', collection: 'tags' },
+        { field: 'series', collection: 'series' },
+        { field: 'relatedContent', collection: 'content' },
+        { field: 'relationships', collection: 'relationships' },
+      ]),
       ({ req, originalDoc, operation, data }) => {
         const guard = req.context?.creatorDraftGuard as
           | { siteId: string; memberId: string; spaceId: string; updatedAt: string }

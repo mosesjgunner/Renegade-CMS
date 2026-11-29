@@ -258,22 +258,27 @@ export const enforceSiteTenantBoundary =
     if (!siteID) throw new Error('A canonical record must belong to a site.')
 
     for (const relation of relations) {
-      const relationIDValue = relationID(merged[relation.field])
-      if (!relationIDValue) {
+      const rawValue = merged[relation.field]
+      const relationIDs = (Array.isArray(rawValue) ? rawValue : [rawValue])
+        .map(relationID)
+        .filter((id): id is string => Boolean(id))
+      if (!relationIDs.length) {
         if (relation.requiredWhen?.(merged))
           throw new Error(`${relation.field} is required for this canonical scope.`)
         continue
       }
 
-      const related = (await req.payload.findByID({
-        collection: relation.collection as never,
-        id: relationIDValue,
-        depth: 0,
-        overrideAccess: true,
-      })) as Record<string, unknown>
-      const relatedSiteID = relationID(related.site)
-      if (!relatedSiteID || relatedSiteID !== siteID) {
-        throw new Error(`${relation.field} must belong to the same site as this record.`)
+      for (const relationIDValue of relationIDs) {
+        const related = (await req.payload.findByID({
+          collection: relation.collection as never,
+          id: relationIDValue,
+          depth: 0,
+          overrideAccess: true,
+        })) as Record<string, unknown>
+        const relatedSiteID = relationID(related.site)
+        if (!relatedSiteID || relatedSiteID !== siteID) {
+          throw new Error(`${relation.field} must belong to the same site as this record.`)
+        }
       }
     }
 

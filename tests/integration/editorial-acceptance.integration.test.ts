@@ -52,13 +52,19 @@ afterAll(async () => {
 
 describe('M04-C editorial acceptance', () => {
   it('creates, reviews, previews, schedules, publishes exactly once, restores, and prevents embargo leakage', async () => {
-    const publication = await findOne('publications', { slug: { equals: 'main' } })
     const site = await findOne('sites', { slug: { equals: 'demo-publication' } })
+    // RC4-01: the shared acceptance DB holds many seeded worlds; demo
+    // lookups must be scoped to this site or they can bind another
+    // world's records (the tenant-boundary hook now refuses those).
+    const onSite = (where: Record<string, unknown>) => ({
+      and: [where, { site: { equals: site.id } }],
+    })
+    const publication = await findOne('publications', onSite({ slug: { equals: 'main' } }))
     const author = await findOne('authors', { slug: { equals: 'river-morgan' } })
     const previewUser = await findOne('users', { email: { equals: 'river@example.test' } })
-    const section = await findOne('sections', { slug: { equals: 'notes' } })
-    const category = await findOne('categories', { slug: { equals: 'field-reports' } })
-    const tag = await findOne('tags', { slug: { equals: 'demo' } })
+    const section = await findOne('sections', onSite({ slug: { equals: 'notes' } }))
+    const category = await findOne('categories', onSite({ slug: { equals: 'field-reports' } }))
+    const tag = await findOne('tags', onSite({ slug: { equals: 'demo' } }))
     const source = await findOne('sources', {
       url: { equals: 'https://example.test/source/demo-report' },
     })
@@ -285,8 +291,10 @@ describe('M04-C editorial acceptance', () => {
   }, 30_000)
 
   it('promotes a public discussion post into an editorial draft while keeping the original post intact', async () => {
-    const publication = await findOne('publications', { slug: { equals: 'main' } })
     const site = await findOne('sites', { slug: { equals: 'demo-publication' } })
+    const publication = await findOne('publications', {
+      and: [{ slug: { equals: 'main' } }, { site: { equals: site.id } }],
+    })
     const post = await findOne('discussion-posts', {
       permalink: { equals: '/notes/demo-field-report#post-1' },
     })
