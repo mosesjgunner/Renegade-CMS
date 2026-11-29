@@ -173,9 +173,18 @@ beforeAll(async () => {
     site: { equals: site.id },
   })
   seededAuthor = await findOne('authors', { slug: { equals: 'river-morgan' } })
-  section = await findOne('sections', { slug: { equals: 'notes' } })
-  category = await findOne('categories', { slug: { equals: 'field-reports' } })
-  tag = await findOne('tags', { slug: { equals: 'demo' } })
+  // RC4-01: pin taxonomy to this site too — several worlds seed the
+  // same slugs, and the content tenant-boundary hook refuses foreign
+  // sections/categories/tags on an article.
+  section = await findOne('sections', {
+    slug: { equals: 'notes' },
+    site: { equals: site.id },
+  })
+  category = await findOne('categories', {
+    slug: { equals: 'field-reports' },
+    site: { equals: site.id },
+  })
+  tag = await findOne('tags', { slug: { equals: 'demo' }, site: { equals: site.id } })
   source = await findOne('sources', {
     url: { equals: 'https://example.test/source/demo-report' },
   })

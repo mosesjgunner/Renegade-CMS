@@ -135,6 +135,21 @@ system opt-out (`skipTenantBoundary` context, the same channel the
 upgrade-migration verifier uses), keeping the read-guard proof
 intact while principal writes are refused at write time.
 
+CI round 1 exposed two more instances of the same latent class that
+local ordering had masked: `sitemap-projection-parity` grabbed ANY
+media asset in the database (unscoped `limit: 1`) as a hero image — on
+CI's fresh database that asset belonged to another world, and the hook
+refused the binding (`heroMedia must belong to the same site as this
+record`). The fixture now scopes the asset lookup to the test's site
+and creates an asset on that site when none exists, so the hero leg
+always runs. `rc317-editorial-depth` already pinned its publication by
+site but left its section/category/tag slug lookups unscoped; they are
+site-pinned now as well. A final sweep for the class (unscoped
+first-row grabs of every hook-covered relation — publications, media,
+sections, categories, topics, tags, series, albums, spaces — feeding
+content writes) found no further instances. Both repaired files pass
+locally (15/15); CI round 2 is the arbiter.
+
 After the fix the suite runs **35/35**: content read/write/delete and
 create-on-A denied across Local API and REST with records verified
 unchanged; GraphQL hides A's draft from B and from anonymous; spaces

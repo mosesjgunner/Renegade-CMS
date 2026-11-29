@@ -98,14 +98,38 @@ beforeAll(async () => {
   const past = new Date(Date.now() - 86_400_000).toISOString()
   const future = new Date(Date.now() + 7 * 86_400_000).toISOString()
 
-  const anyAsset = (
+  // RC4-01: the hero asset must belong to this site — an unscoped
+  // first-row grab can return another world's asset, and the content
+  // tenant-boundary hook now refuses to bind it as heroMedia. If the
+  // site has no asset yet, create one so the hero leg always runs.
+  const siteAsset = (
     await payload.find({
       collection: 'media-assets',
+      where: { site: { equals: siteId } },
       limit: 1,
       depth: 0,
       overrideAccess: true,
     } as never)
   ).docs[0] as any
+  const anyAsset =
+    siteAsset ??
+    (await payload.create({
+      collection: 'media-assets',
+      data: {
+        site: siteId,
+        publication: publicationId,
+        title: 'Projection Parity Hero',
+        kind: 'image',
+        storageLocation: 'local://fixtures/projection-parity-hero.png',
+        storageProvider: 'fixture',
+        mimeType: 'image/png',
+        originalExportAllowed: false,
+        retentionMode: 'permanent',
+        retentionHold: 'none',
+        removeFromDiscovery: false,
+      },
+      overrideAccess: true,
+    } as never))
   const assetId = anyAsset ? String(anyAsset.id) : null
 
   const topicUsed = await payload.create({
