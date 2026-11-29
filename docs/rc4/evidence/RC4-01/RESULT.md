@@ -323,4 +323,17 @@ runs were needed; the record is kept whole:
   exact tree (stage 7, run 3) bounds the compile risk; the result
   below records the CI outcome.
 
-CI: <!-- CI-RESULT -->
+CI (PR #160, job `verify` = `npm run verify:release`, all stages
+including production build and boot smoke):
+
+- **Round 1** (head `fed7128`) — FAILED in the integration stage:
+  `sitemap-projection-parity` bound an unscoped first-row media asset
+  as heroMedia and the new hook refused it (see §2). A genuine catch
+  by the boundary, in a fixture; fixed on the branch, with
+  `rc317-editorial-depth`'s unscoped taxonomy lookups site-pinned in
+  the same follow-up after a completed sweep for the class.
+- **Round 2** (head `9c07b8a`) — **SUCCESS in both runs** (push and
+  pull-request events), completed 2026-11-29T22:25Z. The full
+  pipeline — migrations, seed, upgrade rehearsal, format, lint,
+  typecheck, unit, integration, production build, boot smoke — is
+  green on the delivered tree.
