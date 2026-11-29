@@ -31,12 +31,19 @@ afterAll(async () => {
 
 describe('RC03 real durable jobs and local federation boundary', () => {
   it('durable pending publication survives competing fresh job runners and publishes one canonical revision', async () => {
-    const site = (
-      await payload.find({ collection: 'sites', limit: 1, depth: 0, overrideAccess: true })
-    ).docs[0]
+    // RC4-01: take a coherent (publication, site) pair — the shared
+    // acceptance DB holds many worlds, and an unscoped first-site /
+    // first-publication pair can span two of them (the tenant-boundary
+    // hook now refuses that combination).
     const publication = (
       await payload.find({ collection: 'publications', limit: 1, depth: 0, overrideAccess: true })
     ).docs[0]
+    const site = await payload.findByID({
+      collection: 'sites',
+      id: String((publication as any).site),
+      depth: 0,
+      overrideAccess: true,
+    })
     const actorId = String(
       (await payload.find({ collection: 'users', limit: 1, overrideAccess: true })).docs[0].id,
     )

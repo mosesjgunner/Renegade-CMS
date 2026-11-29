@@ -59,7 +59,11 @@ export async function POST(request: Request, context: Context) {
     if (!(await samePublicOrigin(payload, request)))
       return Response.json({ error: 'Same-origin submission required.' }, { status: 403, headers })
     if (!definition) return Response.json({ error: 'Form unavailable.' }, { status: 404, headers })
-    if (!takeAudiencePublicRequest('public', `form:${siteId}:${formId}`, Date.now(), 120))
+    // RC4-01 (review finding Y-5): the bucket was keyed on the constant
+    // 'public', so one caller could exhaust a form's whole minute budget
+    // for everyone. Key per client, as the subscribe route does.
+    const clientKey = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
+    if (!takeAudiencePublicRequest(clientKey, `form:${siteId}:${formId}`, Date.now(), 120))
       return Response.json(
         { error: 'Try again later.' },
         { status: 429, headers: { ...headers, 'retry-after': '60' } },

@@ -51,7 +51,11 @@ afterAll(async () => {
 describe('M10 media publication acceptance', () => {
   it('fixture-syncs an episode and a video twice, publishes ordered book chapters, and preserves derived media boundaries', async () => {
     const site = await findOne('sites', { slug: { equals: 'demo-publication' } })
-    const publication = await findOne('publications', { slug: { equals: 'main' } })
+    // RC4-01: scope the demo lookup to this site — the shared acceptance
+    // DB holds many worlds with a 'main' publication.
+    const publication = await findOne('publications', {
+      and: [{ slug: { equals: 'main' } }, { site: { equals: site.id } }],
+    })
     const suffix = randomUUID().slice(0, 8)
     const scope = { site: site.id, publication: publication.id }
     const asset = (await payload.create({

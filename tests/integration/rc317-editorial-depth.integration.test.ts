@@ -338,11 +338,17 @@ describe('RC3-17 #3 — taxonomy propagation', () => {
     } as never)) as { docs: Record<string, any>[] }
     const foreignContentId = foreignResult.docs[0] ? String(foreignResult.docs[0].id) : ''
     if (foreignContentId && foreignContentId !== article.contentId) {
+      // RC4-01: this write deliberately manufactures the bad state (a
+      // cross-site relation, as legacy data could contain) through the
+      // sanctioned system opt-out, because the assertion under test is
+      // the READ path: published readback must filter the relation out.
+      // Principal writes are refused at write time by the same hook.
       await (payload as any).update({
         collection: 'content',
         id: article.contentId,
         data: { relatedContent: [foreignContentId] },
         overrideAccess: true,
+        context: { skipTenantBoundary: true },
       })
       const guarded = await loadPublishedArticleBySlug(payload, `rc317-rename-watch-${unique}`)
       expect(guarded.relatedContent.map((entry) => entry.id)).not.toContain(foreignContentId)

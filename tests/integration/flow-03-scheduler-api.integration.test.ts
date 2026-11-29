@@ -52,8 +52,13 @@ describe('FLOW-03 Scheduling & Calendar Integration Suite', () => {
     try {
       payload = await getPayload({ config: configPromise })
 
-      publication = await findOne(payload, 'publications', { slug: { equals: 'main' } })
       site = await findOne(payload, 'sites', { slug: { equals: 'demo-publication' } })
+      // RC4-01: scope to the site — the shared acceptance DB holds many
+      // worlds with a 'main' publication; unscoped pairing can bind a
+      // foreign one, which the tenant-boundary hook now refuses.
+      publication = await findOne(payload, 'publications', {
+        and: [{ slug: { equals: 'main' } }, { site: { equals: site.id } }],
+      })
       authorDoc = await findOne(payload, 'authors', { slug: { equals: 'river-morgan' } })
 
       const unique = randomUUID().slice(0, 8)

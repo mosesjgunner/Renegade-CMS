@@ -96,7 +96,11 @@ beforeAll(async () => {
   suffix = randomUUID().slice(0, 8)
   tmpDir = await mkdtemp(path.join(os.tmpdir(), 'renegade-rc318-live-'))
   site = await findOne('sites', { slug: { equals: 'demo-publication' } })
-  publication = await findOne('publications', { slug: { equals: 'main' } })
+  // RC4-01: scope to the site above — many seeded worlds share the
+  // 'main' publication slug in the shared acceptance DB.
+  publication = await findOne('publications', {
+    and: [{ slug: { equals: 'main' } }, { site: { equals: site.id } }],
+  })
   const member = await findOne('members', { email: { equals: 'river@example.test' } })
   user = { role: 'owner', member: member.id, site: { id: site.id } }
   scope = { kind: 'site', siteId: String(site.id) }
