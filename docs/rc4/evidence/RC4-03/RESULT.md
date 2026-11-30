@@ -500,8 +500,11 @@ gates. No app source was changed (`components.tsx`'s
   attempt; the lint result above is the solo re-run after
   recovery, and the interrupted run is invalid and disregarded.
 
-**Trees and board (round 2).** Local tree: ROUND2_LOCAL_TREE ·
-remote after snapshot push: ROUND2_REMOTE_TREE · expected merged
-tree (merge-tree against the REMOTE branch ref + fresh main):
-ROUND2_EXPECTED_MERGED_TREE · CI board (this PR, `verify` job):
-ROUND2_BOARD
+**Trees and board (round 2).** Local tree:
+`fe52dd111ce0fb7ca5bcfd423fb979d0f40e51d8` · remote after
+snapshot push: `fe52dd111ce0fb7ca5bcfd423fb979d0f40e51d8`
+(byte-identical to local; no transport normalization observed
+on these three files) · expected merged tree (merge-tree
+against the REMOTE branch ref + fresh main, exit 0):
+`fe52dd111ce0fb7ca5bcfd423fb979d0f40e51d8` · CI board (this
+PR, `verify` job): ROUND2_BOARD
