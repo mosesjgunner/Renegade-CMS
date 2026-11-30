@@ -214,6 +214,22 @@ databases, on the final tree:
 - Build and smoke — not run locally (this VM OOMs production
   builds; GitHub CI is the build arbiter, as in RC4-01).
 
+CI round 1 (PR #161): both `verify` runs (branch push and PR
+event) failed at ~2 minutes — before any test stage could
+complete, i.e. inside checkout / setup / the pinned-ffmpeg
+install step / `npm ci`, none of which this diff touches (no
+change to `package.json`, the lockfile, the ffmpeg installer or
+bundle, or the workflow). The failing step is not visible from
+the connector (no Actions log access), so the step is named as
+a bounded set, not a guess: the local gauntlet above is green
+on byte-identical content, and the pinned ffmpeg bundle was
+downloaded and checksum-verified from this rig minutes later,
+so the artifact and mirror are healthy; the pattern matches
+the previously documented runner-network ffmpeg download
+flake (the A05 hardening remainder is RC4-03 scope). A CI
+re-run from the Actions UI is the next step; its outcome
+belongs in a round-2 note here.
+
 The rig was replaced by a fresh VM mid-run (the first
 integration run was killed at ~4 minutes). PostgreSQL 16 and
 the JRE were restored by the platform's package replay; the
