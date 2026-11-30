@@ -61,6 +61,8 @@ describe('bundled ffmpeg installer script', () => {
   let server: Server
   let bundleUrl: string
   let bundleSha256: string
+  let ffmpegFixtureSha256: string
+  let ffprobeFixtureSha256: string
   let baseUrl: string
   const requestCounts = new Map<string, number>()
 
@@ -75,6 +77,12 @@ describe('bundled ffmpeg installer script', () => {
     await writeFile(path.join(fixtureDir, 'GPLv3.txt'), 'GNU GENERAL PUBLIC LICENSE\n')
     await chmod(ffmpegPath, 0o755)
     await chmod(ffprobePath, 0o755)
+    ffmpegFixtureSha256 = createHash('sha256')
+      .update(await readFile(ffmpegPath))
+      .digest('hex')
+    ffprobeFixtureSha256 = createHash('sha256')
+      .update(await readFile(ffprobePath))
+      .digest('hex')
 
     const archivePath = path.join(workDir, 'fixture.tar.xz')
     await execFileAsync('tar', ['-cJf', archivePath, '-C', workDir, 'ffmpeg-7.0.2-amd64-static'])
@@ -92,6 +100,11 @@ describe('bundled ffmpeg installer script', () => {
     server = createServer((request, response) => {
       const count = (requestCounts.get(request.url ?? '') ?? 0) + 1
       requestCounts.set(request.url ?? '', count)
+      if (request.url === '/hang.tar.xz') {
+        // Never responds: the installer's explicit download timeout is
+        // the only thing that can end this attempt.
+        return
+      }
       if (request.url === '/fixture.tar.xz') {
         response.writeHead(200, { 'content-type': 'application/x-xz' })
         response.end(archive)
@@ -161,6 +174,7 @@ describe('bundled ffmpeg installer script', () => {
   })
 
   afterAll(async () => {
+    server.closeAllConnections?.()
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await rm(workDir, { recursive: true, force: true })
   })
@@ -252,6 +266,74 @@ describe('bundled ffmpeg installer script', () => {
     expect(existsSync(path.join(targetDir, 'ffmpeg'))).toBe(true)
     expect(existsSync(path.join(targetDir, 'ffprobe'))).toBe(true)
     expect(requestCounts.get('/wrong-size.tar.xz')).toBe(2)
+  })
+
+  it('verifies per-binary pins and fails closed when one binary disagrees', async () => {
+    const pins = {
+      FFMPEG_BUNDLE_URL: bundleUrl,
+      FFMPEG_BUNDLE_SHA256: bundleSha256,
+      FFMPEG_BUNDLE_FFMPEG_SHA256: ffmpegFixtureSha256,
+      FFMPEG_BUNDLE_FFPROBE_SHA256: ffprobeFixtureSha256,
+    }
+    const okDir = path.join(workDir, 'binary-pins-ok')
+    const ok = await runInstaller(okDir, pins)
+    expect(ok.code, ok.stderr).toBe(0)
+    expect(ok.stdout).toContain('Audio engine ready: ffmpeg 7.0.2')
+
+    const badDir = path.join(workDir, 'binary-pins-bad')
+    const bad = await runInstaller(badDir, {
+      ...pins,
+      FFMPEG_BUNDLE_FFPROBE_SHA256: 'f'.repeat(64),
+    })
+    expect(bad.code).not.toBe(0)
+    expect(bad.stderr).toContain('FFMPEG_BUNDLE_BINARY_MISMATCH')
+    expect(existsSync(path.join(badDir, 'ffmpeg'))).toBe(false)
+    expect(existsSync(path.join(badDir, 'ffprobe'))).toBe(false)
+  })
+
+  it('re-hashes installed binaries on the fast path when pins are known', async () => {
+    const pins = {
+      FFMPEG_BUNDLE_URL: bundleUrl,
+      FFMPEG_BUNDLE_SHA256: bundleSha256,
+      FFMPEG_BUNDLE_FFMPEG_SHA256: ffmpegFixtureSha256,
+      FFMPEG_BUNDLE_FFPROBE_SHA256: ffprobeFixtureSha256,
+    }
+    const targetDir = path.join(workDir, 'fast-path-hash')
+    const first = await runInstaller(targetDir, pins)
+    expect(first.code, first.stderr).toBe(0)
+
+    const intact = await runInstaller(targetDir, pins)
+    expect(intact.code, intact.stderr).toBe(0)
+    expect(intact.stdout).toContain('already installed')
+
+    // Tamper with the installed ffprobe: it still reports the pinned
+    // version string would no longer even run — the point is the hash
+    // no longer matches its pin, so the fast path must not skip.
+    const { appendFile } = await import('node:fs/promises')
+    await appendFile(path.join(targetDir, 'ffprobe'), 'tampered')
+    const before = requestCounts.get('/fixture.tar.xz') ?? 0
+    const healed = await runInstaller(targetDir, pins)
+    expect(healed.code, healed.stderr).toBe(0)
+    expect(healed.stdout).not.toContain('already installed')
+    expect(healed.stdout).toContain('did not pass verification')
+    expect(requestCounts.get('/fixture.tar.xz')).toBe(before + 1)
+    const restored = await readFile(path.join(targetDir, 'ffprobe'), 'utf8')
+    expect(restored).toBe(FAKE_FFPROBE)
+  })
+
+  it('times out a stalled download instead of hanging forever', async () => {
+    const targetDir = path.join(workDir, 'hang')
+    const started = Date.now()
+    const result = await runInstaller(targetDir, {
+      FFMPEG_BUNDLE_URL: `${baseUrl}/hang.tar.xz`,
+      FFMPEG_BUNDLE_SHA256: bundleSha256,
+      FFMPEG_BUNDLE_DOWNLOAD_TIMEOUT_MS: '400',
+    })
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain('FFMPEG_BUNDLE_DOWNLOAD_FAILED')
+    expect(Date.now() - started).toBeLessThan(30_000)
+    expect(requestCounts.get('/hang.tar.xz')).toBe(3)
+    expect(existsSync(path.join(targetDir, 'ffmpeg'))).toBe(false)
   })
 
   it('gives up after 3 corrupted downloads, fails closed, and installs nothing', async () => {

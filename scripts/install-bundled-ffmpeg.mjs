@@ -2,30 +2,59 @@
 /**
  * Installs the bundled ffmpeg audio engine into <repo root>/vendor/ffmpeg/.
  *
- * The engine is a standalone static binary fetched at install time — it is
- * not linked into the application. Its version and SHA-256 are pinned in
- * scripts/ffmpeg-bundle.json: verification FAILS CLOSED on a checksum
- * mismatch (an unverified binary is never installed). A download that
- * fails verification — or fails to arrive at all — is discarded and
- * fetched again, up to 3 attempts total, because bytes can arrive
- * corrupted in transit even when the pinned build is fine; installation
- * still happens ONLY on an exact checksum match.
+ * The engine is a standalone static build fetched at install time — it is
+ * not linked into the application. Verification is layered, and every
+ * layer FAILS CLOSED (an unverified binary is never installed):
  *
- * Test overrides: FFMPEG_BUNDLE_URL and FFMPEG_BUNDLE_SHA256 replace the
- * pinned download URL / checksum for this run only (used by
+ * 1. Archive checksum. The download is STREAMED to disk (never buffered
+ *    whole in memory) while its SHA-256 is computed incrementally; the
+ *    stream's byte count must also agree with the declared
+ *    Content-Length when one is sent. Only bytes whose hash matches
+ *    the pin in scripts/ffmpeg-bundle.json exactly are unpacked. A
+ *    download that fails verification — or fails to arrive at all — is
+ *    discarded and fetched again, up to 3 attempts total, because bytes
+ *    can arrive corrupted in transit even when the pinned build is
+ *    fine. Each attempt is bounded by an explicit timeout
+ *    (FFMPEG_BUNDLE_DOWNLOAD_TIMEOUT_MS, default 300000) so a stalled
+ *    server cannot hang an install forever.
+ * 2. Per-binary checksums. The manifest pins the SHA-256 of each
+ *    extracted binary (ffmpeg and ffprobe) per platform; both are
+ *    verified after extraction, before anything is activated. A
+ *    mismatch here means the manifest and the archive disagree — a
+ *    hard failure, not retried (re-downloading cannot fix it).
+ * 3. Behavior. The extracted ffmpeg must report the pinned version and
+ *    expose the required filters; ffprobe must report the pinned
+ *    version.
+ *
+ * Activation is atomic per binary: verified files are staged beside
+ * the targets and renamed into place, so a crash mid-install leaves
+ * either the old binary or the new one — never a torn file.
+ *
+ * The already-installed fast path does not trust the version string
+ * alone (RC4-03 / audit A05): when per-binary pins are known, the
+ * installed binaries are re-hashed and must match their pins, and both
+ * binaries must report the pinned version, before the download is
+ * skipped.
+ *
+ * Test overrides: FFMPEG_BUNDLE_URL and FFMPEG_BUNDLE_SHA256 replace
+ * the pinned download URL / archive checksum for this run only, and
+ * FFMPEG_BUNDLE_FFMPEG_SHA256 / FFMPEG_BUNDLE_FFPROBE_SHA256 pin the
+ * extracted binaries in override runs (used by
  * tests/unit/ffmpeg-bundle-install.test.ts against a local fixture).
+ * Without the per-binary overrides, an override run verifies binaries
+ * by behavior only — a fixture is not the pinned build.
  *
  * Flags: --force reinstalls even when the pinned version is present;
  * --dir <path> overrides the target directory (default vendor/ffmpeg).
- * Idempotent: a binary that already reports the pinned version is left
- * alone and no download happens.
  */
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync } from 'node:fs'
-import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { createReadStream, createWriteStream, existsSync } from 'node:fs'
+import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { Readable, Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
@@ -101,6 +130,27 @@ const sha256OfFile = (file) =>
     stream.on('end', () => resolve(hash.digest('hex')))
   })
 
+/**
+ * Streams a response body to disk, computing the SHA-256 and byte
+ * count as the bytes pass through — the archive is never held whole in
+ * memory. Resolves { sha256, bytes }; rejects on any stream error
+ * (including a body cut short in transit, which the fetch layer
+ * surfaces as a stream failure).
+ */
+const streamToFile = async (body, file) => {
+  const hash = createHash('sha256')
+  let bytes = 0
+  const meter = new Transform({
+    transform(chunk, _encoding, callback) {
+      hash.update(chunk)
+      bytes += chunk.byteLength
+      callback(null, chunk)
+    },
+  })
+  await pipeline(Readable.fromWeb(body), meter, createWriteStream(file))
+  return { sha256: hash.digest('hex'), bytes }
+}
+
 const findByName = async (dir, name) => {
   let entries
   try {
@@ -129,22 +179,55 @@ const main = async () => {
   const ffmpegTarget = path.join(targetDir, 'ffmpeg')
   const ffprobeTarget = path.join(targetDir, 'ffprobe')
 
-  if (!args.force && existsSync(ffmpegTarget) && existsSync(ffprobeTarget)) {
-    const installed = await binaryVersion(ffmpegTarget)
-    if (isPinnedVersion(installed, pinnedVersion)) {
-      console.log(`Audio engine already installed (ffmpeg ${pinnedVersion}); nothing to do.`)
-      return
-    }
-  }
-
   const buildKey = `${process.platform}-${process.arch}`
   const pinnedBuild = manifest.builds?.[buildKey]
+  const overrideMode = Boolean(process.env.FFMPEG_BUNDLE_URL || process.env.FFMPEG_BUNDLE_SHA256)
   const downloadUrl = process.env.FFMPEG_BUNDLE_URL || pinnedBuild?.url
   const expectedSha256 = (
     process.env.FFMPEG_BUNDLE_SHA256 ||
     pinnedBuild?.sha256 ||
     ''
   ).toLowerCase()
+  // Per-binary pins: from the manifest for a pinned build, or from the
+  // dedicated overrides in an override run. A null pin means "verify by
+  // behavior only" (override fixtures are not the pinned build).
+  const binaryPins = {
+    ffmpeg: (
+      process.env.FFMPEG_BUNDLE_FFMPEG_SHA256 ||
+      (overrideMode ? '' : pinnedBuild?.binaries?.ffmpeg) ||
+      ''
+    ).toLowerCase(),
+    ffprobe: (
+      process.env.FFMPEG_BUNDLE_FFPROBE_SHA256 ||
+      (overrideMode ? '' : pinnedBuild?.binaries?.ffprobe) ||
+      ''
+    ).toLowerCase(),
+  }
+
+  if (!args.force && existsSync(ffmpegTarget) && existsSync(ffprobeTarget)) {
+    const installedFfmpeg = await binaryVersion(ffmpegTarget)
+    const installedFfprobe = await binaryVersion(ffprobeTarget)
+    let verified =
+      isPinnedVersion(installedFfmpeg, pinnedVersion) &&
+      isPinnedVersion(installedFfprobe, pinnedVersion)
+    if (verified && (binaryPins.ffmpeg || binaryPins.ffprobe)) {
+      // The version string alone is not proof (A05): re-hash the
+      // installed binaries against their pins before skipping.
+      for (const [binary, target] of [
+        ['ffmpeg', ffmpegTarget],
+        ['ffprobe', ffprobeTarget],
+      ]) {
+        if (binaryPins[binary] && (await sha256OfFile(target)).toLowerCase() !== binaryPins[binary])
+          verified = false
+      }
+    }
+    if (verified) {
+      console.log(`Audio engine already installed (ffmpeg ${pinnedVersion}); nothing to do.`)
+      return
+    }
+    console.log('The installed audio engine did not pass verification; reinstalling it.')
+  }
+
   if (!downloadUrl || !expectedSha256) {
     fail(
       'FFMPEG_BUNDLE_UNSUPPORTED_PLATFORM',
@@ -153,6 +236,10 @@ const main = async () => {
     )
   }
 
+  const timeoutOverride = Number(process.env.FFMPEG_BUNDLE_DOWNLOAD_TIMEOUT_MS)
+  const downloadTimeoutMs =
+    Number.isFinite(timeoutOverride) && timeoutOverride > 0 ? timeoutOverride : 300_000
+
   console.log(`Downloading the audio engine (ffmpeg ${pinnedVersion}) for ${buildKey}…`)
   const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'renegade-ffmpeg-bundle-'))
   try {
@@ -160,9 +247,9 @@ const main = async () => {
     // Bounded re-download: an unverified download (bad bytes in transit,
     // or a download that never arrived) is discarded and fetched again.
     // The loop only exits with `verified` set after the archive at
-    // archivePath — freshly written by that same attempt — hashes to
-    // exactly the pinned checksum; nothing below this block ever runs on
-    // unverified bytes.
+    // archivePath — freshly streamed by that same attempt — hashes to
+    // exactly the pinned checksum; nothing below this block ever runs
+    // on unverified bytes.
     const MAX_DOWNLOAD_ATTEMPTS = 3
     let verified = false
     let lastFailure = null
@@ -171,36 +258,42 @@ const main = async () => {
         console.log(`Downloading again (attempt ${attempt} of ${MAX_DOWNLOAD_ATTEMPTS})…`)
       }
       let downloadFailure = null
+      let streamed = null
       try {
-        const response = await fetch(downloadUrl)
+        const response = await fetch(downloadUrl, {
+          signal: AbortSignal.timeout(downloadTimeoutMs),
+        })
         if (!response.ok) {
           downloadFailure = {
             detail: `the server answered ${response.status}`,
             message: `Could not download the audio engine (the server answered ${response.status}).`,
           }
+        } else if (!response.body) {
+          downloadFailure = {
+            detail: 'the server sent no body',
+            message: 'Could not download the audio engine: the server sent no body.',
+          }
         } else {
-          const bytes = Buffer.from(await response.arrayBuffer())
+          streamed = await streamToFile(response.body, archivePath)
           // A download can resolve with a byte count that disagrees with
-          // the Content-Length the server declared — a transfer cut short
-          // in transit, or a body rewritten on the way. When a length was
-          // declared, a disagreement is a failed download: never let the
-          // bytes reach the checksum as a mystery mismatch, and never
-          // install them.
+          // the Content-Length the server declared — a transfer cut
+          // short in transit, or a body rewritten on the way. When a
+          // length was declared, a disagreement is a failed download:
+          // never let the bytes reach the checksum as a mystery
+          // mismatch, and never install them.
           const declaredHeader = response.headers.get('content-length')
           const declaredLength = declaredHeader === null ? null : Number(declaredHeader)
           if (
             declaredLength !== null &&
             Number.isFinite(declaredLength) &&
-            declaredLength !== bytes.byteLength
+            declaredLength !== streamed.bytes
           ) {
             downloadFailure = {
-              detail: `the download arrived with the wrong size (expected ${declaredLength} bytes, got ${bytes.byteLength})`,
+              detail: `the download arrived with the wrong size (expected ${declaredLength} bytes, got ${streamed.bytes})`,
               message:
                 `Could not download the audio engine: expected ${declaredLength} bytes ` +
-                `but received ${bytes.byteLength}.`,
+                `but received ${streamed.bytes}.`,
             }
-          } else {
-            await writeFile(archivePath, bytes)
           }
         }
       } catch (error) {
@@ -221,7 +314,7 @@ const main = async () => {
       }
 
       console.log('Checking the download is exactly the pinned build…')
-      const actualSha256 = (await sha256OfFile(archivePath)).toLowerCase()
+      const actualSha256 = streamed.sha256.toLowerCase()
       if (actualSha256 === expectedSha256) {
         verified = true
         console.log('Checksum verified.')
@@ -297,33 +390,73 @@ const main = async () => {
     }
     const licenseSource = await findByName(extractDir, 'GPLv3.txt')
 
-    await mkdir(targetDir, { recursive: true })
-    await copyFile(ffmpegSource, ffmpegTarget)
-    await copyFile(ffprobeSource, ffprobeTarget)
-    await chmod(ffmpegTarget, 0o755)
-    await chmod(ffprobeTarget, 0o755)
-    if (licenseSource) {
-      // The full GPL-3.0 text ships inside the tarball; keep it beside the binaries.
-      await copyFile(licenseSource, path.join(targetDir, 'GPLv3.txt'))
-    } else {
-      console.log('Note: no GPLv3.txt was found in the download, so no license file was copied.')
+    // Per-binary verification (A05): each extracted binary must match
+    // its own pinned checksum when a pin is known. The archive checksum
+    // alone cannot catch a manifest whose archive and binaries disagree.
+    for (const [binary, source] of [
+      ['ffmpeg', ffmpegSource],
+      ['ffprobe', ffprobeSource],
+    ]) {
+      if (!binaryPins[binary]) continue
+      const actual = (await sha256OfFile(source)).toLowerCase()
+      if (actual !== binaryPins[binary]) {
+        fail(
+          'FFMPEG_BUNDLE_BINARY_MISMATCH',
+          `The extracted ${binary} does not match its pinned checksum, so nothing was installed. ` +
+            `Expected ${binaryPins[binary]}, got ${actual}.`,
+        )
+      }
     }
 
-    console.log('Checking the installed audio engine runs…')
-    const installedVersion = await binaryVersion(ffmpegTarget)
-    const filters = await binaryFilters(ffmpegTarget)
+    console.log('Checking the downloaded audio engine runs…')
+    const downloadedVersion = await binaryVersion(ffmpegSource)
+    const downloadedProbeVersion = await binaryVersion(ffprobeSource)
+    const filters = await binaryFilters(ffmpegSource)
     const missingFilters = ['loudnorm', 'subtitles'].filter((name) => !filters.includes(name))
-    if (!isPinnedVersion(installedVersion, pinnedVersion) || missingFilters.length > 0) {
-      await rm(ffmpegTarget, { force: true })
-      await rm(ffprobeTarget, { force: true })
+    if (
+      !isPinnedVersion(downloadedVersion, pinnedVersion) ||
+      !isPinnedVersion(downloadedProbeVersion, pinnedVersion) ||
+      missingFilters.length > 0
+    ) {
       fail(
         'FFMPEG_BUNDLE_VERIFY_FAILED',
-        !isPinnedVersion(installedVersion, pinnedVersion)
-          ? `The installed ffmpeg reported version ${installedVersion ?? 'none'} instead of the pinned ${pinnedVersion}, so it was removed.`
-          : `The installed ffmpeg is missing required filters (${missingFilters.join(', ')}), so it was removed.`,
+        !isPinnedVersion(downloadedVersion, pinnedVersion)
+          ? `The downloaded ffmpeg reported version ${downloadedVersion ?? 'none'} instead of the pinned ${pinnedVersion}, so nothing was installed.`
+          : !isPinnedVersion(downloadedProbeVersion, pinnedVersion)
+            ? `The downloaded ffprobe reported version ${downloadedProbeVersion ?? 'none'} instead of the pinned ${pinnedVersion}, so nothing was installed.`
+            : `The downloaded ffmpeg is missing required filters (${missingFilters.join(', ')}), so nothing was installed.`,
       )
     }
-    console.log(`Audio engine ready: ffmpeg ${installedVersion} installed in ${targetDir}.`)
+
+    // Atomic activation: stage the verified files beside the targets
+    // and rename them into place — a rename within one directory is
+    // atomic, so an interrupted install leaves the old binary or the
+    // new one, never a half-copied file.
+    await mkdir(targetDir, { recursive: true })
+    const stagingDir = path.join(targetDir, `.staging-${process.pid}`)
+    await rm(stagingDir, { recursive: true, force: true })
+    await mkdir(stagingDir, { recursive: true })
+    try {
+      await copyFile(ffmpegSource, path.join(stagingDir, 'ffmpeg'))
+      await copyFile(ffprobeSource, path.join(stagingDir, 'ffprobe'))
+      await chmod(path.join(stagingDir, 'ffmpeg'), 0o755)
+      await chmod(path.join(stagingDir, 'ffprobe'), 0o755)
+      if (licenseSource) {
+        // The full GPL-3.0 text ships inside the tarball; keep it beside the binaries.
+        await copyFile(licenseSource, path.join(stagingDir, 'GPLv3.txt'))
+      }
+      await rename(path.join(stagingDir, 'ffmpeg'), ffmpegTarget)
+      await rename(path.join(stagingDir, 'ffprobe'), ffprobeTarget)
+      if (licenseSource) {
+        await rename(path.join(stagingDir, 'GPLv3.txt'), path.join(targetDir, 'GPLv3.txt'))
+      } else {
+        console.log('Note: no GPLv3.txt was found in the download, so no license file was copied.')
+      }
+    } finally {
+      await rm(stagingDir, { recursive: true, force: true })
+    }
+
+    console.log(`Audio engine ready: ffmpeg ${downloadedVersion} installed in ${targetDir}.`)
   } finally {
     await rm(tmpDir, { recursive: true, force: true })
   }

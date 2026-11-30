@@ -21,6 +21,21 @@ export function verifyRelease(): void {
     runStage(stage, () => {
       execFileSync(process.execPath, [npmCli, 'run', script], { env, stdio: 'inherit' })
     })
+  // Informational stages produce a report artifact and NEVER gate:
+  // their content depends on the outside world (e.g. newly published
+  // advisories), so failing the release on them would make the gate
+  // non-deterministic. The stage logs loudly and the artifact (or its
+  // absence) is the evidence.
+  const runInformational = (stage: string, script: string) => {
+    console.log(`\n==> verify:release [${stage}] (informational — never gates)`)
+    try {
+      execFileSync(process.execPath, [npmCli, 'run', script], { stdio: 'inherit' })
+    } catch (error) {
+      console.error(
+        `WARN: verify:release [${stage}] did not complete (${error instanceof Error ? error.message : String(error)}); continuing.`,
+      )
+    }
+  }
 
   runNpm('fresh migration acceptance', 'test:migrations:fresh')
   runNpm('fixture seed', 'db:seed', { ...process.env, ALLOW_FIXTURE_SEED: 'true' })
@@ -34,6 +49,8 @@ export function verifyRelease(): void {
   runNpm('integration', 'test:integration', integrationEnv)
   runNpm('production build', 'build')
   runNpm('production boot, health, and persistence smoke', 'test:smoke')
+  runNpm('browser journeys', 'test:browser:gate')
+  runInformational('dependency audit report', 'report:audit')
 }
 
 if (process.argv[1]?.endsWith('verify-release.ts')) {
