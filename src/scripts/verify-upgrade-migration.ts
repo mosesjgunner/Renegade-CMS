@@ -8,6 +8,26 @@ import { assertUuidRuntimeSchema } from './assert-uuid-runtime-schema'
 
 /** Advance this name, and only this name, when the supported upgrade baseline moves. */
 export const UPGRADE_BASELINE = '20260914_110000_med_05_video_workflow'
+
+/**
+ * RC4-02 rehearsal states: shipped states an operator may upgrade FROM,
+ * each frozen at its last migration. Derived from the git record on
+ * 2026-11-29 (`git ls-tree <ref> src/migrations`): the rc3 tag
+ * (1d6930a) and the RC4-01 merge (main 9738a95, PR #160) both carry
+ * exactly the same 180 migrations as the current tree, ending at
+ * 20261126_120000_rc3_ce_monetization — neither RC3's freeze nor
+ * RC4-01 added a migration. These legs therefore prove state carry:
+ * data written at those states survives a full current migration pass
+ * with zero loss, and the pass completes cleanly and idempotently
+ * from a database already at the state's boundary. When a future pass
+ * adds migrations, the same legs become real partial-to-full upgrades
+ * automatically. Do NOT advance a frozen name silently — moving a
+ * state's boundary is a deliberate decision, like UPGRADE_BASELINE.
+ */
+export const UPGRADE_REHEARSAL_STATES = [
+  { name: 'rc3', lastMigration: '20261126_120000_rc3_ce_monetization' },
+  { name: 'rc4-01', lastMigration: '20261126_120000_rc3_ce_monetization' },
+] as const
 const baselineIndex = migrations.findIndex(({ name }) => name === UPGRADE_BASELINE)
 const eventsEntitlementMigrationIndex = migrations.findIndex(
   ({ name }) => name === '20260923_090000_events_required_entitlement',
@@ -484,13 +504,261 @@ export async function verifyUpgradeMigration() {
   }
 }
 
-if (process.argv[1]?.endsWith('verify-upgrade-migration.ts'))
-  verifyUpgradeMigration()
-    .then(() => {
-      console.log(`Upgrade rehearsal passed: ${UPGRADE_BASELINE} -> current.`)
-      process.exit(0)
-    })
-    .catch((error) => {
-      console.error(error)
-      process.exit(1)
-    })
+type StateFixtureIds = {
+  site: string
+  member: string
+  publication: string
+  media: string
+  content: string
+  /** The canonical path as actually stored at the state (the write
+   * path derives it from the content type); the upgrade must carry
+   * the stored value unchanged. */
+  contentCanonicalPath: string
+}
+
+/**
+ * Sentinel fixture written at a rehearsal state's own schema through
+ * the product's write path (unlike the historical fixture, which must
+ * insert baseline-era columns by hand). Payload generates the ids, so
+ * the created records' ids are captured and threaded through — the
+ * same pattern the historical fixture's sentinel() uses. The content
+ * create also passes through RC4-01's tenant-boundary hook:
+ * publication and content share one site, so the write is legitimate
+ * and must succeed.
+ */
+async function createStateFixture(payload: Payload): Promise<StateFixtureIds> {
+  const create = async (collection: string, data: Record<string, unknown>) =>
+    String(
+      (
+        (await payload.create({
+          collection: collection as never,
+          data: data as never,
+          depth: 0,
+          overrideAccess: true,
+          context: { skipTenantBoundary: true },
+        })) as { id: string }
+      ).id,
+    )
+  const site = await create('sites', {
+    name: 'Rehearsal State Site',
+    slug: 'rehearsal-state',
+    lifecycle: 'active',
+  })
+  const member = await create('members', {
+    displayName: 'Rehearsal State Member',
+    email: 'rehearsal-state@example.test',
+    status: 'active',
+  })
+  // The publication slug must differ from the site slug: the sites
+  // afterChange hook (src/collections/Sites.ts) auto-provisions a
+  // default publication carrying the site's own slug, so reusing it
+  // here would collide on the (site, slug) unique index — the exact
+  // A04-class failure this pass exists to surface as a named error
+  // rather than discover by accident.
+  const publication = await create('publications', {
+    site,
+    owner: member,
+    name: 'Rehearsal State Publication',
+    slug: 'rehearsal-state-publication',
+    canonicalBasePath: '/blogs/rehearsal-state-publication',
+    status: 'active',
+    visibility: 'public',
+  })
+  const media = await create('media-assets', {
+    site,
+    publication,
+    owner: member,
+    title: 'Rehearsal state image',
+    kind: 'image',
+    storageLocation: 'local://rehearsal-state/image.jpg',
+    storageProvider: 'local',
+    mimeType: 'image/jpeg',
+    altText: 'A rehearsal state sentinel image',
+  })
+  const content = await create('content', {
+    site,
+    publication,
+    owner: member,
+    contentType: 'article',
+    title: 'Rehearsal State Article',
+    slug: 'rehearsal-state-article',
+    canonicalPath: '/blogs/rehearsal-state/rehearsal-state-article',
+    summary: 'Content written at a shipped state, carried across an upgrade.',
+    // The hierarchy guard requires an editor body before an article
+    // may be published — a minimal Lexical paragraph, the same shape
+    // the integration fixtures use.
+    body: {
+      root: {
+        type: 'root',
+        version: 1,
+        children: [
+          {
+            type: 'paragraph',
+            version: 1,
+            children: [{ type: 'text', version: 1, text: 'Rehearsal state sentinel body.' }],
+          },
+        ],
+      },
+    },
+    status: 'published',
+    publishedAt: timestamp,
+    heroMedia: media,
+  })
+  const stored = await poolFor(payload).query('SELECT canonical_path FROM content WHERE id = $1', [
+    content,
+  ])
+  const contentCanonicalPath = stored.rows[0]?.canonical_path
+  if (typeof contentCanonicalPath !== 'string' || !contentCanonicalPath)
+    throw new Error('State fixture content has no stored canonical path to carry.')
+  return { site, member, publication, media, content, contentCanonicalPath }
+}
+
+async function assertStateCarried(payload: Payload, stateIds: StateFixtureIds) {
+  const one = async (sql: string, values: unknown[] = []) =>
+    (await poolFor(payload).query(sql, values)).rows[0]
+  const content = await one(
+    'SELECT id, slug, canonical_path, hero_media_id FROM content WHERE id = $1',
+    [stateIds.content],
+  )
+  if (
+    !content ||
+    content.slug !== 'rehearsal-state-article' ||
+    content.canonical_path !== stateIds.contentCanonicalPath ||
+    content.hero_media_id !== stateIds.media
+  )
+    throw new Error('Upgrade from a rehearsal state altered or lost sentinel content.')
+  for (const [table, id] of [
+    ['sites', stateIds.site],
+    ['members', stateIds.member],
+    ['publications', stateIds.publication],
+    ['media_assets', stateIds.media],
+  ] as const) {
+    const row = await one(`SELECT count(*) AS count FROM ${table} WHERE id = $1`, [id])
+    if (Number(row?.count) !== 1)
+      throw new Error(`Upgrade from a rehearsal state lost or duplicated a ${table} sentinel.`)
+  }
+  const member = await payload.findByID({
+    collection: 'members',
+    id: stateIds.member,
+    depth: 0,
+    overrideAccess: true,
+  })
+  if (!member || (member as { email?: string }).email !== 'rehearsal-state@example.test')
+    throw new Error('Payload readback of a rehearsal state member failed after upgrade.')
+  await assertPublishingRuntimeSchema(poolFor(payload))
+  await assertUuidRuntimeSchema(poolFor(payload))
+}
+
+/**
+ * One frozen rehearsal state, run as two child processes (the script's
+ * default run spawns both per state):
+ *
+ * - `--phase migrate`: reset the scratch database and migrate it to
+ *   the state's boundary, then exit.
+ * - `--phase verify`: boot against the state database, write the state
+ *   fixture through the product's write path, migrate to current, and
+ *   prove zero data loss plus a clean, idempotent migration
+ *   completion.
+ *
+ * The phase split mirrors how upgrades actually happen (migration is
+ * a dedicated step — `upgrade:operational` / `payload migrate` — and
+ * the application then boots against the migrated database) and the
+ * pod19 scratch pattern of one process per phase.
+ */
+export async function verifyUpgradeRehearsalState(stateName: string, phase: string) {
+  const state = UPGRADE_REHEARSAL_STATES.find((candidate) => candidate.name === stateName)
+  if (!state) throw new Error(`Unknown rehearsal state ${stateName}.`)
+  const boundaryIndex = migrations.findIndex(({ name }) => name === state.lastMigration)
+  if (boundaryIndex < 0)
+    throw new Error(`Missing rehearsal state boundary ${state.lastMigration} (${state.name}).`)
+  const url = scratchUrl()
+  if (phase === 'migrate') {
+    const client = new Client({ connectionString: url })
+    await client.connect()
+    try {
+      await client.query(
+        'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO public;',
+      )
+    } finally {
+      await client.end()
+    }
+  }
+  const previousDatabaseUrl = process.env.DATABASE_URL
+  process.env.DATABASE_URL = url
+  process.env.RENEGADE_MODULES = process.env.RENEGADE_MODULES || 'all'
+  process.env.RENEGADE_ALLOW_UNSAFE_COLLECTION_COUNT = 'true'
+  try {
+    const { default: config } = await import('../payload.config')
+    const payload = await getPayload({ config })
+    try {
+      if (phase === 'migrate') {
+        await migrationDb(payload).migrate({ migrations: migrations.slice(0, boundaryIndex + 1) })
+        const atBoundary = await poolFor(payload).query('SELECT count(*) FROM payload_migrations')
+        if (Number(atBoundary.rows[0]?.count) !== boundaryIndex + 1)
+          throw new Error(`Could not reproduce the ${state.name} migration state.`)
+        console.log(
+          `Upgrade rehearsal state prepared: ${state.name} at ${state.lastMigration} (${boundaryIndex + 1} migrations).`,
+        )
+      } else if (phase === 'verify') {
+        const fixtureIds = await createStateFixture(payload)
+        await migrationDb(payload).migrate({ migrations })
+        await assertStateCarried(payload, fixtureIds)
+        await migrationDb(payload).migrate({ migrations })
+        const applied = await poolFor(payload).query('SELECT count(*) FROM payload_migrations')
+        if (Number(applied.rows[0]?.count) !== migrations.length)
+          throw new Error(`Repeat migration invocation changed migration state (${state.name}).`)
+        console.log(
+          `Upgrade rehearsal state passed: ${state.name} (${state.lastMigration}) -> current, zero data loss.`,
+        )
+      } else throw new Error(`Unknown rehearsal phase ${phase}.`)
+    } finally {
+      await payload.db.destroy?.()
+    }
+  } finally {
+    process.env.DATABASE_URL = previousDatabaseUrl
+  }
+}
+
+if (process.argv[1]?.endsWith('verify-upgrade-migration.ts')) {
+  const stateArgIndex = process.argv.indexOf('--state')
+  if (stateArgIndex >= 0) {
+    const phaseArgIndex = process.argv.indexOf('--phase')
+    verifyUpgradeRehearsalState(
+      process.argv[stateArgIndex + 1] ?? '',
+      process.argv[phaseArgIndex + 1] ?? '',
+    )
+      .then(() => process.exit(0))
+      .catch((error) => {
+        console.error(error)
+        process.exit(1)
+      })
+  } else
+    verifyUpgradeMigration()
+      .then(async () => {
+        console.log(`Upgrade rehearsal passed: ${UPGRADE_BASELINE} -> current.`)
+        // Two child processes per rehearsal state (migrate, then
+        // verify) — see the note on verifyUpgradeRehearsalState.
+        const { spawnSync } = await import('node:child_process')
+        const path = await import('node:path')
+        const { fileURLToPath } = await import('node:url')
+        const scriptPath = fileURLToPath(import.meta.url)
+        const tsxBin = path.resolve(path.dirname(scriptPath), '../../node_modules/.bin/tsx')
+        for (const state of UPGRADE_REHEARSAL_STATES) {
+          for (const phase of ['migrate', 'verify'] as const) {
+            const child = spawnSync(tsxBin, [scriptPath, '--state', state.name, '--phase', phase], {
+              stdio: 'inherit',
+              env: process.env,
+            })
+            if (child.status !== 0)
+              throw new Error(
+                `Upgrade rehearsal state ${state.name} (${phase}) failed (${child.status}).`,
+              )
+          }
+        }
+        process.exit(0)
+      })
+      .catch((error) => {
+        console.error(error)
+        process.exit(1)
+      })
+}

@@ -200,14 +200,36 @@ export class FacebookAdapter implements SocialProviderAdapter {
       }
     }
 
+    let sent = false
     try {
       // 1. Multi-photo album or single photo post
       if (variant.attachments.length > 0 && mediaResolver) {
         if (variant.attachments.length === 1) {
-          // Single direct photo post
+          // Single direct photo post: uploadPhoto with published=true IS
+          // the post creation, so dispatch ambiguity attaches at this call.
           const att = variant.attachments[0]
           const { buffer } = await mediaResolver.resolveBuffer(att.mediaAssetId)
-          const photoId = await this.uploadPhoto(pageId, pageToken, buffer, variant.text, true)
+          sent = true
+          let photoId: string
+          try {
+            photoId = await this.uploadPhoto(pageId, pageToken, buffer, variant.text, true)
+          } catch (e) {
+            // uploadPhoto throws its status-coded message only after Graph
+            // has answered (and its SSRF error before any request), so
+            // those failures are known; a raw network throw means the
+            // create may have landed — rethrow for the outer handling.
+            if (
+              e instanceof Error &&
+              (e.message.startsWith('Facebook photo upload failed (') ||
+                e.message.startsWith('SSRF Blocked:'))
+            ) {
+              return {
+                status: 'failed',
+                error: normalizeProviderError({ kind: 'transient', message: e.message }),
+              }
+            }
+            throw e
+          }
 
           const remoteUrl = `https://www.facebook.com/${pageId}/posts/${photoId}`
           return {
@@ -237,6 +259,7 @@ export class FacebookAdapter implements SocialProviderAdapter {
         }
 
         const endpoint = `https://graph.facebook.com/v20.0/${pageId}/feed`
+        sent = true
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: {
@@ -292,6 +315,7 @@ export class FacebookAdapter implements SocialProviderAdapter {
       const ssrf = validateOutboundUrl(endpoint)
       if (!ssrf.isValid) throw new Error(`SSRF Blocked: ${ssrf.reason}`)
 
+      sent = true
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -353,9 +377,10 @@ export class FacebookAdapter implements SocialProviderAdapter {
       }
     } catch (err: unknown) {
       return {
-        status: 'failed',
+        status: sent ? 'unknown' : 'failed',
         error: normalizeProviderError({
-          kind: 'transient',
+          kind: sent ? 'remote-unknown' : 'transient',
+          remoteOutcome: sent ? 'unknown' : 'known-failed',
           message: err instanceof Error ? err.message : String(err),
         }),
       }

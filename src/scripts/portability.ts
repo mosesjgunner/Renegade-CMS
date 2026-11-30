@@ -11,8 +11,10 @@ import {
 } from '../modules/portability/contracts'
 import {
   importPortableManifest,
+  preflightPortableManifest,
   assertPortableSiteBoundary,
   type PortabilityCheckpoint,
+  type PortableStore,
 } from '../modules/portability/workflow'
 import { mediaStorage } from '../modules/media/storage'
 import { loadConfig } from '../modules/core/config'
@@ -24,9 +26,9 @@ const command = args[0],
   file = value('--file'),
   key = value('--key'),
   siteId = value(command === 'export' ? '--site-id' : '--target-site-id')
-if (!['export', 'import'].includes(command ?? '') || !file || !key)
+if (!['export', 'import', 'preflight'].includes(command ?? '') || !file || !key)
   throw new Error(
-    'Usage: portability <export|import> --file <archive.json> --key <64-hex-character-key> [--apply] [--checkpoint <file>]',
+    'Usage: portability <export|import|preflight> --file <archive.json> --key <64-hex-character-key> [--apply] [--checkpoint <file>]',
   )
 if (!/^[a-fA-F0-9]{64}$/.test(key))
   throw new Error('--key must be a separately-held 32-byte hex key.')
@@ -241,149 +243,188 @@ if (command === 'export') {
         overrideAccess: true,
       })
       .catch(() => null)) as (Record<string, unknown> & { id: unknown }) | null
-  const report = await importPortableManifest(
-    remapped,
-    {
-      read: async (collection, id) =>
-        collection === 'site-settings' ? null : ((await findImported(collection, id)) as never),
-      write: async (collection, id, data) => {
-        if (collection === 'site-settings') {
-          await payload.updateGlobal({ slug: 'site-settings', data, overrideAccess: true })
-          return 'updated'
-        }
-        let existing = await findImported(collection, id)
-        if (existing && existing.site != null && String(existing.site) !== siteId)
-          throw new Error(`ID conflict: ${collection}/${id} belongs to another site.`)
-        if (collection === 'media-assets') {
-          const media = manifest.media.find((entry) => entry.id === id)
-          if (!media?.objectData)
-            throw new Error(`Media payload is missing for media-assets/${id}.`)
-          const originalLocation = String(data.storageLocation ?? '')
-          const filename = originalLocation.split('/').pop()
-          if (!filename)
-            throw new Error(`Media storage location is invalid for media-assets/${id}.`)
-          const location = `${siteId}/${filename}`
-          await storage.put(
-            location,
-            Buffer.from(media.objectData, 'base64'),
-            media.mimeType ?? 'application/octet-stream',
-          )
-          data = { ...data, storageLocation: location, storageProvider: storage.provider }
-        }
-        const remappedData = severUnresolvableReferences(
-          collection,
-          remapReferences(
-            severForeignReferences(collection, data),
-            `${collection}/${id}`,
-          ) as Record<string, unknown>,
+  const payloadStore: PortableStore = {
+    read: async (collection, id) =>
+      collection === 'site-settings' ? null : ((await findImported(collection, id)) as never),
+    write: async (collection, id, data) => {
+      if (collection === 'site-settings') {
+        await payload.updateGlobal({ slug: 'site-settings', data, overrideAccess: true })
+        return 'updated'
+      }
+      let existing = await findImported(collection, id)
+      if (existing && existing.site != null && String(existing.site) !== siteId)
+        throw new Error(`ID conflict: ${collection}/${id} belongs to another site.`)
+      if (collection === 'media-assets') {
+        const media = manifest.media.find((entry) => entry.id === id)
+        if (!media?.objectData) throw new Error(`Media payload is missing for media-assets/${id}.`)
+        const originalLocation = String(data.storageLocation ?? '')
+        const filename = originalLocation.split('/').pop()
+        if (!filename) throw new Error(`Media storage location is invalid for media-assets/${id}.`)
+        const location = `${siteId}/${filename}`
+        await storage.put(
+          location,
+          Buffer.from(media.objectData, 'base64'),
+          media.mimeType ?? 'application/octet-stream',
         )
-        if ((collection === 'albums' || collection === 'creator-projects') && data.portfolioDraft) {
-          const pointers = Object.fromEntries(
-            ['portfolioDraft', 'portfolioPublished', 'visibility']
-              .filter((field) => data[field] !== undefined)
-              .map((field) => [field, data[field]]),
-          )
-          deferredPointers.set(`${collection}/${id}`, pointers)
-          delete remappedData.portfolioDraft
-          delete remappedData.portfolioPublished
-          if (collection === 'albums') remappedData.visibility = 'private'
-        }
-        if (collection === 'article-family-content') {
-          const pointers: Record<string, unknown> = {}
-          for (const field of ['currentRevision', 'latestPublishedRevision']) {
-            if (typeof remappedData[field] === 'string') {
-              pointers[field] = remappedData[field]
-              remappedData[field] = null
-            }
-          }
-          if (Object.keys(pointers).length) deferredPointers.set(`${collection}/${id}`, pointers)
-        }
-        if (!existing && collection === 'revision-records') {
-          // The auto-provisioned article family already owns a revision at
-          // each sequence (unique on article+sequence); the exported revision
-          // adopts that row instead of colliding with it.
-          const articleRef = remappedData.article
-          const sequence = remappedData.sequence
-          if (typeof articleRef === 'string' && typeof sequence === 'number') {
-            const found = await payload.find({
-              collection: 'revision-records',
-              where: {
-                article: { equals: articleRef },
-                sequence: { equals: sequence },
-              },
-              limit: 1,
-              depth: 0,
-              overrideAccess: true,
-            })
-            existing = (found.docs[0] as unknown as typeof existing) ?? null
+        data = { ...data, storageLocation: location, storageProvider: storage.provider }
+      }
+      const remappedData = severUnresolvableReferences(
+        collection,
+        remapReferences(severForeignReferences(collection, data), `${collection}/${id}`) as Record<
+          string,
+          unknown
+        >,
+      )
+      if ((collection === 'albums' || collection === 'creator-projects') && data.portfolioDraft) {
+        const pointers = Object.fromEntries(
+          ['portfolioDraft', 'portfolioPublished', 'visibility']
+            .filter((field) => data[field] !== undefined)
+            .map((field) => [field, data[field]]),
+        )
+        deferredPointers.set(`${collection}/${id}`, pointers)
+        delete remappedData.portfolioDraft
+        delete remappedData.portfolioPublished
+        if (collection === 'albums') remappedData.visibility = 'private'
+      }
+      if (collection === 'article-family-content') {
+        const pointers: Record<string, unknown> = {}
+        for (const field of ['currentRevision', 'latestPublishedRevision']) {
+          if (typeof remappedData[field] === 'string') {
+            pointers[field] = remappedData[field]
+            remappedData[field] = null
           }
         }
-        if (!existing && collection === 'article-family-content') {
-          // Creating a published content record auto-provisions its article
-          // family (unique on the content relation). The exported family row
-          // must adopt that provisioned row, not collide with it.
-          const contentRef = remappedData.content
-          if (typeof contentRef === 'string') {
-            const found = await payload.find({
-              collection: 'article-family-content',
-              where: { content: { equals: contentRef } },
-              limit: 1,
-              depth: 0,
-              overrideAccess: true,
-            })
-            existing = (found.docs[0] as unknown as typeof existing) ?? null
-          }
-        }
-        if (existing) {
-          const updatedDoc = (await portabilityPayload.update({
-            collection,
-            id: String(existing.id),
-            data: remappedData,
-            overrideAccess: true,
-          })) as { id: unknown }
-          idMap.set(id, String(updatedDoc.id))
-          return 'updated'
-        }
-        const createdDoc = (await portabilityPayload.create({
-          collection,
-          // The id is passed for collections whose adapter honors it; where
-          // the adapter assigns its own id, idMap records the actual one.
-          data: { id, ...remappedData },
-          overrideAccess: true,
-        })) as { id: unknown }
-        idMap.set(id, String(createdDoc.id))
-        return 'created'
-      },
-      reconcileMedia: async () => undefined,
-      repairRelationships: async () => {
-        for (const [ownerKey, pointers] of deferredPointers) {
-          const separator = ownerKey.indexOf('/')
-          const collection = ownerKey.slice(0, separator),
-            sourceRecordId = ownerKey.slice(separator + 1),
-            actualId = idMap.get(sourceRecordId)
-          if (!actualId) continue
-          await portabilityPayload.update({
-            collection,
-            id: actualId,
-            data: remapReferences(pointers, ownerKey) as Record<string, unknown>,
+        if (Object.keys(pointers).length) deferredPointers.set(`${collection}/${id}`, pointers)
+      }
+      if (!existing && collection === 'revision-records') {
+        // The auto-provisioned article family already owns a revision at
+        // each sequence (unique on article+sequence); the exported revision
+        // adopts that row instead of colliding with it.
+        const articleRef = remappedData.article
+        const sequence = remappedData.sequence
+        if (typeof articleRef === 'string' && typeof sequence === 'number') {
+          const found = await payload.find({
+            collection: 'revision-records',
+            where: {
+              article: { equals: articleRef },
+              sequence: { equals: sequence },
+            },
+            limit: 1,
+            depth: 0,
             overrideAccess: true,
           })
-          repairedSources.add(ownerKey)
+          existing = (found.docs[0] as unknown as typeof existing) ?? null
         }
-        return repairedSources.size
-      },
+      }
+      if (!existing && collection === 'article-family-content') {
+        // Creating a published content record auto-provisions its article
+        // family (unique on the content relation). The exported family row
+        // must adopt that provisioned row, not collide with it.
+        const contentRef = remappedData.content
+        if (typeof contentRef === 'string') {
+          const found = await payload.find({
+            collection: 'article-family-content',
+            where: { content: { equals: contentRef } },
+            limit: 1,
+            depth: 0,
+            overrideAccess: true,
+          })
+          existing = (found.docs[0] as unknown as typeof existing) ?? null
+        }
+      }
+      if (existing) {
+        const updatedDoc = (await portabilityPayload.update({
+          collection,
+          id: String(existing.id),
+          data: remappedData,
+          overrideAccess: true,
+        })) as { id: unknown }
+        idMap.set(id, String(updatedDoc.id))
+        return 'updated'
+      }
+      const createdDoc = (await portabilityPayload.create({
+        collection,
+        // The id is passed for collections whose adapter honors it; where
+        // the adapter assigns its own id, idMap records the actual one.
+        data: { id, ...remappedData },
+        overrideAccess: true,
+      })) as { id: unknown }
+      idMap.set(id, String(createdDoc.id))
+      return 'created'
     },
-    {
+    reconcileMedia: async () => undefined,
+    repairRelationships: async () => {
+      for (const [ownerKey, pointers] of deferredPointers) {
+        const separator = ownerKey.indexOf('/')
+        const collection = ownerKey.slice(0, separator),
+          sourceRecordId = ownerKey.slice(separator + 1),
+          actualId = idMap.get(sourceRecordId)
+        if (!actualId) continue
+        await portabilityPayload.update({
+          collection,
+          id: actualId,
+          data: remapReferences(pointers, ownerKey) as Record<string, unknown>,
+          overrideAccess: true,
+        })
+        repairedSources.add(ownerKey)
+      }
+      return repairedSources.size
+    },
+    // RC4-02 (A04) preflight probe: existing target rows for one
+    // collection, site-scoped where the collection carries a site.
+    // Read-only; used to classify collisions before any write.
+    list: async (collection) => {
+      if (collection === 'site-settings') return []
+      const collectionConfig = (
+        payload.collections as unknown as Record<
+          string,
+          { config?: { flattenedFields?: Array<Record<string, unknown>> } }
+        >
+      )[collection]?.config
+      if (!collectionConfig) return []
+      const hasSite = (collectionConfig.flattenedFields ?? []).some(
+        (field) => field.name === 'site',
+      )
+      const found = await payload.find({
+        collection: collection as never,
+        ...(hasSite ? { where: { site: { equals: siteId } } } : {}),
+        depth: 0,
+        pagination: false,
+        limit: 0,
+        overrideAccess: true,
+      })
+      return found.docs.map((doc) => {
+        const data = doc as unknown as Record<string, unknown> & { id: unknown }
+        return { id: String(data.id), data }
+      })
+    },
+  }
+  if (command === 'preflight') {
+    // Dry-run report only: classify collisions against the target site
+    // and write nothing (no checkpoint either).
+    const preflight = await preflightPortableManifest(remapped, payloadStore)
+    console.log(
+      JSON.stringify(
+        { state: 'preflight', targetSiteId: siteId, dryRun: true, preflight },
+        null,
+        2,
+      ),
+    )
+  } else {
+    // A live (or --apply-less dry-run) import runs the same preflight
+    // inside importPortableManifest and attaches its findings to the
+    // report printed below.
+    const report = await importPortableManifest(remapped, payloadStore, {
       dryRun: !has('--apply'),
       checkpoint,
       runId: value('--run-id') ?? `portable-${manifest.createdAt}`,
-    },
-  )
-  await writeFile(checkpointFile, `${JSON.stringify(report.checkpoint, null, 2)}\n`, {
-    mode: 0o600,
-  })
-  console.log(JSON.stringify({ ...report, checkpointFile }, null, 2))
-  if (report.failedRows.length || report.validationErrors.length) process.exitCode = 1
+    })
+    await writeFile(checkpointFile, `${JSON.stringify(report.checkpoint, null, 2)}\n`, {
+      mode: 0o600,
+    })
+    console.log(JSON.stringify({ ...report, checkpointFile }, null, 2))
+    if (report.failedRows.length || report.validationErrors.length) process.exitCode = 1
+  }
 }
 
 await payload.db.destroy?.()

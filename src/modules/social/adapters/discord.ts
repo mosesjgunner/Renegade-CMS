@@ -235,6 +235,7 @@ export class DiscordAdapter implements SocialProviderAdapter {
 
     const settings = (variant.platformSettings || {}) as DiscordPlatformSettings
 
+    let sent = false
     try {
       const attachments = variant.attachments
       let res: Response
@@ -261,6 +262,7 @@ export class DiscordAdapter implements SocialProviderAdapter {
       }
 
       if (attachments.length === 0) {
+        sent = true
         res = await socialFetch(destination.url, {
           method: 'POST',
           headers: {
@@ -282,6 +284,7 @@ export class DiscordAdapter implements SocialProviderAdapter {
           }
         }
 
+        sent = true
         res = await socialFetch(destination.url, {
           method: 'POST',
           headers: { ...destination.headers },
@@ -350,9 +353,10 @@ export class DiscordAdapter implements SocialProviderAdapter {
     } catch (err: unknown) {
       const msg = sanitizeSocialLog(err instanceof Error ? err.message : String(err))
       return {
-        status: 'failed',
+        status: sent ? 'unknown' : 'failed',
         error: normalizeProviderError({
-          kind: 'transient',
+          kind: sent ? 'remote-unknown' : 'transient',
+          remoteOutcome: sent ? 'unknown' : 'known-failed',
           message: `Discord dispatch failed: ${msg}`,
         }),
       }

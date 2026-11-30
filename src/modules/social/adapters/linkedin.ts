@@ -195,6 +195,7 @@ export class LinkedInAdapter implements SocialProviderAdapter {
       }
     }
 
+    let sent = false
     try {
       // 1. Handle media attachments
       let contentObj: Record<string, unknown> | undefined
@@ -257,6 +258,7 @@ export class LinkedInAdapter implements SocialProviderAdapter {
       const ssrf = validateOutboundUrl(endpoint)
       if (!ssrf.isValid) throw new Error(`SSRF Blocked: ${ssrf.reason}`)
 
+      sent = true
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -339,9 +341,10 @@ export class LinkedInAdapter implements SocialProviderAdapter {
       }
     } catch (err: unknown) {
       return {
-        status: 'failed',
+        status: sent ? 'unknown' : 'failed',
         error: normalizeProviderError({
-          kind: 'transient',
+          kind: sent ? 'remote-unknown' : 'transient',
+          remoteOutcome: sent ? 'unknown' : 'known-failed',
           message: err instanceof Error ? err.message : String(err),
         }),
       }

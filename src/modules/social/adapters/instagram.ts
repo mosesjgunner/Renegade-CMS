@@ -215,6 +215,7 @@ export class InstagramAdapter implements SocialProviderAdapter {
       }
     }
 
+    let sent = false
     try {
       let finalContainerId: string
 
@@ -275,6 +276,7 @@ export class InstagramAdapter implements SocialProviderAdapter {
       const ssrf = validateOutboundUrl(publishEndpoint)
       if (!ssrf.isValid) throw new Error(`SSRF Blocked: ${ssrf.reason}`)
 
+      sent = true
       const pubRes = await fetch(publishEndpoint, {
         method: 'POST',
         headers: {
@@ -351,9 +353,10 @@ export class InstagramAdapter implements SocialProviderAdapter {
       }
     } catch (err: unknown) {
       return {
-        status: 'failed',
+        status: sent ? 'unknown' : 'failed',
         error: normalizeProviderError({
-          kind: 'transient',
+          kind: sent ? 'remote-unknown' : 'transient',
+          remoteOutcome: sent ? 'unknown' : 'known-failed',
           message: err instanceof Error ? err.message : String(err),
         }),
       }
