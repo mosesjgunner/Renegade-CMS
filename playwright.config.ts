@@ -35,6 +35,16 @@ const e2eEnv = {
 
 Object.assign(process.env, e2eEnv)
 
+// The standalone server under test is the production artifact and must
+// run with a pristine environment. In particular it must NOT inherit
+// the test runner's tsx loader (NODE_OPTIONS=--import=tsx, set by the
+// test:browser script so Playwright's ESM loader resolves the app
+// graph's extensionless package subpaths, e.g. next/link): tsx is not
+// part of the standalone tree, and the flag would kill the server at
+// startup with ERR_MODULE_NOT_FOUND.
+const webServerEnv = { ...process.env, ...e2eEnv }
+delete (webServerEnv as NodeJS.ProcessEnv).NODE_OPTIONS
+
 export default defineConfig({
   testDir: './tests/browser',
   globalSetup: './tests/browser/global-setup.ts',
@@ -50,7 +60,7 @@ export default defineConfig({
     url: 'http://localhost:3110/health/ready',
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { ...process.env, ...e2eEnv },
+    env: webServerEnv,
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 })

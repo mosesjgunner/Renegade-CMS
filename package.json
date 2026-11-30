@@ -29,7 +29,7 @@
     "typecheck": "node scripts/typecheck.mjs",
     "test": "vitest run tests/unit",
     "test:integration": "node scripts/run-integration.mjs",
-    "test:browser": "cross-env RENEGADE_MODULES=all RENEGADE_ALLOW_UNSAFE_COLLECTION_COUNT=true playwright test",
+    "test:browser": "cross-env NODE_OPTIONS=--import=tsx RENEGADE_MODULES=all RENEGADE_ALLOW_UNSAFE_COLLECTION_COUNT=true playwright test",
     "test:browser:gate": "tsx src/scripts/verify-browser.ts",
     "report:audit": "node scripts/generate-audit-report.mjs",
     "generate:sbom": "node scripts/generate-sbom.mjs",
