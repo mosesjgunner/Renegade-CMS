@@ -5,6 +5,7 @@ import { migrations } from '../migrations'
 import * as eventsEntitlementMigration from '../migrations/20260923_090000_events_required_entitlement'
 import { assertPublishingRuntimeSchema } from './assert-publishing-runtime-schema'
 import { assertUuidRuntimeSchema } from './assert-uuid-runtime-schema'
+import { resetPublicSchema } from './reset-public-schema'
 
 /** Advance this name, and only this name, when the supported upgrade baseline moves. */
 export const UPGRADE_BASELINE = '20260914_110000_med_05_video_workflow'
@@ -422,9 +423,7 @@ export async function verifyUpgradeMigration() {
     client = new Client({ connectionString: url })
   await client.connect()
   try {
-    await client.query(
-      'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO public;',
-    )
+    await resetPublicSchema(client)
   } finally {
     await client.end()
   }
@@ -676,9 +675,7 @@ export async function verifyUpgradeRehearsalState(stateName: string, phase: stri
     const client = new Client({ connectionString: url })
     await client.connect()
     try {
-      await client.query(
-        'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO public;',
-      )
+      await resetPublicSchema(client)
     } finally {
       await client.end()
     }

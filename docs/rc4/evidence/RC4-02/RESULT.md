@@ -285,3 +285,34 @@ evidence):
 
 `npm run check:rc4-ledger` passes with these updates (MD and
 CSV edited consistently; CRLF preserved in the CSV).
+
+## Round-2 note (added by RC4-03, 2026-11-30) — the §5 CI failure is diagnosed
+
+The owner read the failing step's log in the Actions UI (run on main
+after PR #161 merged). The bounded set named above is resolved: steps
+1–7 were innocent, and so were `npm ci` and the ffmpeg install. The
+failure was inside `verify:release` at the **upgrade migration
+acceptance** stage: the rc3 rehearsal state's migrate phase died at
+its opening `DROP SCHEMA IF EXISTS public CASCADE` with PostgreSQL
+SQLSTATE **53200 "out of shared memory"** (hint: increase
+max_locks_per_transaction; lock.c, LockAcquireExtended).
+
+Root cause, reproduced locally by RC4-03 against a stock-configured
+PostgreSQL (default max_locks_per_transaction=64): the baseline leg
+leaves the full product schema in the shared upgrade database —
+2,498 relations (378 tables, 2,089 indexes) plus 1,244 types — and
+the first state child's one-statement schema reset must lock
+essentially all of it at once, exceeding the default lock table
+(64 × 100 connections = 6,400 entries). Every local run passed
+because this rig's PostgreSQL had been hand-raised to
+max_locks_per_transaction=512 during rig rebuilds, as §5 records.
+Payload's migrate() itself runs per-migration transactions and was
+never the problem (the fresh stage and the baseline leg pass at
+defaults).
+
+Fix (RC4-03): a shared batched schema-reset helper
+(`src/scripts/reset-public-schema.ts`) drops tables in small chunks —
+bounding each statement's lock demand — before a final DROP SCHEMA
+CASCADE over the residue; all three gate reset sites use it, and the
+full upgrade stage passes at stock defaults. Full evidence:
+`docs/rc4/evidence/RC4-03/RESULT.md` §1.

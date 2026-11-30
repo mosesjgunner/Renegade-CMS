@@ -1,9 +1,12 @@
 import { defineConfig, devices } from '@playwright/test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
+// A .env file is a local convenience, not a requirement: the canonical
+// gate (RC4-03) injects the environment directly, and a clean clone
+// has no .env. Fall back to the process environment alone.
 const runtimeEnv = Object.fromEntries(
-  readFileSync('.env', 'utf8')
+  (existsSync('.env') ? readFileSync('.env', 'utf8') : '')
     .split(/\r?\n/)
     .filter((line) => line && !line.startsWith('#'))
     .map((line) => {

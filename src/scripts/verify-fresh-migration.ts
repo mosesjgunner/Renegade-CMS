@@ -4,6 +4,7 @@ import { getPayload, type Payload } from 'payload'
 import { migrations } from '../migrations'
 import { assertPublishingRuntimeSchema } from './assert-publishing-runtime-schema'
 import { assertUuidRuntimeSchema } from './assert-uuid-runtime-schema'
+import { resetPublicSchema } from './reset-public-schema'
 import { isDedicatedDatabase } from './verification-contract'
 
 type Pool = {
@@ -19,9 +20,7 @@ export async function verifyFreshMigration() {
   const client = new Client({ connectionString: databaseUrl })
   await client.connect()
   try {
-    await client.query(
-      'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO public;',
-    )
+    await resetPublicSchema(client)
   } finally {
     await client.end()
   }

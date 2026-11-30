@@ -1,3 +1,20 @@
+/**
+ * The canonical release gate (verify:release) is environment-pinned by
+ * this contract plus the lockfile: `npm ci` installs exactly the
+ * locked dependencies, the ffmpeg bundle is checksum-pinned per
+ * binary, and the Playwright browser revision is pinned by the locked
+ * @playwright/test version.
+ *
+ * Database requirement (RC4-03): the gate is verified against a
+ * STOCK-CONFIGURED PostgreSQL — default max_locks_per_transaction
+ * (64), default max_connections (100) — locally and in CI (whose
+ * postgres service runs defaults). No raised server settings are
+ * required or assumed; schema resets inside the gate bound their own
+ * lock footprint (see reset-public-schema.ts). This closes the
+ * RC4-02 CI failure in which a hand-raised local setting
+ * (max_locks_per_transaction=512) masked a full-schema DROP that
+ * exceeded the default lock table (SQLSTATE 53200).
+ */
 export type ReleaseVerificationEnvironment = {
   databaseUrl: string
   upgradeMigrationDatabaseUrl: string

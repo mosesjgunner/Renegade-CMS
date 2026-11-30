@@ -27,6 +27,11 @@
 #
 # Verdict line at the end: RC402_BACKUP_RESTORE_PROOF: PASS only when
 # every step succeeded (set -e aborts before it otherwise).
+#
+# Run: bash scripts/rc402-backup-restore-proof.sh
+# (via bash explicitly, so the proof never depends on the file's
+# executable bit surviving transport — a connector snapshot push
+# dropped the bit once, on PR #161; RC4-03 also restores the bit.)
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"

@@ -13,6 +13,8 @@ coverage/
 *.log
 *.tsbuildinfo
 build-provenance.json
+sbom.cdx.json
+release-audit.json
 .docker-cli/
 .payload-upstream/
 test-results/
