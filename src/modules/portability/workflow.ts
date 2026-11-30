@@ -5,6 +5,14 @@ import type {
   PortableRecord,
 } from './contracts'
 import { checksum, deterministicImportId, validatePortableManifest } from './contracts'
+import { preflightPortableManifest, type PortablePreflightReport } from './preflight'
+export { preflightPortableManifest } from './preflight'
+export type {
+  PortableCollisionFinding,
+  PortablePreflightReport,
+  CollisionClass,
+  CollisionOption,
+} from './preflight'
 
 /** Collections that describe a site and can safely cross an installation boundary. */
 export const PORTABLE_COLLECTIONS = [
@@ -65,6 +73,8 @@ export type ImportExecutionReport = {
   checkpoint: PortabilityCheckpoint
   failedRows: readonly FailedRow[]
   validationErrors: readonly string[]
+  /** RC4-02 (A04): read-only collision preflight run before any write. */
+  preflight: PortablePreflightReport
 }
 /** Small persistence boundary, usable by Payload and integration-test fakes. */
 export interface PortableStore {
@@ -76,6 +86,13 @@ export interface PortableStore {
   ): Promise<'created' | 'updated'>
   reconcileMedia?(record: PortableRecord): Promise<void>
   repairRelationships?(records: readonly PortableRecord[]): Promise<number>
+  /**
+   * Optional read-only probe for collision preflight: every existing
+   * record of a collection on the target, as `{ id, data }`. Stores
+   * without it still get identity classification via `read`; unique-key
+   * (slug/email/derived-key) classification requires this probe.
+   */
+  list?(collection: string): Promise<readonly { id: string; data: Record<string, unknown> }[]>
 }
 const redirectRecord = (record: PortableRecord) =>
   record.collection === 'taxonomy-redirects' ||
@@ -87,6 +104,18 @@ export async function importPortableManifest(
   options: { dryRun?: boolean; checkpoint?: PortabilityCheckpoint; runId: string },
 ): Promise<ImportExecutionReport> {
   validatePortableManifest(manifest)
+  // RC4-02 (A04): preflight is read-only detection + reporting. It runs
+  // before any write and NEVER changes which records are attempted: a
+  // colliding record is still written (and still fails) exactly as
+  // before — only its failure surfacing changes, from the raw database
+  // error to the named finding. A preflight failure must not change
+  // import behaviour either, so it degrades to an empty report.
+  let preflight: PortablePreflightReport = { findings: [], blockedBy: {}, collisions: {} }
+  try {
+    preflight = await preflightPortableManifest(manifest, store)
+  } catch {
+    preflight = { findings: [], blockedBy: {}, collisions: {} }
+  }
   const dryRun = options.dryRun ?? true,
     sourceChecksum = checksum(manifest.records),
     prior = options.checkpoint
@@ -180,7 +209,14 @@ export async function importPortableManifest(
     failedRows.push({
       sourceId,
       collection: record.collection,
-      message: lastFailure.get(sourceId) ?? 'Import failed.',
+      // Named collision surfacing (A04): the root collision reports its
+      // finding, cascade records report their blocked-by cause, and any
+      // other failure keeps its original message untouched.
+      message:
+        preflight.collisions[sourceId] ??
+        preflight.blockedBy[sourceId] ??
+        lastFailure.get(sourceId) ??
+        'Import failed.',
     })
   }
   const relationshipRepairs =
@@ -196,6 +232,7 @@ export async function importPortableManifest(
     relationshipRepairs,
     failedRows,
     validationErrors,
+    preflight,
     checkpoint: {
       runId: options.runId,
       sourceChecksum,

@@ -167,6 +167,7 @@ export class ThreadsAdapter implements SocialProviderAdapter {
       }
     }
 
+    let sent = false
     try {
       // 1. Create Media Container
       const containerPayload: Record<string, unknown> = {
@@ -261,6 +262,7 @@ export class ThreadsAdapter implements SocialProviderAdapter {
 
       // 2. Publish Container
       const publishEndpoint = `https://graph.threads.net/v1.0/${userId}/threads_publish`
+      sent = true
       const pubRes = await fetch(publishEndpoint, {
         method: 'POST',
         headers: {
@@ -337,9 +339,10 @@ export class ThreadsAdapter implements SocialProviderAdapter {
       }
     } catch (err: unknown) {
       return {
-        status: 'failed',
+        status: sent ? 'unknown' : 'failed',
         error: normalizeProviderError({
-          kind: 'transient',
+          kind: sent ? 'remote-unknown' : 'transient',
+          remoteOutcome: sent ? 'unknown' : 'known-failed',
           message: err instanceof Error ? err.message : String(err),
         }),
       }
