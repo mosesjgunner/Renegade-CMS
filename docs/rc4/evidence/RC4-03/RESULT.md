@@ -338,10 +338,22 @@ against the upgrade acceptance database):
 
 CI board (PR, `verify` job): BOARD_PLACEHOLDER
 
-Trees: local LOCAL_TREE_PLACEHOLDER · remote after snapshot push
-REMOTE_TREE_PLACEHOLDER · expected merged tree
-MERGED_TREE_PLACEHOLDER (merge-tree run against the REMOTE branch
-ref + fresh main). Proof script remote mode: MODE_PLACEHOLDER.
+Trees: local `5c7120124eeebd246e0b4e8f2cc59de500b93c91` · remote
+after snapshot push `cab0355959e7432246cf9939a350cd51cbb1f03e` ·
+expected merged tree `cab0355959e7432246cf9939a350cd51cbb1f03e`
+(merge-tree run against the REMOTE branch ref + fresh main, exit
+0). The remote tree differs from the local tree in exactly one
+entry: the proof script's mode (below); every file's content is
+byte-identical, including the ledger CSV's CRLF line endings.
+Proof script remote mode: **100644** — the connector's snapshot
+push dropped the exec bit again (the local commit carries 100755,
+same blob). This is the second consecutive pass (PR #161, this
+PR) where push-files demonstrably cannot carry the bit, so it is
+recorded here plainly rather than silently accepted: the bit
+cannot be delivered through the connector. The proof does not
+depend on it — §1's header note makes the invocation
+mode-independent (`bash scripts/rc402-backup-restore-proof.sh`),
+and no gate stage executes the script by path.
 
 Rig incidents, both recovered with no work lost: a VM replacement
 killed the first local build attempt's successor runs (PostgreSQL
