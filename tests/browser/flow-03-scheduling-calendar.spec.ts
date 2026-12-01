@@ -1,11 +1,78 @@
 import { expect, test } from '@playwright/test'
+import config from '@payload-config'
+import { getPayload } from 'payload'
+
+import { loadConfig } from '@/modules/core/config'
+import { createPasskeySession } from '@/modules/operations/passkey-auth'
 
 test.describe('FLOW-03 Calendar & Scheduling Browser Suite', () => {
   test('renders Calendar Center with Month/Week/Agenda views, filters, and reschedule modal', async ({
     page,
+    context,
+    baseURL: fixtureBaseURL,
   }) => {
-    // 1. Visit Calendar page
-    await page.goto('/calendar')
+    const payload = await getPayload({ config })
+    const user = (
+      await payload.find({ collection: 'users', limit: 1, overrideAccess: true } as never)
+    ).docs[0] as unknown as { id: string; email?: string }
+    expect(user).toBeTruthy()
+
+    const session = await createPasskeySession(
+      { id: String(user.id), email: String(user.email) },
+      loadConfig().payloadSecret,
+      async (sessionId, expiresAt) => {
+        await payload.db.pool.query(
+          'INSERT INTO admin_sessions (id,user_id,expires_at) VALUES ($1,$2,$3)',
+          [sessionId, user.id, expiresAt],
+        )
+      },
+    )
+    const baseURL = process.env.FLOW03_BASE_URL || fixtureBaseURL || 'http://localhost:3110'
+    await context.addCookies([{ name: 'renegade-passkey', value: session.token, url: baseURL }])
+
+    // Fixture: a coordinated release scheduled on the seeded demo site.
+    // The Calendar Center projects content releases by title through the
+    // unified calendar readback, so the series this suite asserts is a
+    // real scheduled release row. The active-site cookie pins the admin
+    // surface to that site, the same resolution the operator layout uses.
+    const siteDoc = (
+      await payload.find({
+        collection: 'sites',
+        where: { slug: { equals: 'demo-publication' } },
+        limit: 1,
+        overrideAccess: true,
+      } as never)
+    ).docs[0] as unknown as { id: string } | undefined
+    if (!siteDoc) throw new Error('FLOW-03 fixture requires the seeded demo-publication site.')
+    const siteId = String(siteDoc.id)
+    const existingRelease = await payload.find({
+      collection: 'content-releases',
+      where: {
+        and: [
+          { site: { equals: siteId } },
+          { title: { equals: 'Release: Autumn Feature Series' } },
+        ],
+      },
+      limit: 1,
+      overrideAccess: true,
+    } as never)
+    if (!existingRelease.docs[0]) {
+      await payload.create({
+        collection: 'content-releases',
+        data: {
+          title: 'Release: Autumn Feature Series',
+          site: siteId,
+          status: 'scheduled',
+          scheduledFor: new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString(),
+          timeZone: 'America/Chicago',
+        },
+        overrideAccess: true,
+      } as never)
+    }
+    await context.addCookies([{ name: 'renegade-active-site', value: siteId, url: baseURL }])
+
+    // 1. Visit the Calendar Center admin page
+    await page.goto(`${baseURL}/admin/calendar`)
     const privacyReject = page.getByRole('button', { name: 'Reject non-essential' })
     if (await privacyReject.isVisible({ timeout: 1000 }).catch(() => false)) {
       await privacyReject.click()

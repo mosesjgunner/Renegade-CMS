@@ -47,6 +47,7 @@ export default function PublishingLinks({ payload }: { payload: Payload }) {
       <details>
         <summary>Workflow</summary>
         <Link href="/admin/workflow">Editorial Workflow</Link>
+        {registered('content-releases') && <Link href="/admin/calendar">Calendar</Link>}
         {registered('content-releases') && <Link href="/admin/releases">Releases</Link>}
         <Link href="/admin/history">History</Link>
       </details>
