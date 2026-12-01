@@ -38,6 +38,11 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
     timeZone: 'America/Chicago',
   })
 
+  const [monthCursor, setMonthCursor] = useState(() => {
+    const now = new Date()
+    return new Date(now.getFullYear(), now.getMonth(), 1)
+  })
+
   const [dragConfirm, setDragConfirm] = useState<DragConfirmation | null>(null)
   const [rescheduleModal, setRescheduleModal] = useState<RescheduleModalTarget | null>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
@@ -59,6 +64,51 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
       return true
     })
   }, [entries, filter])
+
+  // Calendar grid geometry. Month view renders the full month containing
+  // the cursor (six weeks, Sunday-first, adjacent-month days dimmed);
+  // Week view renders the current week. An entry belongs to the cell of
+  // its local calendar day in the filter timezone — the projections carry
+  // UTC instants, so bucketing goes through Intl rather than the raw
+  // string prefix.
+  const toDateStr = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(
+      2,
+      '0',
+    )}`
+
+  const dayKeyInZone = (iso: string, timeZone: string) => {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(iso))
+    } catch {
+      return iso.slice(0, 10)
+    }
+  }
+
+  const gridDates = useMemo(() => {
+    if (view === 'Week') {
+      const now = new Date()
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay())
+      return Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(start)
+        d.setDate(start.getDate() + i)
+        return d
+      })
+    }
+    const first = new Date(monthCursor.getFullYear(), monthCursor.getMonth(), 1)
+    const start = new Date(first)
+    start.setDate(first.getDate() - first.getDay())
+    return Array.from({ length: 42 }, (_, i) => {
+      const d = new Date(start)
+      d.setDate(start.getDate() + i)
+      return d
+    })
+  }, [view, monthCursor])
 
   // Execute reschedule command
   const executeReschedule = async (
@@ -202,10 +252,11 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
             aria-label="Filter Content Type"
           >
             <option value="all">All Content Types</option>
-            <option value="article">Article</option>
+            <option value="content">Article</option>
             <option value="social-queue-item">Social Queue</option>
             <option value="newsletter">Newsletter</option>
             <option value="content-release">Release</option>
+            <option value="calendar-entry">Calendar Entry</option>
             <option value="event">Public Event</option>
           </select>
 
@@ -301,6 +352,38 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
       ) : (
         /* Month / Week Grid View */
         <div className="border rounded-lg overflow-hidden bg-white dark:bg-stone-900">
+          <div className="flex items-center justify-between border-b px-3 py-2 bg-stone-50 dark:bg-stone-900">
+            <span className="text-xs font-bold text-stone-700 dark:text-stone-300">
+              {view === 'Week'
+                ? 'This Week'
+                : monthCursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+            </span>
+            {view === 'Month' && (
+              <span className="flex gap-2">
+                <button
+                  onClick={() =>
+                    setMonthCursor(
+                      new Date(monthCursor.getFullYear(), monthCursor.getMonth() - 1, 1),
+                    )
+                  }
+                  className="px-2 py-1 text-xs font-medium rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100"
+                >
+                  Previous Month
+                </button>
+                <button
+                  onClick={() =>
+                    setMonthCursor(
+                      new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 1),
+                    )
+                  }
+                  className="px-2 py-1 text-xs font-medium rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100"
+                >
+                  Next Month
+                </button>
+              </span>
+            )}
+          </div>
+
           <div className="grid grid-cols-7 border-b text-center font-bold text-xs p-2 bg-stone-100 dark:bg-stone-800 text-stone-600">
             <div>Sun</div>
             <div>Mon</div>
@@ -312,26 +395,28 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
           </div>
 
           <div className="grid grid-cols-7 auto-rows-fr divide-x divide-y divide-stone-200 dark:divide-stone-800 text-xs min-h-[400px]">
-            {[
-              '2026-09-20',
-              '2026-09-21',
-              '2026-09-22',
-              '2026-09-23',
-              '2026-09-24',
-              '2026-09-25',
-              '2026-09-26',
-            ].map((dateStr) => {
+            {gridDates.map((date) => {
+              const dateStr = toDateStr(date)
               const dayItems = filteredEntries.filter(
-                (e) => e.startsAt && e.startsAt.startsWith(dateStr),
+                (e) => e.startsAt && dayKeyInZone(e.startsAt, filter.timeZone) === dateStr,
               )
+              const outsideMonth = view === 'Month' && date.getMonth() !== monthCursor.getMonth()
               return (
                 <div
                   key={dateStr}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => handleDropOnDate(e, dateStr)}
-                  className="p-2 space-y-2 min-h-[100px] hover:bg-stone-50/50 transition"
+                  className={`p-2 space-y-2 min-h-[80px] hover:bg-stone-50/50 transition ${
+                    outsideMonth ? 'bg-stone-50/60 dark:bg-stone-800/40' : ''
+                  }`}
                 >
-                  <div className="font-bold text-[11px] text-stone-400">{dateStr.slice(8)}</div>
+                  <div
+                    className={`font-bold text-[11px] ${
+                      outsideMonth ? 'text-stone-300' : 'text-stone-400'
+                    }`}
+                  >
+                    {date.getDate()}
+                  </div>
                   {dayItems.map((item) => (
                     <div
                       key={item.id}
