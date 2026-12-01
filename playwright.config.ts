@@ -50,6 +50,14 @@ export default defineConfig({
   globalSetup: './tests/browser/global-setup.ts',
   timeout: 30_000,
   workers: 1,
+  // The release gate (src/scripts/verify-browser.ts) sets
+  // RENEGADE_BROWSER_GATE_JSON so it can print a per-failure digest from
+  // the JSON report at the end of the stage — CI uploads no test-results
+  // artifacts, so the stage log is the only surviving evidence channel.
+  // Local runs without the flag keep the default reporter.
+  reporter: process.env.RENEGADE_BROWSER_GATE_JSON
+    ? [['list'], ['json', { outputFile: 'test-results/browser-gate-results.json' }]]
+    : undefined,
   use: {
     baseURL: 'http://localhost:3110',
     browserName: 'chromium',
