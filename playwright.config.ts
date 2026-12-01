@@ -35,11 +35,29 @@ const e2eEnv = {
 
 Object.assign(process.env, e2eEnv)
 
+// The standalone server under test is the production artifact and must
+// run with a pristine environment. In particular it must NOT inherit
+// the test runner's tsx loader (NODE_OPTIONS=--import=tsx, set by the
+// test:browser script so Playwright's ESM loader resolves the app
+// graph's extensionless package subpaths, e.g. next/link): tsx is not
+// part of the standalone tree, and the flag would kill the server at
+// startup with ERR_MODULE_NOT_FOUND.
+const webServerEnv = { ...process.env, ...e2eEnv }
+delete (webServerEnv as NodeJS.ProcessEnv).NODE_OPTIONS
+
 export default defineConfig({
   testDir: './tests/browser',
   globalSetup: './tests/browser/global-setup.ts',
   timeout: 30_000,
   workers: 1,
+  // The release gate (src/scripts/verify-browser.ts) sets
+  // RENEGADE_BROWSER_GATE_JSON so it can print a per-failure digest from
+  // the JSON report at the end of the stage — CI uploads no test-results
+  // artifacts, so the stage log is the only surviving evidence channel.
+  // Local runs without the flag keep the default reporter.
+  reporter: process.env.RENEGADE_BROWSER_GATE_JSON
+    ? [['list'], ['json', { outputFile: 'test-results/browser-gate-results.json' }]]
+    : undefined,
   use: {
     baseURL: 'http://localhost:3110',
     browserName: 'chromium',
@@ -50,7 +68,7 @@ export default defineConfig({
     url: 'http://localhost:3110/health/ready',
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { ...process.env, ...e2eEnv },
+    env: webServerEnv,
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 })

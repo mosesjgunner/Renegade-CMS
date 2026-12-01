@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { Client } from 'pg'
@@ -70,6 +70,151 @@ function runChild(command: string, args: string[], env: NodeJS.ProcessEnv, label
   }
 }
 
+const GATE_RESULTS_PATH = path.resolve('test-results/browser-gate-results.json')
+
+function stripAnsi(value: string): string {
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/\u001b\[[0-9;]*m/g, '')
+}
+
+type JsonRecord = Record<string, unknown>
+
+function asRecord(value: unknown): JsonRecord | null {
+  return typeof value === 'object' && value !== null ? (value as JsonRecord) : null
+}
+
+type FailedTestDigest = { title: string; error: string; stdout: string }
+
+function collectFailedTests(node: unknown, trail: string[], out: FailedTestDigest[]): void {
+  const record = asRecord(node)
+  if (!record) return
+  const specs = Array.isArray(record.specs) ? record.specs : []
+  for (const specValue of specs) {
+    const spec = asRecord(specValue)
+    if (!spec) continue
+    const tests = Array.isArray(spec.tests) ? spec.tests : []
+    for (const testValue of tests) {
+      const test = asRecord(testValue)
+      if (!test || test.status !== 'unexpected') continue
+      const results = Array.isArray(test.results) ? test.results : []
+      const last = asRecord(results[results.length - 1])
+      const errorRecord = asRecord(last?.error)
+      const message =
+        typeof errorRecord?.message === 'string'
+          ? stripAnsi(errorRecord.message)
+          : '(no error message recorded)'
+      const stdoutParts: string[] = []
+      const stdout = Array.isArray(last?.stdout) ? last.stdout : []
+      for (const entry of stdout) {
+        const entryRecord = asRecord(entry)
+        const text =
+          typeof entry === 'string'
+            ? entry
+            : typeof entryRecord?.text === 'string'
+              ? entryRecord.text
+              : ''
+        if (text) stdoutParts.push(stripAnsi(text))
+      }
+      const file = typeof spec.file === 'string' ? spec.file : ''
+      out.push({
+        title:
+          [...trail, typeof spec.title === 'string' ? spec.title : '(untitled)'].join(' › ') +
+          (file ? ` [${file}]` : ''),
+        error: message.slice(0, 1600),
+        stdout: stdoutParts.join('').slice(0, 800),
+      })
+    }
+  }
+  const suites = Array.isArray(record.suites) ? record.suites : []
+  const title = typeof record.title === 'string' && record.title ? record.title : null
+  for (const suite of suites) {
+    collectFailedTests(suite, title ? [...trail, title] : trail, out)
+  }
+}
+
+function printUxi12Reports(): void {
+  const dir = path.resolve('test-results/uxi12')
+  if (!existsSync(dir)) return
+  for (const name of readdirSync(dir).sort()) {
+    if (!name.startsWith('page-') || !name.endsWith('.json')) continue
+    try {
+      const entry = asRecord(JSON.parse(readFileSync(path.join(dir, name), 'utf8')))
+      if (!entry) continue
+      const violations = (Array.isArray(entry.violations) ? entry.violations : [])
+        .map((value) => asRecord(value))
+        .filter((value): value is JsonRecord => value !== null)
+        .map(
+          (value) =>
+            `${String(value.id)}(${String(value.impact)},${String(value.nodes)} nodes,sample: ${String(value.sample ?? '').slice(0, 120)})`,
+        )
+      const reflow = asRecord(entry.reflow) ?? {}
+      const reflowSummary = Object.entries(reflow)
+        .map(([width, value]) => {
+          const record = asRecord(value)
+          return `${width}px overflow=${String(record?.overflow ?? '?')}`
+        })
+        .join(' ')
+      console.log(
+        `UXI12-REPORT ${String(entry.path)} status=${String(entry.status)} h1=${String(entry.h1Count)} main=${String(entry.hasMain)} focusMissing=${String(entry.focusIndicatorMissing)} smallTargets=${(Array.isArray(entry.smallTargets) ? entry.smallTargets : []).length} reflow[${reflowSummary}] violations=[${violations.join('; ')}]`,
+      )
+    } catch {
+      // A malformed part file must not mask the run's own verdict.
+    }
+  }
+}
+
+function printErrorContexts(): void {
+  const root = path.resolve('test-results')
+  if (!existsSync(root)) return
+  const found: string[] = []
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (entry.name === 'error-context.md') found.push(full)
+    }
+  }
+  walk(root)
+  for (const file of found.sort()) {
+    console.log(`--- error-context: ${path.relative(root, file)} (first 40 lines) ---`)
+    console.log(readFileSync(file, 'utf8').split('\n').slice(0, 40).join('\n'))
+  }
+}
+
+/**
+ * CI uploads no test-results artifacts, so when the journeys fail, the
+ * per-test errors, the uxi12 per-page axe reports (rule ids included),
+ * and the Playwright error-context snapshots would die with the runner.
+ * Print them at the end of the stage log, where they survive.
+ */
+function printFailureDigest(): void {
+  console.log('\n===== Browser gate failure digest =====')
+  if (existsSync(GATE_RESULTS_PATH)) {
+    try {
+      const report: unknown = JSON.parse(readFileSync(GATE_RESULTS_PATH, 'utf8'))
+      const failures: FailedTestDigest[] = []
+      collectFailedTests(report, [], failures)
+      const stats = asRecord(asRecord(report)?.stats) ?? {}
+      console.log(
+        `Playwright stats: expected=${String(stats.expected ?? '?')} unexpected=${String(stats.unexpected ?? '?')} flaky=${String(stats.flaky ?? '?')} skipped=${String(stats.skipped ?? '?')}`,
+      )
+      console.log(`Failed tests in digest: ${failures.length}`)
+      for (const failure of failures) {
+        console.log(`\n--- FAILED: ${failure.title}`)
+        console.log(failure.error)
+        if (failure.stdout.trim()) console.log(`[test stdout]\n${failure.stdout}`)
+      }
+    } catch (error) {
+      console.log(`Could not parse the JSON report: ${String(error)}`)
+    }
+  } else {
+    console.log('No JSON report was produced by the Playwright run.')
+  }
+  printUxi12Reports()
+  printErrorContexts()
+  console.log('===== End of browser gate failure digest =====\n')
+}
+
 async function ensureChromium(): Promise<void> {
   const { chromium } = await import('@playwright/test')
   // The launch probe is the ground truth: Playwright's headless mode
@@ -120,7 +265,17 @@ export async function verifyBrowser(): Promise<void> {
   await ensureChromium()
 
   console.log('Running the browser journeys…')
-  runNpm('test:browser', { ...process.env, E2E_DATABASE_URL: e2eUrl }, 'Browser journeys')
+  const journeyResult = spawnSync(process.execPath, [npmCli, 'run', 'test:browser'], {
+    env: { ...process.env, E2E_DATABASE_URL: e2eUrl, RENEGADE_BROWSER_GATE_JSON: '1' },
+    stdio: 'inherit',
+  })
+  // The digest prints on success and failure alike. On failure it is the
+  // only surviving record of the per-test errors and the uxi12 per-page
+  // axe reports, because CI uploads no test-results artifacts.
+  printFailureDigest()
+  if (journeyResult.status !== 0) {
+    throw new Error(`Browser journeys failed (${journeyResult.status ?? 'signal'}).`)
+  }
   console.log('Browser journeys passed.')
 }
 

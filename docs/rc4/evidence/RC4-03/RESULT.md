@@ -336,7 +336,20 @@ against the upgrade acceptance database):
   locally (build + browser download, §3). CI-arbitrated.
 - `npm run check:rc4-ledger` — PASS with §8's moves.
 
-CI board (PR, `verify` job): BOARD_PLACEHOLDER
+CI board (PR, `verify` job): **FAILURE** on both PR #162 heads
+(runs 46440108398 @ `e255c5c`, 46440226362 @ `e0511ef`) and on
+main's merge commit (run 46440289015); the `accept` job was
+SUCCESS. Steps 1–7 succeeded in every run (including the hardened
+FFmpeg installer step, ~3s); step 8 (`verify:release`) failed
+after 21m52s / 21m57s / 24m06s respectively. The owner merged
+PR #162 before the board finished (merge commit `bc256ee`,
+14:33:28Z), so this line was still a placeholder at merge time;
+it is filled here by the round-2 fix-forward delivery (§10),
+which names the failing stage from the owner's log screenshot —
+the browser journeys stage (§3), at Playwright collection — and
+records its fix. Every §1–§6 claim above stands as written; the
+§1 lock fix held in CI (the gate now runs ~22 minutes past the
+stage that used to die at ~93 seconds).
 
 Trees: local `5c7120124eeebd246e0b4e8f2cc59de500b93c91` · remote
 after snapshot push `cab0355959e7432246cf9939a350cd51cbb1f03e` ·
@@ -399,3 +412,99 @@ evidence):
   deciding journeys belong to RC4-13 and were not run here.
 - No other rows moved. `npm run check:rc4-ledger` passes (MD and
   CSV edited consistently; CSV line endings preserved).
+
+## 10. Round 2 — the browser-stage failure, named and fixed
+
+Fix-forward delivery on top of main `bc256ee` (PR #162 merge),
+branch `rc4-03-board-fix`. One PR; the owner's merge tap closes
+RC4-03's definition of done (a green `verify` board).
+
+**The failure, named from evidence.** The owner's screenshot of
+run 46440289015 (main, step 8, log lines 8244–8309) shows the
+failing stage is the one §3 added: `verify:release [browser
+journeys]` (`npm run test:browser:gate` → `verify-browser.ts` →
+`npm run test:browser` → `playwright test`). Playwright died at
+collection, before any journey ran: **"Cannot find module
+'…/node_modules/next/link' imported from
+…/src/modules/presentation/themes/components.tsx — Did you mean
+to import next/link.js?"** at `eval (<anonymous>:1:1)`, exit 1.
+Everything upstream in the gate passed in that run (24m06s).
+
+**Import chain (verified statically and by single-spec
+reproduction).** 23 of the 29 spec files (and `global-setup.ts`)
+import `@payload-config` and `@/modules/*` services in the
+Playwright process to seed and arrange data through Payload's
+local API; the journeys themselves run over HTTP against the
+standalone server. `@payload-config` is `src/payload.config.ts`,
+whose domain registrations pull in the collections and globals —
+including `src/collections/PageLayouts.ts` and
+`src/globals/SiteSettings.ts`, which import
+`src/modules/presentation/registry.tsx`, which imports
+`./themes/components`, whose first import is
+`import Link from 'next/link'`.
+
+**Root cause.** The repo root is `"type": "module"`, so
+Playwright loads the `.ts` specs through Node's native ESM
+loader, whose strict subpath resolution does not perform the
+extension guessing that Next's bundler (and Vitest) apply:
+`next/link` names the file `node_modules/next/link.js` without an
+exports-map entry to bridge it, so resolution fails. The app
+graph is ESM throughout (`src/payload.config.ts` itself uses
+`import.meta.url`), so running the specs as CommonJS is not an
+option — that experiment was tried and fails on `import.meta`
+instead. The defect is the test runner's resolution layer, not
+the app source and not any individual spec.
+
+**Fix (test/config layer only; 2 files).**
+
+- `package.json` — the `test:browser` script now sets
+  `NODE_OPTIONS=--import=tsx` (via the existing cross-env). tsx
+  is a pinned runtime dependency (4.20.5) already used by every
+  gate script; its ESM loader resolves extensionless package
+  subpaths the way the rest of the repo's tooling does. The
+  Playwright process tree (runner, workers, global setup) gets
+  the loader; collection and execution see the app graph exactly
+  as Vitest and the gate scripts do.
+- `playwright.config.ts` — the webServer environment no longer
+  inherits `NODE_OPTIONS`. The standalone server is the
+  production artifact and must start pristine: tsx is not part
+  of the standalone tree, and the inherited flag kills a bare
+  `node` process at startup with ERR_MODULE_NOT_FOUND (verified
+  locally from a directory where tsx does not resolve). The
+  loader is for the test process, never for the artifact under
+  test.
+
+No spec was deleted, skipped, or downgraded; the stage still
+gates. No app source was changed (`components.tsx`'s
+`next/link` import is canonical and builds under Next).
+
+**Local proof (this tree).**
+
+- Reproduction before the fix: `playwright test --list` failed
+  with the identical error and `at eval` frame, exit 1.
+- After the fix, through the exact gate entry point
+  (`npm run test:browser -- --list`, gate environment):
+  **exit 0 — 73 tests in 29 files collected**, zero module
+  errors. Collection is the phase that failed in CI.
+- Format (`prettier --check .`, repo-wide): PASS. Lint
+  (`eslint . --max-warnings=0`): PASS. Typecheck: PASS. (Two
+  type errors in the config change were caught by the typecheck
+  and fixed before this line was written; the numbers above are
+  the final tree.)
+- The full suite run is **NOT RUN locally**, for the two rig
+  reasons already on record in §3/§7: the production standalone
+  build OOMs on this rig, and the Playwright Chromium download
+  stalls through the rig's network proxy. CI is the arbiter of
+  the run itself; the board state is recorded below when it
+  finishes. A VM replacement interrupted the first local lint
+  attempt; the lint result above is the solo re-run after
+  recovery, and the interrupted run is invalid and disregarded.
+
+**Trees and board (round 2).** Local tree:
+`fe52dd111ce0fb7ca5bcfd423fb979d0f40e51d8` · remote after
+snapshot push: `fe52dd111ce0fb7ca5bcfd423fb979d0f40e51d8`
+(byte-identical to local; no transport normalization observed
+on these three files) · expected merged tree (merge-tree
+against the REMOTE branch ref + fresh main, exit 0):
+`fe52dd111ce0fb7ca5bcfd423fb979d0f40e51d8` · CI board (this
+PR, `verify` job): ROUND2_BOARD

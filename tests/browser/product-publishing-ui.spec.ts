@@ -10,6 +10,7 @@ test('owner can find publishing actions and saved history after ordinary setup',
 }) => {
   test.setTimeout(90_000)
   const payload = await getPayload({ config })
+  await payload.db.pool.query('DELETE FROM installation_state')
   const warnings: string[] = []
   const originalWarn = console.warn
   console.warn = (...args: unknown[]) => warnings.push(String(args[0] ?? ''))
