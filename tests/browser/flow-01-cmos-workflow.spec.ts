@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect, request as apiRequest, test } from '@playwright/test'
 import config from '@payload-config'
+import { randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 
 import { loadConfig } from '@/modules/core/config'
@@ -11,25 +12,85 @@ test('FLOW-01: Renegade CMoS Workflow Browser Acceptance & Editorial Loop Proof'
   baseURL: fixtureBaseURL,
 }) => {
   const payload = await getPayload({ config })
-  const user = (
-    await payload.find({ collection: 'users', limit: 1, overrideAccess: true } as never)
-  ).docs[0] as unknown as { id: string; email?: string }
+  const suffix = randomUUID().slice(0, 8)
+
+  // Fixture: the workflow API is persistence-backed and tenant-gated — it
+  // acts on a real content record (the route checks operator record
+  // access and the engine hydrates/persists the record), so a fabricated
+  // article id can only ever earn a 403. Create the site, publication,
+  // article, and both actors this journey needs.
+  const site = await payload.create({
+    collection: 'sites',
+    data: { name: `FLOW-01 ${suffix}`, slug: `flow01-${suffix}`, lifecycle: 'active' },
+    overrideAccess: true,
+  } as never)
+  await payload.create({
+    collection: 'publications',
+    data: {
+      site: site.id,
+      name: `FLOW-01 ${suffix}`,
+      slug: `flow01-pub-${suffix}`,
+      canonicalBasePath: '/',
+      status: 'active',
+      visibility: 'public',
+    },
+    overrideAccess: true,
+  } as never)
+
+  const mintSession = async (user: { id: string | number; email?: string }) => {
+    const session = await createPasskeySession(
+      { id: String(user.id), email: String(user.email) },
+      loadConfig().payloadSecret,
+      async (sessionId, expiresAt) => {
+        await payload.db.pool.query(
+          'INSERT INTO admin_sessions (id,user_id,expires_at) VALUES ($1,$2,$3)',
+          [sessionId, user.id, expiresAt],
+        )
+      },
+    )
+    return session.token
+  }
+
+  const user = (await payload.create({
+    collection: 'users',
+    data: { email: `flow01-author-${suffix}@renegade.test`, role: 'owner', isGlobalOwner: true },
+    overrideAccess: true,
+  } as never)) as unknown as { id: string; email?: string }
   expect(user).toBeTruthy()
 
-  const session = await createPasskeySession(
-    { id: String(user.id), email: String(user.email) },
-    loadConfig().payloadSecret,
-    async (sessionId, expiresAt) => {
-      await payload.db.pool.query(
-        'INSERT INTO admin_sessions (id,user_id,expires_at) VALUES ($1,$2,$3)',
-        [sessionId, user.id, expiresAt],
-      )
-    },
-  )
+  // The peer reviewer is a second real staff account with its own
+  // session: the route acts as the authenticated user and ignores any
+  // client-supplied reviewer id, so a distinct approver can only be
+  // proven with a distinct session (self-approval prevention is the
+  // security property under test below).
+  const peer = (await payload.create({
+    collection: 'users',
+    data: { email: `flow01-peer-${suffix}@renegade.test`, role: 'owner', isGlobalOwner: true },
+    overrideAccess: true,
+  } as never)) as unknown as { id: string; email?: string }
+  expect(peer).toBeTruthy()
+
+  const session = { token: await mintSession(user) }
+  const peerToken = await mintSession(peer)
   const baseURL = process.env.FLOW01_BASE_URL || fixtureBaseURL || 'http://localhost:3110'
   await context.addCookies([{ name: 'renegade-passkey', value: session.token, url: baseURL }])
+  const peerContext = await apiRequest.newContext({
+    baseURL,
+    extraHTTPHeaders: { Cookie: `renegade-passkey=${peerToken}` },
+  })
 
-  const articleId = `browser-flow01-art-${Date.now()}`
+  const article = await payload.create({
+    collection: 'content',
+    data: {
+      site: site.id,
+      title: `FLOW-01 Article ${suffix}`,
+      contentType: 'article',
+      status: 'draft',
+      visibility: 'public',
+    },
+    overrideAccess: true,
+  } as never)
+  const articleId = String((article as unknown as { id: string }).id)
 
   // 1. Navigate to Editorial Workflow Command Center Admin Page
   await page.goto(`${baseURL}/admin/workflow`)
@@ -85,8 +146,8 @@ test('FLOW-01: Renegade CMoS Workflow Browser Acceptance & Editorial Loop Proof'
   const wrongSiteData = await wrongSiteRes.json()
   expect(wrongSiteData.error).toContain('Cross-site action forbidden')
 
-  // 6. Execute Request Changes (by non-owner editor)
-  const requestChangesRes = await page.request.post(`${baseURL}/api/admin/workflow/actions`, {
+  // 6. Execute Request Changes (by non-owner editor — the peer session)
+  const requestChangesRes = await peerContext.post('/api/admin/workflow/actions', {
     data: {
       articleId,
       action: 'request-changes',
@@ -107,13 +168,12 @@ test('FLOW-01: Renegade CMoS Workflow Browser Acceptance & Editorial Loop Proof'
   })
   expect(resubmitRes.status()).toBe(200)
 
-  // 8. Approve Review as distinct peer reviewer
-  const approveRes = await page.request.post(`${baseURL}/api/admin/workflow/actions`, {
+  // 8. Approve Review as distinct peer reviewer (the peer session)
+  const approveRes = await peerContext.post('/api/admin/workflow/actions', {
     data: {
       articleId,
       action: 'approve',
       role: 'publisher',
-      reviewerId: 'user-peer-editor-01',
       comment: 'Approved by publisher team.',
     },
   })
@@ -168,4 +228,6 @@ test('FLOW-01: Renegade CMoS Workflow Browser Acceptance & Editorial Loop Proof'
   expect(
     auditData.auditTrail.some((a: { staleApproval?: boolean }) => a.staleApproval === true),
   ).toBe(true)
+
+  await peerContext.dispose()
 })

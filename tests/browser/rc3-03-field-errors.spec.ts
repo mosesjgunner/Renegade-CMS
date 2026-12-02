@@ -29,10 +29,20 @@ const suffix = Math.random().toString(36).slice(2, 10)
 test.beforeAll(async () => {
   test.setTimeout(300_000)
   payload = await getPayload({ config })
+  // Pin fixtures by identity, not by unsorted limit:1: the gate runs the
+  // whole suite in one shared DB, and earlier specs create/re-role users
+  // and sites. An unpinned pick can pair a session user with a site it
+  // has no grant on, and the Payload editor then renders no usable form.
   const user = (
-    await payload.find({ collection: 'users', limit: 1, overrideAccess: true } as never)
-  ).docs[0] as unknown as { id: string; email?: string }
+    await payload.find({
+      collection: 'users',
+      where: { email: { equals: 'river@example.test' } },
+      limit: 1,
+      overrideAccess: true,
+    } as never)
+  ).docs[0] as unknown as { id: string; email?: string; role?: string }
   expect(user, 'fixture seed must provide an operator user').toBeTruthy()
+  expect(['owner', 'administrator', 'staff']).toContain(String(user.role))
   const session = await createPasskeySession(
     { id: String(user.id), email: String(user.email) },
     loadConfig().payloadSecret,
@@ -45,7 +55,12 @@ test.beforeAll(async () => {
   )
   adminCookie = session.token
   const site = (
-    await payload.find({ collection: 'sites', limit: 1, overrideAccess: true } as never)
+    await payload.find({
+      collection: 'sites',
+      where: { slug: { equals: 'demo-publication' } },
+      limit: 1,
+      overrideAccess: true,
+    } as never)
   ).docs[0] as unknown as { id: string }
   expect(site, 'fixture seed must provide a site').toBeTruthy()
   const category = await payload.create({
@@ -77,7 +92,12 @@ const openEditor = async (page: Page, path: string) => {
   await page
     .context()
     .addCookies([{ name: 'renegade-passkey', value: adminCookie, url: 'http://localhost:3110' }])
-  await page.goto(path, { waitUntil: 'networkidle', timeout: 60_000 })
+  // The Payload editor is a long-lived SPA with recurring requests, so
+  // networkidle may never arrive on a loaded gate box; the executable
+  // probe for this feature (tests/rc3-03/field-errors.mjs) treats the
+  // idle wait as best-effort for the same reason. The assertions that
+  // follow carry the proof.
+  await page.goto(path, { waitUntil: 'networkidle', timeout: 60_000 }).catch(() => {})
   await page.waitForTimeout(1500)
 }
 
@@ -85,7 +105,7 @@ const save = async (page: Page) => {
   // A beat between the last edit and the click, so the form has
   // registered the change before the submit reads it.
   await page.waitForTimeout(600)
-  await page.getByRole('button', { name: /^save/i }).first().click()
+  await page.getByRole('button', { name: /^save/i }).first().click({ timeout: 30_000 })
 }
 
 /** The full field-level contract for one failing control. */
@@ -105,6 +125,21 @@ const expectFieldError = async (page: Page, inputName: string) => {
 }
 
 const expandCollapsible = async (page: Page, label: string) => {
+  // Payload's CollapsibleField renders nothing until its async
+  // collapsed-preference fetch resolves; on a cold gate server that can
+  // take longer than the click loop below budgets. Wait for the label
+  // to exist first — the expansion requirement itself is unchanged.
+  await expect
+    .poll(
+      () =>
+        page.evaluate((labelText) => {
+          return [...document.querySelectorAll('.row-label')].some(
+            (el) => el.textContent?.trim() === labelText,
+          )
+        }, label),
+      { timeout: 30_000 },
+    )
+    .toBe(true)
   for (let attempt = 0; attempt < 4; attempt += 1) {
     await page.evaluate((labelText) => {
       const span = [...document.querySelectorAll('.row-label')].find(
@@ -134,14 +169,15 @@ test('RC3-03 custom HeadlineField: cleared title fails at the field and the corr
   test.setTimeout(180_000)
   await openEditor(page, `/admin/collections/content/${draftId}`)
   const title = page.locator('input[name="title"]').first()
-  await title.click()
+  await expect(title).toBeVisible({ timeout: 20_000 })
+  await title.click({ timeout: 20_000 })
   await title.fill('')
   await save(page)
   await expectFieldError(page, 'title')
   await title.fill('RC303 Corrected Headline')
   await save(page)
   await expect(page.locator('.field-error')).toHaveCount(0, { timeout: 20_000 })
-  await page.reload({ waitUntil: 'networkidle' })
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
   await page.waitForTimeout(1500)
   await expect(page.locator('input[name="title"]').first()).toHaveValue('RC303 Corrected Headline')
 })
@@ -152,14 +188,15 @@ test('RC3-03 native field: cleared category name fails at the field and the corr
   test.setTimeout(180_000)
   await openEditor(page, `/admin/collections/categories/${categoryId}`)
   const name = page.locator('input[name="name"]').first()
-  await name.click()
+  await expect(name).toBeVisible({ timeout: 20_000 })
+  await name.click({ timeout: 20_000 })
   await name.fill('')
   await save(page)
   await expectFieldError(page, 'name')
   await name.fill('RC303 Category Corrected')
   await save(page)
   await expect(page.locator('.field-error')).toHaveCount(0, { timeout: 20_000 })
-  await page.reload({ waitUntil: 'networkidle' })
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
   await page.waitForTimeout(1500)
   await expect(page.locator('input[name="name"]').first()).toHaveValue('RC303 Category Corrected')
 })
@@ -187,7 +224,7 @@ test('RC3-03 nested field: a correction notice without its label fails at the su
   await page.locator('input[name="correctionNotices.0.label"]').first().fill('Correction')
   await save(page)
   await expect(page.locator('.field-error')).toHaveCount(0, { timeout: 20_000 })
-  await page.reload({ waitUntil: 'networkidle' })
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
   await page.waitForTimeout(1500)
   await expandCollapsible(page, 'Article details and classification')
   // Saved array rows reload collapsed; open the row if its fields are

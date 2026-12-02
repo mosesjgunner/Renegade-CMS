@@ -91,9 +91,20 @@ export async function listUnifiedCalendar(
   payload: Payload,
   scope: CalendarListScope,
 ): Promise<CalendarProjection[]> {
-  const perProvider = await Promise.all(
+  // Providers are isolated: one failing source (e.g. an optional module's
+  // tables absent on a fresh install) must not blank every other source's
+  // entries. A failed provider contributes no entries and is logged.
+  const settled = await Promise.allSettled(
     calendarSourceProviders.map((provider) => provider.list(payload, scope)),
   )
+  const perProvider = settled.map((result, index) => {
+    if (result.status === 'fulfilled') return result.value
+    console.error(
+      `[calendar] source provider "${calendarSourceProviders[index]?.id ?? index}" failed; its entries are omitted from this readback.`,
+      result.reason,
+    )
+    return []
+  })
   const entries: CalendarProjection[] = perProvider.flat()
 
   const ranged = entries.filter((entry) => {

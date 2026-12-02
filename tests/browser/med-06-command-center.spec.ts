@@ -40,6 +40,27 @@ test('MED-06: Unified Media Command Center UI, operational telemetry, tabs navig
   ).docs[0] as unknown as { id: string | number; email?: string }
   expect(user).toBeTruthy()
 
+  // The command-center API enforces operator site scope through
+  // member-site-roles, and this spec's freshly created site is not in
+  // the grabbed operator's existing grants — the overview read would
+  // 403 and its panels would never render. Grant the operator's member
+  // a role on this spec's own site (the same pattern
+  // tests/helpers/renegadeparty-demo.ts uses).
+  const operatorMember = (
+    await payload.find({
+      collection: 'members',
+      where: { email: { equals: String(user.email) } },
+      limit: 1,
+      overrideAccess: true,
+    } as never)
+  ).docs[0] as unknown as { id: string } | undefined
+  if (!operatorMember) throw new Error('MED-06 fixture requires the operator member record.')
+  await payload.create({
+    collection: 'member-site-roles',
+    data: { member: operatorMember.id, site: site.id, role: 'community-manager' },
+    overrideAccess: true,
+  } as never)
+
   const session = await createPasskeySession(
     { id: String(user.id), email: String(user.email) },
     loadConfig().payloadSecret,

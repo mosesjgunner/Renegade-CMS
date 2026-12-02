@@ -10,6 +10,9 @@ test('DISC-05: Redirect Manager & Rendered Quality Command Center browser accept
   context,
   baseURL: fixtureBaseURL,
 }) => {
+  // The journey includes a full-site rendered-audit POST; the config's
+  // 30s default cannot hold it (siblings set 90-120s for less).
+  test.setTimeout(120_000)
   const payload = await getPayload({ config })
   const user = (
     await payload.find({ collection: 'users', limit: 1, overrideAccess: true } as never)
@@ -31,7 +34,9 @@ test('DISC-05: Redirect Manager & Rendered Quality Command Center browser accept
 
   // 1. Verify Redirect Manager Admin View
   await page.goto(`${baseURL}/admin/redirects`)
-  await expect(page.getByText('Redirect Manager')).toBeVisible()
+  // The view's WorkspaceHeader title is "Redirects" (the spec's older
+  // "Redirect Manager" string exists nowhere in the app).
+  await expect(page.getByText('Redirects', { exact: true })).toBeVisible()
   await expect(page.getByText('Create New Redirect Rule')).toBeVisible()
   await expect(page.getByText('Bulk CSV / JSON Import & Export')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add Rule' })).toBeVisible()
@@ -47,9 +52,9 @@ test('DISC-05: Redirect Manager & Rendered Quality Command Center browser accept
 
   // 2. Verify Rendered Quality Command Center Admin View
   await page.goto(`${baseURL}/admin/rendered-quality`)
-  await expect(
-    page.getByText('Rendered Quality & Discovery Command Center — DISC-05'),
-  ).toBeVisible()
+  // Rendered title is "Rendered Quality & Discovery" (the spec's older
+  // "… Command Center — DISC-05" string exists nowhere in the app).
+  await expect(page.getByText('Rendered Quality & Discovery', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Run Rendered Audit' })).toBeVisible()
   await expect(page.getByText(/Sitemap \/ Feed \/ Robots/).first()).toBeVisible()
   await expect(page.getByText(/Cannibalization Review/).first()).toBeVisible()

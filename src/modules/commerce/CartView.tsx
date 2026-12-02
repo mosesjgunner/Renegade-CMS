@@ -520,6 +520,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                     <label>
                       Option
                       <select
+                        className="min-h-6 px-1"
                         aria-label={`Option for ${item.displaySnapshot.title}`}
                         value={item.variantSku}
                         disabled={updatingLine === item.lineId}
@@ -580,7 +581,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                       onClick={() => updateLineQuantity(item.lineId, 0)}
                       disabled={updatingLine === item.lineId}
                       aria-label={`Remove ${item.displaySnapshot.title} from cart`}
-                      className="text-xs text-red-600 underline font-semibold hover:text-red-700 disabled:opacity-50"
+                      className="px-2 py-1.5 text-xs text-red-600 underline font-semibold hover:text-red-700 disabled:opacity-50"
                     >
                       Remove
                     </button>
@@ -628,7 +629,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                       type="button"
                       onClick={() => handleRemoveCoupon(code)}
                       aria-label={`Remove coupon ${code}`}
-                      className="hover:opacity-75"
+                      className="grid h-6 w-6 place-items-center hover:opacity-75"
                     >
                       ×
                     </button>
@@ -855,7 +856,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                     checked={termsAccepted}
                     onChange={(e) => setTermsAccepted(e.target.checked)}
                     required
-                    className="mt-0.5 rounded"
+                    className="mt-0.5 h-6 w-6 shrink-0 rounded"
                   />
                   <span>
                     I agree to the{' '}
@@ -894,7 +895,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                     type="checkbox"
                     checked={marketingAccepted}
                     onChange={(e) => setMarketingAccepted(e.target.checked)}
-                    className="mt-0.5 rounded"
+                    className="mt-0.5 h-6 w-6 shrink-0 rounded"
                   />
                   <span>Email me news and offers (optional).</span>
                 </label>
@@ -981,7 +982,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                         value={rate.id}
                         checked={selectedShippingRateId === rate.id}
                         onChange={() => changeShippingMethod(rate.id)}
-                        className="mt-1"
+                        className="mt-1 h-6 w-6 shrink-0"
                       />
                       <span>
                         <span className="font-semibold">{rate.title}</span> —{' '}
@@ -1006,7 +1007,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                         value={method.id}
                         checked={paymentMethodId === method.id}
                         onChange={(event) => setPaymentMethodId(event.target.value)}
-                        className="mt-1"
+                        className="mt-1 h-6 w-6 shrink-0"
                       />
                       <span>
                         <span className="font-semibold">{method.label}</span>

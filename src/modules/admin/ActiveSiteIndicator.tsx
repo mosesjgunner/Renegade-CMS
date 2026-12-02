@@ -12,10 +12,7 @@ export function ActiveSiteIndicator({
   visibility?: 'public' | 'coming-soon' | 'private'
 }) {
   return (
-    <p
-      aria-label="Active site"
-      className="inline-flex items-center gap-2 rounded-full border border-stone-300 dark:border-stone-700 px-3 py-1 text-xs text-stone-700 dark:text-stone-200"
-    >
+    <p className="inline-flex items-center gap-2 rounded-full border border-stone-300 dark:border-stone-700 px-3 py-1 text-xs text-stone-700 dark:text-stone-200">
       <span aria-hidden="true">●</span>
       <span>
         Site: <strong>{siteName}</strong>

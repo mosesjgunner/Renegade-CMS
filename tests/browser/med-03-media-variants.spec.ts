@@ -43,6 +43,26 @@ test('MED-03: admin variant inspection, focal point preview, savings metrics, an
   ).docs[0] as unknown as { id: string | number; email?: string }
   expect(user).toBeTruthy()
 
+  // The media APIs enforce operator site scope through member-site-roles,
+  // and this spec's freshly created site is not in the grabbed operator's
+  // existing grants — uploads would 403. Grant the operator's member a
+  // role on this spec's own site (the same pattern
+  // tests/helpers/renegadeparty-demo.ts uses).
+  const operatorMember = (
+    await payload.find({
+      collection: 'members',
+      where: { email: { equals: String(user.email) } },
+      limit: 1,
+      overrideAccess: true,
+    } as never)
+  ).docs[0] as unknown as { id: string } | undefined
+  if (!operatorMember) throw new Error('MED-03 fixture requires the operator member record.')
+  await payload.create({
+    collection: 'member-site-roles',
+    data: { member: operatorMember.id, site: site.id, role: 'community-manager' },
+    overrideAccess: true,
+  } as never)
+
   const session = await createPasskeySession(
     { id: String(user.id), email: String(user.email) },
     appConfig.payloadSecret,

@@ -122,7 +122,7 @@ export function ConsentManager({ siteId }: { siteId?: string }) {
           setDraft(choices)
           setEditing(true)
         }}
-        className="fixed bottom-3 left-3 z-[9999] text-xs underline"
+        className="fixed bottom-3 left-3 z-[9999] px-2 py-1.5 text-xs underline"
       >
         Privacy choices
       </button>
@@ -143,6 +143,7 @@ export function ConsentManager({ siteId }: { siteId?: string }) {
         <label key={category} className="mt-3 flex gap-2 text-sm">
           <input
             type="checkbox"
+            className="h-6 w-6 shrink-0"
             checked={current[category]}
             onChange={(event) => setDraft({ ...current, [category]: event.target.checked })}
           />{' '}
@@ -152,6 +153,7 @@ export function ConsentManager({ siteId }: { siteId?: string }) {
       <div className="mt-4 flex gap-3">
         <button
           type="button"
+          className="min-h-8 px-3 py-2"
           onClick={(e) => {
             e.preventDefault()
             e.stopPropagation()
@@ -162,6 +164,7 @@ export function ConsentManager({ siteId }: { siteId?: string }) {
         </button>
         <button
           type="button"
+          className="min-h-8 px-3 py-2"
           onClick={(e) => {
             e.preventDefault()
             e.stopPropagation()
@@ -172,6 +175,7 @@ export function ConsentManager({ siteId }: { siteId?: string }) {
         </button>
         <button
           type="button"
+          className="min-h-8 px-3 py-2"
           onClick={(e) => {
             e.preventDefault()
             e.stopPropagation()

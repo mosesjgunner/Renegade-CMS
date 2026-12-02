@@ -167,10 +167,14 @@ test.describe('PRE-06 Presentation Pass Gate — Complete Browser & E2E Validati
     } as never)
     const campaignDocId = String(created.id)
 
-    // Inspect Visual Editor UI in builder
+    // Inspect Visual Editor UI in builder. The editor mounts only after
+    // its page-layout fetch resolves and Puck initializes; on the shared
+    // gate box that exceeds the 5s default visibility window.
     await adminPage.goto(`/builder/${campaignDocId}`)
-    await expect(adminPage.getByText('Renegade visual editor')).toBeVisible()
-    await expect(adminPage.getByRole('button', { name: 'Save Draft', exact: true })).toBeVisible()
+    await expect(adminPage.getByText('Renegade visual editor')).toBeVisible({ timeout: 20_000 })
+    await expect(adminPage.getByRole('button', { name: 'Save Draft', exact: true })).toBeVisible({
+      timeout: 20_000,
+    })
 
     // -------------------------------------------------------------------------
     // 4. Create and reuse Template, Pattern, and Global Region
