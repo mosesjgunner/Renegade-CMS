@@ -34,3 +34,9 @@ docs/rc/evidence/
 # preserve original evidence bytes (see tests/fixtures/podcast-studio/PROVENANCE.md).
 tests/fixtures/podcast-studio/edl-pt-c.json
 tests/fixtures/podcast-studio/drift-pt-f.json
+
+# RC4-04 source-template fixtures, vendored byte-for-byte from the
+# official packages (see each fixture's SOURCE.md); preserve original
+# bytes — they are the conversion journeys' real inputs.
+tests/fixtures/twentytwentyfive-1.5/
+tests/fixtures/cassiopeia-5.4.12/

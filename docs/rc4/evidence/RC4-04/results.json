@@ -1,0 +1,173 @@
+{
+  "pass": "RC4-04",
+  "title": "Publishing, SEO, Themes & Website Generation",
+  "base": "d1feccd",
+  "branch": "rc4-04-publishing",
+  "date": "2026-12-02",
+  "areas": [
+    {
+      "area": 1,
+      "name": "Core CMS",
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS",
+      "journey": "passed",
+      "evidence": "tests/integration/rc404-publishing-journeys.integration.test.ts",
+      "productChange": false
+    },
+    {
+      "area": 2,
+      "name": "Advanced publishing",
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS",
+      "journey": "passed",
+      "evidence": "tests/integration/rc404-publishing-journeys.integration.test.ts",
+      "productChange": false
+    },
+    {
+      "area": 3,
+      "name": "Taxonomy & relationships",
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS",
+      "journey": "passed",
+      "evidence": "tests/integration/rc404-publishing-journeys.integration.test.ts",
+      "productChange": false
+    },
+    {
+      "area": 4,
+      "name": "Search & discovery",
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS",
+      "journey": "passed",
+      "evidence": "tests/integration/rc404-discovery-journeys.integration.test.ts",
+      "productChange": false,
+      "measurements": {
+        "corpusDocs": 213,
+        "samples": 30,
+        "boundMs": 1000,
+        "runs": [
+          { "medianMs": 229.7, "p95Ms": 364.7, "note": "cold run" },
+          { "medianMs": 38.6, "p95Ms": 66.8, "note": "warm run" },
+          { "medianMs": 44.7, "p95Ms": 49.7, "note": "full-suite gauntlet run" }
+        ]
+      }
+    },
+    {
+      "area": 5,
+      "name": "Complete SEO",
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS",
+      "journey": "passed",
+      "evidence": "tests/integration/rc404-discovery-journeys.integration.test.ts",
+      "productChange": false,
+      "notes": "Missing-description finding leg dropped: the description fallback chain (body-derived, then site default) always fills it, so the defect is unplantable."
+    },
+    {
+      "area": 6,
+      "name": "Unified Site Quality Center",
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS",
+      "journey": "passed",
+      "evidence": "tests/integration/rc404-discovery-journeys.integration.test.ts",
+      "productChange": false
+    },
+    {
+      "area": 7,
+      "name": "Grammar & editorial intelligence",
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS",
+      "journey": "passed",
+      "evidence": "tests/unit/rc404-grammar-corpus.test.ts; tests/integration/rc404-presentation-journeys.integration.test.ts",
+      "productChange": true,
+      "productChangeSummary": "Additive only: GRAMMAR_ENGINE_LIMITS disclosure + module docs in src/modules/editorial/grammar.ts. No engine change (owner call #2 untouched).",
+      "measurements": {
+        "engine": "Harper (shipped, built-in)",
+        "corpusSentences": 170,
+        "errorSentences": 140,
+        "cleanControls": 30,
+        "detectionByType": {
+          "spelling": "20/20",
+          "articleMisuse": "20/20",
+          "capitalization": "20/20",
+          "punctuation": "9/20",
+          "homophone": "6/20",
+          "subjectVerbAgreement": "4/20",
+          "commaSplice": "1/20"
+        },
+        "overallDetection": "80/140 (57.1%)",
+        "cleanFalsePositiveRate": "2/30 (6.7%)"
+      }
+    },
+    {
+      "area": 8,
+      "name": "Theme engine",
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS",
+      "journey": "passed",
+      "evidence": "tests/integration/rc404-presentation-journeys.integration.test.ts",
+      "productChange": false,
+      "notes": "Unsafe theme assets (script payload, path traversal, undeclared file) rejected explicitly."
+    },
+    {
+      "area": 9,
+      "name": "Visual page builder",
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS",
+      "journey": "passed",
+      "evidence": "tests/integration/rc404-presentation-journeys.integration.test.ts",
+      "productChange": false,
+      "notes": "Unsafe block (<script> in props) rejected at validateLayout, publishLayout and the collection beforeChange gate; anonymous update rejected."
+    },
+    {
+      "area": 10,
+      "name": "Adaptive template conversion",
+      "rc3ExitLevel": "NOT VERIFIED",
+      "rc4Status": "IN PROGRESS",
+      "journey": "passed",
+      "evidence": "tests/integration/rc404-template-conversion.integration.test.ts; tests/unit/rc404-wordpress-theme.test.ts; tests/unit/rc404-joomla-cassiopeia.test.ts",
+      "productChange": true,
+      "productChangeSummary": "New wordpress-theme.ts converter + wordpress-theme-apply.ts staging/rollback seam; separable joomla-cassiopeia.ts parser. Existing converter untouched.",
+      "wordpressLeg": {
+        "source": "Twenty Twenty-Five 1.5, wordpress.org theme zip",
+        "sourceZipSha256": "f333ce53aaa4049639298247d03480a4bd9b56fa8f0fea0440da262d7d595ba4",
+        "fixture": "tests/fixtures/twentytwentyfive-1.5 (byte-for-byte text subset; binaries excluded, see SOURCE.md)",
+        "filesConverted": 15,
+        "regions": {
+          "total": 89,
+          "approximated": 50,
+          "droppedEmpty": 31,
+          "unsupported": 8,
+          "unaccounted": 0
+        },
+        "limits": [
+          "Token draft is staged, not activated: the presentation lifecycle drafts installed packages only; activation wiring is future work.",
+          "Source templates contain zero literal visible text (copy lives in PHP patterns), so text parity is vacuous; reference parity is the substantive proof.",
+          "94 PHP pattern files and 32 style-variation JSONs are listed not-converted with reasons."
+        ]
+      },
+      "joomlaLeg": {
+        "separable": true,
+        "source": "Cassiopeia, joomla/joomla-cms tag 5.4.12",
+        "fixture": "tests/fixtures/cassiopeia-5.4.12 (byte-for-byte, see SOURCE.md)",
+        "constructs": {
+          "total": 312,
+          "converted": 1,
+          "approximated": 149,
+          "unsupported": 162,
+          "unaccounted": 0
+        },
+        "positionsDeclared": 18,
+        "positionsRendered": 16
+      }
+    },
+    {
+      "area": 11,
+      "name": "Starter-site generator",
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS",
+      "journey": "passed",
+      "evidence": "tests/integration/rc404-starter-journey.integration.test.ts",
+      "productChange": false,
+      "notes": "Abort leg triggered through the product's own empty-site refusal inside the provisioning transaction: no partial rows, no staged media keys, recipe journal records the failed run."
+    }
+  ]
+}
