@@ -56,3 +56,4 @@ scratch/
 *~
 *.orig
 *.rej
+__pycache__
