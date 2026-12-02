@@ -32,7 +32,27 @@ import type { EditorialActor } from './workflow'
  * style-guide rules (GrammarIssue.ruleId) stay null — Harper lint
  * kinds are recorded on the issue instead of being dressed up as
  * site style rules.
+ *
+ * Engine limits, disclosed (RC4-04): Harper is a rule-based local
+ * linter, not a language model. The reproducible corpus measurement
+ * in tests/unit/rc404-grammar-corpus.test.ts (170 labeled sentences,
+ * Dec 2026) found it strong on spelling, article misuse and
+ * capitalization, and weak on comma splices, subject-verb agreement
+ * and homophones; it also flags a small share of correct text.
+ * A clean check is therefore NOT a guarantee that a draft is
+ * error-free, and every suggestion stays a human decision
+ * (accept/dismiss) — nothing is ever auto-applied. The exact
+ * measured rates ride along in GRAMMAR_ENGINE_LIMITS so product
+ * surfaces can quote them instead of implying full coverage.
  */
+
+export const GRAMMAR_ENGINE_LIMITS =
+  'Grammar checking is provided by Harper, a rule-based engine that runs locally. ' +
+  'Measured on a 170-sentence labeled corpus (Dec 2026) it detected all spelling, ' +
+  'article-misuse and capitalization errors, but only about 45% of punctuation errors, ' +
+  '30% of homophone errors, 20% of subject-verb agreement errors and 5% of comma splices ' +
+  '(57% of errors overall), and it flagged about 7% of correct sentences. ' +
+  'Treat a clean result as "no issues found", not "error-free"; suggestions are advisory and never auto-applied.'
 
 type Doc = Record<string, any>
 type Pool = { query: (text: string, values?: unknown[]) => Promise<{ rows: Doc[] }> }
