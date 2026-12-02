@@ -83,7 +83,7 @@ function asRecord(value: unknown): JsonRecord | null {
   return typeof value === 'object' && value !== null ? (value as JsonRecord) : null
 }
 
-type FailedTestDigest = { title: string; error: string; stdout: string }
+type FailedTestDigest = { file: string; title: string; error: string; stdout: string }
 
 function collectFailedTests(node: unknown, trail: string[], out: FailedTestDigest[]): void {
   const record = asRecord(node)
@@ -115,11 +115,9 @@ function collectFailedTests(node: unknown, trail: string[], out: FailedTestDiges
               : ''
         if (text) stdoutParts.push(stripAnsi(text))
       }
-      const file = typeof spec.file === 'string' ? spec.file : ''
       out.push({
-        title:
-          [...trail, typeof spec.title === 'string' ? spec.title : '(untitled)'].join(' › ') +
-          (file ? ` [${file}]` : ''),
+        file: typeof spec.file === 'string' ? spec.file : '',
+        title: [...trail, typeof spec.title === 'string' ? spec.title : '(untitled)'].join(' › '),
         error: message.slice(0, 1600),
         stdout: stdoutParts.join('').slice(0, 800),
       })
@@ -181,6 +179,41 @@ function printErrorContexts(): void {
   }
 }
 
+const COMPACT_SUMMARY_MAX_FAILURES = 40
+
+/**
+ * The verbose digest above runs to thousands of lines when many
+ * journeys fail, and the channels that carry the stage log back to a
+ * human (a saved CI page renders only the log's last ~200 lines) cut
+ * its head off — the failure roster and counts scroll away. This
+ * compact block repeats the roster in <= 45 lines at the very end of
+ * the stage log: one line per failed test (spec file, test title,
+ * first error line), then the counts line. The verbose detail stays
+ * earlier in the log for anyone with the full text.
+ */
+function printCompactSummary(failures: FailedTestDigest[], stats: JsonRecord | null): void {
+  console.log('\n===== Browser gate compact summary =====')
+  for (const failure of failures.slice(0, COMPACT_SUMMARY_MAX_FAILURES)) {
+    const firstErrorLine =
+      failure.error
+        .split('\n')
+        .map((line) => line.trim())
+        .find((line) => line.length > 0) ?? '(no error message recorded)'
+    console.log(
+      `FAILED [${failure.file || '?'}] ${failure.title} :: ${firstErrorLine.slice(0, 200)}`,
+    )
+  }
+  if (failures.length > COMPACT_SUMMARY_MAX_FAILURES) {
+    console.log(
+      `... and ${failures.length - COMPACT_SUMMARY_MAX_FAILURES} more failed tests (see the digest above)`,
+    )
+  }
+  console.log(
+    `COUNTS expected=${String(stats?.expected ?? '?')} unexpected=${String(stats?.unexpected ?? '?')} flaky=${String(stats?.flaky ?? '?')} skipped=${String(stats?.skipped ?? '?')} failed-listed=${failures.length}`,
+  )
+  console.log('===== End of browser gate compact summary =====')
+}
+
 /**
  * CI uploads no test-results artifacts, so when the journeys fail, the
  * per-test errors, the uxi12 per-page axe reports (rule ids included),
@@ -189,18 +222,19 @@ function printErrorContexts(): void {
  */
 function printFailureDigest(): void {
   console.log('\n===== Browser gate failure digest =====')
+  const failures: FailedTestDigest[] = []
+  let stats: JsonRecord | null = null
   if (existsSync(GATE_RESULTS_PATH)) {
     try {
       const report: unknown = JSON.parse(readFileSync(GATE_RESULTS_PATH, 'utf8'))
-      const failures: FailedTestDigest[] = []
       collectFailedTests(report, [], failures)
-      const stats = asRecord(asRecord(report)?.stats) ?? {}
+      stats = asRecord(asRecord(report)?.stats) ?? {}
       console.log(
         `Playwright stats: expected=${String(stats.expected ?? '?')} unexpected=${String(stats.unexpected ?? '?')} flaky=${String(stats.flaky ?? '?')} skipped=${String(stats.skipped ?? '?')}`,
       )
       console.log(`Failed tests in digest: ${failures.length}`)
       for (const failure of failures) {
-        console.log(`\n--- FAILED: ${failure.title}`)
+        console.log(`\n--- FAILED: ${failure.title}${failure.file ? ` [${failure.file}]` : ''}`)
         console.log(failure.error)
         if (failure.stdout.trim()) console.log(`[test stdout]\n${failure.stdout}`)
       }
@@ -212,7 +246,8 @@ function printFailureDigest(): void {
   }
   printUxi12Reports()
   printErrorContexts()
-  console.log('===== End of browser gate failure digest =====\n')
+  console.log('===== End of browser gate failure digest =====')
+  printCompactSummary(failures, stats)
 }
 
 async function ensureChromium(): Promise<void> {

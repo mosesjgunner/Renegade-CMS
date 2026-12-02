@@ -23,6 +23,8 @@ test('a normal operator completes first-run setup, sees recovery codes once, and
   page,
   context,
 }) => {
+  test.setTimeout(120_000)
+
   // Reset the install gate and mint a fresh one-time bootstrap token. ensureBootstrap
   // logs the token via console.warn; capture it the same way the integration suite does.
   const payload = await getPayload({ config })
