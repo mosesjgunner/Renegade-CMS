@@ -21,10 +21,16 @@ test('PRE-05: Legacy Site Migration & Presentation Reconstruction review UI, sid
   const payload = await getPayload({ config })
   const suffix = randomUUID().slice(0, 8)
 
-  // 1. Setup admin passkey auth session
-  const user = (
-    await payload.find({ collection: 'users', limit: 1, overrideAccess: true } as never)
-  ).docs[0] as unknown as { id: string | number; email?: string }
+  // 1. Setup admin passkey auth session. The migration review page is
+  // gated on global ownership in a multi-site database by design
+  // (canMigrateLegacySite: a per-site grant is insufficient while
+  // foreign sites exist), so the session must be a genuine global
+  // owner — the grabbed first user is only a scoped operator.
+  const user = (await payload.create({
+    collection: 'users',
+    data: { email: `pre-05-owner-${suffix}@renegade.test`, role: 'owner', isGlobalOwner: true },
+    overrideAccess: true,
+  } as never)) as unknown as { id: string | number; email?: string }
   expect(user).toBeTruthy()
 
   const session = await createPasskeySession(

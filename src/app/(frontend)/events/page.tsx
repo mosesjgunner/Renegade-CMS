@@ -66,7 +66,7 @@ export default async function EventsPage({
             defaultValue={to.toISOString().slice(0, 10)}
           />
         </label>{' '}
-        <button>Filter</button>
+        <button className="px-3 py-2">Filter</button>
       </form>
       <a href="/events/feed.ics">Subscribe with ICS</a>
       <ol>

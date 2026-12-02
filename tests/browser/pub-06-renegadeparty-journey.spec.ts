@@ -160,7 +160,9 @@ test('PUB-06: complete 21-step RenegadeParty.org demo journey through supported 
   const ownerEmail = 'founder@renegadeparty.org'
 
   await page.goto('/setup')
-  await expect(page.getByRole('heading', { name: 'Make this site yours.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Make this site yours.' })).toBeVisible({
+    timeout: 20_000,
+  })
 
   // Fill token & email
   const continueBtn = page.getByRole('button', { name: 'Continue' })

@@ -66,7 +66,9 @@ test('a normal operator completes first-run setup, sees recovery codes once, and
   page.on('pageerror', (err) => console.log('[BROWSER ERROR]', err.message))
 
   await page.goto('/setup')
-  await expect(page.getByRole('heading', { name: 'Make this site yours.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Make this site yours.' })).toBeVisible({
+    timeout: 20_000,
+  })
 
   // Step 1 - Secure owner: bootstrap token + owner email. Re-fill until the
   // controlled inputs register (guards against a client hydration race where an

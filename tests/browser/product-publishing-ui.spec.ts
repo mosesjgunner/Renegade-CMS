@@ -49,7 +49,12 @@ test('owner can find publishing actions and saved history after ordinary setup',
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByRole('button', { name: 'Enroll passkey & create site' }).click()
-  await expect(page.getByRole('heading', { name: 'Your site is ready to shape.' })).toBeVisible()
+  // Same post-enrollment heading assertion as the three sibling wizard
+  // specs, which all carry an explicit 20-25s budget for it; this one
+  // was left at the 5s default.
+  await expect(page.getByRole('heading', { name: 'Your site is ready to shape.' })).toBeVisible({
+    timeout: 20_000,
+  })
 
   await page.goto('/admin/posts')
   await expect(page.getByRole('heading', { name: 'Posts', exact: true })).toBeVisible()

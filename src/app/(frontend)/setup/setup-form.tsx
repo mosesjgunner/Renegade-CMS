@@ -762,7 +762,7 @@ function BrandStep({
         <label className="flex items-start gap-3 text-sm p-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-900/50">
           <input
             type="checkbox"
-            className="mt-0.5"
+            className="mt-0.5 h-6 w-6 shrink-0"
             checked={form.starterContent}
             onChange={(event) => update('starterContent', event.target.checked)}
           />
@@ -931,7 +931,7 @@ function FeatureStep({
             >
               <div className="flex items-center">
                 <input
-                  className="mr-2"
+                  className="mr-2 h-6 w-6 shrink-0"
                   type="checkbox"
                   checked={form.optionalConnections.includes(key)}
                   onChange={() => toggleConnection(key)}
@@ -1219,7 +1219,7 @@ function Completion({
               type="checkbox"
               checked={acknowledged}
               onChange={(event) => setAcknowledged(event.target.checked)}
-              className="mt-0.5"
+              className="mt-0.5 h-6 w-6 shrink-0"
             />
             <span>I saved these codes somewhere safe.</span>
           </label>
@@ -1322,7 +1322,7 @@ function Choice({
     <label
       className={`rounded-xl border p-4 cursor-pointer ${checked ? 'border-red-500 bg-red-50/60 dark:bg-red-950/20' : 'border-stone-200 dark:border-stone-700'}`}
     >
-      <input className="mr-2" type="radio" checked={checked} onChange={onChange} />{' '}
+      <input className="mr-2 h-6 w-6 shrink-0" type="radio" checked={checked} onChange={onChange} />{' '}
       <span className="font-medium">{title}</span>
       <span className="block text-xs text-stone-500 mt-1">{detail}</span>
     </label>

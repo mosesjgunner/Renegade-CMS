@@ -35,7 +35,7 @@ test('PRE-04: multi-page Renegade Party mini-site, pattern reuse, template inher
     data: {
       site: site.id,
       name: `Party MiniSite ${suffix}`,
-      slug: `party-${suffix}`,
+      slug: `party-pub-${suffix}`,
       canonicalBasePath: '/',
       status: 'active',
       visibility: 'public',

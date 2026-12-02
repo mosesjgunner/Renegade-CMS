@@ -79,7 +79,7 @@ export default async function StorePage({
     })),
   }
   return (
-    <main className="max-w-5xl mx-auto p-8">
+    <main className="max-w-5xl mx-auto p-4 sm:p-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(itemListJsonLd) }}
@@ -122,7 +122,7 @@ export default async function StorePage({
             name="q"
             defaultValue={params.q}
             placeholder="Search products"
-            className="rounded border p-2 text-sm bg-transparent flex-1"
+            className="rounded border p-2 text-sm bg-transparent flex-1 min-w-0"
           />
           <button
             type="submit"
@@ -173,6 +173,7 @@ export default async function StorePage({
             <label className="flex items-center gap-2 pb-2 font-semibold">
               <input
                 type="checkbox"
+                className="h-6 w-6 shrink-0"
                 name="availability"
                 value="available"
                 defaultChecked={params.availableOnly}
@@ -182,6 +183,7 @@ export default async function StorePage({
             <label className="flex items-center gap-2 pb-2 font-semibold">
               <input
                 type="checkbox"
+                className="h-6 w-6 shrink-0"
                 name="featured"
                 value="1"
                 defaultChecked={params.featuredOnly}

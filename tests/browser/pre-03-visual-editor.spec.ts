@@ -26,7 +26,7 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     data: {
       site: site.id,
       name: `PRE-03 ${suffix}`,
-      slug: `pre-03-${suffix}`,
+      slug: `pre-03-pub-${suffix}`,
       canonicalBasePath: '/',
       status: 'active',
       visibility: 'public',

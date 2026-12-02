@@ -91,8 +91,11 @@ export async function uploadMemberProfileImage(
   try {
     // This deliberately enters the canonical DAM workflow. The route has already
     // authenticated the member; this narrow internal actor cannot be supplied by clients.
+    // It must carry the global-owner marker explicitly: the grant resolver does not
+    // infer trust from `role: 'owner'` alone, and a member id with no site roles
+    // resolves to authorized:false, which made every profile image upload fail 403.
     asset = (await uploadMedia(payload, loadConfig(), {
-      user: { role: 'owner', member: memberId },
+      user: { role: 'owner', isGlobalOwner: true, member: memberId },
       scope: { kind: 'site', siteId },
       title: `${String(profile.handle)} ${input.field}`,
       altText: input.altText,

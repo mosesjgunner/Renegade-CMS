@@ -52,6 +52,25 @@ test('MED-EXT-01: miniPaint Image Editor opens CMoS image asset, initializes can
   } as never)) as unknown as { id: string | number; email?: string }
   expect(user).toBeTruthy()
 
+  // A created owner is not a global owner: media APIs enforce operator
+  // site scope through member-site-roles, so this user needs a grant on
+  // the spec's own site or its uploads 403 (the same pattern
+  // tests/helpers/renegadeparty-demo.ts uses).
+  const editorMember = (
+    await payload.find({
+      collection: 'members',
+      where: { email: { equals: String(user.email) } },
+      limit: 1,
+      overrideAccess: true,
+    } as never)
+  ).docs[0] as unknown as { id: string } | undefined
+  if (!editorMember) throw new Error('MED-EXT-01 fixture requires the editor member record.')
+  await payload.create({
+    collection: 'member-site-roles',
+    data: { member: editorMember.id, site: site.id, role: 'community-manager' },
+    overrideAccess: true,
+  } as never)
+
   const session = await createPasskeySession(
     { id: String(user.id), email: String(user.email) },
     loadConfig().payloadSecret,

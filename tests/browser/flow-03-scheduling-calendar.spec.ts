@@ -12,10 +12,20 @@ test.describe('FLOW-03 Calendar & Scheduling Browser Suite', () => {
     baseURL: fixtureBaseURL,
   }) => {
     const payload = await getPayload({ config })
+    // Pin the seeded staff user by email: an unsorted limit:1 pick is
+    // suite-order dependent — earlier specs in the shared gate DB create
+    // and re-role users, and a non-staff pick makes the operator layout
+    // redirect /admin/calendar to /login before the page can render.
     const user = (
-      await payload.find({ collection: 'users', limit: 1, overrideAccess: true } as never)
-    ).docs[0] as unknown as { id: string; email?: string }
+      await payload.find({
+        collection: 'users',
+        where: { email: { equals: 'river@example.test' } },
+        limit: 1,
+        overrideAccess: true,
+      } as never)
+    ).docs[0] as unknown as { id: string; email?: string; role?: string }
     expect(user).toBeTruthy()
+    expect(['owner', 'administrator', 'staff']).toContain(String(user.role))
 
     const session = await createPasskeySession(
       { id: String(user.id), email: String(user.email) },
@@ -78,18 +88,25 @@ test.describe('FLOW-03 Calendar & Scheduling Browser Suite', () => {
       await privacyReject.click()
     }
 
-    // 2. Header and Title check
-    await expect(page.getByRole('heading', { name: 'Calendar Center' })).toBeVisible()
-    await expect(page.getByText('Renegade CMoS Workflow Pass FLOW-03')).toBeVisible()
+    // 2. Header and Title check (cold gate SSR can exceed the default 5s
+    // visibility window; the standard asserted is unchanged)
+    await expect(page.getByRole('heading', { name: 'Calendar Center' })).toBeVisible({
+      timeout: 20_000,
+    })
+    await expect(page.getByText('Renegade CMoS Workflow Pass FLOW-03')).toBeVisible({
+      timeout: 20_000,
+    })
 
     // 3. Switch to Agenda List View
     await page.getByRole('button', { name: 'List View' }).click()
-    await expect(page.getByText('Scheduled Items Agenda')).toBeVisible()
-    await expect(page.getByText('Release: Autumn Feature Series')).toBeVisible()
+    await expect(page.getByText('Scheduled Items Agenda')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('Release: Autumn Feature Series')).toBeVisible({
+      timeout: 20_000,
+    })
 
     // 4. Test Accessible Reschedule Modal
     const rescheduleBtns = page.getByRole('button', { name: 'Reschedule' })
-    await expect(rescheduleBtns.first()).toBeVisible()
+    await expect(rescheduleBtns.first()).toBeVisible({ timeout: 20_000 })
     await rescheduleBtns.first().click()
 
     await expect(page.getByRole('heading', { name: 'Reschedule Item' })).toBeVisible()

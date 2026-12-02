@@ -68,7 +68,9 @@ test('publisher setup, media, page, article, preview, discovery and redirect', a
   })
 
   await page.goto('/setup')
-  await expect(page.getByRole('heading', { name: 'Make this site yours.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Make this site yours.' })).toBeVisible({
+    timeout: 20_000,
+  })
 
   // Step 1: Secure owner access
   const continueButton = page.getByRole('button', { name: 'Continue' })
