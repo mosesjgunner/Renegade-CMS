@@ -2,6 +2,7 @@
 import type { Payload } from 'payload'
 
 import type { GrammarIssue, GrammarSuggestion, RichTextDocument } from './contracts'
+import { runDeepGrammarCheck, type GrammarFinding } from './grammar-deep'
 import { loadBundleByArticleId, saveEditorialDraft } from './persistence'
 import { applyTextReplacement, collectTextSegments } from './text-segments'
 import type { EditorialActor } from './workflow'
@@ -183,9 +184,11 @@ export async function listGrammarIssues(
 }
 
 /**
- * Run the bundled Harper engine over the article's current draft and
- * persist the results. Any still-open issues from an earlier run are
- * superseded ('stale'): the returned set is the only live one.
+ * Run the grammar engine over the article's current draft and persist
+ * the results: the deep layer (LanguageTool + custom rules) when its
+ * sidecars answer, otherwise the bundled Harper floor. Any still-open
+ * issues from an earlier run are superseded ('stale'): the returned
+ * set is the only live one.
  */
 export async function runGrammarCheck(
   payload: Payload,
@@ -198,8 +201,30 @@ export async function runGrammarCheck(
   const documentHash = String(bundle.article.documentHash)
   const { plainText, segments } = collectTextSegments(document)
 
-  const linter = await getGrammarLinter()
-  const lints = await linter.lint(plainText)
+  // Provider selection (owner call #2): the deep layer — LanguageTool
+  // sidecar + custom rules — answers when its sidecars are running;
+  // otherwise the bundled Harper floor runs, unchanged. Either way the
+  // findings land in the same normalized shape and persist identically.
+  const deepFindings = await runDeepGrammarCheck(plainText)
+  let findings: GrammarFinding[]
+  if (deepFindings !== null) {
+    findings = deepFindings
+  } else {
+    const linter = await getGrammarLinter()
+    const lints = await linter.lint(plainText)
+    findings = lints.map((lint) => {
+      const span = lint.span()
+      const suggestions = lint.suggestions()
+      return {
+        providerKey: GRAMMAR_PROVIDER_KEY,
+        lintKind: lint.lint_kind(),
+        message: lint.message(),
+        start: span.start,
+        end: span.end,
+        replacement: suggestions.length ? suggestions[0].get_replacement_text() : null,
+      }
+    })
+  }
 
   const pool = poolOf(payload)
   await pool.query(
@@ -208,8 +233,8 @@ export async function runGrammarCheck(
     [input.articleId],
   )
 
-  for (const lint of lints) {
-    const span = lint.span()
+  for (const finding of findings) {
+    const span = { start: finding.start, end: finding.end }
     const segment =
       segments.find((candidate) => span.start >= candidate.start && span.start < candidate.end) ??
       segments.find((candidate) => candidate.start >= span.start)
@@ -218,8 +243,6 @@ export async function runGrammarCheck(
     const offsetEnd = Math.min(segment.text.length, span.end - segment.start)
     if (offsetEnd <= offsetStart) continue
     const spanText = segment.text.slice(offsetStart, offsetEnd)
-    const suggestions = lint.suggestions()
-    const replacement = suggestions.length ? suggestions[0].get_replacement_text() : null
     const inserted = await pool.query(
       `INSERT INTO grammar_issues
          (site_id, article_id, document_hash, lint_kind, message, span_text, anchor, status, created_by)
@@ -229,8 +252,8 @@ export async function runGrammarCheck(
         siteId,
         input.articleId,
         documentHash,
-        lint.lint_kind(),
-        lint.message(),
+        finding.lintKind,
+        finding.message,
         spanText,
         JSON.stringify({
           nodeKey: segment.path,
@@ -243,8 +266,13 @@ export async function runGrammarCheck(
     await pool.query(
       `INSERT INTO grammar_suggestions
          (issue_id, provider_key, replacement, explanation, status)
-       VALUES ($1,'harper',$2,$3,'proposed')`,
-      [inserted.rows[0].id, replacement, `${lint.lint_kind()}: ${lint.message()}`],
+       VALUES ($1,$2,$3,$4,'proposed')`,
+      [
+        inserted.rows[0].id,
+        finding.providerKey,
+        finding.replacement,
+        `${finding.lintKind}: ${finding.message}`,
+      ],
     )
   }
 

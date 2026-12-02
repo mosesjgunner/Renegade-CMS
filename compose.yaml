@@ -17,5 +17,22 @@ services:
     volumes:
       - renegade_postgres_data:/var/lib/postgresql/data
 
+  # Optional grammar deep layer (docs/editorial/GRAMMAR_ENGINE.md).
+  # Off unless the `grammar` profile is selected; the base install
+  # neither needs nor starts these. The app reaches them at the
+  # default RENEGADE_GRAMMAR_LANGUAGETOOL_URL /
+  # RENEGADE_GRAMMAR_RULES_URL when they run on the same host.
+  languagetool:
+    profiles: ['grammar']
+    image: erikvl87/languagetool:latest
+    ports:
+      - '127.0.0.1:8081:8081'
+
+  grammar-rules:
+    profiles: ['grammar']
+    build: ./services/grammar-rules
+    ports:
+      - '127.0.0.1:8077:8077'
+
 volumes:
   renegade_postgres_data:
