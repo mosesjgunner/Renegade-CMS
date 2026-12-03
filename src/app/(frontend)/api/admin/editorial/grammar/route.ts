@@ -14,11 +14,12 @@ import type { EditorialActor } from '@/modules/editorial/workflow'
 import { checkOperatorRecordAccess } from '@/modules/operations/operator-grants'
 
 /**
- * RC3-17 (#7): the editor surface for the bundled Harper grammar
- * path. Staff session only; the editorial actor derives ONLY from
- * the authenticated session (mirrors the calendar schedule route —
- * a request-body role is never honored). Grammar is built-in: the
- * check runs the local Harper engine, never a BYO-model provider.
+ * RC3-17 (#7): the editor surface for the grammar path (deep layer
+ * when its sidecars answer, otherwise the bundled Harper floor).
+ * Staff session only; the editorial actor derives ONLY from the
+ * authenticated session (mirrors the calendar schedule route — a
+ * request-body role is never honored). Grammar is built-in and
+ * local: never a BYO-model provider.
  */
 export async function POST(req: NextRequest) {
   try {
