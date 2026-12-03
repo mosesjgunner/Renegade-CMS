@@ -5,6 +5,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 
 import type { CommentNode } from '@/modules/community/thread-lifecycle'
 import { discussionRows } from '../discussion-tree'
+import { ReactionPicker } from './ReactionPicker'
 
 function csrfHeader(): Record<string, string> {
   const token = document.cookie
@@ -243,26 +244,6 @@ export function CommentSection({
     }
   }
 
-  const handleReaction = async (postId: string, emoji: string) => {
-    try {
-      const res = await fetch('/api/community/reactions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...csrfHeader() },
-        body: JSON.stringify({
-          siteId,
-          targetType: 'post',
-          targetId: postId,
-          emoji,
-        }),
-      })
-      if (res.ok) {
-        fetchComments()
-      }
-    } catch {
-      // ignore
-    }
-  }
-
   const handleReport = async (postId: string) => {
     const reason = prompt('Please enter a reason for reporting this comment:')
     if (!reason) return
@@ -496,28 +477,7 @@ export function CommentSection({
 
                     <footer className="flex items-center gap-3 pt-1">
                       {currentMemberId && commentsPolicy !== 'closed' ? (
-                        <div className="flex items-center gap-1.5">
-                          {['👍', '❤️', '🔥', '👏'].map((emoji) => {
-                            const hasReacted = comment.viewerReactions?.includes(emoji)
-                            return (
-                              <button
-                                key={emoji}
-                                type="button"
-                                onClick={() => handleReaction(comment.id, emoji)}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-full border transition-colors ${
-                                  hasReacted
-                                    ? 'border-red-400 dark:border-red-600 bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 font-semibold'
-                                    : 'border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900/50 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300'
-                                }`}
-                              >
-                                <span>{emoji}</span>
-                                {comment.reactions?.[emoji] ? (
-                                  <span className="font-medium">{comment.reactions[emoji]}</span>
-                                ) : null}
-                              </button>
-                            )
-                          })}
-                        </div>
+                        <ReactionPicker siteId={siteId} targetType="post" targetId={comment.id} />
                       ) : null}
 
                       {currentMemberId && commentsPolicy !== 'closed' ? (

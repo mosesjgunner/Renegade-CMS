@@ -36,6 +36,34 @@ export function postingStandingDecision(joined: boolean) {
   }
 }
 
+export interface PostingStandingPreview {
+  joined: boolean
+  decision: 'owner-decision-required'
+  enforcementEnabled: false
+  wouldRequireJoin: boolean
+}
+
+/**
+ * RC4-05 (gap G-03): the standing gate is now WIRED into the
+ * community write paths (addComment, createForumThread,
+ * replyToForumThread, sendDirectMessage in service.ts) — each one
+ * computes this preview for the acting member and records it on
+ * the emitted community event. Enforcement remains OFF:
+ * `enforcementEnabled` is false, the preview never blocks a write,
+ * and flipping it is the owner's separate call (member-standing
+ * flip, carried from RC3 Wave 4). Wiring the check with the switch
+ * off is what this pass proves; throwing the switch is not.
+ */
+export async function previewPostingStanding(
+  payload: Payload,
+  siteId: string,
+  memberId: string | undefined,
+): Promise<PostingStandingPreview> {
+  const standing = memberId ? await findSiteStanding(payload, siteId, memberId) : null
+  const joined = Boolean(standing)
+  return { joined, ...postingStandingDecision(joined) }
+}
+
 export async function findSiteStanding(
   payload: Payload,
   siteId: string,

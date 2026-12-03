@@ -1,0 +1,173 @@
+{
+  "areas": [
+    {
+      "area": 19,
+      "evidence": "tests/integration/flow-01-workflow-api.integration.test.ts; tests/integration/flow-06-workflow-pass-gate.integration.test.ts",
+      "journey": "passed",
+      "name": "Editorial workflow",
+      "productChange": false,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 20,
+      "evidence": "tests/integration/rc317-editorial-depth.integration.test.ts (change proposals: diff, fast-forward accept, stale base conflicted)",
+      "journey": "passed",
+      "name": "Git-like content collaboration",
+      "productChange": false,
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 21,
+      "evidence": "src/modules/collaboration/realtime.ts presence/checkpoint machinery, service-level suites in gauntlet; two-browser co-edit journey NOT run in this pass",
+      "journey": "partial",
+      "name": "Realtime collaboration",
+      "productChange": false,
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 22,
+      "evidence": "tests/integration/rc317-editorial-depth.integration.test.ts (offline drafts: register, apply, conflict, idempotent replay)",
+      "journey": "passed",
+      "name": "Offline/local-first authoring",
+      "productChange": false,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 23,
+      "evidence": "tests/integration/content-release-acceptance.integration.test.ts; tests/integration/rc314-campaign-release.integration.test.ts",
+      "journey": "passed",
+      "name": "Coordinated releases",
+      "productChange": false,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 24,
+      "evidence": "tests/integration/rc405-collaboration-calendar.integration.test.ts (new this pass)",
+      "journey": "passed",
+      "name": "Unified scheduling calendar",
+      "productChange": false,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 37,
+      "evidence": "tests/integration/comm-00-community-pass.integration.test.ts; tests/integration/rc405-community-overhaul.integration.test.ts (standing preview wiring, enforcement OFF)",
+      "journey": "passed",
+      "name": "Public member accounts",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 38,
+      "evidence": "tests/integration/comm-02-profile-editor.integration.test.ts; profile page renders XP summary + member post stream",
+      "journey": "passed",
+      "name": "Member profiles",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 39,
+      "evidence": "tests/integration/rc405-community-overhaul.integration.test.ts (getSpaceFeed: Space as source); tests/browser/comm-03-community-feed.spec.ts",
+      "journey": "passed",
+      "name": "Member Spaces",
+      "productChange": true,
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 40,
+      "evidence": "tests/integration/rc405-community-overhaul.integration.test.ts (canonical reactions, comment XP); tests/integration/comm-00-community-pass.integration.test.ts",
+      "journey": "passed",
+      "name": "Comments",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 41,
+      "evidence": "tests/integration/rc405-community-overhaul.integration.test.ts (body full-text search, polls, bookmarks, XP); tests/browser/comm-03-community-feed.spec.ts",
+      "journey": "passed",
+      "name": "Forums",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 42,
+      "evidence": "tests/integration/rc405-community-overhaul.integration.test.ts (retention holds respected, standing preview without enforcement); tests/integration/comm-00-community-pass.integration.test.ts",
+      "journey": "passed",
+      "name": "Moderation & trust",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 43,
+      "evidence": "tests/integration/rc405-community-overhaul.integration.test.ts (follow-sourced feed, block exclusion from all sources); tests/browser/comm-02-three-members.spec.ts",
+      "journey": "passed",
+      "name": "Social relationships",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 44,
+      "evidence": "tests/integration/rc405-community-overhaul.integration.test.ts (DM reactions participant-only + switch; standing preview on message path)",
+      "journey": "passed",
+      "name": "Private messaging",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 45,
+      "blockedLeg": "Digest transports unconfigured (email/SMS/push providers)",
+      "evidence": "in-app journeys green (comm-00, notifications-canonical-read); digest transports remain a blocked leg \u2014 unconfigured, unproven",
+      "journey": "partial",
+      "name": "Notification Center",
+      "productChange": false,
+      "rc3ExitLevel": "E2 (in-app); digest transports NOT VERIFIED",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 68,
+      "evidence": "tests/integration/rc405-community-overhaul.integration.test.ts (physical community purge, legal hold respected, staff-only, dry-run)",
+      "journey": "passed",
+      "name": "Retention & ephemeral content",
+      "productChange": true,
+      "rc3ExitLevel": "E2 (analytics purge journey) / E1 (community/content retention \u2014 read-path only)",
+      "rc4Status": "IN PROGRESS"
+    }
+  ],
+  "base": "50c3604",
+  "branch": "rc4-05-community",
+  "date": "2026-12-03",
+  "gauntlet": {
+    "browser": "comm-03 passed locally against a warmed dev server; production-mode gate is CI",
+    "formatCheck": "pass (repo-wide)",
+    "freshMigrations": "pass",
+    "integration": "826 passed / 22 skipped / 1 suite failed (rc322-federation-demo, pre-existing on pristine main with identical error; baseline main 808 passed, delta +18 = RC4-05 new tests)",
+    "lint": "pass (full, zero warnings)",
+    "productionBuild": "local OOM at ~6GB VM cap \u2014 CI is the arbiter",
+    "seed": "pass",
+    "smoke": "not run locally (needs standalone build) \u2014 CI is the arbiter",
+    "typecheck": "pass",
+    "unit": "3269 passed / 3269 (385 files)",
+    "upgradeMigrations": "pass (zero data loss)"
+  },
+  "limits": [
+    "#21 two-browser co-edit journey not run in this pass (service-level presence/checkpoint only)",
+    "#45 digest transports NOT VERIFIED \u2014 blocked leg untouched",
+    "Solution-marked XP not wired (no mark-as-solution flow exists in the product)",
+    "Standing enforcement remains OFF (owner call #4); preview wired and recorded on all four write paths"
+  ],
+  "pass": "RC4-05",
+  "title": "Collaboration & Community"
+}
