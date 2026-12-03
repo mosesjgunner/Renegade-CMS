@@ -30,7 +30,7 @@ test('PRE-04: multi-page Renegade Party mini-site, pattern reuse, template inher
     overrideAccess: true,
   } as never)
 
-  const publication = await payload.create({
+  await payload.create({
     collection: 'publications',
     data: {
       site: site.id,
@@ -327,7 +327,18 @@ test('PRE-04: multi-page Renegade Party mini-site, pattern reuse, template inher
       where: { site: { equals: site.id } },
       overrideAccess: true,
     } as never)
-    await payload.delete({ collection: 'publications', id: publication.id, overrideAccess: true })
+    // Site creation also provisions a default publication. Remove both through
+    // Payload before deleting this test's site; preserve the hierarchy guard.
+    const publications = await payload.find({
+      collection: 'publications',
+      where: { site: { equals: site.id } },
+      pagination: false,
+      depth: 0,
+      overrideAccess: true,
+    })
+    for (const { id } of publications.docs) {
+      await payload.delete({ collection: 'publications', id, overrideAccess: true })
+    }
     await payload.db.pool.query('DELETE FROM admin_sessions WHERE id=$1', [session.sessionId])
     await payload.delete({ collection: 'sites', id: site.id, overrideAccess: true })
   }
