@@ -37,6 +37,10 @@ import { getMemberNotificationPreference } from './notification-delivery'
 import { eventNotificationEnabled } from './event-notification-preferences'
 import { assertMemberCanPost, ModerationActionError } from './moderation-actions'
 import { getThreadSubscribers } from './thread-lifecycle'
+import { assertCommunityFeature } from './features'
+import { canonicalReactionCode, reactionEmoji } from './reactions'
+import { previewPostingStanding } from './site-standing'
+import { awardXp } from './xp'
 import {
   readRouteTemplates,
   readRouteTemplatesBySite,
@@ -848,6 +852,19 @@ export async function addComment(
   )
 }
 
+/**
+ * RC4-05: the standing preview is advisory only (enforcement stays
+ * OFF — the flip is the owner's separate call). It must never break
+ * the write path it rides on: any failure yields no preview.
+ */
+async function safeStandingPreview(payload: Payload, siteId: string, memberId: string) {
+  try {
+    return await previewPostingStanding(payload, siteId, memberId)
+  } catch {
+    return undefined
+  }
+}
+
 async function addCommentInternal(
   payload: Payload,
   input: AddCommentInput,
@@ -891,6 +908,8 @@ async function addCommentInternal(
     canonicalPath: input.canonicalPath,
     commentsPolicy: input.commentsPolicy,
   })
+
+  const standingPreview = await safeStandingPreview(payload, input.siteId, input.authorMemberId)
 
   const decision = evaluateCommunityPolicy(
     context,
@@ -957,6 +976,15 @@ async function addCommentInternal(
     overrideAccess: true,
   })) as unknown as CommunityPostRecord
 
+  await awardXp(payload, {
+    siteId: input.siteId,
+    memberId: input.authorMemberId,
+    reason: 'post_created',
+    sourceType: 'post',
+    sourceId: post.id,
+    idempotencyKey: `xp:post:${post.id}`,
+  })
+
   // Dispatch notification to content/discussion owner or parent comment author
   let recipientMemberId: string | undefined
   if (input.parentPostId) {
@@ -994,7 +1022,12 @@ async function addCommentInternal(
     type: 'community.comment_created',
     siteId: input.siteId,
     actorMemberId: input.authorMemberId,
-    payload: { commentId: post.id, permalink: post.permalink, discussionId: discussion.id },
+    payload: {
+      commentId: post.id,
+      permalink: post.permalink,
+      discussionId: discussion.id,
+      standingPreview,
+    },
   })
 
   return { ...post, discussion: discussion.id }
@@ -1455,6 +1488,7 @@ async function createForumThreadInternal(
         throw new CommunityError(error.message, error.status, error.code)
       throw error
     }
+  const standingPreview = await safeStandingPreview(payload, input.siteId, input.authorMemberId)
   const forum = (await payload.findByID({
     collection: 'forums',
     id: input.forumId,
@@ -1571,11 +1605,25 @@ async function createForumThreadInternal(
     overrideAccess: true,
   })) as unknown as CommunityPostRecord
 
+  await awardXp(payload, {
+    siteId: input.siteId,
+    memberId: input.authorMemberId,
+    reason: 'thread_created',
+    sourceType: 'post',
+    sourceId: firstPost.id,
+    idempotencyKey: `xp:thread:${firstPost.id}`,
+  })
+
   await emitCommunityEvent(payload, {
     type: 'community.reply_created',
     siteId: input.siteId,
     actorMemberId: input.authorMemberId,
-    payload: { discussionId: discussion.id, postId: firstPost.id, title: input.title },
+    payload: {
+      discussionId: discussion.id,
+      postId: firstPost.id,
+      title: input.title,
+      standingPreview,
+    },
   })
 
   return { discussion, firstPost: { ...firstPost, discussion: discussion.id } }
@@ -1657,6 +1705,7 @@ async function replyToForumThreadInternal(
     )
   }
 
+  const standingPreview = await safeStandingPreview(payload, input.siteId, input.authorMemberId)
   if (input.parentPostId)
     await requireDiscussionPost(payload, input.parentPostId, input.discussionId)
   if (input.quotePostId) await requireDiscussionPost(payload, input.quotePostId, input.discussionId)
@@ -1712,11 +1761,20 @@ async function replyToForumThreadInternal(
     })
   }
 
+  await awardXp(payload, {
+    siteId: input.siteId,
+    memberId: input.authorMemberId,
+    reason: 'post_created',
+    sourceType: 'post',
+    sourceId: post.id,
+    idempotencyKey: `xp:post:${post.id}`,
+  })
+
   await emitCommunityEvent(payload, {
     type: 'community.reply_created',
     siteId: input.siteId,
     actorMemberId: input.authorMemberId,
-    payload: { discussionId: input.discussionId, postId: post.id },
+    payload: { discussionId: input.discussionId, postId: post.id, standingPreview },
   })
 
   return { ...post, discussion: input.discussionId }
@@ -1730,7 +1788,7 @@ export async function toggleCommunityReaction(
   input: {
     siteId: string
     memberId: string
-    targetType: 'post' | 'discussion' | 'content'
+    targetType: 'post' | 'discussion' | 'content' | 'message'
     targetId: string
     emoji: string
   },
@@ -1756,11 +1814,57 @@ export async function toggleCommunityReaction(
     )
   }
 
+  // RC4-05: one vocabulary. Callers may send a canonical code
+  // ('thumbs_up') or a legacy emoji character ('👍'); the stored
+  // value is always the code.
+  const code = canonicalReactionCode(input.emoji)
+  if (!code) {
+    throw new CommunityError('Unknown reaction', 422, 'INVALID_REACTION')
+  }
+
+  // RC4-05: direct messages are a reaction target now. The reactor
+  // must participate in the conversation the message belongs to,
+  // and the site can switch DM reactions off.
+  let targetAuthorId: string | null = null
+  if (input.targetType === 'message') {
+    await assertCommunityFeature(payload, input.siteId, 'dmReactions')
+    const msg = await queryDb<{ conversation_id: string; sender_id: string }>(
+      payload,
+      `SELECT conversation_id, sender_id FROM "community_messages" WHERE id = $1`,
+      [input.targetId],
+    )
+    if (!msg.rows[0]) throw new CommunityError('Message not found', 404, 'TARGET_NOT_FOUND')
+    const participant = await queryDb(
+      payload,
+      `SELECT member_id FROM "community_conversation_participants"
+       WHERE conversation_id = $1 AND member_id = $2`,
+      [msg.rows[0].conversation_id, input.memberId],
+    )
+    if (participant.rows.length === 0) {
+      throw new CommunityError('Not a participant in this conversation', 403, 'NOT_PARTICIPANT')
+    }
+    targetAuthorId = String(msg.rows[0].sender_id)
+  } else if (input.targetType === 'post') {
+    const post = await queryDb<{ author_member_id: string | null }>(
+      payload,
+      'SELECT author_member_id FROM discussion_posts WHERE id::text = $1',
+      [input.targetId],
+    )
+    targetAuthorId = post.rows[0]?.author_member_id ?? null
+  } else if (input.targetType === 'discussion') {
+    const discussion = await queryDb<{ owner_id: string | null }>(
+      payload,
+      'SELECT owner_id FROM discussions WHERE id::text = $1',
+      [input.targetId],
+    )
+    targetAuthorId = discussion.rows[0]?.owner_id ?? null
+  }
+
   const existing = await queryDb(
     payload,
-    `SELECT id FROM "community_reactions" 
+    `SELECT id FROM "community_reactions"
      WHERE site_id = $1 AND member_id = $2 AND target_type = $3 AND target_id = $4 AND emoji = $5`,
-    [input.siteId, input.memberId, input.targetType, input.targetId, input.emoji],
+    [input.siteId, input.memberId, input.targetType, input.targetId, code],
   )
 
   let added = false
@@ -1772,7 +1876,7 @@ export async function toggleCommunityReaction(
       payload,
       `INSERT INTO "community_reactions" (site_id, member_id, target_type, target_id, emoji)
        VALUES ($1, $2, $3, $4, $5)`,
-      [input.siteId, input.memberId, input.targetType, input.targetId, input.emoji],
+      [input.siteId, input.memberId, input.targetType, input.targetId, code],
     )
     added = true
   }
@@ -1781,10 +1885,21 @@ export async function toggleCommunityReaction(
     payload,
     `SELECT COUNT(*)::int as count FROM "community_reactions"
      WHERE site_id = $1 AND target_type = $2 AND target_id = $3 AND emoji = $4`,
-    [input.siteId, input.targetType, input.targetId, input.emoji],
+    [input.siteId, input.targetType, input.targetId, code],
   )
 
   const count = Number(countRes.rows[0]?.count ?? 0)
+
+  if (added && targetAuthorId && targetAuthorId !== input.memberId) {
+    await awardXp(payload, {
+      siteId: input.siteId,
+      memberId: targetAuthorId,
+      reason: 'reaction_received',
+      sourceType: input.targetType,
+      sourceId: input.targetId,
+      idempotencyKey: `xp:reaction:${input.siteId}:${input.memberId}:${input.targetType}:${input.targetId}:${code}`,
+    })
+  }
 
   await emitCommunityEvent(payload, {
     type: 'community.reaction_updated',
@@ -1793,13 +1908,15 @@ export async function toggleCommunityReaction(
     payload: {
       targetType: input.targetType,
       targetId: input.targetId,
-      emoji: input.emoji,
+      emoji: code,
       count,
       added,
     },
   })
 
-  return { added, emoji: input.emoji, count }
+  // The stored value is the canonical code; the returned `emoji`
+  // keeps the historical API shape (the emoji character).
+  return { added, emoji: reactionEmoji(code), count }
 }
 
 /**
@@ -2285,6 +2402,8 @@ export async function sendDirectMessage(
     )
   }
 
+  const standingPreview = await safeStandingPreview(payload, input.siteId, input.senderMemberId)
+
   const msgRes = await queryDb(
     payload,
     `INSERT INTO "community_messages" (conversation_id, sender_id, body, attachments, read_by)
@@ -2333,7 +2452,7 @@ export async function sendDirectMessage(
         siteId: input.siteId,
         recipientMemberId: recipientId,
         actorMemberId: input.senderMemberId,
-        payload: { conversationId: input.conversationId, messageId: message.id },
+        payload: { conversationId: input.conversationId, messageId: message.id, standingPreview },
       })
     }
   }

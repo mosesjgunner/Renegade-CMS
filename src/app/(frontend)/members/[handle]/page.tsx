@@ -7,6 +7,9 @@ import { getPayload } from 'payload'
 import { resolveSiteSettings } from '@/modules/core/site-settings'
 import { currentMember, readMemberSession } from '@/modules/identity/member-identity'
 import { loadProfileProjection, ProfileAccessError } from '@/modules/community/profile-projection'
+import { getSpaceFeed } from '@/modules/community/feed'
+import { getCommunityFeatures } from '@/modules/community/features'
+import { getMemberXpSummary } from '@/modules/community/xp'
 import { ProfileRelationshipActions } from '@/modules/community/ProfileRelationshipActions'
 import { communitySiteForHost } from '@/modules/community/site-scope'
 
@@ -61,6 +64,21 @@ export default async function MemberProfilePage({
   const { handle } = await params
   const { profile, redirected, siteId, viewerId } = await profileForRequest(handle)
   if (redirected) permanentRedirect(`/members/${profile.handle}`)
+  // RC4-05: the Space is the source; the profile renders the
+  // member's own newest posts (the feed is the aggregation layer
+  // that carries them to followers) plus their play-layer summary.
+  const payload = await getPayload({ config })
+  const features = await getCommunityFeatures(payload, siteId).catch(() => null)
+  const xpSummary =
+    features?.xp === false
+      ? null
+      : await getMemberXpSummary(payload, siteId, profile.memberId).catch(() => null)
+  const spaceFeed =
+    features?.feed === false
+      ? null
+      : await getSpaceFeed(payload, { siteId, memberId: profile.memberId, limit: 10 }).catch(
+          () => null,
+        )
   return (
     <main className="max-w-2xl mx-auto px-6 py-16">
       {profile.coverUrl ? (
@@ -95,6 +113,48 @@ export default async function MemberProfilePage({
       ) : null}
       {viewerId && viewerId !== profile.memberId ? (
         <ProfileRelationshipActions siteId={siteId} targetMemberId={profile.memberId} />
+      ) : null}
+      {xpSummary ? (
+        <section aria-label="Community standing" className="mt-8" data-testid="profile-xp">
+          <p className="text-sm text-stone-600 dark:text-stone-300">
+            Level {xpSummary.level.index + 1} · {xpSummary.level.name} · {xpSummary.points} points
+          </p>
+          {xpSummary.badges.length ? (
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {xpSummary.badges.map((badge) => (
+                <li
+                  key={badge.key}
+                  className="rounded-full border border-stone-200 dark:border-stone-800 px-2.5 py-1 text-xs"
+                >
+                  {badge.label}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
+      {spaceFeed ? (
+        <section aria-label="Latest posts" className="mt-10" data-testid="space-feed">
+          <h2 className="text-xl font-semibold">Latest posts</h2>
+          {spaceFeed.entries.length === 0 ? (
+            <p className="mt-3 text-sm text-stone-500">No public posts yet.</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {spaceFeed.entries.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="rounded-lg border border-stone-200 dark:border-stone-800 p-4"
+                >
+                  <p className="text-sm font-semibold">{entry.discussionTitle}</p>
+                  <p className="mt-1 text-sm text-stone-600 dark:text-stone-300">{entry.body}</p>
+                  <time className="mt-2 block text-xs text-stone-400">
+                    {new Date(entry.createdAt).toLocaleString()}
+                  </time>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       ) : null}
     </main>
   )

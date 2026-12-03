@@ -9,6 +9,7 @@ import { canDiscoverPublic, canRenderPublic, type PublicState } from '@/modules/
 import { PublicLayout } from '@/modules/public/PublicLayout'
 import { hydratePublicLayoutRecord } from '@/modules/presentation/public-queries'
 import { resolveSiteSettings } from '@/modules/core/site-settings'
+import { PlacedFeedSection } from '@/modules/community/components/PlacedFeedSection'
 import { loadPublishedArticleByPath } from '@/modules/editorial/persistence'
 import { EditorialArticleView } from '@/modules/editorial/ArticleView'
 
@@ -104,6 +105,11 @@ export default async function HomePage() {
       ? publication.site
       : ((publication?.site as { id?: string } | undefined)?.id ?? resolvedSiteId)
 
+  // RC4-05: the admin-placed community feed. The component renders
+  // nothing unless this site's admin placed the feed on the main
+  // page — no placement, no section, the home page is untouched.
+  const placedFeed = siteId ? <PlacedFeedSection payload={payload} siteId={siteId} /> : null
+
   // 1. Check configured homepageSelection mode
   const { mode, pageId, layoutId } = settings.homepageSelection
 
@@ -130,6 +136,7 @@ export default async function HomePage() {
         <>
           {schema}
           <EditorialArticleView themeId={settings.themeId} article={editorial} />
+          {placedFeed}
         </>
       )
     }
@@ -164,6 +171,7 @@ export default async function HomePage() {
             record={await hydratePublicLayoutRecord(payload, layoutToRender)}
             path="/"
           />
+          {placedFeed}
         </>
       )
     }
@@ -182,6 +190,7 @@ export default async function HomePage() {
         <>
           {schema}
           <EditorialArticleView themeId={settings.themeId} article={rootPage} />
+          {placedFeed}
         </>
       )
     }
@@ -199,6 +208,7 @@ export default async function HomePage() {
         <>
           {schema}
           <PublicLayout record={await hydratePublicLayoutRecord(payload, layout)} path="/" />
+          {placedFeed}
         </>
       )
     }
@@ -226,6 +236,7 @@ export default async function HomePage() {
     <PresentationSurface themeId={settings.themeId} surface="home">
       <>
         {schema}
+        {placedFeed}
         <main className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 md:py-20">
           {/* Starter Hero */}
           <section className="text-center py-12 md:py-16 border-b border-stone-200 dark:border-stone-800">

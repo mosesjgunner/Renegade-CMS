@@ -1,7 +1,7 @@
 import type { Payload, Where } from 'payload'
 import { withExecutionLock } from '../operations/execution-lock'
 import type { CommunityPolicyContext } from './contracts'
-import { CommunityError, discussionTarget, listDiscussionComments } from './service'
+import { CommunityError, discussionTarget, listDiscussionComments, queryDb } from './service'
 import { emitCommunityEvent } from './realtime'
 import { communitySiteForHost } from './site-scope'
 import { getThreadLifecycle } from './thread-lifecycle'
@@ -214,4 +214,89 @@ export async function moderateDiscussionPost(
     })
     return result
   })
+}
+
+export interface CommunitySearchHit {
+  postId: string
+  discussionId: string
+  discussionTitle: string
+  canonicalPath: string
+  authorMemberId: string | null
+  excerpt: string
+  createdAt: string
+  rank: number
+}
+
+/**
+ * RC4-05: full-text community search.
+ *
+ * Before this pass, forum search indexed thread titles only —
+ * "post bodies never enter this index" was the literal state of
+ * browseDiscussions above. Post bodies now carry a STORED tsvector
+ * (RC4-05 migration, disc-04 pattern) and this reader searches
+ * bodies and titles together.
+ *
+ * Privacy is the red gate here: the WHERE clause only admits
+ * public, published, moderation-clear posts in public, clear,
+ * non-archived discussions. Members-only, private, hidden,
+ * removed, or under-review content cannot surface — not for
+ * members, not for staff, not anonymously — because a search index
+ * that leaks private posts is a privacy defect, not a feature.
+ */
+export async function searchCommunityPosts(
+  payload: Payload,
+  input: { siteId: string; query: string; page?: number; limit?: number },
+): Promise<{ hits: CommunitySearchHit[]; total: number; page: number }> {
+  const query = input.query.trim().slice(0, 200)
+  const page = discussionPage(input.page ?? 1)
+  const limit = Math.min(50, Math.max(1, input.limit ?? 20))
+  if (!query) return { hits: [], total: 0, page }
+  const rows = await queryDb<{
+    id: string
+    discussion_id: string
+    author_member_id: string | null
+    body: string
+    created_at: string
+    title: string
+    canonical_path: string
+    rank: number
+    total: number
+  }>(
+    payload,
+    `SELECT p.id, p.discussion_id, p.author_member_id, p.body, p.created_at,
+            d.title, d.canonical_path,
+            ts_rank_cd(p.search_vector, websearch_to_tsquery('simple', $2)) AS rank,
+            count(*) OVER()::int AS total
+     FROM discussion_posts p
+     JOIN discussions d ON d.id = p.discussion_id
+     WHERE d.site_id = $1
+       AND (
+         p.search_vector @@ websearch_to_tsquery('simple', $2)
+         OR to_tsvector('simple', d.title) @@ websearch_to_tsquery('simple', $2)
+       )
+       AND p.status = 'published'
+       AND p.moderation_state = 'clear'
+       AND p.visibility = 'public'
+       AND d.moderation_state = 'clear'
+       AND d.status IN ('open', 'locked')
+       AND d.visibility = 'public'
+       AND d.remove_from_discovery IS NOT TRUE
+     ORDER BY rank DESC, p.created_at DESC
+     LIMIT $3 OFFSET $4`,
+    [input.siteId, query, limit, (page - 1) * limit],
+  )
+  return {
+    hits: rows.rows.map((r) => ({
+      postId: r.id,
+      discussionId: r.discussion_id,
+      discussionTitle: r.title,
+      canonicalPath: r.canonical_path,
+      authorMemberId: r.author_member_id,
+      excerpt: r.body.replace(/\s+/g, ' ').trim().slice(0, 280),
+      createdAt: new Date(r.created_at).toISOString(),
+      rank: Number(r.rank),
+    })),
+    total: Number(rows.rows[0]?.total ?? 0),
+    page,
+  }
 }

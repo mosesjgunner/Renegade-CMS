@@ -1034,6 +1034,11 @@ export const migrations = [
     down: rc3CeMonetization.down,
     name: '20261126_120000_rc3_ce_monetization',
   },
+  {
+    up: rc405CommunityOverhaul.up,
+    down: rc405CommunityOverhaul.down,
+    name: '20261203_120000_rc405_community_overhaul',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1061,3 +1066,4 @@ import * as rc320ShopUxListing from './20261124_120000_rc320_shop_ux_listing'
 import * as rc321EnterpriseIdp from './20261124_140000_rc321_enterprise_idp'
 import * as rc322RenegadeLink from './20261125_060000_rc322_renegade_link'
 import * as rc3CeMonetization from './20261126_120000_rc3_ce_monetization'
+import * as rc405CommunityOverhaul from './20261203_120000_rc405_community_overhaul'

@@ -4,6 +4,9 @@ import { useState, useEffect, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { discussionRows } from './discussion-tree'
+import { BookmarkButton } from './components/BookmarkButton'
+import { PollCard } from './components/PollCard'
+import { ReactionPicker } from './components/ReactionPicker'
 
 function csrfHeader(): Record<string, string> {
   const token = document.cookie
@@ -409,6 +412,27 @@ export function ForumThreadView({
                   </button>
                 </div>
               </footer>
+
+              {!post.isTombstone ? (
+                <div className="mt-3 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <ReactionPicker
+                      siteId={siteId}
+                      targetType="post"
+                      targetId={post.id}
+                      canReact={Boolean(actorMemberId) && !closed}
+                    />
+                    {actorMemberId ? (
+                      <BookmarkButton siteId={siteId} targetType="post" targetId={post.id} />
+                    ) : null}
+                  </div>
+                  <PollCard
+                    siteId={siteId}
+                    postId={post.id}
+                    canCreate={Boolean(actorMemberId) && post.authorMember === actorMemberId}
+                  />
+                </div>
+              ) : null}
 
               {reportingPostId === post.id ? (
                 <form

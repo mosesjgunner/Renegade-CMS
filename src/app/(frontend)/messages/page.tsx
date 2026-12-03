@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, Suspense, type FormEvent } from 'reac
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 
+import { ReactionPicker } from '@/modules/community/components/ReactionPicker'
+
 type Conversation = {
   id: string
   kind: string
@@ -337,6 +339,15 @@ function MessagesContent() {
                       <p className="mt-2 text-sm whitespace-pre-wrap text-stone-800 dark:text-stone-100">
                         {message.body_html.replace(/<[^>]*>/g, '')}
                       </p>
+                      {siteId ? (
+                        <div className="mt-2">
+                          <ReactionPicker
+                            siteId={siteId}
+                            targetType="message"
+                            targetId={message.id}
+                          />
+                        </div>
+                      ) : null}
                     </li>
                   ))
                 )}
