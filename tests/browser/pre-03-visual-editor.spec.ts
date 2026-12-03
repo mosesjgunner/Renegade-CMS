@@ -21,7 +21,7 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     data: { name: `PRE-03 ${suffix}`, slug: `pre-03-${suffix}`, lifecycle: 'active' },
     overrideAccess: true,
   } as never)
-  const publication = await payload.create({
+  await payload.create({
     collection: 'publications',
     data: {
       site: site.id,
@@ -155,7 +155,18 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     await anonymous.dispose()
   } finally {
     await payload.delete({ collection: 'page-layouts', id: created.id, overrideAccess: true })
-    await payload.delete({ collection: 'publications', id: publication.id, overrideAccess: true })
+    // Site creation also provisions a default publication. Remove both through
+    // Payload before deleting this test's site; preserve the hierarchy guard.
+    const publications = await payload.find({
+      collection: 'publications',
+      where: { site: { equals: site.id } },
+      pagination: false,
+      depth: 0,
+      overrideAccess: true,
+    })
+    for (const { id } of publications.docs) {
+      await payload.delete({ collection: 'publications', id, overrideAccess: true })
+    }
     await payload.db.pool.query('DELETE FROM admin_sessions WHERE id=$1', [session.sessionId])
     await payload.delete({ collection: 'sites', id: site.id, overrideAccess: true })
   }
