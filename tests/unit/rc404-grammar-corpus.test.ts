@@ -269,5 +269,12 @@ describe('RC4-04 #7 — Harper corpus measurement (offline, shipped engine)', ()
     expect(GRAMMAR_ENGINE_LIMITS).toContain('Harper')
     expect(GRAMMAR_ENGINE_LIMITS).toContain('not "error-free"')
     expect(GRAMMAR_ENGINE_LIMITS).toContain('never auto-applied')
+    // Refreshed after owner call #2: the disclosure covers both layers —
+    // the deep layer's blind-corpus rates and the Harper floor's limits
+    // when the sidecars are not running.
+    expect(GRAMMAR_ENGINE_LIMITS).toContain('LanguageTool')
+    expect(GRAMMAR_ENGINE_LIMITS).toContain('blind corpus')
+    expect(GRAMMAR_ENGINE_LIMITS).toContain('94%')
+    expect(GRAMMAR_ENGINE_LIMITS).toContain('51%')
   })
 })

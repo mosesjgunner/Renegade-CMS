@@ -10,14 +10,19 @@ import type { EditorialActor } from './workflow'
 /**
  * RC3-17 / DEBT-03 — grammar & editorial intelligence (area #7).
  *
- * The engine is Harper, bundled with the product and run locally —
- * the owner's settled decision (Nov 11, 2026): grammar is built-in,
- * NOT BYO-model, and no text leaves the install for a check. The
+ * The engine is built in and runs locally — the owner's settled
+ * decision (Nov 11, 2026): grammar is built-in, NOT BYO-model, and
+ * no text leaves the install for a check. Since owner call #2
+ * (Dec 2, 2026) it is a two-layer stack: Harper, bundled with the
+ * product, is the always-on floor, and the optional deep layer in
+ * ./grammar-deep (self-hosted LanguageTool sidecar + Renegade's
+ * custom rules) answers first when its sidecars are running. The
  * contract types (GrammarIssue, GrammarSuggestion) existed with zero
  * consumers; this service implements against them:
  *
  * - runGrammarCheck lints the article's current draft document with
- *   the real Harper engine, and persists one issue + one suggestion
+ *   the deep layer when its sidecars answer, otherwise with the real
+ *   Harper engine, and persists one issue + one suggestion
  *   per lint, anchored to the exact text node and carrying the
  *   document hash they were computed against.
  * - Accepting a suggestion splices the replacement into that node
@@ -34,26 +39,36 @@ import type { EditorialActor } from './workflow'
  * kinds are recorded on the issue instead of being dressed up as
  * site style rules.
  *
- * Engine limits, disclosed (RC4-04): Harper is a rule-based local
- * linter, not a language model. The reproducible corpus measurement
- * in tests/unit/rc404-grammar-corpus.test.ts (170 labeled sentences,
- * Dec 2026) found it strong on spelling, article misuse and
- * capitalization, and weak on comma splices, subject-verb agreement
- * and homophones; it also flags a small share of correct text.
- * A clean check is therefore NOT a guarantee that a draft is
- * error-free, and every suggestion stays a human decision
- * (accept/dismiss) — nothing is ever auto-applied. The exact
- * measured rates ride along in GRAMMAR_ENGINE_LIMITS so product
- * surfaces can quote them instead of implying full coverage.
+ * Engine limits, disclosed (RC4-04; refreshed after owner call #2,
+ * Dec 2026): neither layer is a language model. The deep layer
+ * (LanguageTool + custom rules) measured 94.3% overall detection on
+ * a held-out blind corpus (170 labeled sentences, frozen before
+ * measurement) with subject-verb agreement at 20/20 and about 3% of
+ * correct sentences flagged; its known residue is semantic
+ * homophones (break/brake, sail/sale, stationary/stationery) and
+ * some comma splices. The Harper floor alone measured 51.4% overall
+ * and 1/20 agreement on the same blind corpus, so when the sidecars
+ * are not running, Harper's rates are the operative limits. A clean
+ * check is therefore NOT a guarantee that a draft is error-free,
+ * and every suggestion stays a human decision (accept/dismiss) —
+ * nothing is ever auto-applied. The exact measured rates ride along
+ * in GRAMMAR_ENGINE_LIMITS so product surfaces can quote them
+ * instead of implying full coverage; the full record is
+ * docs/editorial/GRAMMAR_ENGINE.md.
  */
 
 export const GRAMMAR_ENGINE_LIMITS =
-  'Grammar checking is provided by Harper, a rule-based engine that runs locally. ' +
-  'Measured on a 170-sentence labeled corpus (Dec 2026) it detected all spelling, ' +
-  'article-misuse and capitalization errors, but only about 45% of punctuation errors, ' +
-  '30% of homophone errors, 20% of subject-verb agreement errors and 5% of comma splices ' +
-  '(57% of errors overall), and it flagged about 7% of correct sentences. ' +
-  'Treat a clean result as "no issues found", not "error-free"; suggestions are advisory and never auto-applied.'
+  'Grammar checking runs locally in two layers, and neither layer is a language model. ' +
+  'When the optional deep layer is running (a self-hosted LanguageTool sidecar plus ' +
+  "Renegade's custom rules), it does the checking: on a held-out blind corpus of 170 " +
+  'labeled sentences (Dec 2026) it detected 94% of seeded errors — including all 20 ' +
+  'subject-verb agreement errors — and flagged about 3% of correct sentences. Its known ' +
+  'misses are semantic word-choice errors (break/brake, sail/sale, stationary/stationery) ' +
+  'and some comma splices. When the deep layer is not running, the bundled Harper engine ' +
+  'is the checker: on the same blind corpus it detected about 51% of errors and only 1 of ' +
+  '20 agreement errors, so agreement, comma-splice and homophone errors are routinely ' +
+  'missed in that mode. Either way, treat a clean result as "no issues found", ' +
+  'not "error-free"; suggestions are advisory and never auto-applied.'
 
 type Doc = Record<string, any>
 type Pool = { query: (text: string, values?: unknown[]) => Promise<{ rows: Doc[] }> }
