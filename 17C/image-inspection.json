@@ -1,0 +1,77 @@
+{
+  "user": {
+    "uid": 1001,
+    "gid": 65533
+  },
+  "files": {
+    "standalone/server.js": true,
+    "build-provenance.json": true,
+    "standalone/build-provenance.json": true,
+    "package.json": true,
+    "package-lock.json": true,
+    "next.config.ts": true,
+    "tsconfig.json": true,
+    "src/payload.config.ts": true,
+    "docker/worker-healthcheck.mjs": true,
+    "docker/install-runtime-esbuild.mjs": true,
+    "esbuild-build.txt": true,
+    "node_modules/next/package.json": true,
+    "node_modules/payload/package.json": true,
+    "node_modules/tsx/package.json": true,
+    "standalone/.next/static": true,
+    "standalone/public": true,
+    "src": true,
+    "theme-packages": true
+  },
+  "provenance": {
+    "root": {
+      "sourceSha": "1f04728bdeba8c3896d9754c768a9a2feea8eea7",
+      "clean": null,
+      "version": "0.1.0",
+      "lockfileSha256": "4d31266a3d87a5235de0e80bfaa83fce6fc76a00a13af541ab2c0c79aa9058c0",
+      "sbomSha256": "b39bf1bdcbeb10c76cea8847676bace10c8e020b99ad0fd46ca78e37f6782831"
+    },
+    "standalone": {
+      "sourceSha": "1f04728bdeba8c3896d9754c768a9a2feea8eea7",
+      "clean": null,
+      "version": "0.1.0",
+      "lockfileSha256": "4d31266a3d87a5235de0e80bfaa83fce6fc76a00a13af541ab2c0c79aa9058c0",
+      "sbomSha256": "b39bf1bdcbeb10c76cea8847676bace10c8e020b99ad0fd46ca78e37f6782831",
+      "artifactTreeSha256": "24bde04e8a9c0867c39b2cf8b297b665d743e74e02771afa0b85b0bea09c72fd"
+    },
+    "lockfileSha256": "4d31266a3d87a5235de0e80bfaa83fce6fc76a00a13af541ab2c0c79aa9058c0",
+    "lockfileMatches": true
+  },
+  "sourceComparison": {
+    "compared": 1444,
+    "mismatches": [],
+    "mismatchCount": 0
+  },
+  "dependencies": {
+    "graphPackageCount": 614,
+    "topLevelCount": 360,
+    "forbiddenPresent": [],
+    "requiredProductionTooling": [
+      {
+        "name": "prettier",
+        "version": "3.6.2",
+        "requiredBy": "payload > json-schema-to-typescript"
+      }
+    ],
+    "hasNext": true,
+    "hasPayload": true,
+    "hasTsx": true
+  },
+  "secrets": {
+    "hitCount": 0,
+    "hitPaths": [],
+    "knownPublicFixtures": [
+      {
+        "path": "standalone/.next/server/chunks/ssr/[root-of-the-server]__0du9w207x5g2_._.js",
+        "package": "happy-dom@21.0.4",
+        "sha256": "7f7f8c83ded111336dca167452776b8b6c35e4223882103df5edeb55875a2d41"
+      }
+    ],
+    "envFiles": []
+  }
+}
