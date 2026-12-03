@@ -6,13 +6,16 @@ import { getPayload } from 'payload'
 import { loadConfig } from '@/modules/core/config'
 import { createPasskeySession } from '@/modules/operations/passkey-auth'
 import type { PageLayout } from '@/modules/public/page-builder'
+import { bindPresentationSite } from './support/presentation-site'
 
 test('PRE-03: controlled editor preview, publish, conflict recovery, theme switch and draft isolation', async ({
   page,
   context,
   playwright,
+  baseURL,
 }) => {
   test.setTimeout(90_000)
+  if (!baseURL) throw new Error('Presentation test requires the Playwright base URL.')
   const payload = await getPayload({ config })
   const suffix = randomUUID().slice(0, 8)
   const path = `/pre-03-${suffix}`
@@ -33,10 +36,15 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     },
     overrideAccess: true,
   } as never)
-  const user = (
-    await payload.find({ collection: 'users', limit: 1, overrideAccess: true } as never)
-  ).docs[0] as unknown as { id: string | number; email?: string }
-  expect(user).toBeTruthy()
+  // The seed's first user is scoped to the demo site, not this fixture.
+  const user = await payload.create({
+    collection: 'users',
+    data: { email: `pre-03-owner-${suffix}@renegade.test`, role: 'owner', isGlobalOwner: true },
+    depth: 0,
+    overrideAccess: true,
+  })
+  const memberId = typeof user.member === 'object' ? user.member?.id : user.member
+
   const session = await createPasskeySession(
     { id: String(user.id), email: String(user.email) },
     loadConfig().payloadSecret,
@@ -47,9 +55,7 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
       )
     },
   )
-  await context.addCookies([
-    { name: 'renegade-passkey', value: session.token, url: 'http://localhost:3110' },
-  ])
+  await context.addCookies([{ name: 'renegade-passkey', value: session.token, url: baseURL }])
   const components = [
     'publisher.hero',
     'publisher.rich-content',
@@ -110,12 +116,13 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     revision,
   })
 
+  const restoreOrigin = await bindPresentationSite(payload, String(site.id), baseURL)
   try {
     await page.goto(`/builder/${created.id}`)
     await expect(page.getByText('Renegade visual editor')).toBeVisible()
-    await expect(page.getByText('Hero', { exact: true }).first()).toBeVisible()
+    await expect(page.getByTestId('drawer-item:publisher.hero')).toBeVisible()
     await page.getByRole('button', { name: 'Content', exact: true }).click()
-    await expect(page.getByText('Feature grid', { exact: true }).first()).toBeVisible()
+    await expect(page.getByTestId('drawer-item:publisher.feature-grid')).toBeVisible()
     await expect(page.getByRole('button', { name: /undo/i })).toBeVisible()
     await expect(page.getByRole('button', { name: /redo/i })).toBeVisible()
 
@@ -126,7 +133,7 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
       data: { layout: layout(1), publish: true, expectedRevision: 1 },
     })
     expect(publish.status()).toBe(200)
-    const anonymous = await playwright.request.newContext({ baseURL: 'http://localhost:3110' })
+    const anonymous = await playwright.request.newContext({ baseURL })
     await expect((await anonymous.get(path)).text()).resolves.toContain('Welcome')
 
     const draft = await page.request.patch(`/api/layouts/${created.id}`, {
@@ -154,6 +161,7 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     expect((await stale.json()).current.revision).toBe(4)
     await anonymous.dispose()
   } finally {
+    await restoreOrigin()
     await payload.delete({ collection: 'page-layouts', id: created.id, overrideAccess: true })
     // Site creation also provisions a default publication. Remove both through
     // Payload before deleting this test's site; preserve the hierarchy guard.
@@ -168,6 +176,10 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
       await payload.delete({ collection: 'publications', id, overrideAccess: true })
     }
     await payload.db.pool.query('DELETE FROM admin_sessions WHERE id=$1', [session.sessionId])
+    await payload.delete({ collection: 'users', id: user.id, overrideAccess: true })
+    if (memberId) {
+      await payload.delete({ collection: 'members', id: memberId, overrideAccess: true })
+    }
     await payload.delete({ collection: 'sites', id: site.id, overrideAccess: true })
   }
 })
