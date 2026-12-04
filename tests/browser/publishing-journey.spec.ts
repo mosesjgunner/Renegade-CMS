@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './support/setup-fixture'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 
@@ -12,6 +13,7 @@ import { createEditorialPreviewToken } from '@/modules/editorial/persistence'
 test('publisher setup, media, page, article, preview, discovery and redirect', async ({
   page,
   context,
+  resetSetup,
   playwright,
 }) => {
   test.setTimeout(90_000)
@@ -20,7 +22,7 @@ test('publisher setup, media, page, article, preview, discovery and redirect', a
   // STEP 1: Fresh install / start
   // --------------------------------------------------------------------------
   const payload = await getPayload({ config })
-  await payload.db.pool.query('DELETE FROM installation_state')
+  await resetSetup()
   const warnings: string[] = []
   const originalWarn = console.warn
   console.warn = (...args: unknown[]) => {
@@ -199,9 +201,10 @@ test('publisher setup, media, page, article, preview, discovery and redirect', a
         status: 'published',
       },
       publish: true,
+      expectedRevision: layoutJson.layout.revision,
     },
   })
-  expect(publishLayoutResponse.status()).toBe(200)
+  expect(publishLayoutResponse.status(), await publishLayoutResponse.text()).toBe(200)
 
   // Anonymous visitor can load the published clean URL
   const anonCharter = await page.request.get('/editorial-charter')

@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './support/setup-fixture'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 
@@ -27,6 +28,7 @@ test.use({ trace: 'on', video: 'on' })
 test('PUB-06: complete 21-step RenegadeParty.org demo journey through supported workflows', async ({
   page,
   context,
+  resetSetup,
   playwright,
 }) => {
   test.setTimeout(120_000)
@@ -124,7 +126,7 @@ test('PUB-06: complete 21-step RenegadeParty.org demo journey through supported 
   // --------------------------------------------------------------------------
   // STEP 1: Fresh install / Start & Retrieve one-time setup token
   // --------------------------------------------------------------------------
-  await payload.db.pool.query('DELETE FROM installation_state')
+  await resetSetup()
   const warnings: string[] = []
   const originalWarn = console.warn
   console.warn = (...args: unknown[]) => {
@@ -278,7 +280,7 @@ test('PUB-06: complete 21-step RenegadeParty.org demo journey through supported 
 
   // Verify bytes exist on disk
   for (const asset of [logoAsset, socialAsset, heroAsset, inlineAsset]) {
-    const candidatePath1 = path.resolve('media', asset.storageLocation)
+    const candidatePath1 = path.resolve(process.env.MEDIA_DIR ?? 'media', asset.storageLocation)
     const candidatePath2 = path.resolve('.next/standalone/media', asset.storageLocation)
     expect(existsSync(candidatePath1) || existsSync(candidatePath2)).toBe(true)
   }
@@ -810,7 +812,7 @@ test('PUB-06: complete 21-step RenegadeParty.org demo journey through supported 
     page.getByText('The imperative of immutable public records in modern democracies'),
   ).toBeVisible()
   await expect(page.getByText(uniqueBodyPhrase)).toBeVisible()
-  await expect(page.getByText('Renegade Founder')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Renegade Founder', exact: true })).toBeVisible()
 
   // Post Article JSON-LD
   const articleJsonLd = page.locator('script[type="application/ld+json"]')

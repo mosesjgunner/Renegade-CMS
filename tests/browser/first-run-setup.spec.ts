@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './support/setup-fixture'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 
@@ -22,13 +23,14 @@ const CANONICAL_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 test('a normal operator completes first-run setup, sees recovery codes once, and setup then locks', async ({
   page,
   context,
+  resetSetup,
 }) => {
   test.setTimeout(120_000)
 
   // Reset the install gate and mint a fresh one-time bootstrap token. ensureBootstrap
   // logs the token via console.warn; capture it the same way the integration suite does.
   const payload = await getPayload({ config })
-  await payload.db.pool.query('DELETE FROM installation_state')
+  await resetSetup()
   const warnings: string[] = []
   const originalWarn = console.warn
   console.warn = (...args: unknown[]) => {
