@@ -22,6 +22,8 @@ import {
 } from '@/modules/portability/legacy-migration'
 import { rollbackLegacyMigration } from '@/modules/portability/legacy-migration/pipeline'
 import { ensureRenegadePartyDemo } from '../helpers/renegadeparty-demo'
+import { loadConfig } from '@/modules/core/config'
+import { createPasskeySession } from '@/modules/operations/passkey-auth'
 import type { LayoutBlock } from '@/modules/public/page-builder'
 
 test.describe('PRE-06 Presentation Pass Gate — Complete Browser & E2E Validation', () => {
@@ -492,32 +494,64 @@ test.describe('PRE-06 Presentation Pass Gate — Complete Browser & E2E Validati
     expect(migrationExec.runId).toBeDefined()
     const migrationRunId = migrationExec.runId
 
+    // The demo account is site-scoped. Migration can create global
+    // author records, so only this step uses a separate global owner.
+    const migrationContext = await browser.newContext({ baseURL: 'http://localhost:3110' })
+    let migrationOwnerId: string | undefined
     try {
-      adminPage.on('dialog', async (dialog) => {
-        await dialog.accept()
+      const migrationOwner = await payload.create({
+        collection: 'users',
+        data: {
+          email: `pre-06-migration-${randomUUID()}@example.test`,
+          role: 'owner',
+          isGlobalOwner: true,
+        },
+        depth: 0,
+        overrideAccess: true,
       })
+      migrationOwnerId = String(migrationOwner.id)
+      const session = await createPasskeySession(
+        { id: migrationOwnerId, email: migrationOwner.email },
+        loadConfig().payloadSecret,
+        async (sessionId, expiresAt) => {
+          await payload.db.pool.query(
+            'INSERT INTO admin_sessions (id, user_id, expires_at) VALUES ($1, $2, $3)',
+            [sessionId, migrationOwnerId, expiresAt],
+          )
+        },
+      )
+      await migrationContext.addCookies([
+        { name: 'renegade-passkey', value: session.token, url: 'http://localhost:3110' },
+      ])
+      const migrationPage = await migrationContext.newPage()
 
-      await adminPage.goto(`/admin/migration?runId=${migrationRunId}`)
-      await expect(adminPage.getByRole('heading', { name: /legacy site migration/i })).toBeVisible()
-      await expect(adminPage.getByText(`Stage: imported`, { exact: false })).toBeVisible()
-
-      // Side by Side inspection
+      await migrationPage.goto(`/admin/migration?runId=${migrationRunId}`)
       await expect(
-        adminPage.getByText('Investigating Algorithmic Censorship').first(),
+        migrationPage.getByRole('heading', { name: /legacy site migration/i }),
       ).toBeVisible()
+      await expect(migrationPage.getByText('Stage: imported', { exact: false })).toBeVisible()
 
-      // Presentation tab
-      await adminPage.getByRole('button', { name: /presentation/i }).click()
+      await expect(
+        migrationPage.getByText('Investigating Algorithmic Censorship').first(),
+      ).toBeVisible()
+      await migrationPage.getByRole('button', { name: /presentation/i }).click()
+      await migrationPage.getByRole('button', { name: /^Quarantined\s*\(/ }).click()
 
-      // Quarantine tab
-      await adminPage.getByRole('button', { name: /quarantine/i }).click()
-
-      // Verify and Deliberately Activate
-      const activateBtn = adminPage.getByRole('button', { name: /activate site/i })
+      await migrationPage.getByRole('button', { name: 'Verify Reconciliation' }).click()
+      await expect(migrationPage.getByText('Stage: verified', { exact: false })).toBeVisible()
+      const activateBtn = migrationPage.getByRole('button', { name: /activate migration/i })
       await expect(activateBtn).toBeVisible()
+      migrationPage.once('dialog', (dialog) => dialog.accept())
       await activateBtn.click()
-      await expect(adminPage.getByText('activated', { exact: false }).first()).toBeVisible()
+      await expect(migrationPage.getByText('Stage: activated', { exact: false })).toBeVisible()
     } finally {
+      await migrationContext.close()
+      if (migrationOwnerId) {
+        await payload.db.pool.query('DELETE FROM admin_sessions WHERE user_id = $1', [
+          migrationOwnerId,
+        ])
+        await payload.delete({ collection: 'users', id: migrationOwnerId, overrideAccess: true })
+      }
       // Clean rollback of the isolated migration site
       await rollbackLegacyMigration(
         migrationRunId,
