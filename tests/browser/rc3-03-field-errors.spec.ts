@@ -108,6 +108,18 @@ const save = async (page: Page) => {
   await page.getByRole('button', { name: /^save/i }).first().click({ timeout: 30_000 })
 }
 
+// A cleared UI error is not evidence of a persisted change. Wait for the
+// actual write before reloading, especially in the richer content form.
+const savePersisted = async (page: Page, collection: 'content' | 'categories', id: string) => {
+  const pending = page.waitForResponse((response) => {
+    const pathname = new URL(response.url()).pathname
+    return pathname === `/api/${collection}/${id}` && response.request().method() === 'PATCH'
+  })
+  await save(page)
+  const response = await pending
+  expect(response.ok(), await response.text()).toBe(true)
+}
+
 /** The full field-level contract for one failing control. */
 const expectFieldError = async (page: Page, inputName: string) => {
   const input = page.locator(`input[name="${inputName}"], textarea[name="${inputName}"]`).first()
@@ -175,7 +187,7 @@ test('RC3-03 custom HeadlineField: cleared title fails at the field and the corr
   await save(page)
   await expectFieldError(page, 'title')
   await title.fill('RC303 Corrected Headline')
-  await save(page)
+  await savePersisted(page, 'content', draftId)
   await expect(page.locator('.field-error')).toHaveCount(0, { timeout: 20_000 })
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
   await page.waitForTimeout(1500)
@@ -194,7 +206,7 @@ test('RC3-03 native field: cleared category name fails at the field and the corr
   await save(page)
   await expectFieldError(page, 'name')
   await name.fill('RC303 Category Corrected')
-  await save(page)
+  await savePersisted(page, 'categories', categoryId)
   await expect(page.locator('.field-error')).toHaveCount(0, { timeout: 20_000 })
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
   await page.waitForTimeout(1500)
@@ -222,7 +234,7 @@ test('RC3-03 nested field: a correction notice without its label fails at the su
   await save(page)
   await expectFieldError(page, 'correctionNotices.0.label')
   await page.locator('input[name="correctionNotices.0.label"]').first().fill('Correction')
-  await save(page)
+  await savePersisted(page, 'content', draftId)
   await expect(page.locator('.field-error')).toHaveCount(0, { timeout: 20_000 })
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
   await page.waitForTimeout(1500)
