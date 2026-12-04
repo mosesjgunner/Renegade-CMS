@@ -14,13 +14,16 @@ import {
 } from '@/modules/presentation/composition'
 import type { LayoutBlock, PageLayout } from '@/modules/public/page-builder'
 import { claimCanonicalOrigin } from '../helpers/canonical-origin'
+import { bindPresentationSite } from './support/presentation-site'
 
 test('PRE-04: multi-page Renegade Party mini-site, pattern reuse, template inheritance, responsive preview presets, and published stability', async ({
   page,
   context,
   playwright,
+  baseURL,
 }) => {
   test.setTimeout(90_000)
+  if (!baseURL) throw new Error('Presentation test requires the Playwright base URL.')
   const payload = await getPayload({ config })
   const suffix = randomUUID().slice(0, 8)
 
@@ -49,10 +52,14 @@ test('PRE-04: multi-page Renegade Party mini-site, pattern reuse, template inher
     overrideAccess: true,
   } as never)
 
-  const user = (
-    await payload.find({ collection: 'users', limit: 1, overrideAccess: true } as never)
-  ).docs[0] as unknown as { id: string | number; email?: string }
-  expect(user).toBeTruthy()
+  // The seed's first user is scoped to the demo site, not this fixture.
+  const user = await payload.create({
+    collection: 'users',
+    data: { email: `pre-04-owner-${suffix}@renegade.test`, role: 'owner', isGlobalOwner: true },
+    depth: 0,
+    overrideAccess: true,
+  })
+  const memberId = typeof user.member === 'object' ? user.member?.id : user.member
 
   const session = await createPasskeySession(
     { id: String(user.id), email: String(user.email) },
@@ -65,9 +72,7 @@ test('PRE-04: multi-page Renegade Party mini-site, pattern reuse, template inher
     },
   )
 
-  await context.addCookies([
-    { name: 'renegade-passkey', value: session.token, url: 'http://localhost:3110' },
-  ])
+  await context.addCookies([{ name: 'renegade-passkey', value: session.token, url: baseURL }])
 
   const heroBlock: LayoutBlock = {
     id: `hero-${suffix}`,
@@ -101,6 +106,7 @@ test('PRE-04: multi-page Renegade Party mini-site, pattern reuse, template inher
     visible: { desktop: true, tablet: true, mobile: false },
   }
 
+  const restoreOrigin = await bindPresentationSite(payload, String(site.id), baseURL)
   try {
     // 2. Create a reusable Page Template
     const template = await createTemplate(payload, {
@@ -169,7 +175,7 @@ test('PRE-04: multi-page Renegade Party mini-site, pattern reuse, template inher
     } as never)
 
     // 6. Test anonymous public access to Page 2
-    const anonymous = await playwright.request.newContext({ baseURL: 'http://localhost:3110' })
+    const anonymous = await playwright.request.newContext({ baseURL })
     const initialPage2Res = await anonymous.get(page2Path)
     expect(initialPage2Res.status()).toBe(200)
     const initialPage2Html = await initialPage2Res.text()
@@ -327,6 +333,7 @@ test('PRE-04: multi-page Renegade Party mini-site, pattern reuse, template inher
 
     await anonymous.dispose()
   } finally {
+    await restoreOrigin()
     // Cleanup
     await payload.delete({
       collection: 'page-layouts',
@@ -346,6 +353,10 @@ test('PRE-04: multi-page Renegade Party mini-site, pattern reuse, template inher
       await payload.delete({ collection: 'publications', id, overrideAccess: true })
     }
     await payload.db.pool.query('DELETE FROM admin_sessions WHERE id=$1', [session.sessionId])
+    await payload.delete({ collection: 'users', id: user.id, overrideAccess: true })
+    if (memberId) {
+      await payload.delete({ collection: 'members', id: memberId, overrideAccess: true })
+    }
     await payload.delete({ collection: 'sites', id: site.id, overrideAccess: true })
   }
 })
