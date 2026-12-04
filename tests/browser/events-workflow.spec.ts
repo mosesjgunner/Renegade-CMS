@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import config from '@payload-config'
 import { getPayload } from 'payload'
+import { claimCanonicalOrigin } from '../helpers/canonical-origin'
 
 const slug = 'events-e2e-dst-2027'
 test('event creation, publication, discovery, ICS, cancellation, and unpublish respect tenant boundaries', async ({
@@ -17,6 +18,12 @@ test('event creation, publication, discovery, ICS, cancellation, and unpublish r
   } as never)
   const publication = publications.docs[0] as { id: string; site: string | { id: string } }
   const site = typeof publication.site === 'string' ? publication.site : publication.site.id
+  // /events resolves its tenant by request host. In the shared gate
+  // database an earlier fixture (the Renegade Party demo) may hold the
+  // localhost claim, which filters this spec's events out before
+  // recurrence expansion ever sees them; claim the host for the
+  // analytics-e2e tenant this spec publishes under (repair round 4).
+  await claimCanonicalOrigin(payload, site, 'http://localhost:3110')
   const prior = await payload.find({
     collection: 'events',
     where: { and: [{ site: { equals: site } }, { slug: { equals: slug } }] },

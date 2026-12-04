@@ -8,6 +8,7 @@ import { loadConfig } from '@/modules/core/config'
 import { saveEditorialDraft } from '@/modules/editorial/persistence'
 import { inspectMedia } from '@/modules/media/storage'
 import { createPasskeySession } from '@/modules/operations/passkey-auth'
+import { canonicalOriginsWithoutHost } from './canonical-origin'
 
 export type DemoEnvironment = {
   siteId: string
@@ -271,10 +272,16 @@ export async function ensureRenegadePartyDemo(payload: Payload): Promise<DemoEnv
       siteDescription: 'Autonomous publishing and grassroots governance for the Renegade movement.',
       canonicalOrigin: 'http://localhost:3110',
       canonicalOriginsBySite: {
-        ...(typeof currentSettings?.canonicalOriginsBySite === 'object' &&
-        currentSettings?.canonicalOriginsBySite
-          ? (currentSettings.canonicalOriginsBySite as Record<string, string>)
-          : {}),
+        // Sole-claimant discipline for the shared gate database: drop any
+        // other fixture's claim on this hostname before registering the
+        // demo site's own (see tests/helpers/canonical-origin.ts).
+        ...canonicalOriginsWithoutHost(
+          typeof currentSettings?.canonicalOriginsBySite === 'object' &&
+            currentSettings?.canonicalOriginsBySite
+            ? (currentSettings.canonicalOriginsBySite as Record<string, string>)
+            : {},
+          'localhost',
+        ),
         [siteId]: 'http://localhost',
       },
       locale: 'en',

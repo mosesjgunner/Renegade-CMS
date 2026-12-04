@@ -112,7 +112,10 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
 
   try {
     await page.goto(`/builder/${created.id}`)
-    await expect(page.getByText('Renegade visual editor')).toBeVisible()
+    // The editor mounts only after its page-layout fetch resolves and Puck
+    // initializes; on the shared gate box that exceeds the 5s default
+    // visibility window (same budget pre-06's copy of this assertion uses).
+    await expect(page.getByText('Renegade visual editor')).toBeVisible({ timeout: 20_000 })
     await expect(page.getByText('Hero', { exact: true }).first()).toBeVisible()
     await page.getByRole('button', { name: 'Content', exact: true }).click()
     await expect(page.getByText('Feature grid', { exact: true }).first()).toBeVisible()
