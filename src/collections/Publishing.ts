@@ -139,6 +139,19 @@ const enforceTaxonomyTenantBoundary = enforceSiteTenantBoundary([
   { field: 'parent', collection: 'categories' },
 ])
 
+// RC4-06 WS-2: albums have their own `parent` (the DAM folder
+// hierarchy), which points at albums — not categories. Albums use this
+// boundary instance so a folder parent is tenant-checked against the
+// albums collection instead of failing lookup in categories.
+const enforceAlbumTenantBoundary = enforceSiteTenantBoundary([
+  {
+    field: 'publication',
+    collection: 'publications',
+    requiredWhen: (data) => data.scope === 'publication',
+  },
+  { field: 'parent', collection: 'albums' },
+])
+
 const editorialLifecycleOptions = [
   'draft',
   'review',
@@ -2187,7 +2200,7 @@ export const Albums: CollectionConfig = {
     update: operatorSiteUpdateAccess,
   },
   hooks: {
-    beforeChange: [guardHierarchyNode('albums'), enforceTaxonomyTenantBoundary],
+    beforeChange: [guardHierarchyNode('albums'), enforceAlbumTenantBoundary],
     beforeDelete: [protectHierarchyDelete('albums')],
     beforeValidate: [
       async ({ data, originalDoc, req, context }) => {
@@ -2223,6 +2236,11 @@ export const Albums: CollectionConfig = {
   fields: [
     ...ownerFields(),
     { name: 'category', type: 'relationship', relationTo: 'categories', index: true },
+    // RC4-06 WS-2: DAM folder hierarchy. An album with a parent is a
+    // subfolder of that album; null keeps the long-standing flat
+    // behaviour. Same-site + cycle rules live in the folder service
+    // (src/modules/media/folders.ts), not in collection hooks.
+    { name: 'parent', type: 'relationship', relationTo: 'albums', index: true },
     { name: 'sortOrder', type: 'number', defaultValue: 0 },
     { name: 'kind', type: 'select', required: true, options: ['album', ...portfolioKinds] },
     { name: 'title', type: 'text', required: true },

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 
+import { OpenMediaPanel } from './OpenMediaPanel'
+
 export type PickableMedia = {
   id: string
   title: string
@@ -54,6 +56,7 @@ export function MediaPicker({ siteId, onSelect, selectedId, refreshKey = 0 }: Pr
   const [kind, setKind] = useState('all')
   const [usageFilter, setUsageFilter] = useState('all')
   const [retentionFilter, setRetentionFilter] = useState('active')
+  const [tab, setTab] = useState<'library' | 'open-library'>('library')
   useEffect(() => {
     let active = true
     const params = new URLSearchParams({ siteId })
@@ -78,68 +81,91 @@ export function MediaPicker({ siteId, onSelect, selectedId, refreshKey = 0 }: Pr
   if (error) return <p role="alert">{error}</p>
   return (
     <div data-testid="media-picker">
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
-        <input
-          type="search"
-          data-testid="media-search-input"
-          aria-label="Search media picker"
-          placeholder="Search title, filename, caption..."
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <select
-          data-testid="media-filter-kind"
-          aria-label="Filter media picker by kind"
-          value={kind}
-          onChange={(event) => setKind(event.target.value)}
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
+        <button
+          type="button"
+          data-testid="media-tab-library"
+          aria-pressed={tab === 'library'}
+          onClick={() => setTab('library')}
         >
-          <option value="all">All types</option>
-          <option value="image">Image</option>
-          <option value="document">Document</option>
-          <option value="audio">Audio</option>
-          <option value="video">Video</option>
-        </select>
-        <select
-          data-testid="media-filter-usage"
-          aria-label="Filter media picker by reference state"
-          value={usageFilter}
-          onChange={(event) => setUsageFilter(event.target.value)}
+          Library
+        </button>
+        <button
+          type="button"
+          data-testid="media-tab-open-library"
+          aria-pressed={tab === 'open-library'}
+          onClick={() => setTab('open-library')}
         >
-          <option value="all">All reference states</option>
-          <option value="referenced">Referenced only</option>
-          <option value="orphan">Unreferenced (orphan)</option>
-        </select>
-        <select
-          data-testid="media-filter-retention"
-          aria-label="Filter media picker by retention"
-          value={retentionFilter}
-          onChange={(event) => setRetentionFilter(event.target.value)}
-        >
-          <option value="active">Active assets</option>
-          <option value="tombstone">Tombstoned assets</option>
-          <option value="all">All retention states</option>
-        </select>
+          Open library
+        </button>
       </div>
-      <ul aria-label="Media library assets">
-        {media.map((item) => (
-          <li key={item.id}>
-            <button
-              type="button"
-              data-testid={`media-card-${item.id}`}
-              aria-pressed={selectedId === item.id}
-              onClick={() => onSelect(item)}
+      {tab === 'open-library' ? <OpenMediaPanel siteId={siteId} onSelect={onSelect} /> : null}
+      {tab === 'library' ? (
+        <div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+            <input
+              type="search"
+              data-testid="media-search-input"
+              aria-label="Search media picker"
+              placeholder="Search title, filename, caption..."
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <select
+              data-testid="media-filter-kind"
+              aria-label="Filter media picker by kind"
+              value={kind}
+              onChange={(event) => setKind(event.target.value)}
             >
-              {item.title} ({item.mimeType || 'unknown type'})
-              {item.originalFilename ? ` — ${item.originalFilename}` : ''}
-              {typeof item.usageCount === 'number' ? ` · ${item.usageCount} use(s)` : ''}
-              {typeof item.versionCount === 'number' && item.versionCount > 0
-                ? ` · ${item.versionCount} ver`
-                : ''}
-              {item.retentionMode === 'tombstone' ? ' [TOMBSTONE]' : ''}
-            </button>
-          </li>
-        ))}
-      </ul>
+              <option value="all">All types</option>
+              <option value="image">Image</option>
+              <option value="document">Document</option>
+              <option value="audio">Audio</option>
+              <option value="video">Video</option>
+            </select>
+            <select
+              data-testid="media-filter-usage"
+              aria-label="Filter media picker by reference state"
+              value={usageFilter}
+              onChange={(event) => setUsageFilter(event.target.value)}
+            >
+              <option value="all">All reference states</option>
+              <option value="referenced">Referenced only</option>
+              <option value="orphan">Unreferenced (orphan)</option>
+            </select>
+            <select
+              data-testid="media-filter-retention"
+              aria-label="Filter media picker by retention"
+              value={retentionFilter}
+              onChange={(event) => setRetentionFilter(event.target.value)}
+            >
+              <option value="active">Active assets</option>
+              <option value="tombstone">Tombstoned assets</option>
+              <option value="all">All retention states</option>
+            </select>
+          </div>
+          <ul aria-label="Media library assets">
+            {media.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  data-testid={`media-card-${item.id}`}
+                  aria-pressed={selectedId === item.id}
+                  onClick={() => onSelect(item)}
+                >
+                  {item.title} ({item.mimeType || 'unknown type'})
+                  {item.originalFilename ? ` — ${item.originalFilename}` : ''}
+                  {typeof item.usageCount === 'number' ? ` · ${item.usageCount} use(s)` : ''}
+                  {typeof item.versionCount === 'number' && item.versionCount > 0
+                    ? ` · ${item.versionCount} ver`
+                    : ''}
+                  {item.retentionMode === 'tombstone' ? ' [TOMBSTONE]' : ''}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -1990,37 +1990,128 @@ export async function listScopedMediaLibrary(
   },
 ) {
   await assertMediaPermission(payload, user, { kind: 'site', siteId: input.siteId }, 'content.read')
+
+  // RC4-06 WS-2: database-backed search. The old implementation fetched
+  // a single 200-asset page and filtered q/kind/mime IN MEMORY, so any
+  // asset older than the newest 200 was silently invisible to search.
+  // Now q/kind/mime/retention are pushed into Payload `where` clauses
+  // and ALL matching pages are walked (200/page) up to a sane overall
+  // bound of 5,000 assets. The `where` clauses are deliberate
+  // over-approximations of the in-memory semantics (e.g. `like` is a
+  // substring match; the mime prefix case is a substring that can only
+  // occur at the start of a `type/subtype` value; q against the closed
+  // `kind` select is expressed as equals on every kind containing q),
+  // and the exact in-memory filter below still runs over the full
+  // DB-filtered set, so observable semantics are unchanged.
+  // The usage filter (referenced/orphan) depends on the usages join
+  // (media-usages + content heroMedia), which cannot be expressed as a
+  // media-assets `where`; it stays in memory — but now over the FULL
+  // filtered set instead of one 200-asset page, with usages/versions/
+  // content paginated the same way.
+  const LIBRARY_MAX_ASSETS = 5000
+  const LIBRARY_PAGE_SIZE = 200
+  const query = (input.q ?? '').trim().toLowerCase()
+  const kindFilter = (input.kind ?? '').trim().toLowerCase()
+  const mimeFilter = (input.mimeType ?? '').trim().toLowerCase()
+  const usageFilter = (input.usage ?? '').trim().toLowerCase()
+  const retentionFilter = (input.retentionMode ?? '').trim().toLowerCase()
+
+  const assetConditions: Record<string, unknown>[] = [{ site: { equals: input.siteId } }]
+  if (query) {
+    const kindMatches = ['image', 'audio', 'video', 'document', 'cover', 'thumbnail', 'graphic']
+      .filter((kind) => kind.includes(query))
+      .map((kind) => ({ kind: { equals: kind } }))
+    assetConditions.push({
+      or: [
+        { title: { like: query } },
+        { originalFilename: { like: query } },
+        { caption: { like: query } },
+        { altText: { like: query } },
+        { mimeType: { like: query } },
+        ...kindMatches,
+      ],
+    })
+  }
+  if (kindFilter && kindFilter !== 'all') assetConditions.push({ kind: { equals: kindFilter } })
+  if (mimeFilter && mimeFilter !== 'all') assetConditions.push({ mimeType: { like: mimeFilter } })
+  if (!retentionFilter) {
+    assetConditions.push({ removeFromDiscovery: { not_equals: true } })
+  } else if (retentionFilter === 'active') {
+    assetConditions.push(
+      { retentionMode: { not_equals: 'tombstone' } },
+      { retentionMode: { not_equals: 'archive' } },
+      { removeFromDiscovery: { not_equals: true } },
+    )
+  } else if (retentionFilter !== 'all') {
+    assetConditions.push({ retentionMode: { equals: retentionFilter } })
+  }
+  const assetWhere = assetConditions.length === 1 ? assetConditions[0] : { and: assetConditions }
+
+  const findAllPages = async (
+    run: (page: number, limit: number) => Promise<{ docs: Doc[]; hasNextPage?: boolean }>,
+    maxDocs: number,
+  ) => {
+    const docs: Doc[] = []
+    for (let page = 1; docs.length < maxDocs; page++) {
+      const result = await run(page, LIBRARY_PAGE_SIZE)
+      docs.push(...result.docs)
+      const hasNext = result.hasNextPage ?? result.docs.length === LIBRARY_PAGE_SIZE
+      if (!hasNext) break
+    }
+    return { docs: docs.slice(0, maxDocs) }
+  }
+
   const [assetsResult, usagesResult, versionsResult, contentResult] = await Promise.all([
-    payload.find({
-      collection: 'media-assets',
-      where: { site: { equals: input.siteId } },
-      depth: 0,
-      limit: 200,
-      sort: '-updatedAt',
-      overrideAccess: true,
-    } as never),
-    findIfRegistered<Doc>(payload, {
-      collection: 'media-usages',
-      where: { site: { equals: input.siteId } },
-      depth: 0,
-      limit: 1000,
-      overrideAccess: true,
-    } as never),
-    findIfRegistered<Doc>(payload, {
-      collection: 'media-asset-versions',
-      where: { site: { equals: input.siteId } },
-      depth: 0,
-      limit: 1000,
-      sort: '-createdAt',
-      overrideAccess: true,
-    } as never),
-    findIfRegistered<Doc>(payload, {
-      collection: 'content',
-      where: { site: { equals: input.siteId } },
-      depth: 0,
-      limit: 500,
-      overrideAccess: true,
-    } as never),
+    findAllPages(
+      async (page, limit) =>
+        payload.find({
+          collection: 'media-assets',
+          where: assetWhere,
+          depth: 0,
+          limit,
+          page,
+          sort: '-updatedAt',
+          overrideAccess: true,
+        } as never) as unknown as Promise<{ docs: Doc[]; hasNextPage?: boolean }>,
+      LIBRARY_MAX_ASSETS,
+    ),
+    findAllPages(
+      (page, limit) =>
+        findIfRegistered<Doc>(payload, {
+          collection: 'media-usages',
+          where: { site: { equals: input.siteId } },
+          depth: 0,
+          limit,
+          page,
+          overrideAccess: true,
+        } as never),
+      LIBRARY_MAX_ASSETS,
+    ),
+    findAllPages(
+      (page, limit) =>
+        findIfRegistered<Doc>(payload, {
+          collection: 'media-asset-versions',
+          where: { site: { equals: input.siteId } },
+          depth: 0,
+          limit,
+          page,
+          sort: '-createdAt',
+          overrideAccess: true,
+        } as never),
+      LIBRARY_MAX_ASSETS,
+    ),
+    findAllPages(
+      (page, limit) =>
+        findIfRegistered<Doc>(payload, {
+          collection: 'content',
+          where: { site: { equals: input.siteId } },
+          depth: 0,
+          limit,
+          page,
+          overrideAccess: true,
+        } as never),
+      LIBRARY_MAX_ASSETS,
+    ),
   ])
 
   const usagesByAsset = new Map<
@@ -2100,12 +2191,6 @@ export async function listScopedMediaLibrary(
       versionsByAsset.set(replacesAssetId, [...(versionsByAsset.get(replacesAssetId) ?? []), entry])
     }
   }
-
-  const query = (input.q ?? '').trim().toLowerCase()
-  const kindFilter = (input.kind ?? '').trim().toLowerCase()
-  const mimeFilter = (input.mimeType ?? '').trim().toLowerCase()
-  const usageFilter = (input.usage ?? '').trim().toLowerCase()
-  const retentionFilter = (input.retentionMode ?? '').trim().toLowerCase()
 
   const items = (assetsResult.docs as unknown as Doc[]).map((asset) => {
     const assetId = id(asset.id)

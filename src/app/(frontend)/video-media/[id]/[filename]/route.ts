@@ -6,6 +6,7 @@ import { loadConfig } from '@/modules/core/config'
 import { parseByteRange } from '@/modules/media/range-serving'
 import { mediaStorage } from '@/modules/media/storage'
 import { publicMediaPolicyAllows } from '@/modules/media/workflow'
+import { verifyPrivateMediaLink } from '@/modules/media/private-links'
 import { canRenderPublic } from '@/modules/public/contracts'
 import { publicSiteForHost } from '@/modules/public/site-scope'
 
@@ -41,8 +42,9 @@ export async function GET(
     depth: 0,
     overrideAccess: true,
   } as never)
-  if (!videos.docs.some((video) => canRenderPublic({ ...video, visibility: 'public' } as never)))
-    return missing()
+  const publicVideo = videos.docs.some((video) =>
+    canRenderPublic({ ...video, visibility: 'public' } as never),
+  )
   const asset = (await payload.findByID({
     collection: 'video-assets' as never,
     id,
@@ -65,16 +67,50 @@ export async function GET(
       overrideAccess: true,
     } as never)
     .catch(() => null)) as unknown as Record<string, unknown> | null
-  if (
-    !source ||
-    !publicMediaPolicyAllows(source) ||
-    identifier(source.site) !== identifier(asset.site) ||
-    !videos.docs.some(
+  const publicPathAllows =
+    publicVideo &&
+    Boolean(source) &&
+    publicMediaPolicyAllows(source as Record<string, unknown>) &&
+    identifier(source?.site) === identifier(asset.site) &&
+    videos.docs.some(
       (video) =>
-        identifier((video as unknown as Record<string, unknown>).site) === identifier(source.site),
+        identifier((video as unknown as Record<string, unknown>).site) === identifier(source?.site),
     )
-  )
-    return missing()
+  // RC4-06 WS-6: entitled playback. The URL id is the `video-assets`
+  // id (the public query above keys videos on videoAsset = id); the
+  // underlying media asset is video-assets.sourceAsset → media-assets.
+  // A private-link token is minted for and verified against THAT
+  // source media asset's id. A valid token authorizes range streaming
+  // for a non-public (private/members/draft) video: it substitutes for
+  // the published + public/unlisted + public-policy requirements, but
+  // verifyPrivateMediaLink still re-checks the source asset's live
+  // state and rights. Anonymous requests without a token, and
+  // expired/tampered tokens, keep the unchanged 404 denial.
+  let entitled = false
+  if (!publicPathAllows) {
+    const mlToken = new URL(request.url).searchParams.get('ml')
+    if (mlToken && source && identifier(source.site) === identifier(asset.site)) {
+      const entitledVideos = await payload.find({
+        collection: 'videos' as never,
+        where: {
+          and: [{ videoAsset: { equals: id } }, { site: { equals: siteId } }],
+        },
+        limit: 1,
+        depth: 0,
+        overrideAccess: true,
+      } as never)
+      if (
+        entitledVideos.docs.some(
+          (video) =>
+            identifier((video as unknown as Record<string, unknown>).site) ===
+            identifier(source.site),
+        )
+      ) {
+        entitled = await verifyPrivateMediaLink(payload, mlToken, identifier(source.id))
+      }
+    }
+  }
+  if (!publicPathAllows && !entitled) return missing()
   const outputs =
     asset.processingState === 'ready' && Array.isArray(asset.outputs)
       ? asset.outputs
@@ -93,7 +129,7 @@ export async function GET(
   const headers: Record<string, string> = {
     'Content-Type': String(output.mimeType),
     'Accept-Ranges': 'bytes',
-    'Cache-Control': 'public, max-age=0, must-revalidate',
+    'Cache-Control': entitled ? 'private, no-store' : 'public, max-age=0, must-revalidate',
     ETag: String(output.checksum),
     'X-Content-Type-Options': 'nosniff',
   }

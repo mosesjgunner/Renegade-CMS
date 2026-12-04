@@ -492,6 +492,13 @@ describe('RC3-18 media desk journeys', () => {
       hostIds: [String(host.id)],
       mediaId: String(audio.id),
       transcriptId: String(transcript.id),
+      consent: [
+        {
+          guestRef: String(guest.id),
+          consentGrantedAt: new Date().toISOString(),
+          consentMethod: 'signed-release',
+        },
+      ],
     })
     expect(interview.status).toBe('draft')
 

@@ -95,6 +95,17 @@ async function makeAsset(label: string, kind: string, mimeType: string, fill: nu
 
 async function makeEpisode(slugSuffix: string, extra: Record<string, unknown> = {}) {
   const audio = await makeAsset(`${slugSuffix} audio`, 'audio', 'audio/mpeg', 7)
+  // RC4-06 (R-1 guard): a members-only episode may only publish with a
+  // private audio asset; the publish guard refuses the default
+  // published-use pairing, so the locked fixture's asset is private.
+  if (extra.membersOnly === true) {
+    await payload.update({
+      collection: 'media-assets',
+      id: (audio as any).id,
+      data: { publicPolicy: 'private' } as any,
+      overrideAccess: true,
+    } as never)
+  }
   const artwork = await makeAsset(`${slugSuffix} artwork`, 'image', 'image/png', 9)
   return payload.create({
     collection: 'podcast-episodes',

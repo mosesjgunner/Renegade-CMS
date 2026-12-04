@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { mediaStorage } from '@/modules/media/storage'
 import { parseByteRange } from '@/modules/media/range-serving'
 import { mediaStorageKey, publicMedia } from '@/modules/media/workflow'
+import { verifyPrivateMediaLink } from '@/modules/media/private-links'
 import { loadConfig } from '@/modules/core/config'
 import { checkOperatorSiteAccess } from '@/modules/operations/operator-grants'
 import { formatMimeTypes, standardRecipes, type VariantFormat } from '@/modules/media/variants'
@@ -52,6 +53,21 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       media?.processingState === 'quarantined'
     if (isTombstonedOrQuarantined || !(await checkOperatorSiteAccess(payload, auth.user, siteId))) {
       media = undefined
+    }
+  }
+
+  // RC4-06 WS-2: signed private-delivery link (`?ml=`). A valid token
+  // substitutes only for the published-backing / staff-session
+  // requirement — verifyPrivateMediaLink re-checks live state and
+  // rights. An invalid/expired token falls through to the normal
+  // decision path (which denies) without revealing which check failed.
+  // Behaviour is unchanged when `ml` is absent.
+  const mlToken = portfolio === null ? url.searchParams.get('ml') : null
+  if (!media && mlToken) {
+    if (await verifyPrivateMediaLink(payload, mlToken, id)) {
+      media = (await payload
+        .findByID({ collection: 'media-assets', id, depth: 0, overrideAccess: true } as never)
+        .catch(() => undefined)) as unknown as Record<string, unknown> | undefined
     }
   }
 

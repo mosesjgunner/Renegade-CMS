@@ -12,6 +12,7 @@ import {
   memberHasPodcastEntitlement,
   resolveToken,
 } from '@/modules/podcast-studio/member-feeds'
+import { findHostBoundShow } from '@/app/(frontend)/podcasts/show-host-binding'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -44,14 +45,10 @@ export async function GET(
   const payload = await getPayload({ config })
   const { slug, token, episodeId } = await params
 
-  const shows = await payload.find({
-    collection: 'podcast-shows',
-    where: { slug: { equals: slug } },
-    limit: 1,
-    depth: 0,
-    overrideAccess: true,
-  } as never)
-  const show = shows.docs[0] as any
+  // The show is bound to the site the request host identifies, exactly
+  // as on the public feed route: a same-slug show belonging to another
+  // site is not found here, and an unknown/ambiguous host fails closed.
+  const { show } = await findHostBoundShow(payload, request, slug, 0)
   if (!show) return denied()
 
   const resolved = await resolveToken(payload as never, token, { showId: String(show.id) })
