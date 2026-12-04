@@ -13,6 +13,7 @@ import {
   rollbackLayout,
 } from '@/modules/presentation/composition'
 import type { LayoutBlock, PageLayout } from '@/modules/public/page-builder'
+import { claimCanonicalOrigin } from '../helpers/canonical-origin'
 import { bindPresentationSite } from './support/presentation-site'
 
 test('PRE-04: multi-page Renegade Party mini-site, pattern reuse, template inheritance, responsive preview presets, and published stability', async ({
@@ -32,6 +33,11 @@ test('PRE-04: multi-page Renegade Party mini-site, pattern reuse, template inher
     data: { name: `Party MiniSite ${suffix}`, slug: `party-${suffix}`, lifecycle: 'active' },
     overrideAccess: true,
   } as never)
+
+  // The anonymous-access steps below resolve the tenant by request host;
+  // in the shared gate database localhost must claim this spec's site, not
+  // an earlier fixture's (repair round 4).
+  await claimCanonicalOrigin(payload, site.id, 'http://localhost:3110')
 
   await payload.create({
     collection: 'publications',

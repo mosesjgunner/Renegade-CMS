@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 
 import { ensureBootstrap } from '@/modules/operations/installation'
 import { loadConfig } from '@/modules/core/config'
+import { releaseCanonicalOriginClaims } from '../helpers/canonical-origin'
 
 // True end-to-end coverage of the first-run installer, driven through the real
 // /setup UI in a real browser with a virtual WebAuthn authenticator. This is the
@@ -29,6 +30,10 @@ test('a normal operator completes first-run setup, sees recovery codes once, and
   // logs the token via console.warn; capture it the same way the integration suite does.
   const payload = await getPayload({ config })
   await payload.db.pool.query('DELETE FROM installation_state')
+  // A fresh install starts from an empty canonical-origins map: release the
+  // localhost claims earlier gate fixtures left, so this wizard's own
+  // provisioning can register its primary URL (repair round 4).
+  await releaseCanonicalOriginClaims(payload, 'http://localhost:3110')
   const warnings: string[] = []
   const originalWarn = console.warn
   console.warn = (...args: unknown[]) => {

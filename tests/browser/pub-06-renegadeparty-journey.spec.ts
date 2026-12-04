@@ -21,6 +21,7 @@ import {
   restorePortableArchive,
 } from '@/modules/portability/contracts'
 import { importPortableManifest } from '@/modules/portability/workflow'
+import { releaseCanonicalOriginClaims } from '../helpers/canonical-origin'
 
 test.use({ trace: 'on', video: 'on' })
 
@@ -125,6 +126,9 @@ test('PUB-06: complete 21-step RenegadeParty.org demo journey through supported 
   // STEP 1: Fresh install / Start & Retrieve one-time setup token
   // --------------------------------------------------------------------------
   await payload.db.pool.query('DELETE FROM installation_state')
+  // Fresh-install precondition: release earlier fixtures' localhost origin
+  // claims so this wizard's provisioning can register its primary URL.
+  await releaseCanonicalOriginClaims(payload, 'http://localhost:3110')
   const warnings: string[] = []
   const originalWarn = console.warn
   console.warn = (...args: unknown[]) => {

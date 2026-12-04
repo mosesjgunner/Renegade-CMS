@@ -8,6 +8,7 @@ import { getPayload } from 'payload'
 import { ensureBootstrap } from '@/modules/operations/installation'
 import { loadConfig } from '@/modules/core/config'
 import { createEditorialPreviewToken } from '@/modules/editorial/persistence'
+import { releaseCanonicalOriginClaims } from '../helpers/canonical-origin'
 
 test('publisher setup, media, page, article, preview, discovery and redirect', async ({
   page,
@@ -21,6 +22,9 @@ test('publisher setup, media, page, article, preview, discovery and redirect', a
   // --------------------------------------------------------------------------
   const payload = await getPayload({ config })
   await payload.db.pool.query('DELETE FROM installation_state')
+  // Fresh-install precondition: release earlier fixtures' localhost origin
+  // claims so this wizard's provisioning can register its primary URL.
+  await releaseCanonicalOriginClaims(payload, 'http://localhost:3110')
   const warnings: string[] = []
   const originalWarn = console.warn
   console.warn = (...args: unknown[]) => {
