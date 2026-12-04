@@ -71,6 +71,16 @@ export async function findPublicEvents(input: {
 }) {
   const payload = await getPayload({ config })
   const siteId = await currentPublicSiteId()
+  if (!siteId) {
+    // R-7 (RC4-06 WS-5): discovery fails closed when host→site
+    // binding yields no site, but silently — a misconfigured
+    // canonical origin is then indistinguishable from "no events"
+    // (the R4 0-of-3 incident shape). Log it with a stable code so
+    // the misconfiguration is observable; behaviour is unchanged.
+    console.warn(
+      `[events] EVENTS_DISCOVERY_NO_SITE host=${(await requestHeaders()).get('host') ?? 'unknown'} — no site resolved for host; returning no events (fail closed).`,
+    )
+  }
   const records: Raw[] = []
   if (siteId && isRegisteredCollection(payload, 'events')) {
     for (let page = 1; ; page++) {
@@ -124,6 +134,10 @@ export async function findPublicEvents(input: {
 export async function findPublicEvent(slug: string, publicFeed = false) {
   const payload = await getPayload({ config })
   const siteId = await currentPublicSiteId()
+  if (!siteId)
+    console.warn(
+      `[events] EVENTS_DISCOVERY_NO_SITE host=${(await requestHeaders()).get('host') ?? 'unknown'} — no site resolved for host; event detail reads as not found (fail closed).`,
+    )
   if (!siteId || !isRegisteredCollection(payload, 'events')) return null
   const result = await payload.find({
     collection: 'events',

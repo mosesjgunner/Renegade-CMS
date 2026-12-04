@@ -1946,6 +1946,7 @@ export const Interviews = collection('interviews', [
   { name: 'transcript', type: 'relationship', relationTo: 'transcript-revisions' as never },
   { name: 'quotes', type: 'json' },
   { name: 'sources', type: 'relationship', relationTo: 'sources', hasMany: true },
+  { name: 'guestConsent', type: 'json' },
 ])
 export const Livestreams = collection('livestreams', [
   ...scoped(),

@@ -2,6 +2,8 @@
 import type { Payload } from 'payload'
 import type { CalendarProjection, CalendarScope } from './contracts'
 import { listTheaterCalendar } from '../community/live-events'
+import { publicEventOccurrences, type EventRecord } from '../events/contracts'
+import { canDiscoverPublic } from '../public/contracts'
 
 type Doc = Record<string, any>
 const id = (value: unknown) =>
@@ -207,6 +209,82 @@ export const calendarEntriesProvider: CalendarSourceProvider = {
 }
 
 /**
+ * Published events from the events module (RC4-06 WS-5) — the
+ * `'event'` source type the calendar contracts always declared but no
+ * provider ever emitted. Occurrences come from the events module's
+ * own expansion (DST-correct recurrence, per-occurrence overrides),
+ * never from a copied schedule.
+ *
+ * Privacy: a provider receives no member context, so it mirrors the
+ * public ICS feed's rule exactly — only publicly discoverable events
+ * (`canDiscoverPublic`) with NO `requiredEntitlement` policy are
+ * projected. Entitlement-gated and non-public events never appear in
+ * the unified calendar through this provider.
+ */
+export const eventsProvider: CalendarSourceProvider = {
+  id: 'events',
+  async list(payload, scope) {
+    const records = await findDocs(payload, {
+      collection: 'events',
+      where: { site: { equals: scope.siteId } },
+      depth: 0,
+      limit: 1000,
+      sort: 'startsAt',
+    })
+    const visible = records.filter(
+      (record) => canDiscoverPublic(record) && !record.requiredEntitlement,
+    )
+    if (!visible.length) return []
+    // Expansion is bounded to a 366-day window by the events
+    // contracts; default to the year ahead when the caller gave no
+    // window, and clamp an over-wide window to the bound.
+    const from = scope.from ? new Date(scope.from) : new Date()
+    let to = scope.to ? new Date(scope.to) : new Date(from.getTime() + 365 * 86_400_000)
+    if (to.getTime() - from.getTime() > 366 * 86_400_000)
+      to = new Date(from.getTime() + 366 * 86_400_000)
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to < from) return []
+    const occurrences = publicEventOccurrences(
+      visible.map(
+        (record): EventRecord => ({
+          ...record,
+          id: String(record.id),
+          site: scope.siteId,
+          title: String(record.title),
+          slug: String(record.slug),
+          canonicalPath: String(record.canonicalPath),
+          startsAt: String(record.startsAt),
+          endsAt: typeof record.endsAt === 'string' ? record.endsAt : null,
+          timeZone: String(record.timeZone ?? 'UTC'),
+          status: String(record.status),
+          visibility: record.visibility as EventRecord['visibility'],
+          recurrence: record.recurrence as EventRecord['recurrence'],
+          recurrenceOverrides: record.recurrenceOverrides as EventRecord['recurrenceOverrides'],
+        }),
+      ),
+      from,
+      to,
+    )
+    return occurrences.map(
+      (occurrence): CalendarProjection => ({
+        id: `event:${occurrence.id}:${occurrence.occurrenceStartsAt}`,
+        sourceType: 'event',
+        sourceId: occurrence.id,
+        siteId: scope.siteId,
+        publicationId: null,
+        spaceId: null,
+        ownerId: null,
+        title: occurrence.title,
+        startsAt: occurrence.occurrenceStartsAt,
+        endsAt: occurrence.occurrenceEndsAt ?? null,
+        timeZone: occurrence.timeZone,
+        status: occurrence.status,
+        editHref: `/admin/collections/events/${occurrence.id}`,
+      }),
+    )
+  },
+}
+
+/**
  * The registered calendar sources, in readback order. External sources
  * (ICS subscriptions first, then Google Calendar, then Facebook
  * Events) append here as follow-on providers.
@@ -218,4 +296,5 @@ export const calendarSourceProviders: CalendarSourceProvider[] = [
   socialQueueProvider,
   newsletterProvider,
   calendarEntriesProvider,
+  eventsProvider,
 ]

@@ -1339,6 +1339,7 @@ export interface Album {
   space?: (string | null) | Space;
   owner?: (string | null) | Member;
   category?: (string | null) | Category;
+  parent?: (string | null) | Album;
   sortOrder?: number | null;
   kind: 'album' | 'portfolio' | 'gallery' | 'mixed-media' | 'exhibition' | 'catalog';
   title: string;
@@ -5665,6 +5666,15 @@ export interface Interview {
     | boolean
     | null;
   sources?: (string | Source)[] | null;
+  guestConsent?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -15176,6 +15186,7 @@ export interface InterviewsSelect<T extends boolean = true> {
   transcript?: T;
   quotes?: T;
   sources?: T;
+  guestConsent?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -15677,6 +15688,7 @@ export interface AlbumsSelect<T extends boolean = true> {
   space?: T;
   owner?: T;
   category?: T;
+  parent?: T;
   sortOrder?: T;
   kind?: T;
   title?: T;

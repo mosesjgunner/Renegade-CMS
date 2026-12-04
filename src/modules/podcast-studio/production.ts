@@ -40,6 +40,7 @@
  * link automatically.
  */
 import { assertIanaTimeZone } from '../calendar/contracts'
+import { publicMediaPolicyAllows } from '../media/workflow'
 
 export const PODCAST_GUEST_COLLECTION = 'podcast-guests'
 export const PODCAST_GUEST_APPEARANCE_COLLECTION = 'podcast-guest-appearances'
@@ -149,9 +150,76 @@ const episodeState = (episode: any): ProductionState =>
   isProductionState(episode.productionState) ? episode.productionState : 'idea'
 
 /**
+ * Whether an episode is members-only: flagged on the episode itself, or
+ * its whole show is members-visibility. Mirrors `episodeIsMembersOnly`
+ * in member-feeds.ts (kept local so this module does not take on the
+ * member-feed module's commerce imports).
+ */
+async function episodeIsMembersOnly(payload: ProductionStore, episode: any): Promise<boolean> {
+  if (episode.membersOnly) return true
+  const embeddedVisibility =
+    episode.show && typeof episode.show === 'object' ? episode.show.feedVisibility : undefined
+  if (embeddedVisibility !== undefined) return embeddedVisibility === 'members'
+  const showId = relationId(episode.show)
+  if (!showId) return false
+  const show = await payload
+    .findByID({
+      collection: 'podcast-shows',
+      id: showId,
+      depth: 0,
+      overrideAccess: true,
+    } as never)
+    .catch(() => null)
+  return show?.feedVisibility === 'members'
+}
+
+/**
+ * Members-only audio must not be anonymously deliverable. The public
+ * `/media/[id]` route serves any asset `publicMediaPolicyAllows`
+ * accepts (on policy grounds that is every media-assets `publicPolicy`
+ * except `private` — the default `published-use` included), with no
+ * knowledge of episodes. So a members-only episode may only publish /
+ * stay published with an audio asset the public policy refuses: in
+ * practice `publicPolicy: 'private'`, which the token enclosure route
+ * can still serve to entitled members. Refusing here makes the pairing
+ * a system guarantee instead of operator discipline.
+ */
+export async function assertMembersOnlyAudioNotPublic(
+  payload: ProductionStore,
+  episode: any,
+  asset: any,
+): Promise<void> {
+  if (!(await episodeIsMembersOnly(payload, episode))) return
+  if (!asset) {
+    throw new PodcastProductionError(
+      'PODCAST_MEMBERS_ONLY_AUDIO_NOT_FOUND',
+      `Episode ${String(episode.id)} is members-only but its audio asset could not be loaded, so its delivery policy cannot be verified. Attach an existing audio asset whose publicPolicy is "private" before publishing.`,
+    )
+  }
+  if (publicMediaPolicyAllows(asset as never)) {
+    throw new PodcastProductionError(
+      'PODCAST_MEMBERS_ONLY_AUDIO_PUBLIC',
+      `Episode ${String(episode.id)} is members-only but audio asset ${String(asset.id)} is publicly deliverable (publicPolicy "${String(asset.publicPolicy ?? 'published-use')}"): anyone could fetch its bytes anonymously via /media/${String(asset.id)}. Set the asset's publicPolicy to "private" (entitled members still receive it through their token feed), or attach a different asset whose publicPolicy is "private".`,
+    )
+  }
+}
+
+const loadAudioAsset = async (payload: ProductionStore, episode: any): Promise<any> =>
+  payload
+    .findByID({
+      collection: 'media-assets',
+      id: relationId(episode.audio),
+      depth: 0,
+      overrideAccess: true,
+    } as never)
+    .catch(() => null)
+
+/**
  * The publish guards (POD-REQ-09/37), shared by the state machine and
- * publishEpisode: audio present, episode in review or scheduled, and a
- * recorded approval whose latest decision is `approved`.
+ * publishEpisode: audio present, episode in review or scheduled, a
+ * recorded approval whose latest decision is `approved`, and — for
+ * members-only episodes — an audio asset that is not publicly
+ * deliverable (see assertMembersOnlyAudioNotPublic).
  */
 export async function assertEpisodePublishable(
   payload: ProductionStore,
@@ -169,6 +237,9 @@ export async function assertEpisodePublishable(
       'PODCAST_PUBLISH_AUDIO_MISSING',
       `Episode ${String(episode.id)} cannot publish: no audio asset is attached.`,
     )
+  }
+  if (await episodeIsMembersOnly(payload, episode)) {
+    await assertMembersOnlyAudioNotPublic(payload, episode, await loadAudioAsset(payload, episode))
   }
   const approval = await latestEpisodeApproval(payload, String(episode.id))
   if (!approval || approval.decision !== 'approved') {
@@ -383,6 +454,19 @@ export async function replaceEpisodeAudio(
       `Media asset ${mediaAssetId} belongs to a different site than episode ${episodeId}.`,
     )
   }
+  // A live (published) or restorable (withdrawn) members-only episode
+  // must not have a publicly deliverable asset swapped in underneath
+  // it — that would undo the publish guard without a publish action.
+  // Draft-stage swaps are left alone: the publish guard catches the
+  // pairing before the episode can go live.
+  const state = episodeState(episode)
+  if (
+    state === 'published' ||
+    state === 'withdrawn' ||
+    ['published', 'updated'].includes(String(episode.status))
+  ) {
+    await assertMembersOnlyAudioNotPublic(payload, episode, asset)
+  }
   return payload.update({
     collection: 'podcast-episodes',
     id: episodeId,
@@ -426,6 +510,12 @@ export async function restoreEpisode(
       'PODCAST_PRODUCTION_TRANSITION_INVALID',
       `Episode ${episodeId} cannot be restored from production state "${from}": only a withdrawn episode restores.`,
     )
+  }
+  // Restore re-publishes without going through assertEpisodePublishable,
+  // so the members-only audio guard is applied here directly: the
+  // episode's current asset must still be non-public at restore time.
+  if (await episodeIsMembersOnly(payload, episode)) {
+    await assertMembersOnlyAudioNotPublic(payload, episode, await loadAudioAsset(payload, episode))
   }
   return applyProductionState(payload, episode, 'published')
 }

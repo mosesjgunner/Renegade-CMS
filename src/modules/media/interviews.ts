@@ -10,7 +10,13 @@
  *   createInterviewCapture — create a draft interview in a site scope,
  *     with referential integrity enforced: attached media must belong
  *     to the same site, and an attached transcript revision must be a
- *     transcript OF that media.
+ *     transcript OF that media. Capture also requires a valid guest
+ *     consent attestation for every guest, persisted on the record's
+ *     `guestConsent` — consent is a capture-time fact, re-checked later
+ *     by the publish gate and the export backstop.
+ *   publishInterview — the service publish gate: refuses to publish
+ *     unless consent is on file for every current guest and at least
+ *     one guest resolves to an author display name (attribution).
  *   extractInterviewQuotes — deterministic quote extraction from the
  *     linked transcript revision's timed segments, persisted onto the
  *     interview's `quotes` and returned for readback. A quote always
@@ -35,6 +41,64 @@ import { mediaObjectKey, mediaStorage } from './storage'
 type Doc = Record<string, any>
 
 const id = (value: unknown): string => String((value as { id?: string } | null)?.id ?? value ?? '')
+
+/**
+ * A guest consent attestation, captured with the interview and stored
+ * verbatim on the record's `guestConsent`. `guestRef` is an author id
+ * and must be one of the interview's guests; `consentGrantedAt` must
+ * parse and must not be in the future; `consentMethod` is non-empty
+ * (e.g. 'signed-release' | 'recorded-verbal' | 'guest-system').
+ */
+export type InterviewConsentAttestation = {
+  guestRef: string
+  consentGrantedAt: string
+  consentMethod: string
+  consentScope?: string
+  releaseUrl?: string
+}
+
+function isValidAttestation(attestation: unknown): attestation is InterviewConsentAttestation {
+  if (!attestation || typeof attestation !== 'object') return false
+  const candidate = attestation as InterviewConsentAttestation
+  if (!String(candidate.guestRef ?? '').trim()) return false
+  if (!String(candidate.consentMethod ?? '').trim()) return false
+  const grantedAt = Date.parse(String(candidate.consentGrantedAt ?? ''))
+  return !Number.isNaN(grantedAt) && grantedAt <= Date.now()
+}
+
+function assertValidAttestation(attestation: InterviewConsentAttestation): void {
+  if (!attestation || typeof attestation !== 'object')
+    throw new Error('Interview capture requires guest consent: a consent attestation is malformed.')
+  if (!String(attestation.guestRef ?? '').trim())
+    throw new Error(
+      'Interview capture requires guest consent: guestRef is required for every attestation.',
+    )
+  if (!String(attestation.consentMethod ?? '').trim())
+    throw new Error(
+      'Interview capture requires guest consent: consentMethod is required for every attestation.',
+    )
+  const grantedAt = Date.parse(String(attestation.consentGrantedAt ?? ''))
+  if (Number.isNaN(grantedAt))
+    throw new Error(
+      'Interview capture requires guest consent: consentGrantedAt must be a valid timestamp.',
+    )
+  if (grantedAt > Date.now())
+    throw new Error(
+      'Interview capture requires guest consent: consentGrantedAt cannot be in the future.',
+    )
+}
+
+/** Guest ids on the record with no valid consent attestation on file. */
+function guestsMissingConsent(interview: Doc): string[] {
+  const guestIds = (Array.isArray(interview.guests) ? interview.guests : []).map(id).filter(Boolean)
+  const attestations = (
+    Array.isArray(interview.guestConsent) ? interview.guestConsent : []
+  ) as InterviewConsentAttestation[]
+  const covered = new Set(
+    attestations.filter(isValidAttestation).map((attestation) => String(attestation.guestRef)),
+  )
+  return guestIds.filter((guestId) => !covered.has(guestId))
+}
 
 export type InterviewQuote = {
   segmentId: string
@@ -87,11 +151,30 @@ export async function createInterviewCapture(
     mediaId?: string | null
     transcriptId?: string | null
     sourceIds?: string[]
+    consent?: InterviewConsentAttestation[]
   },
 ) {
   const title = input.title.trim()
   if (!title) throw new Error('An interview title is required.')
   if (!input.slug.trim()) throw new Error('An interview slug is required.')
+  // Consent gate: every guest needs a valid attestation, and every
+  // attestation must belong to a guest of this interview. With no
+  // guests there is nothing to consent to, so the array must be empty.
+  const guestIds = input.guestIds ?? []
+  const consent = input.consent ?? []
+  for (const attestation of consent) {
+    assertValidAttestation(attestation)
+    if (!guestIds.includes(String(attestation.guestRef)))
+      throw new Error(
+        `Interview capture requires guest consent: consent attestation references guest ${String(attestation.guestRef)}, who is not a guest of this interview.`,
+      )
+  }
+  for (const guestId of guestIds) {
+    if (!consent.some((attestation) => String(attestation.guestRef) === guestId))
+      throw new Error(
+        `Interview capture requires guest consent: no consent attestation for guest ${guestId}.`,
+      )
+  }
   let transcript: Doc | null = null
   if (input.mediaId) {
     const media = (await payload
@@ -134,9 +217,46 @@ export async function createInterviewCapture(
       transcript: input.transcriptId ?? null,
       quotes: [],
       sources: input.sourceIds ?? [],
+      guestConsent: consent,
     },
   } as never)) as Doc
   return interview
+}
+
+export async function publishInterview(
+  payload: Payload,
+  input: { interviewId: string; actorId: string },
+) {
+  const interview = await loadInterview(payload, input.interviewId)
+  const missing = guestsMissingConsent(interview)
+  if (missing.length)
+    throw new Error(
+      `Interview publish requires guest consent on file for every guest; no consent on file for guest ${missing.join(', ')}.`,
+    )
+  // Attribution: at least one guest must resolve to an author display
+  // name — a published interview cannot credit raw ids.
+  const guestIds = (Array.isArray(interview.guests) ? interview.guests : []).map(id).filter(Boolean)
+  let attributed = false
+  for (const guestId of guestIds) {
+    const author = (await payload
+      .findByID({ collection: 'authors', id: guestId, depth: 0, overrideAccess: true } as never)
+      .catch(() => null)) as Doc | null
+    if (String(author?.displayName ?? '').trim()) {
+      attributed = true
+      break
+    }
+  }
+  if (!attributed)
+    throw new Error(
+      'Interview publish requires attribution: at least one guest must resolve to an author display name.',
+    )
+  const updated = (await payload.update({
+    collection: 'interviews',
+    id: input.interviewId,
+    data: { status: 'published', publishedAt: new Date().toISOString() },
+    overrideAccess: true,
+  } as never)) as Doc
+  return updated
 }
 
 export async function extractInterviewQuotes(payload: Payload, interviewId: string) {
@@ -170,6 +290,14 @@ export async function exportInterview(
     throw new Error(
       'Interview export requires a published interview; publication is the approval boundary.',
     )
+  // Consent backstop: publication can be forced by a raw Payload write
+  // that bypasses publishInterview, so the export re-checks the consent
+  // stored on the record and refuses an unconsented interview.
+  const missingConsent = guestsMissingConsent(interview)
+  if (missingConsent.length)
+    throw new Error(
+      `Interview export requires guest consent on file for every guest; no consent on file for guest ${missingConsent.join(', ')}.`,
+    )
   let segments: TranscriptSegment[] = []
   let checksum: string | null = null
   if (id(interview.transcript)) {
@@ -193,7 +321,7 @@ export async function exportInterview(
       const author = (await payload
         .findByID({ collection: 'authors', id: id(entry), depth: 0, overrideAccess: true } as never)
         .catch(() => null)) as Doc | null
-      names.push(String(author?.title ?? author?.name ?? id(entry)))
+      names.push(String(author?.displayName ?? author?.title ?? author?.name ?? id(entry)))
     }
     return names
   }
@@ -210,6 +338,7 @@ export async function exportInterview(
     },
     guests: await resolveNames(interview.guests),
     hosts: await resolveNames(interview.hosts),
+    consent: (interview.guestConsent ?? []) as InterviewConsentAttestation[],
     quotes: (interview.quotes ?? []) as InterviewQuote[],
     transcript: { revisionId: id(interview.transcript) || null, checksum, segments },
   }

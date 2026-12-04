@@ -11,7 +11,7 @@ import {
 } from '@/modules/podcast-studio/member-feeds'
 import { podcastFeedOrigin } from '@/modules/podcast-studio/feed-origin'
 import { loadConfig } from '@/modules/core/config'
-import { resolveSiteSettings } from '@/modules/core/site-settings'
+import { findHostBoundShow } from '@/app/(frontend)/podcasts/show-host-binding'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -34,21 +34,16 @@ export async function GET(
   const payload = await getPayload({ config })
   const { slug, token } = await params
 
-  const shows = await payload.find({
-    collection: 'podcast-shows',
-    where: { slug: { equals: slug } },
-    limit: 1,
-    depth: 2,
-    overrideAccess: true,
-  } as never)
-  const show = shows.docs[0] as any
+  // The show is bound to the site the request host identifies, exactly
+  // as on the public feed route: a same-slug show belonging to another
+  // site is not found here, and an unknown/ambiguous host fails closed.
+  const { show, settings } = await findHostBoundShow(payload, request, slug, 2)
   if (!show || !show.rssEnabled || !canRenderPodcast(show)) return denied()
 
   // POD-RC-01: feed URLs are built from the show's own site's canonical
   // origin, matching the public feed's domain authority (a local/dev
   // configured origin is not a creator domain and falls back to the
   // install's APP_URL — see feed-origin.ts).
-  const settings = await resolveSiteSettings(payload, { includeTheme: false })
   const showSiteId =
     typeof show.site === 'string' ? show.site : show.site?.id ? String(show.site.id) : undefined
   const origin = podcastFeedOrigin(settings, showSiteId, loadConfig().appUrl)

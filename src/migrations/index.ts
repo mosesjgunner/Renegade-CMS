@@ -1039,6 +1039,21 @@ export const migrations = [
     down: rc405CommunityOverhaul.down,
     name: '20261203_120000_rc405_community_overhaul',
   },
+  {
+    up: rc406InterviewConsent.up,
+    down: rc406InterviewConsent.down,
+    name: '20261204_120000_rc406_interview_consent',
+  },
+  {
+    up: rc406EventRsvps.up,
+    down: rc406EventRsvps.down,
+    name: '20261204_130000_rc406_event_rsvps',
+  },
+  {
+    up: rc406MediaFolders.up,
+    down: rc406MediaFolders.down,
+    name: '20261204_140000_rc406_media_folders',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1067,3 +1082,6 @@ import * as rc321EnterpriseIdp from './20261124_140000_rc321_enterprise_idp'
 import * as rc322RenegadeLink from './20261125_060000_rc322_renegade_link'
 import * as rc3CeMonetization from './20261126_120000_rc3_ce_monetization'
 import * as rc405CommunityOverhaul from './20261203_120000_rc405_community_overhaul'
+import * as rc406InterviewConsent from './20261204_120000_rc406_interview_consent'
+import * as rc406EventRsvps from './20261204_130000_rc406_event_rsvps'
+import * as rc406MediaFolders from './20261204_140000_rc406_media_folders'

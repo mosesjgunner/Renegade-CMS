@@ -1,0 +1,67 @@
+{
+  "areas": [
+    {
+      "area": 12,
+      "evidence": "tests/integration/med-06-command-center.integration.test.ts (14-stage acceptance); tests/integration/med-01-upload-sessions.integration.test.ts; tests/unit/media-stale-claim-recovery.test.ts; tests/unit/media-stale-video-recovery.test.ts (new: recoverStaleVideoJobs proven); tests/integration/rc406-private-links.integration.test.ts (entitled VOD playback)",
+      "journey": "passed",
+      "name": "Media Studio",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 13,
+      "evidence": "tests/integration/rc406-dam-folders.integration.test.ts (folder tree/move/cycle/site guards); tests/integration/rc406-private-links.integration.test.ts (signed expiring private URLs, live policy re-checks); tests/integration/rc406-open-media.integration.test.ts (open-library import); library search pushed to database queries in listScopedMediaLibrary with >200-asset proof in rc406-private-links/rc406-dam suites; tests/unit/med-02-dam-governance.test.ts; tests/integration/med-06-command-center.integration.test.ts steps 9-13 (delete/reference protection)",
+      "journey": "passed",
+      "name": "DAM",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 14,
+      "evidence": "tests/integration/rc406-graphics-studio.integration.test.ts (create -> edit layers -> save -> reopen -> render -> approve -> verified export, PNG 1200x630 + checksum); tests/unit/rc406-graphics-contracts.test.ts (hardened document validation, malformed denied); tests/browser/med-ext-02-graphics-studio.spec.ts (browser journey, CI-arbitrated); tests/integration/rc318-media-desk.integration.test.ts (#14 service journey)",
+      "journey": "passed",
+      "name": "Graphics Studio",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 15,
+      "evidence": "tests/integration/rc406-podcast-privacy.integration.test.ts (members-only publish guard incl. restore path, two-site host-bound member feeds); tests/integration/pod03-member-feeds.integration.test.ts; tests/integration/rc406-clip-render.integration.test.ts (local clip render, ffprobe-verified duration); tests/integration/pod13-render.integration.test.ts; podcaster-product branch recovery review: docs/rc4/evidence/RC4-06/RESULT.md (port list empty, verified)",
+      "journey": "partial",
+      "name": "Podcast Studio & Production Management",
+      "productChange": true,
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 16,
+      "evidence": "tests/integration/rc406-private-links.integration.test.ts (non-public VOD: anonymous denied, signed link 206 range, expired denied); tests/integration/rc318-video-live.integration.test.ts; tests/integration/cre08-live-media.integration.test.ts (env-gated live proof, unchanged); MediaMTX gateway authorization suites in gauntlet",
+      "journey": "partial",
+      "name": "Video & livestreaming",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 17,
+      "evidence": "tests/integration/rc406-interviews-consent.integration.test.ts (capture/publish/export consent gates, attribution by displayName); tests/integration/rc318-media-desk.integration.test.ts (#17 desk journey with consent attestation); tests/integration/pod10-guests.integration.test.ts (invite/consent/record leg in the guest system)",
+      "journey": "passed",
+      "name": "Interviews",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 18,
+      "evidence": "tests/integration/rc406-events-rsvp.integration.test.ts (RSVP capacity/waitlist/entitlement/race proof, unified-calendar events provider, 60-series feed scale proof); tests/browser/events-workflow.spec.ts (DST recurrence scenario); tests/unit/rc08b-event-privacy.test.ts (fail-closed discovery, now logged)",
+      "journey": "passed",
+      "name": "Events & timelines",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    }
+  ]
+}
