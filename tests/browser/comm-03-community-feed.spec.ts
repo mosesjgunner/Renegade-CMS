@@ -203,7 +203,8 @@ test('COMM-03 community feed, poll, bookmarks and placed feed journeys', async (
       overrideAccess: true,
     })
     await Promise.all(contexts.map((context) => context.close()))
-    await payload.db?.destroy?.()
+    // getPayload caches this adapter for the rest of the Playwright worker.
+    // Closing it here leaves the next spec with a destroyed database adapter.
   }
   void request
 })
