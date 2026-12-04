@@ -107,7 +107,33 @@ describe('FLOW-01 Workflow Integration & API Layer', () => {
     })
     expect(itemStale.status).toBe('updated')
     expect(itemStale.staleApproval).toBe(true)
+    expect(documents.get(articleId)?.status).toBe('draft')
+    const reloaded = await getWorkflowItemForArticle(payload, articleId)
+    expect(reloaded.status).toBe('updated')
+    expect(reloaded.staleApproval).toBe(true)
     expect(itemStale.staleReason).toContain('created after approval decision')
+  })
+
+  it('keeps the existing published status when recording a later draft', async () => {
+    const publishedId = `${articleId}-published`
+    documents.set(publishedId, {
+      id: publishedId,
+      site: 'test-site',
+      owner: 'user-author-10',
+      status: 'published',
+      auditMetadata: {},
+    })
+    try {
+      const item = await executeWorkflowAction(payload, {
+        articleId: publishedId,
+        action: 'save-draft',
+        actor: { id: 'user-author-10', role: 'author' },
+      })
+      expect(item.status).toBe('updated')
+      expect(documents.get(publishedId)?.status).toBe('published')
+    } finally {
+      documents.delete(publishedId)
+    }
   })
 
   it('3. retrieves queues and audit history for item', async () => {

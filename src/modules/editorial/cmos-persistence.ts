@@ -19,12 +19,21 @@ import {
 } from './cmos-workflow'
 import type { EditorialActor } from './workflow'
 
-const canonicalStatus = (status: WorkflowItem['status']) =>
-  status === 'changes-requested'
-    ? 'rejected'
-    : ['cancelled', 'failed'].includes(status)
-      ? 'draft'
-      : status
+function canonicalStatus(status: WorkflowItem['status'], currentContentStatus: unknown) {
+  // The workflow's 'updated' state means a new draft exists. It must not
+  // advance an unpublished record to a public status or change the status
+  // of an existing published revision.
+  if (status === 'updated') {
+    if (currentContentStatus === 'published' || currentContentStatus === 'updated') {
+      return currentContentStatus
+    }
+    if (currentContentStatus === 'archived') return 'archived'
+    return 'draft'
+  }
+  if (status === 'changes-requested') return 'rejected'
+  if (status === 'cancelled' || status === 'failed') return 'draft'
+  return status
+}
 
 // In-memory persistent store for Workflow Templates (seeded with built-in simple template)
 const workflowTemplatesStore = new Map<string, WorkflowTemplate>()
@@ -89,7 +98,7 @@ export async function getWorkflowItemForArticle(
   if (persisted) {
     const item = {
       ...persisted,
-      status: (doc?.status === canonicalStatus(persisted.status)
+      status: (doc?.status === canonicalStatus(persisted.status, doc.status)
         ? persisted.status
         : doc?.status || persisted.status) as WorkflowItem['status'],
     }
@@ -192,15 +201,16 @@ async function persistWorkflowItem(payload: Payload, item: WorkflowItem): Promis
     id: item.id,
     depth: 0,
     overrideAccess: true,
-  } as never)
+  })
   if (!doc) throw new WorkflowStateError('Content record not found.')
   const auditMetadata =
     (doc as unknown as { auditMetadata?: Record<string, unknown> }).auditMetadata || {}
+  const status = canonicalStatus(item.status, doc.status)
   await payload.update({
     collection: 'content',
     id: item.id,
     data: {
-      status: canonicalStatus(item.status),
+      ...(status === doc.status ? {} : { status }),
       auditMetadata: { ...auditMetadata, cmosWorkflow: item },
     },
     overrideAccess: true,
