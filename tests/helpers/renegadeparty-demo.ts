@@ -9,6 +9,28 @@ import { saveEditorialDraft } from '@/modules/editorial/persistence'
 import { inspectMedia } from '@/modules/media/storage'
 import { createPasskeySession } from '@/modules/operations/passkey-auth'
 
+/**
+ * The origins map with every entry whose origin claims `hostname` removed.
+ * Production keys canonical-origin claims on hostname (one claimant per
+ * host), so a fixture registering a claim on a shared hostname must first
+ * drop the claims other fixtures left on it.
+ */
+function canonicalOriginsWithoutHost(
+  map: Record<string, string>,
+  hostname: string,
+): Record<string, string> {
+  const target = hostname.toLowerCase()
+  return Object.fromEntries(
+    Object.entries(map).filter(([, origin]) => {
+      try {
+        return new URL(origin).hostname.toLowerCase() !== target
+      } catch {
+        return true
+      }
+    }),
+  )
+}
+
 export type DemoEnvironment = {
   siteId: string
   publicationId: string
@@ -271,10 +293,16 @@ export async function ensureRenegadePartyDemo(payload: Payload): Promise<DemoEnv
       siteDescription: 'Autonomous publishing and grassroots governance for the Renegade movement.',
       canonicalOrigin: 'http://localhost:3110',
       canonicalOriginsBySite: {
-        ...(typeof currentSettings?.canonicalOriginsBySite === 'object' &&
-        currentSettings?.canonicalOriginsBySite
-          ? (currentSettings.canonicalOriginsBySite as Record<string, string>)
-          : {}),
+        // Sole-claimant discipline for the shared gate database: drop any
+        // other fixture's claim on this hostname before registering the
+        // demo site's own (repair round 4).
+        ...canonicalOriginsWithoutHost(
+          typeof currentSettings?.canonicalOriginsBySite === 'object' &&
+            currentSettings?.canonicalOriginsBySite
+            ? (currentSettings.canonicalOriginsBySite as Record<string, string>)
+            : {},
+          'localhost',
+        ),
         [siteId]: 'http://localhost',
       },
       locale: 'en',
