@@ -40,6 +40,56 @@ describe('event workflow contracts', () => {
       'DTSTART:20260308T140000Z',
     )
   })
+  it('keeps the original instant when a series starts in the second repeated hour', () => {
+    const rows = expandEvent(
+      event({
+        startsAt: '2026-11-01T07:30:00.125Z',
+        endsAt: '2026-11-01T08:30:00.125Z',
+        recurrence: { frequency: 'weekly', count: 2 },
+      }),
+      new Date('2026-11-01'),
+      new Date('2026-11-10'),
+    )
+    expect(rows[0].occurrenceStartsAt).toBe('2026-11-01T07:30:00.125Z')
+    expect(rows[0].occurrenceEndsAt).toBe('2026-11-01T08:30:00.125Z')
+  })
+
+  it.each([
+    [
+      'fall back',
+      '2026-10-25T05:00:00.000Z',
+      '2026-10-26T05:00:00.000Z',
+      '2026-11-01T05:00:00.000Z',
+      '2026-11-02T06:00:00.000Z',
+      '20261102',
+    ],
+    [
+      'spring forward',
+      '2026-03-01T06:00:00.000Z',
+      '2026-03-02T06:00:00.000Z',
+      '2026-03-08T06:00:00.000Z',
+      '2026-03-09T05:00:00.000Z',
+      '20260309',
+    ],
+  ])(
+    'keeps an all-day recurrence local midnight after %s',
+    (_label, baseStart, baseEnd, nextStart, nextEnd, icsDate) => {
+      const rows = expandEvent(
+        event({
+          allDay: true,
+          startsAt: baseStart,
+          endsAt: baseEnd,
+          recurrence: { frequency: 'weekly', count: 2 },
+        }),
+        new Date(baseStart),
+        new Date(new Date(nextEnd).getTime() + 86_400_000),
+      )
+      expect(rows[1].occurrenceStartsAt).toBe(nextStart)
+      expect(rows[1].occurrenceEndsAt).toBe(nextEnd)
+      expect(eventIcs(rows[1], 'https://example.test')).toContain(`DTEND;VALUE=DATE:${icsDate}`)
+    },
+  )
+
   it('bounds recurrence, supports edit-one cancellation, and excludes drafts and other tenants', () => {
     const recurring = event({
       recurrence: { frequency: 'daily', count: 250 },

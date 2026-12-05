@@ -91,6 +91,11 @@ export async function listUnifiedCalendar(
   payload: Payload,
   scope: CalendarListScope,
 ): Promise<CalendarProjection[]> {
+  const from = scope.from ? Date.parse(scope.from) : -Infinity
+  const to = scope.to ? Date.parse(scope.to) : Infinity
+  if (Number.isNaN(from) || Number.isNaN(to) || to < from) return []
+  const hasRange = Boolean(scope.from || scope.to)
+
   // Providers are isolated: one failing source (e.g. an optional module's
   // tables absent on a fresh install) must not blank every other source's
   // entries. A failed provider contributes no entries and is logged.
@@ -105,21 +110,18 @@ export async function listUnifiedCalendar(
     )
     return []
   })
-  const entries: CalendarProjection[] = perProvider.flat()
-
-  const ranged = entries.filter((entry) => {
-    if (!scope.from && !scope.to) return true
-    if (!entry.startsAt) return false
-    if (scope.from && entry.startsAt < scope.from) return false
-    if (scope.to && entry.startsAt > scope.to) return false
-    return true
-  })
-  return ranged
+  return perProvider
+    .flat()
     .filter((entry) => isInScope(entry, scope))
+    .map((entry) => ({
+      entry,
+      instant: entry.startsAt ? Date.parse(entry.startsAt) : NaN,
+    }))
+    .filter(({ instant }) => !hasRange || (instant >= from && instant <= to))
     .sort((a, b) => {
-      if (a.startsAt && b.startsAt) return a.startsAt.localeCompare(b.startsAt)
-      if (a.startsAt) return -1
-      if (b.startsAt) return 1
-      return 0
+      if (Number.isNaN(a.instant)) return Number.isNaN(b.instant) ? 0 : 1
+      if (Number.isNaN(b.instant)) return -1
+      return a.instant - b.instant
     })
+    .map(({ entry }) => entry)
 }
