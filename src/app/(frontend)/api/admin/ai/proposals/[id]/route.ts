@@ -10,9 +10,11 @@ import {
   loadAiWorkflowTarget,
   type AiWorkflowTask,
 } from '@/modules/ai/workflows'
+import { AI_TASKS } from '@/modules/ai/contracts'
+import { validateProposalOutput } from '@/modules/ai/gateway'
 import { relationId } from '@/modules/ai/connections'
 import { recordEditorialMetadataRevision } from '@/modules/editorial/persistence'
-import { decodeProposalValue } from '@/modules/ai/persistence'
+import { decodeProposalValue, encodeProposalValue } from '@/modules/ai/persistence'
 import { checkOperatorSiteAccess } from '@/modules/operations/operator-grants'
 
 export const runtime = 'nodejs'
@@ -66,9 +68,12 @@ async function reviewProposal(
     siteId?: string
     decision?: string
     variantIndex?: number
+    editedOutput?: unknown
   }
-  if (!body.siteId || !['apply', 'decline'].includes(String(body.decision)))
+  if (!body.siteId || !['apply', 'decline', 'edit-apply'].includes(String(body.decision)))
     return fail('Site and decision are required.')
+  if (body.decision === 'edit-apply' && body.editedOutput === undefined)
+    return fail('Edited output is required for edit-apply.')
   if (!(await checkOperatorSiteAccess(payload, user, body.siteId)))
     return fail('Staff site access required.', 403)
   // Serialize apply/decline/replay before reading the decision state.
@@ -148,9 +153,21 @@ async function reviewProposal(
     (proposal.contextPreview as { dependencyVersion?: string } | undefined)?.dependencyVersion
   )
     return fail('The distribution source or draft changed. Request a fresh proposal.', 409)
+  // RC4-08 (#58): edit-before-apply. The editor's replacement output goes
+  // through the same gateway output validator as the model's own output —
+  // an edit cannot smuggle in a shape the model itself could not return —
+  // and the recorded application names both the model output and the edit.
+  let effectiveOutput = decodeProposalValue(proposal.output)
+  if (body.decision === 'edit-apply') {
+    try {
+      effectiveOutput = validateProposalOutput(AI_TASKS[task], body.editedOutput)
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : 'Edited output is invalid.', 400)
+    }
+  }
   let update: Record<string, unknown>
   try {
-    update = aiWorkflowUpdate(target, decodeProposalValue(proposal.output), body.variantIndex ?? 0)
+    update = aiWorkflowUpdate(target, effectiveOutput, body.variantIndex ?? 0)
   } catch (error) {
     return fail(error instanceof Error ? error.message : 'Proposal cannot be applied.', 409)
   }
@@ -212,6 +229,10 @@ async function reviewProposal(
           // The revision-records schema has no AI-provenance field, so the
           // proposal / audit / provider provenance for an apply lives here.
           proposalId: id,
+          editedBeforeApply: body.decision === 'edit-apply',
+          ...(body.decision === 'edit-apply'
+            ? { editedOutput: encodeProposalValue(effectiveOutput) }
+            : {}),
           auditId: proposal.auditId ?? null,
           providerKey:
             (proposal.contextPreview as { providerKey?: string | null } | undefined)?.providerKey ??

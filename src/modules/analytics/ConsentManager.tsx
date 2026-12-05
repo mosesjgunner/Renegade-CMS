@@ -99,19 +99,57 @@ export function ConsentManager({ siteId }: { siteId?: string }) {
     }
     cookie('renegade-aid', identity.anonymousId, 60 * 60 * 24 * 90)
     cookie('renegade-sid', identity.sessionId, 60 * 30)
-    void fetch('/api/analytics/collect', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        id: crypto.randomUUID(),
-        siteId,
-        eventType: 'page_view',
-        path: location.pathname + location.search,
-        occurredAt: new Date().toISOString(),
-        ...identity,
-      }),
-    })
+    const send = (eventType: string) =>
+      void fetch('/api/analytics/collect', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id: crypto.randomUUID(),
+          siteId,
+          eventType,
+          path: location.pathname + location.search,
+          occurredAt: new Date().toISOString(),
+          ...identity,
+        }),
+      })
+    send('page_view')
+    // RC4-08 (#34): the collect endpoint has always accepted
+    // click_internal / click_outbound / read_depth, but no client ever
+    // emitted them — campaign engagement stages were structurally zero.
+    // Emission stays inside the same consent gate as page_view: this
+    // effect only runs with current analytics consent and no GPC/DNT.
+    const onClick = (event: MouseEvent) => {
+      const anchor = (event.target as HTMLElement | null)?.closest?.('a[href]')
+      if (!anchor) return
+      const href = anchor.getAttribute('href') ?? ''
+      if (!href || href.startsWith('#')) return
+      let url: URL
+      try {
+        url = new URL(href, location.origin)
+      } catch {
+        return
+      }
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') return
+      send(url.origin === location.origin ? 'click_internal' : 'click_outbound')
+    }
+    const depths = new Set<number>()
+    const onScroll = () => {
+      const doc = document.documentElement
+      const max = doc.scrollHeight - window.innerHeight
+      if (max <= 0) return
+      const pct = Math.min(100, Math.round(((window.scrollY / max) * 100) / 25) * 25)
+      if (pct > 0 && !depths.has(pct)) {
+        depths.add(pct)
+        send('read_depth')
+      }
+    }
+    document.addEventListener('click', onClick)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      document.removeEventListener('click', onClick)
+      window.removeEventListener('scroll', onScroll)
+    }
   }, [siteId, policy, choices, isGpc, isDnt])
   if (!policy || choices === undefined) return null
   if (choices && !editing)

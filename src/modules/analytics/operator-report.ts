@@ -78,18 +78,23 @@ export function summarizeOperatorEvents(events: Row[], orders: Row[]) {
     item.count++
     currencies.set(currency, item)
   }
+  // RC4-08 truthfulness: nothing in this report compares local orders
+  // against a provider statement, so nothing is "reconciled". The earlier
+  // shape reported reconciled = gross at a 100% rate — a tautology dressed
+  // as a measurement. Gross is real; reconciliation is unmeasured (null)
+  // until a provider report is actually compared.
   const financialSummary = [...currencies].map(([currency, item]) => ({
     currency,
     grossMinor: String(item.amount),
     grossFormatted: `${item.amount} minor units`,
     feeFormatted: 'Unknown',
     netFormatted: 'Unknown',
-    reconciledMinor: String(item.amount),
-    unreconciledMinor: '0',
-    providerReportedMinor: '0',
+    reconciledMinor: null,
+    unreconciledMinor: String(item.amount),
+    providerReportedMinor: null,
     estimatedMinor: '0',
     orderCount: item.count,
-    reconciliationRatePct: 100,
+    reconciliationRatePct: null,
   }))
   const subjects = (rows: Row[]) =>
     new Set(rows.map((row) => row.anonymousHash).filter(Boolean)).size
@@ -134,7 +139,9 @@ export function summarizeOperatorEvents(events: Row[], orders: Row[]) {
     const uniqueLandings = subjects(landings)
     return {
       campaign,
-      impressions: landings.length,
+      // RC4-08 truthfulness: there is no impression source — a campaign
+      // landing IS the first observed stage. The old shape duplicated the
+      // landing count into an "impressions" stage, inventing a 100% step.
       landings: landings.length,
       uniqueVisitors: uniqueLandings,
       engagements: events.filter(

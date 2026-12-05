@@ -165,7 +165,7 @@ export type ToolManifest = {
 export type AgentRun = {
   id: string
   agentId: string
-  status: 'running' | 'awaiting-approval' | 'completed' | 'denied'
+  status: 'running' | 'awaiting-approval' | 'completed' | 'denied' | 'failed' | 'cancelled'
   toolCalls: ToolCall[]
 }
 export type ToolCall = {
@@ -173,8 +173,20 @@ export type ToolCall = {
   tool: string
   input: Record<string, unknown>
   output?: Record<string, unknown>
-  status: 'proposed' | 'approved' | 'denied' | 'completed'
+  status:
+    | 'proposed'
+    | 'approved'
+    | 'denied'
+    | 'completed'
+    | 'rate-limited'
+    | 'timed-out'
+    | 'failed'
+    | 'cancelled'
   auditId: string
+  idempotencyKey?: string
+  /** True when the deadline/abort fired after dispatch: the tool may have
+   * acted, so the outcome is unknown and must not be retried blindly. */
+  outcomeUnknown?: boolean
 }
 export type ApprovalRequest = {
   id: string

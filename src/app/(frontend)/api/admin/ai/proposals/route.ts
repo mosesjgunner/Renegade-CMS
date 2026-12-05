@@ -15,6 +15,7 @@ import {
   type AiWorkflowTask,
 } from '@/modules/ai/workflows'
 import { connectionCredential, relationId } from '@/modules/ai/connections'
+import { dbRateLimitConsumer } from '@/modules/ai/rate-limit'
 import { decodeProposalValue, encodeProposalValue } from '@/modules/ai/persistence'
 import {
   reserveAiBudget,
@@ -110,12 +111,16 @@ export async function POST(request: Request) {
   }
   let lease: AiBudgetLease | null = null
   let budgetStatus: 'busy' | 'no-budget' | null = null
+  // RC4-08 (#59): taxonomy and related-links proposals are grounded in the
+  // target's allowed sets, which travel as context sources; the older
+  // workflows keep sources off, exactly as before.
+  const controls = {
+    includeArticle: true,
+    includeBrandVoice: false,
+    includeSources: task === 'intelligence.taxonomy' || task === 'intelligence.related-links',
+  }
   if (adapter && connection) {
-    const { prompt } = buildInspectableContext(AI_TASKS[task], target.context, {
-      includeArticle: true,
-      includeBrandVoice: false,
-      includeSources: false,
-    })
+    const { prompt } = buildInspectableContext(AI_TASKS[task], target.context, controls)
     const reserveUsd =
       (Math.ceil(prompt.length / 4) * Number(connection.inputUsdPer1k) +
         Number(connection.maxOutputTokens) * Number(connection.outputUsdPer1k)) /
@@ -137,11 +142,7 @@ export async function POST(request: Request) {
     : { perTaskUsd: 1, monthlyUsd: 1, spentThisMonthUsd: 0 }
   let result: AiProposal
   if (budgetStatus) {
-    const preview = buildInspectableContext(AI_TASKS[task], target.context, {
-      includeArticle: true,
-      includeBrandVoice: false,
-      includeSources: false,
-    }).preview
+    const preview = buildInspectableContext(AI_TASKS[task], target.context, controls).preview
     result = {
       status: budgetStatus,
       task,
@@ -161,10 +162,18 @@ export async function POST(request: Request) {
         connection: record,
         siteId: target.siteId,
         publicationId: target.publicationId ?? undefined,
+        actorId: auth.user.id,
+        rateLimit:
+          adapter && connection
+            ? {
+                requestsPerMinute: Number(connection.requestsPerMinute ?? 60),
+                consume: dbRateLimitConsumer(payload),
+              }
+            : undefined,
         model: String(connection?.model ?? ''),
         task,
         context: target.context,
-        controls: { includeArticle: true, includeBrandVoice: false, includeSources: false },
+        controls,
         permissions: [AI_TASKS[task].permission],
         allowedTasks: connection?.allowedTasks as AiTaskKey[] | undefined,
         allowedModels: active && connection ? (connection.models as string[]) : undefined,
@@ -198,7 +207,7 @@ export async function POST(request: Request) {
     maxOutputTokens: connection?.maxOutputTokens ?? null,
     targetUpdatedAt: target.updatedAt,
     dependencyVersion: target.dependencyVersion,
-    controls: { includeArticle: true, includeBrandVoice: false, includeSources: false },
+    controls,
   }
   const saved = (await payload.create({
     collection: 'ai-proposals' as never,

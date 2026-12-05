@@ -154,7 +154,15 @@ export type AiContext = {
   }[]
 }
 export type AiProposal = {
-  status: 'ready' | 'no-provider' | 'no-budget' | 'busy' | 'cancelled' | 'timed-out' | 'failed'
+  status:
+    | 'ready'
+    | 'no-provider'
+    | 'no-budget'
+    | 'busy'
+    | 'cancelled'
+    | 'timed-out'
+    | 'failed'
+    | 'rate-limited'
   task: AiTaskKey
   original: string | null
   output: unknown
@@ -179,6 +187,19 @@ export type AiExecution = {
   siteId?: string
   publicationId?: string
   spaceId?: string
+  /** The staff user on whose behalf the call runs; part of the rate-limit scope. */
+  actorId?: string
+  /**
+   * RC4-08 / RAI-00: the declared per-connection request rate limit and the
+   * consumer that enforces it. The gateway refuses dispatch when the
+   * consumer reports the window exhausted — the adapter is never called.
+   * Callers with a database pass `dbRateLimitConsumer(payload)`; the limit
+   * itself comes from the connection record, never from the request body.
+   */
+  rateLimit?: {
+    requestsPerMinute: number
+    consume: (scopeKey: string, limitPerMinute: number) => Promise<boolean>
+  }
   model: string
   task: AiTaskKey
   context: AiContext

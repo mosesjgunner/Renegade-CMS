@@ -252,7 +252,14 @@ export async function GET(request: Request) {
       }
     }
 
-    // Evaluate deliverability health using canonical records
+    // Evaluate deliverability health using canonical records.
+    // RC4-08 truthfulness: queue age is computed from the real oldest
+    // actionable account intent above; the remaining signals are not
+    // measured by this view and are passed as null (reported as
+    // "Not measured" / severity unknown) instead of the hard-coded
+    // zeros this route previously presented as measured normals.
+    const oldestActionableAt = (accountQueue as { oldestActionableAt?: string | null } | null)
+      ?.oldestActionableAt
     const deliverabilityHealth = evaluateAudienceHealth({
       siteId,
       emailProviderStatus,
@@ -260,7 +267,7 @@ export async function GET(request: Request) {
       spfVerified: emailDns?.spf.status === 'verified',
       dkimVerified: emailDns?.dkim.status === 'verified',
       dmarcVerified: emailDns?.dmarc.status === 'verified' && emailDns.dmarc.aligned === true,
-      tlsVerified: false,
+      tlsVerified: null,
       telecomProviderStatus,
       telecomProviderName,
       telecomOutboundAllowed: telecomTruth.outboundAllowed,
@@ -268,11 +275,15 @@ export async function GET(request: Request) {
       totalSentRecently: totalAccepted + totalBounced + totalComplaints,
       hardBouncesRecently: totalBounced,
       complaintsRecently: totalComplaints,
-      queueAgeMinutesMax: 0,
-      webhookLagSecondsMax: 0,
-      staleSegmentCount: 0,
-      invalidFormCount: 0,
-      failingAutomationsCount: 0,
+      queueAgeMinutesMax: oldestActionableAt
+        ? Math.max(0, Math.floor((Date.now() - Date.parse(oldestActionableAt)) / 60000))
+        : accountQueue
+          ? 0
+          : null,
+      webhookLagSecondsMax: null,
+      staleSegmentCount: null,
+      invalidFormCount: null,
+      failingAutomationsCount: null,
     })
 
     // Project unified calendar from canonical email and telecom messages

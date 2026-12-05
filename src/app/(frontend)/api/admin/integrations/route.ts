@@ -1456,6 +1456,12 @@ export async function POST(request: Request) {
           target,
           grants,
           completed: new Map(),
+          // RC4-08 / #60: production dispatch goes through the durable
+          // agent store (persisted run/call rows, database rate limit,
+          // durable idempotency) instead of a per-request in-memory map.
+          payload,
+          actorId: auth?.user ? String(auth.user.id) : undefined,
+          signal: request.signal,
           execute: async () => ({
             // Summary projection only (mirrors contentView in the v1 API):
             // the draft body / rich text never leaves through this tool.

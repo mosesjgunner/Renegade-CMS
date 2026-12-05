@@ -520,7 +520,8 @@ export type RawHealthEvaluationInput = {
   spfVerified: boolean
   dkimVerified: boolean
   dmarcVerified: boolean
-  tlsVerified: boolean
+  /** RC4-08: null = not probed. Unknown must not read as verified or failed. */
+  tlsVerified: boolean | null
   telecomProviderStatus: 'healthy' | 'degraded' | 'disabled'
   telecomProviderName: string
   telecomOutboundAllowed: boolean
@@ -531,11 +532,13 @@ export type RawHealthEvaluationInput = {
   totalSentRecently: number
   hardBouncesRecently: number
   complaintsRecently: number
-  queueAgeMinutesMax: number
-  webhookLagSecondsMax: number
-  staleSegmentCount: number
-  invalidFormCount: number
-  failingAutomationsCount: number
+  /** RC4-08: null = not measured by the caller. These five signals were
+   * previously fed hard-coded zeros and reported as measured `normal`. */
+  queueAgeMinutesMax: number | null
+  webhookLagSecondsMax: number | null
+  staleSegmentCount: number | null
+  invalidFormCount: number | null
+  failingAutomationsCount: number | null
 }
 
 /**
@@ -554,17 +557,21 @@ export function evaluateAudienceHealth(
   const complaintSeverity: DeliverabilityAlertSeverity =
     complaintRate >= 0.2 ? 'critical' : complaintRate >= 0.1 ? 'warning' : 'normal'
   const queueSeverity: DeliverabilityAlertSeverity =
-    input.queueAgeMinutesMax >= 1440
-      ? 'critical'
-      : input.queueAgeMinutesMax >= 60
-        ? 'warning'
-        : 'normal'
+    input.queueAgeMinutesMax === null
+      ? 'unknown'
+      : input.queueAgeMinutesMax >= 1440
+        ? 'critical'
+        : input.queueAgeMinutesMax >= 60
+          ? 'warning'
+          : 'normal'
   const webhookSeverity: DeliverabilityAlertSeverity =
-    input.webhookLagSecondsMax >= 3600
-      ? 'critical'
-      : input.webhookLagSecondsMax >= 300
-        ? 'warning'
-        : 'normal'
+    input.webhookLagSecondsMax === null
+      ? 'unknown'
+      : input.webhookLagSecondsMax >= 3600
+        ? 'critical'
+        : input.webhookLagSecondsMax >= 300
+          ? 'warning'
+          : 'normal'
 
   const remediations: AudienceCommandCenterHealth['remediationsAvailable'] = []
 
@@ -588,7 +595,7 @@ export function evaluateAudienceHealth(
     })
   }
 
-  if (input.invalidFormCount > 0) {
+  if (input.invalidFormCount !== null && input.invalidFormCount > 0) {
     remediations.push({
       id: 'rem-invalid-forms',
       title: 'Quarantine Invalid Forms',
@@ -598,7 +605,7 @@ export function evaluateAudienceHealth(
     })
   }
 
-  if (input.staleSegmentCount > 0) {
+  if (input.staleSegmentCount !== null && input.staleSegmentCount > 0) {
     remediations.push({
       id: 'rem-refresh-segments',
       title: 'Refresh Stale Segments',
@@ -608,7 +615,7 @@ export function evaluateAudienceHealth(
     })
   }
 
-  if (input.failingAutomationsCount > 0) {
+  if (input.failingAutomationsCount !== null && input.failingAutomationsCount > 0) {
     remediations.push({
       id: 'rem-retry-automations',
       title: 'Inspect Failing Automations',
@@ -618,7 +625,7 @@ export function evaluateAudienceHealth(
     })
   }
 
-  if (queueSeverity !== 'normal') {
+  if (queueSeverity === 'warning' || queueSeverity === 'critical') {
     remediations.push({
       id: 'rem-queue-workers',
       title: 'Inspect Delivery Queue Backlog',
@@ -680,18 +687,25 @@ export function evaluateAudienceHealth(
         key: 'queue_age_minutes',
         title: 'Oldest Queued Job Age',
         currentValue: input.queueAgeMinutesMax,
-        formattedValue: `${input.queueAgeMinutesMax} min`,
+        formattedValue:
+          input.queueAgeMinutesMax === null ? 'Not measured' : `${input.queueAgeMinutesMax} min`,
         thresholdWarning: 60,
         thresholdCritical: 1440,
         severity: queueSeverity,
-        trend: input.queueAgeMinutesMax > 60 ? 'worsening' : 'stable',
+        trend:
+          input.queueAgeMinutesMax !== null && input.queueAgeMinutesMax > 60
+            ? 'worsening'
+            : 'stable',
         explanation: 'Age of oldest pending delivery record awaiting transport worker pickup.',
       },
       webhookLagSeconds: {
         key: 'webhook_lag_seconds',
         title: 'Webhook Callback Lag',
         currentValue: input.webhookLagSecondsMax,
-        formattedValue: `${input.webhookLagSecondsMax} sec`,
+        formattedValue:
+          input.webhookLagSecondsMax === null
+            ? 'Not measured'
+            : `${input.webhookLagSecondsMax} sec`,
         thresholdWarning: 300,
         thresholdCritical: 3600,
         severity: webhookSeverity,
@@ -703,10 +717,16 @@ export function evaluateAudienceHealth(
         key: 'stale_segment_count',
         title: 'Stale Audience Segments',
         currentValue: input.staleSegmentCount,
-        formattedValue: String(input.staleSegmentCount),
+        formattedValue:
+          input.staleSegmentCount === null ? 'Not measured' : String(input.staleSegmentCount),
         thresholdWarning: 1,
         thresholdCritical: 5,
-        severity: input.staleSegmentCount > 0 ? 'advisory' : 'normal',
+        severity:
+          input.staleSegmentCount === null
+            ? 'unknown'
+            : input.staleSegmentCount > 0
+              ? 'advisory'
+              : 'normal',
         trend: 'stable',
         explanation: 'Segments that have not been re-evaluated within their 24h freshness window.',
       },
@@ -714,10 +734,16 @@ export function evaluateAudienceHealth(
         key: 'invalid_form_count',
         title: 'Invalid Forms / Schemas',
         currentValue: input.invalidFormCount,
-        formattedValue: String(input.invalidFormCount),
+        formattedValue:
+          input.invalidFormCount === null ? 'Not measured' : String(input.invalidFormCount),
         thresholdWarning: 1,
         thresholdCritical: 3,
-        severity: input.invalidFormCount > 0 ? 'warning' : 'normal',
+        severity:
+          input.invalidFormCount === null
+            ? 'unknown'
+            : input.invalidFormCount > 0
+              ? 'warning'
+              : 'normal',
         trend: 'stable',
         explanation: 'Forms with missing reviewed consent or broken conditional field validation.',
       },
@@ -725,10 +751,18 @@ export function evaluateAudienceHealth(
         key: 'failing_automations_count',
         title: 'Failing Automation Runs',
         currentValue: input.failingAutomationsCount,
-        formattedValue: String(input.failingAutomationsCount),
+        formattedValue:
+          input.failingAutomationsCount === null
+            ? 'Not measured'
+            : String(input.failingAutomationsCount),
         thresholdWarning: 1,
         thresholdCritical: 5,
-        severity: input.failingAutomationsCount > 0 ? 'warning' : 'normal',
+        severity:
+          input.failingAutomationsCount === null
+            ? 'unknown'
+            : input.failingAutomationsCount > 0
+              ? 'warning'
+              : 'normal',
         trend: 'stable',
         explanation: 'Automation triggers that encountered unhandled action failures.',
       },
@@ -864,8 +898,10 @@ export type AudienceReportExportInput = {
     label: string
     eligible: number
     delivered: number
-    observedClicks: number
-    conversions: number
+    /** RC4-08: null = not measured; rendered as `not-measured`, never as a
+     * fabricated zero indistinguishable from a measured zero. */
+    observedClicks: number | null
+    conversions: number | null
   }>
 }
 
@@ -916,8 +952,10 @@ export function exportAudienceSummaryReport(input: AudienceReportExportInput): {
   for (const c of input.cohorts) {
     const eligible = applyPrivacyThreshold(c.eligible)
     const delivered = applyPrivacyThreshold(c.delivered)
-    const clicks = applyPrivacyThreshold(c.observedClicks)
-    const conversions = applyPrivacyThreshold(c.conversions)
+    const clicks =
+      c.observedClicks === null ? 'not-measured' : applyPrivacyThreshold(c.observedClicks)
+    const conversions =
+      c.conversions === null ? 'not-measured' : applyPrivacyThreshold(c.conversions)
     lines.push(`"${c.dimension}","${c.label}",${eligible},${delivered},${clicks},${conversions}`)
   }
 

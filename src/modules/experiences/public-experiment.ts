@@ -80,16 +80,23 @@ export async function getActivePublicExperiment(payload: Payload, siteId?: strin
   }
   if (!siteId) return empty
   try {
+    // RC4-08 (#36): the public experiment is no longer restricted to the
+    // canonical blueprint name — any persisted experiment on the site can
+    // be the public one. Selection is deterministic: the canonical-named
+    // experiment wins when present (existing sites keep their behavior),
+    // otherwise the most recently updated non-draft experiment.
     const existing = await payload.find({
       collection: 'experiments',
-      where: {
-        and: [{ site: { equals: siteId } }, { name: { equals: CANONICAL_PUBLIC_EXPERIMENT.name } }],
-      },
-      limit: 1,
-      depth: 0,
+      where: { site: { equals: siteId } },
+      sort: '-updatedAt',
+      limit: 25,
+      depth: 1,
       overrideAccess: true,
     })
-    const experiment = existing.docs[0]
+    const experiment =
+      existing.docs.find((doc) => doc.name === CANONICAL_PUBLIC_EXPERIMENT.name) ??
+      existing.docs.find((doc) => doc.state !== 'draft') ??
+      existing.docs[0]
     if (!experiment) return empty
     const [variants, decisions] = await Promise.all([
       payload.find({
@@ -136,12 +143,26 @@ export async function getActivePublicExperiment(payload: Payload, siteId?: strin
       typeof decision?.selectedVariant === 'object'
         ? decision.selectedVariant?.id
         : decision?.selectedVariant
+    // RC4-08 (#36): the conversion goal comes from the persisted record —
+    // its linked conversion-goals entry — not from the blueprint. The
+    // canonical goal key remains the fallback only for the canonical
+    // experiment; any other experiment without a linked goal reports an
+    // empty goalKey and the conversion route refuses to attribute.
+    const linkedGoal =
+      typeof experiment.conversionGoal === 'object' && experiment.conversionGoal
+        ? (experiment.conversionGoal as { key?: string }).key
+        : undefined
     return {
       ...empty,
       id: String(experiment.id),
       form,
       dbId: String(experiment.id),
       name: experiment.name,
+      goalKey:
+        linkedGoal ??
+        (experiment.name === CANONICAL_PUBLIC_EXPERIMENT.name
+          ? CANONICAL_PUBLIC_EXPERIMENT.goalKey
+          : ''),
       description: experiment.description ?? '',
       assignmentSalt: experiment.assignmentSalt,
       state: (configured

@@ -36,7 +36,6 @@ export async function POST(request: Request) {
 
   if (typeof body.submissionId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.submissionId))
     return NextResponse.json({ error: 'A persisted form submission is required.' }, { status: 400 })
-  const goalKey = 'lead-contact-volunteer'
   const experimentId = body.experimentId
   const variantId = body.variantId
   const policy = privacyPolicyFromSettings(
@@ -122,6 +121,18 @@ export async function POST(request: Request) {
         { status: 404 },
       )
     const active = await getActivePublicExperiment(payload, siteId)
+    // RC4-08 (#36): the goal key is the experiment's persisted conversion
+    // goal, never a hard-coded constant and never caller-supplied. A
+    // mismatched caller goal is refused; an experiment with no configured
+    // goal cannot attribute conversions.
+    const goalKey = active.goalKey
+    if (body.goalKey && body.goalKey !== goalKey)
+      return NextResponse.json({ error: 'Goal does not match this experiment.' }, { status: 400 })
+    if (!goalKey)
+      return NextResponse.json(
+        { error: 'Experiment has no conversion goal configured.' },
+        { status: 409 },
+      )
     const submission = await payload
       .findByID({
         collection: 'form-submissions',

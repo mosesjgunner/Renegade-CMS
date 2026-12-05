@@ -41,7 +41,9 @@ export async function POST(request: Request) {
     const context = buildInspectableContext(AI_TASKS[task], target.context, {
       includeArticle: true,
       includeBrandVoice: false,
-      includeSources: false,
+      // RC4-08 (#59): mirror the proposal route — taxonomy and related-links
+      // previews must show the allowed-set sources the model would receive.
+      includeSources: task === 'intelligence.taxonomy' || task === 'intelligence.related-links',
     })
     return NextResponse.json({
       task,

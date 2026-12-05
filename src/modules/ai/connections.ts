@@ -12,6 +12,7 @@ import {
   openAiCompatibleAdapter,
   validateAiEndpoint,
 } from './gateway'
+import type { RateLimitConsumer } from './rate-limit'
 
 export type AiProviderKey = keyof typeof AI_PROVIDER_LABELS
 
@@ -164,6 +165,7 @@ export function publicAiConnection(doc: Doc) {
     monthlyUsd: doc.monthlyUsd,
     maxInputTokens: doc.maxInputTokens,
     maxOutputTokens: doc.maxOutputTokens,
+    requestsPerMinute: doc.requestsPerMinute ?? 60,
     inputUsdPer1k: doc.inputUsdPer1k,
     outputUsdPer1k: doc.outputUsdPer1k,
     budgetMonth: doc.budgetMonth,
@@ -239,17 +241,29 @@ export function validateConnectionInput(value: Record<string, unknown>) {
     monthlyUsd: number('monthlyUsd', 0.0001, 10000),
     maxInputTokens: number('maxInputTokens', 1, 200000),
     maxOutputTokens: number('maxOutputTokens', 1, 32000),
+    // RC4-08 / RAI-00: the declared per-connection request rate limit the
+    // gateway enforces. Optional on input for older clients; bounded when present.
+    requestsPerMinute:
+      value.requestsPerMinute === undefined ? 60 : number('requestsPerMinute', 1, 600),
     inputUsdPer1k,
     outputUsdPer1k,
   }
 }
 
-export async function testAiProvider(input: {
-  providerKey: AiProviderKey
-  endpoint: string
-  apiKey: string
-  model: string
-}) {
+export async function testAiProvider(
+  input: {
+    providerKey: AiProviderKey
+    endpoint: string
+    apiKey: string
+    model: string
+  },
+  meter?: { scopeKey: string; limitPerMinute: number; consume: RateLimitConsumer },
+) {
+  // RC4-08 / RAI-00: probes are provider calls too. When the caller supplies
+  // a meter, the whole probe bundle (discovery + test completions) consumes
+  // one unit up front; an exhausted window means no egress happens at all.
+  if (meter && !(await meter.consume(meter.scopeKey, meter.limitPerMinute)))
+    throw new Error('Provider probe rate limit reached. Wait a minute and retry.')
   const models = await discoverAiModels(input.providerKey, input.endpoint, input.apiKey)
   if (!models.includes(input.model))
     throw new Error(

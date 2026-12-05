@@ -129,14 +129,23 @@ export async function GET(request: Request) {
     freshnessMinutes === null ? 'inactive' : freshnessMinutes <= 15 ? 'healthy' : 'lagging'
 
   // 5. Consent & Privacy Breakdown
+  // RC4-08 truthfulness: consent state is per SUBJECT, not per record. A
+  // subject who granted and later withdrew has two records; counting
+  // records reported them as both granted and withdrawn and inflated the
+  // consent rate. Records arrive newest-first (sort -occurredAt), so the
+  // first record seen per subject is that subject's current state.
   const consentDocs = consentRes.docs as unknown as Array<Record<string, unknown>>
   let analyticsGrantedCount = 0
   let personalizationGrantedCount = 0
   let marketingGrantedCount = 0
   let withdrawalCount = 0
   const totalConsentRecords = consentDocs.length
-
+  const latestBySubject = new Map<string, Record<string, unknown>>()
   for (const c of consentDocs) {
+    const subject = typeof c.subjectHash === 'string' ? c.subjectHash : ''
+    if (subject && !latestBySubject.has(subject)) latestBySubject.set(subject, c)
+  }
+  for (const c of latestBySubject.values()) {
     if (c.action === 'withdraw') {
       withdrawalCount++
     }
@@ -145,9 +154,10 @@ export async function GET(request: Request) {
     if (categories?.personalization) personalizationGrantedCount++
     if (categories?.marketing) marketingGrantedCount++
   }
+  const totalSubjects = latestBySubject.size
 
   const consentRate =
-    totalConsentRecords > 0 ? Math.round((analyticsGrantedCount / totalConsentRecords) * 100) : null
+    totalSubjects > 0 ? Math.round((analyticsGrantedCount / totalSubjects) * 100) : null
 
   // 6. Aggregate Metrics
   const pageViews = domainEvents.filter((e) => e.eventType === 'page_view').length
@@ -243,6 +253,7 @@ export async function GET(request: Request) {
     },
     privacyConsent: {
       totalRecords: totalConsentRecords,
+      totalSubjects,
       analyticsGrantedCount,
       personalizationGrantedCount,
       marketingGrantedCount,
