@@ -173,14 +173,13 @@ export async function GET(request: Request) {
       })
     }
     for (const job of jobs.docs as any[]) {
-      const tracking = job.trackingSource ?? {}
       shipments.push({
         label: `Made-to-order package ${Number(job.packageIndex ?? 0) + 1}`,
         status: String(job.state ?? ''),
-        carrier: tracking.carrier ? String(tracking.carrier) : null,
-        trackingNumber: tracking.trackingNumber ? String(tracking.trackingNumber) : null,
-        trackingUrl: tracking.trackingUrl ? String(tracking.trackingUrl) : null,
-        shippedAt: null,
+        carrier: job.trackingCarrier ? String(job.trackingCarrier) : null,
+        trackingNumber: job.trackingNumber ? String(job.trackingNumber) : null,
+        trackingUrl: job.trackingUrl ? String(job.trackingUrl) : null,
+        shippedAt: job.shippedAt ? String(job.shippedAt) : null,
       })
     }
     fulfillment = { groups, shipments }

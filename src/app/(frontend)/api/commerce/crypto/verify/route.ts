@@ -11,11 +11,51 @@ import {
   createBtcpayAdapter,
   createCustodialCryptoAdapter,
   custodialCryptoConfigFromMerchant,
+  resolveBtcpayApiKey,
 } from '@/modules/commerce/adapters'
+import { revokeOrderDigitalAccess } from '@/modules/commerce/digital-delivery'
+import { withExecutionLock } from '@/modules/operations/execution-lock'
 import { catalogSiteForHost } from '@/modules/commerce/site-scope'
 
 const relationId = (value: any) =>
   typeof value === 'object' && value !== null ? String(value.id ?? '') : String(value ?? '')
+
+/**
+ * A settled payment whose chain/provider evidence is later invalidated
+ * (reorg, invalidated invoice) must not keep its fulfillment standing: the
+ * order drops to exception for operator reconciliation, the session reopens,
+ * and digital access granted on the settlement is revoked. Physical
+ * fulfillment already shipped is an operator decision, never automatic.
+ */
+async function downgradeSettledOrder(db: any, sessionId: string) {
+  await db.update({
+    collection: 'checkout-sessions',
+    id: sessionId,
+    data: { state: 'pending' },
+    overrideAccess: true,
+  })
+  const orders = await db.find({
+    collection: 'orders',
+    where: { checkoutSession: { equals: sessionId } },
+    limit: 1,
+    overrideAccess: true,
+  })
+  if (orders.docs[0]) {
+    await db.update({
+      collection: 'orders',
+      id: orders.docs[0].id,
+      data: {
+        state: 'exception',
+        exception: {
+          code: 'crypto_reorg_reconciliation_required',
+          at: new Date().toISOString(),
+        },
+      },
+      overrideAccess: true,
+    })
+    await revokeOrderDigitalAccess(db, String(orders.docs[0].id))
+  }
+}
 
 /** A submitted hash is a lookup hint only; the configured adapter supplies chain facts. */
 export async function POST(request: Request) {
@@ -47,6 +87,21 @@ export async function POST(request: Request) {
       { error: 'This payment method is no longer active for the checkout.' },
       { status: 409 },
     )
+  // Serialize verification per checkout session: two concurrent verify calls
+  // for the same session must not both observe a pre-settlement intent and
+  // finalize the order twice. The webhook task path already settles inside a
+  // transaction; this route now takes the same per-session lock.
+  return withExecutionLock(payload, `crypto-verify:${relationId(intent.checkoutSession)}`, () =>
+    settleVerification(request, db, intent, input),
+  )
+}
+
+async function settleVerification(
+  request: Request,
+  db: any,
+  intent: any,
+  input: { intentId?: string; transactionId?: string },
+) {
   // RC3-20: BTCPay intents settle on evidence queried server-side from the
   // merchant's own BTCPay Server, bound to this intent's invoice reference.
   // There is no submitted transaction hash to replay and no fixture evidence
@@ -61,7 +116,22 @@ export async function POST(request: Request) {
       })
       .catch(() => null)
     const btcpayConfig = merchant?.configuration?.btcpay ?? {}
-    if (!btcpayConfig.serverUrl || !btcpayConfig.storeId || !btcpayConfig.apiKey)
+    const keyResolution = resolveBtcpayApiKey(btcpayConfig)
+    if (!keyResolution.ok && keyResolution.reason === 'plaintext-in-production')
+      return NextResponse.json(
+        {
+          error:
+            'BTCPay apiKey must be stored as encryptedApiKey; plaintext keys are refused in production.',
+        },
+        { status: 503 },
+      )
+    if (!keyResolution.ok && keyResolution.reason === 'decrypt-failed')
+      return NextResponse.json(
+        { error: 'BTCPay credentials could not be decrypted.' },
+        { status: 503 },
+      )
+    const btcpayApiKey = keyResolution.ok ? keyResolution.apiKey : ''
+    if (!btcpayConfig.serverUrl || !btcpayConfig.storeId || !btcpayApiKey)
       return NextResponse.json(
         { error: 'BTCPay is not configured for this merchant.' },
         { status: 503 },
@@ -70,7 +140,7 @@ export async function POST(request: Request) {
       const verification = await createBtcpayAdapter({
         serverUrl: String(btcpayConfig.serverUrl),
         storeId: String(btcpayConfig.storeId),
-        apiKey: String(btcpayConfig.apiKey),
+        apiKey: btcpayApiKey,
         requiredConfirmations: Number(btcpayConfig.requiredConfirmations ?? 1),
       }).verifySettlement({
         invoiceId: String(intent.cryptoInvoice.reference ?? ''),
@@ -109,6 +179,11 @@ export async function POST(request: Request) {
           merchantId: relationId(intent.merchantConnection),
           verifiedAt: new Date().toISOString(),
         })
+      } else if (verification.invoice.state === 'exception' && intent.state === 'paid') {
+        // BTCPay reports no reorg state: an invoice that settled and is now
+        // invalid/expired is the same signal. A previously settled payment
+        // losing its standing downgrades the order exactly like a reorg.
+        await downgradeSettledOrder(db, relationId(intent.checkoutSession))
       }
       return NextResponse.json({
         state: verification.invoice.state,
@@ -232,31 +307,7 @@ export async function POST(request: Request) {
         verifiedAt: new Date().toISOString(),
       })
     } else if (verification.invoice.state === 'reorged') {
-      await db.update({
-        collection: 'checkout-sessions',
-        id: session.id,
-        data: { state: 'pending' },
-        overrideAccess: true,
-      })
-      const orders = await db.find({
-        collection: 'orders',
-        where: { checkoutSession: { equals: session.id } },
-        limit: 1,
-        overrideAccess: true,
-      })
-      if (orders.docs[0])
-        await db.update({
-          collection: 'orders',
-          id: orders.docs[0].id,
-          data: {
-            state: 'exception',
-            exception: {
-              code: 'crypto_reorg_reconciliation_required',
-              at: new Date().toISOString(),
-            },
-          },
-          overrideAccess: true,
-        })
+      await downgradeSettledOrder(db, String(session.id))
     }
     return NextResponse.json({
       state: verification.invoice.state,

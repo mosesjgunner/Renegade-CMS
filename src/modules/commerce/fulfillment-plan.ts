@@ -95,6 +95,10 @@ export type PODJob = Readonly<{
   }>
   attemptCount: number
   externalOrderId?: string
+  trackingCarrier?: string
+  trackingNumber?: string
+  trackingUrl?: string
+  shippedAt?: string
   holdExpiresAt?: string
   releasedAt?: string
   auditTrail: readonly PodJobAuditRecord[]

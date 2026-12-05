@@ -217,6 +217,13 @@ export function applyNormalizedPodEvent(
     },
   }
 
+  // Persist the freshest carrier tracking on the job itself: the buyer-facing
+  // shipment view reads these fields, and before they existed tracking only
+  // survived inside audit-trail details, so buyers always saw null tracking.
+  const latestTracking = [...newFulfillments]
+    .reverse()
+    .find((f) => f.trackingNumber || f.carrier || f.trackingUrl)
+
   return {
     ...job,
     state: finalState,
@@ -224,6 +231,14 @@ export function applyNormalizedPodEvent(
     auditTrail: [...job.auditTrail, newAudit],
     updatedAt: now,
     ...(newFulfillments.length ? { fulfillments: newFulfillments } : {}),
+    ...(latestTracking
+      ? {
+          trackingCarrier: latestTracking.carrier ?? job.trackingCarrier,
+          trackingNumber: latestTracking.trackingNumber ?? job.trackingNumber,
+          trackingUrl: latestTracking.trackingUrl ?? job.trackingUrl,
+          shippedAt: latestTracking.shippedAt ?? job.shippedAt,
+        }
+      : {}),
   } as PODJob
 }
 

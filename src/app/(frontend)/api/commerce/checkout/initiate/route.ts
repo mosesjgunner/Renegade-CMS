@@ -29,6 +29,7 @@ import {
   createBtcpayAdapter,
   createCustodialCryptoAdapter,
   custodialCryptoConfigFromMerchant,
+  resolveBtcpayApiKey,
 } from '@/modules/commerce/adapters'
 
 const id = (value: unknown) =>
@@ -600,15 +601,30 @@ async function initiateCheckout(
     // invoice amount is pinned to it in BTC. Settlement is verified later by
     // querying that same server — never from a redirect or submitted hash.
     const btcpayConfig = (merchant.configuration ?? {}).btcpay ?? {}
-    if (!btcpayConfig.serverUrl || !btcpayConfig.storeId || !btcpayConfig.apiKey)
+    const keyResolution = resolveBtcpayApiKey(btcpayConfig)
+    if (!keyResolution.ok && keyResolution.reason === 'plaintext-in-production')
+      return NextResponse.json(
+        {
+          error:
+            'BTCPay apiKey must be stored as encryptedApiKey; plaintext keys are refused in production.',
+        },
+        { status: 503 },
+      )
+    if (!keyResolution.ok && keyResolution.reason === 'decrypt-failed')
+      return NextResponse.json(
+        { error: 'BTCPay credentials could not be decrypted.' },
+        { status: 503 },
+      )
+    if (!btcpayConfig.serverUrl || !btcpayConfig.storeId || !keyResolution.ok)
       return NextResponse.json(
         { error: 'BTCPay is not configured for this merchant.' },
         { status: 503 },
       )
+    const resolvedBtcpayKey = keyResolution.ok ? keyResolution.apiKey : ''
     const btcpay = createBtcpayAdapter({
       serverUrl: String(btcpayConfig.serverUrl),
       storeId: String(btcpayConfig.storeId),
-      apiKey: String(btcpayConfig.apiKey),
+      apiKey: resolvedBtcpayKey,
       requiredConfirmations: Number(btcpayConfig.requiredConfirmations ?? 1),
     })
     try {

@@ -155,6 +155,15 @@ export async function POST(request: Request) {
           state: updatedJob.state,
           externalOrderId: updatedJob.externalOrderId,
           auditTrail: updatedJob.auditTrail as any,
+          ...((updatedJob as any).trackingNumber !== undefined ||
+          (updatedJob as any).trackingCarrier !== undefined
+            ? {
+                trackingCarrier: (updatedJob as any).trackingCarrier ?? null,
+                trackingNumber: (updatedJob as any).trackingNumber ?? null,
+                trackingUrl: (updatedJob as any).trackingUrl ?? null,
+                shippedAt: (updatedJob as any).shippedAt ?? null,
+              }
+            : {}),
         },
         overrideAccess: true,
       })
