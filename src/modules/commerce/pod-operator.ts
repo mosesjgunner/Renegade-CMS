@@ -227,6 +227,14 @@ export async function executePodOperatorAction(
         attemptCount: updated.attemptCount,
         lastError: success ? null : updated.lastError,
         auditTrail: updated.auditTrail,
+        ...(updated.trackingNumber !== undefined || updated.trackingCarrier !== undefined
+          ? {
+              trackingCarrier: updated.trackingCarrier ?? null,
+              trackingNumber: updated.trackingNumber ?? null,
+              trackingUrl: updated.trackingUrl ?? null,
+              shippedAt: updated.shippedAt ?? null,
+            }
+          : {}),
       },
       overrideAccess: true,
     })

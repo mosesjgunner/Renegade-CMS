@@ -501,6 +501,14 @@ export async function reconcileOutstandingFulfillmentOrders(
                 attemptCount: updated.attemptCount,
                 lastError: updated.lastError ?? null,
                 auditTrail: updated.auditTrail,
+                ...(updated.trackingNumber !== undefined || updated.trackingCarrier !== undefined
+                  ? {
+                      trackingCarrier: updated.trackingCarrier ?? null,
+                      trackingNumber: updated.trackingNumber ?? null,
+                      trackingUrl: updated.trackingUrl ?? null,
+                      shippedAt: updated.shippedAt ?? null,
+                    }
+                  : {}),
               },
               overrideAccess: true,
             })

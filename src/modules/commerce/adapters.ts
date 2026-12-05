@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { decryptCredential } from './pod-connection'
 import type { MoneySnapshot } from './contracts'
 import type { ShippingRate, ShippingRateAdapter, ShippingRateQuery } from './shipping'
 
@@ -695,6 +696,35 @@ export type BtcpayAdapter = Readonly<{
   }): Promise<import('./contracts').CryptoVerification>
 }>
 
+export type BtcpayApiKeyResolution =
+  | { ok: true; apiKey: string }
+  | { ok: false; reason: 'missing' | 'plaintext-in-production' | 'decrypt-failed' }
+
+/**
+ * Resolves the merchant's BTCPay API key from merchant configuration.
+ * The encrypted envelope (the pod-connection pattern) is the production form;
+ * a plaintext `apiKey` in configuration JSON is refused in production posture
+ * because merchant configuration is not a secret store.
+ */
+export function resolveBtcpayApiKey(config: {
+  apiKey?: unknown
+  encryptedApiKey?: unknown
+}): BtcpayApiKeyResolution {
+  if (config.encryptedApiKey) {
+    try {
+      return { ok: true, apiKey: decryptCredential(String(config.encryptedApiKey)) }
+    } catch {
+      return { ok: false, reason: 'decrypt-failed' }
+    }
+  }
+  if (config.apiKey) {
+    if (process.env.NODE_ENV === 'production')
+      return { ok: false, reason: 'plaintext-in-production' }
+    return { ok: true, apiKey: String(config.apiKey) }
+  }
+  return { ok: false, reason: 'missing' }
+}
+
 /**
  * A real Greenfield API adapter for the merchant's own BTCPay Server.
  * Settlement truth comes only from querying that server — never from a
@@ -810,9 +840,11 @@ export function createBtcpayAdapter(config: BtcpayConfig): BtcpayAdapter {
         invoice: {
           ...input.invoice,
           state: mapped.state,
-          confirmations: mapped.accepted
-            ? Math.max(input.invoice.confirmations, input.invoice.requiredConfirmations)
-            : input.invoice.confirmations,
+          // Keep the observed confirmation count. Acceptance rests on the
+          // server-queried BTCPay invoice status (Settled), never on an
+          // inferred count: synthesizing max(observed, required) here would
+          // record confirmations nobody observed.
+          confirmations: input.invoice.confirmations,
           observedAt: input.now,
         },
         accepted: mapped.accepted,

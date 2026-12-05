@@ -685,12 +685,15 @@ export function createStripeTestAdapter(input: {
   fetch?: FetchLike
   now?: () => Date
   apiVersion?: string
+  /** Overrides the API origin (test-only: a local contract stub). Defaults to api.stripe.com/v1. */
+  apiBaseUrl?: string
 }): PaymentProviderAdapter & RecurringPaymentProvider {
   if (input.secretKey && !input.secretKey.startsWith('sk_test_'))
     throw new Error('SHOP-04 Stripe adapter accepts test-mode secret keys only.')
   const request = input.fetch ?? fetch
   const now = input.now ?? (() => new Date())
   const apiVersion = input.apiVersion ?? '2025-06-30.basil'
+  const apiBase = (input.apiBaseUrl ?? 'https://api.stripe.com/v1').replace(/\/+$/, '')
   const call = async (
     path: string,
     init: { method?: string; body?: URLSearchParams; idempotencyKey?: string } = {},
@@ -704,7 +707,7 @@ export function createStripeTestAdapter(input: {
       )
     let response: Response
     try {
-      response = await request(`https://api.stripe.com/v1${path}`, {
+      response = await request(`${apiBase}${path}`, {
         method: init.method ?? 'GET',
         headers: {
           Authorization: `Bearer ${input.secretKey}`,
@@ -1190,6 +1193,7 @@ export function createStripeTestAdapter(input: {
       try {
         const event = JSON.parse(rawBody) as StripeObject
         const object = ((event.data as StripeObject)?.object ?? {}) as StripeObject
+        if (event.livemode === true) return null
         const type = String(event.type)
         const metadata = (object.metadata ?? {}) as StripeObject
         const providerReference = String(
@@ -1266,6 +1270,13 @@ export function configuredPaymentProvider(providerKey: string): PaymentProviderA
       secretKey: process.env.COMMERCE_STRIPE_TEST_SECRET_KEY ?? '',
       webhookSecret: process.env.COMMERCE_STRIPE_TEST_WEBHOOK_SECRET ?? '',
       apiVersion: process.env.COMMERCE_STRIPE_API_VERSION,
+      // Test-only seam: lets the production-configured adapter be pointed at a
+      // local contract stub so the full provider lifecycle is provable over
+      // HTTP without live Stripe credentials. Unset in normal operation, where
+      // the adapter default (api.stripe.com) applies.
+      ...(process.env.COMMERCE_STRIPE_TEST_API_BASE
+        ? { apiBaseUrl: process.env.COMMERCE_STRIPE_TEST_API_BASE }
+        : {}),
     })
   }
   if (providerKey === 'deterministic-test' || providerKey.startsWith('development-'))

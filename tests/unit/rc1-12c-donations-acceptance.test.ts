@@ -168,7 +168,11 @@ describe('RC1 12C — One-Time and Recurring Donations Unit Acceptance', () => {
     expect(state.calls).toHaveLength(0)
   })
 
-  it('2. Completes recurring donation checkout initiation when capability has recurring: true', async () => {
+  it('2. Refuses recurring donation initiation even when the capability has recurring: true (RC4-09)', async () => {
+    // RC4-09 supersedes the RC1 expectation: recurring origination is not
+    // built, and the route must never take a one-time charge labeled as a
+    // recurring donation. It refuses with a precise 503 BEFORE creating
+    // any intent, cart or payment state.
     state.recurringCapabilityEnabled = true
     state.memberId = 'member-alpha-donor'
     const response = await createDonationIntent(
@@ -179,23 +183,13 @@ describe('RC1 12C — One-Time and Recurring Donations Unit Acceptance', () => {
         feeCover: true,
       }),
     )
-    expect(response.status).toBe(201)
+    expect(response.status).toBe(503)
     const body = await response.json()
-    expect(body.actionUrl).toContain('/checkout/test/det_cs_')
-    expect(body.recurrence).toBe('recurring')
-
-    const intentCall = state.calls.find((c) => c.collection === 'donation-intents')
-    expect(intentCall).toBeDefined()
-    expect(intentCall?.data.recurrence).toBe('recurring')
-    expect(intentCall?.data.donorSnapshot?.memberId).toBe('member-alpha-donor')
-    expect(intentCall?.data.publicDisplayName).toBe('Jane Donor')
-    expect(intentCall?.data.recognition).toBe('public')
-
-    const cartCall = state.calls.find((c) => c.collection === 'carts')
-    expect(cartCall?.data.member).toBe('member-alpha-donor')
-
-    const paymentCall = state.calls.find((c) => c.collection === 'payment-intents')
-    expect(paymentCall?.data.owner).toBe('member-alpha-donor')
+    expect(body.error).toBe(
+      'Recurring donations are not available yet. This campaign cannot start a subscription, so no charge was made; please choose a one-time donation.',
+    )
+    expect(state.calls).toHaveLength(0)
+    expect(state.checkout).not.toHaveBeenCalled()
   })
 
   it('3. Rejects cross-site campaign access with 404', async () => {

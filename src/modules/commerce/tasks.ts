@@ -516,6 +516,13 @@ export const processPaymentEventTask = {
               limit: 1,
               overrideAccess: true,
             })
+            // A closed dispute event (charge.dispute.closed) carries the
+            // outcome in its evidence status. Transition the case to match;
+            // restoring the order or any revoked access stays an operator
+            // decision — a won dispute never auto-restores anything here.
+            const disputeOutcome = String(inbox.sanitizedEvidence?.status ?? '')
+            const closedOutcome =
+              disputeOutcome === 'won' || disputeOutcome === 'lost' ? disputeOutcome : null
             if (!prior.docs.length)
               await req.payload.create({
                 collection: 'commerce-disputes',
@@ -528,21 +535,51 @@ export const processPaymentEventTask = {
                   providerDisputeReference: disputeRef,
                   amountMinor: String(inbox.sanitizedEvidence?.amountMinor ?? attempt.amountMinor),
                   currency: String(inbox.sanitizedEvidence?.currency ?? attempt.currency),
-                  state: 'open',
+                  state: closedOutcome ?? 'open',
                   sanitizedEvidence: inbox.sanitizedEvidence,
-                  auditLog: [{ kind: 'provider-dispute-opened', at: inbox.verifiedAt }],
+                  auditLog: [
+                    { kind: 'provider-dispute-opened', at: inbox.verifiedAt },
+                    ...(closedOutcome
+                      ? [
+                          {
+                            kind: 'provider-dispute-closed',
+                            outcome: closedOutcome,
+                            at: inbox.verifiedAt,
+                          },
+                        ]
+                      : []),
+                  ],
                 },
                 overrideAccess: true,
               })
-            await req.payload.update({
-              collection: 'orders',
-              id: order.id,
-              data: {
-                state: 'exception',
-                exception: { code: 'payment-disputed', disputeReference: disputeRef },
-              },
-              overrideAccess: true,
-            })
+            else if (closedOutcome && prior.docs[0].state !== closedOutcome)
+              await req.payload.update({
+                collection: 'commerce-disputes',
+                id: prior.docs[0].id,
+                data: {
+                  state: closedOutcome,
+                  sanitizedEvidence: inbox.sanitizedEvidence,
+                  auditLog: [
+                    ...(Array.isArray(prior.docs[0].auditLog) ? prior.docs[0].auditLog : []),
+                    {
+                      kind: 'provider-dispute-closed',
+                      outcome: closedOutcome,
+                      at: inbox.verifiedAt,
+                    },
+                  ],
+                },
+                overrideAccess: true,
+              })
+            if (!closedOutcome || closedOutcome === 'lost')
+              await req.payload.update({
+                collection: 'orders',
+                id: order.id,
+                data: {
+                  state: 'exception',
+                  exception: { code: 'payment-disputed', disputeReference: disputeRef },
+                },
+                overrideAccess: true,
+              })
           }
         }
         if (['partially-refunded', 'refunded'].includes(next.state)) {

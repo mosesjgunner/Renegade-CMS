@@ -151,10 +151,17 @@ export function createSettlementBatch(input: CreateSettlementBatchInput): {
 
   assertMoney(totalAmount.toString(), currency)
 
-  const batchNumber = `BAT-${currency}-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${randomUUID().slice(0, 6).toUpperCase()}`
+  // Deterministic batch identity: the same (site, currency, included ledger
+  // set) always produces the same batch, so a retried batch creation can never
+  // mint a second payable batch over the same ledger entries.
+  const batchIdentity = createHash('sha256')
+    .update(JSON.stringify({ siteId, currency, includedIds: [...includedIds].sort() }))
+    .digest('hex')
+
+  const batchNumber = `BAT-${currency}-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${batchIdentity.slice(0, 6).toUpperCase()}`
 
   const batch: SettlementBatch = {
-    id: `sb_${randomUUID()}`,
+    id: `sb_${batchIdentity.slice(0, 32)}`,
     siteId,
     batchNumber,
     currency,

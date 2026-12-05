@@ -204,6 +204,18 @@ export async function POST(request: Request) {
       { error: 'No hosted test payment method accepts this donation currency.' },
       { status: 503 },
     )
+  if (input.recurrence === 'recurring')
+    // Recurring donation origination is not built: no code path here creates a
+    // provider subscription, so proceeding would silently take a single
+    // one-time charge while telling the donor it recurs. Refuse honestly
+    // until origination (subscription + installment ingestion) exists.
+    return NextResponse.json(
+      {
+        error:
+          'Recurring donations are not available yet. This campaign cannot start a subscription, so no charge was made; please choose a one-time donation.',
+      },
+      { status: 503 },
+    )
   let provider
   try {
     provider = configuredPaymentProvider(providerKey)

@@ -1,0 +1,67 @@
+{
+  "areas": [
+    {
+      "area": 46,
+      "evidence": "tests/integration/rc409-commerce-integrity.integration.test.ts (concurrent oversell: Promise.all proposals for the last unit -> exactly one reservation, one paid order, stock 0; checkout recovery: abandon task expires session/reservation/proposal and a second buyer completes; SHOP-UX #2 100-product pagination over 5 pages with no dupes/misses; SHOP-UX #16 refund-of-fulfilled combined journey; SHOP-UX #20 state-level restart drill); pre-existing rc320 shop + shop-ux suites stay green",
+      "journey": "passed",
+      "name": "E-commerce engine",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 47,
+      "evidence": "tests/unit/rc409-commerce-integrity.test.ts (Stripe one-time normalizer rejects livemode=true; dispute-closed won/lost from evidence; BTCPay resolveBtcpayApiKey: envelope preferred, plaintext refused in production posture; Stripe test apiBaseUrl seam honored); live-mode payment proof NOT VERIFIED - owner Stripe keys; Stripe keys characterized as platform-global env vars (not rebuilt this pass)",
+      "journey": "partial",
+      "name": "Payment gateway system",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 48,
+      "evidence": "tests/integration/rc409-commerce-integrity.integration.test.ts (subscription renewal journey over the real signed webhook route: second invoice_paid with a new invoice reference -> exactly one renewal order SUB-<id>-INV-<ref> in paid state; replays of both invoices mint none); tests/unit/rc409-commerce-integrity.test.ts (renewal keying vs fake payload); fix #12: half-settled renewal convergence in subscription-order.ts (populated checkoutSession object was passed as update id); recurring real test charge NOT VERIFIED - owner Stripe test keys (F-02)",
+      "journey": "partial",
+      "name": "Subscriptions & memberships",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 49,
+      "evidence": "donation intent route refuses recurrence=recurring with a precise 503 before creating any payment state; tests/unit/rc1-12c-donations-acceptance.test.ts test 2 rewritten to the refusal contract in this delivery; tests/integration/rc409-commerce-integrity.integration.test.ts (503 + zero donation-intents/donations persisted against a recurring-capable capability); recurring donation origination NOT VERIFIED - named follow-up (F-02); live provider processing NOT VERIFIED - owner keys",
+      "journey": "partial",
+      "name": "Donations & crowdfunding",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 50,
+      "evidence": "tests/unit/rc409-commerce-integrity.test.ts (affiliate settlement batch identity deterministic: sha256 of site+currency+sorted ledger ids, retries re-derive the same batch); payout execution not-executed by design; live network reads NOT VERIFIED - owner credentials",
+      "journey": "partial",
+      "name": "Affiliate marketing",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 51,
+      "evidence": "migration 20261205_140000_rc409_pod_tracking adds pod_jobs tracking columns; tests/integration/rc409-commerce-integrity.integration.test.ts (full POD loop over HTTP against the loopback simulator via the production adapter seam: paid order -> job -> hold release -> submit -> signed shipped webhook -> trackingCarrier/trackingNumber/trackingUrl/shippedAt persisted -> order fulfilled -> replay deduped -> buyer status route renders USPS tracking); live Printful leg BLOCKED - owner Printful account/credentials",
+      "journey": "partial",
+      "name": "Print-on-demand",
+      "productChange": true,
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 53,
+      "evidence": "tests/unit/rc409-commerce-integrity.test.ts (BTCPay verifySettlement keeps the OBSERVED confirmation count; shared reorg-downgrade helper incl. BTCPay branch; crypto verify route settles under withExecutionLock per session); live BTCPay instance NOT VERIFIED - owner-authorized instance; no custody added anywhere",
+      "journey": "partial",
+      "name": "Simple Crypto Pay",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    }
+  ]
+}
