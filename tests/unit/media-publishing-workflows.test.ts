@@ -66,6 +66,15 @@ describe('podcast and video publishing workflows', () => {
     expect(() => parseRssEpisodes('<rss><item><guid>x</guid></item></rss>')).toThrow('enclosure')
   })
 
+  it('decodes XML entities in imported enclosure URLs without changing legacy identity', () => {
+    const source =
+      '<rss><channel><item><title>Episode</title><enclosure url="https://cdn.test/one.mp3?track=1&amp;quality=high&#38;part=2" length="12" type="audio/mpeg"/></item></channel></rss>'
+    expect(parseRssEpisodes(source)[0]).toMatchObject({
+      externalId: 'https://cdn.test/one.mp3?track=1&amp;quality=high&#38;part=2',
+      enclosureUrl: 'https://cdn.test/one.mp3?track=1&quality=high&part=2',
+    })
+  })
+
   it('imports a claimed feed twice without duplicates and blocks tenant crossover', async () => {
     const records: any[] = [{ id: 'show-a', site: 'site-a', importOwnership: 'claimed-import' }]
     const store = {
@@ -91,7 +100,7 @@ describe('podcast and video publishing workflows', () => {
       },
     }
     const source =
-      '<rss><channel><item><title>One</title><guid>one</guid><enclosure url="https://cdn.test/one.mp3" length="12" type="audio/mpeg"/></item></channel></rss>'
+      '<rss><channel><item><title>One</title><guid>one</guid><enclosure url="https://cdn.test/one.mp3?track=1&amp;quality=high" length="12" type="audio/mpeg"/></item></channel></rss>'
     const input = {
       siteId: 'site-a',
       showId: 'show-a',
@@ -112,6 +121,19 @@ describe('podcast and video publishing workflows', () => {
       updated: 0,
       unchanged: 1,
     })
+    // Simulate a legacy import of the exact same RSS item. Repair the URL
+    // in place, without reopening an already-published episode as a draft.
+    const original = records[1]
+    expect(original.externalUrl).toBe('https://cdn.test/one.mp3?track=1&quality=high')
+    original.externalUrl = 'https://cdn.test/one.mp3?track=1&amp;quality=high'
+    original.status = 'published'
+    expect(await importPodcastFeed(store, input)).toMatchObject({ created: 0, updated: 1 })
+    expect(records[1]).toMatchObject({
+      id: original.id,
+      status: 'published',
+      externalUrl: 'https://cdn.test/one.mp3?track=1&quality=high',
+    })
+    expect(records).toHaveLength(2)
     await expect(importPodcastFeed(store, { ...input, siteId: 'site-b' })).rejects.toThrow('scope')
   })
 

@@ -40,7 +40,7 @@ const ENTITIES: Record<string, string> = {
   apos: "'",
 }
 
-function decodeEntities(raw: string): string {
+export function decodeEntities(raw: string): string {
   let out = ''
   let index = 0
   while (index < raw.length) {
