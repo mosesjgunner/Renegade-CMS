@@ -30,6 +30,12 @@ import {
   PodJobs,
   ManualFulfillmentPackages,
 } from '../../collections/Commerce'
+import {
+  MarketCatalogSubmissions,
+  MarketFees,
+  MarketListings,
+  MarketSellers,
+} from '../../collections/Marketplace'
 import type { DomainDefinition } from '../core/payload-domains'
 import { commerceTasks } from './tasks'
 
@@ -66,6 +72,10 @@ export const commerceDomain: DomainDefinition = {
     PodConnections,
     PodJobs,
     ManualFulfillmentPackages,
+    MarketSellers,
+    MarketListings,
+    MarketFees,
+    MarketCatalogSubmissions,
   ],
   tasks: commerceTasks,
 }

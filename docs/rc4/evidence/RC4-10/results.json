@@ -1,0 +1,32 @@
+{
+  "areas": [
+    {
+      "area": 52,
+      "evidence": "tests/unit/rc410-marketplace-contracts.test.ts (9/9: fee literals 1500->80, 1525->81, 25->51, 24->50, 0->50, 100000000000->2000000050 via BigInt half-up; canonical catalog form order-insensitive; item validation; haversine San Antonio->Austin ~119 km); tests/integration/rc410-marketplace.integration.test.ts (9/9 over HTTP with two real distinct shops: enrollment hosted + self-hosted with cross-site denial; tampered RSA-SHA256 catalog rejected 422 and recorded, valid catalog accepted; listing/update/delist; discovery nearest-first with real distances; real guest purchases through each shop's own seller-owned checkout; hosted fee 0, self-hosted fee exactly 50 + 2% of the persisted order gross; settlement replay mints no second fee; full refund reverses the fee; Earn statement market + business buckets verified; operator takedown removes from discovery and survives catalog resubmission; cross-site takedown 403). Fee seam finding: accrual cannot ride an orders afterChange hook (transaction-scoped settlement/refund reads returned null for every in-flight order, proven by instrumentation) - fees accrue inside finalizeVerifiedOrder and reverse inside persistRefundEffects on the money transactions themselves. Live remote self-hosted catalog submission NOT VERIFIED - no public HTTPS host while the hosting purchase is held; real-money fee collection not built by design (fee is a recorded receivable, no custody).",
+      "journey": "passed",
+      "name": "Marketplace / P2P commerce",
+      "productChange": true,
+      "rc3ExitLevel": "E0",
+      "rc4Status": "IN PROGRESS"
+    }
+  ],
+  "gauntlet": {
+    "build": "not completed locally - OOM-killed at 'Creating an optimized production build ...' on the ~6 GB VM (same ceiling as RC4-07/08/09); CI arbitrates build and browser gate",
+    "formatCheck": "passed",
+    "freshMigrations": "passed",
+    "integration": "160 files: 155 passed, 5 skipped; 910 tests: 896 passed, 14 skipped, 0 failed",
+    "lint": "passed",
+    "seed": "passed",
+    "typecheck": "passed",
+    "unit": "396 files / 3376 tests passed, 0 failed",
+    "upgradeMigrations": "passed"
+  },
+  "pass": "RC4-10",
+  "shelf": [
+    {
+      "evidence": "statementForSite (src/modules/monetization/earn-service.ts) returns a market bucket (per currency: gross market sales, fees accrued/reversed/outstanding, order count, from marketStatementRows) and a business rollup (Business Engine R&D OPS-01: revenue, refunds, disputes, known provider fees, market fees outstanding, affiliate settled, net-before-unknown-costs; operating costs labeled NOT recorded - estimate, never a final margin), rendered as two sections in src/modules/admin/EarnCenter.tsx; verified in tests/integration/rc410-marketplace.integration.test.ts. Not a 90-ledger row - separate tracked commitment alongside the 90; moves no ledger rows.",
+      "name": "Earn Center depth + Business Engine visibility (shelf, not a ledger row)",
+      "productChange": true
+    }
+  ]
+}

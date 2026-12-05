@@ -6,6 +6,7 @@ import { receiptMessageSnapshot } from './payment-operations'
 import { configuredPaymentProvider, PaymentProviderError } from './payment-provider'
 import { reverseDonation } from './donation-ingestion'
 import { reconcileOrderReferral } from './referral-lifecycle'
+import { reverseMarketFeeForOrder } from '../marketplace/service'
 const relationId = (value: any) =>
   typeof value === 'object' && value !== null ? String(value.id ?? '') : String(value ?? '')
 async function persistRefundEffects(
@@ -60,6 +61,12 @@ async function persistRefundEffects(
       },
       overrideAccess: true,
     })
+    // RC4-10 (#52): a full refund reverses the order's Market fee, on
+    // this same transactional handle (see finalizeVerifiedOrder for
+    // why fee effects ride the money transactions, not hooks). A
+    // partial refund leaves the fee accrued: the transaction still
+    // happened, and the fee record says so.
+    if (full) await reverseMarketFeeForOrder(payload, String(order.id), 'Order refunded in full.')
     const intentId = relationId(attempt.paymentIntent)
     const intent = intentId
       ? await payload.findByID({
