@@ -210,6 +210,7 @@ export class TelegramAdapter implements SocialProviderAdapter {
       }
     }
 
+    let sent = false
     try {
       const attachments = variant.attachments
       let res: Response
@@ -228,6 +229,7 @@ export class TelegramAdapter implements SocialProviderAdapter {
           payload.message_thread_id = settings.messageThreadId
         }
 
+        sent = true
         res = await fetch(`${baseUrl}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -253,6 +255,7 @@ export class TelegramAdapter implements SocialProviderAdapter {
           const blob = new Blob([new Uint8Array(resolved.buffer)], { type: resolved.mimeType })
           formData.append(isVideo ? 'video' : 'photo', blob, resolved.fileName)
 
+          sent = true
           res = await fetch(endpoint, {
             method: 'POST',
             body: formData,
@@ -267,6 +270,7 @@ export class TelegramAdapter implements SocialProviderAdapter {
           if (settings.messageThreadId) {
             payload.message_thread_id = settings.messageThreadId
           }
+          sent = true
           res = await fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -283,6 +287,7 @@ export class TelegramAdapter implements SocialProviderAdapter {
             parse_mode: idx === 0 ? parseMode : undefined,
           }))
 
+          sent = true
           res = await fetch(`${baseUrl}/sendMediaGroup`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -309,6 +314,7 @@ export class TelegramAdapter implements SocialProviderAdapter {
           }
 
           formData.append('media', JSON.stringify(mediaManifest))
+          sent = true
           res = await fetch(`${baseUrl}/sendMediaGroup`, {
             method: 'POST',
             body: formData,
@@ -341,11 +347,18 @@ export class TelegramAdapter implements SocialProviderAdapter {
       const chatInfo = primaryResult?.chat
 
       if (!messageId) {
+        // Receipt honesty: Telegram answered ok=true, so the message may
+        // well have been delivered — but without the message_id there is
+        // no receipt to record. This must settle as unknown (never a
+        // known failure), or the queue's no-blind-retry gate would let a
+        // duplicate send through.
         return {
-          status: 'failed',
+          status: 'unknown',
           error: normalizeProviderError({
             kind: 'remote-unknown',
-            message: 'Telegram API returned ok=true but missing message_id.',
+            remoteOutcome: 'unknown',
+            message:
+              'Telegram API returned ok=true but missing message_id, so the message cannot be confirmed. Reconcile before retrying — do not send it again blindly.',
           }),
         }
       }
@@ -374,9 +387,10 @@ export class TelegramAdapter implements SocialProviderAdapter {
     } catch (err: unknown) {
       const msg = sanitizeSocialLog(err instanceof Error ? err.message : String(err))
       return {
-        status: 'failed',
+        status: sent ? 'unknown' : 'failed',
         error: normalizeProviderError({
-          kind: 'transient',
+          kind: sent ? 'remote-unknown' : 'transient',
+          remoteOutcome: sent ? 'unknown' : 'known-failed',
           message: `Telegram dispatch failed: ${msg}`,
         }),
       }

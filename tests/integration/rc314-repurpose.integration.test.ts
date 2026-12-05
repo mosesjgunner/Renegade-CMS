@@ -171,6 +171,46 @@ describe('RC3-14: repurpose staging -> human approval -> draft materialization',
     expect(listed.filter((row) => row.id === staged.id)).toHaveLength(1)
   })
 
+  it('RC4-07: two concurrent approvals create exactly one derivative (claim-first decision)', async () => {
+    const staged = await createRepurposeDraft(payload, {
+      siteId: world.siteA.siteId,
+      actorMemberId: world.siteA.owner.memberId,
+      sourceContentId: sourceId,
+      targetKind: 'social-post',
+    })
+    const decide = () =>
+      decideRepurposeDraft(payload, {
+        siteId: world.siteA.siteId,
+        actorMemberId: world.siteA.owner.memberId,
+        draftId: staged.id,
+        decision: 'approve',
+      })
+    const results = await Promise.allSettled([decide(), decide()])
+    const fulfilled = results.filter((r) => r.status === 'fulfilled')
+    const rejected = results.filter((r) => r.status === 'rejected')
+    expect(fulfilled).toHaveLength(1)
+    expect(rejected).toHaveLength(1)
+    expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({
+      code: 'REPURPOSE_ALREADY_DECIDED',
+    })
+
+    // Exactly one derivative carries this staged draft's provenance —
+    // the pre-RC4-07 ordering (materialize, then record) let both
+    // approvals create one before either saw the other's decision.
+    const derivatives = (await payload.find({
+      collection: 'social-drafts' as never,
+      where: { sourceContent: { equals: sourceId } },
+      limit: 0,
+      pagination: false,
+      depth: 0,
+      overrideAccess: true,
+    } as never)) as any
+    const mine = (derivatives.docs as any[]).filter(
+      (doc) => doc.provenance?.repurposeDraftId === staged.id,
+    )
+    expect(mine).toHaveLength(1)
+  })
+
   it('approval of a newsletter section materializes a draft email message, never a sent one', async () => {
     const staged = await createRepurposeDraft(payload, {
       siteId: world.siteA.siteId,

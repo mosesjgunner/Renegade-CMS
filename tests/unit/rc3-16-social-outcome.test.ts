@@ -53,6 +53,49 @@ describe('RC3-16 durable Bluesky outcome', () => {
     expect(isDeliveryReady(post, delivery)).toBe(false)
   })
 
+  it('persists the adapter-supplied remote ID on an unknown delivery for reconciliation (RC4-07)', async () => {
+    const post = createCanonicalSocialPost({
+      id: 'p2',
+      siteId: 's',
+      publicationId: 'pub',
+      title: 'Title',
+      baseCopy: 'Copy',
+      authorId: 'owner',
+      targetAccounts: [{ accountId: 'a', network: 'bluesky' }],
+    })
+    const variant = post.variants[0]
+    const delivery = createSocialDeliveryRecord(variant)
+    const adapter = {
+      ...socialProviderFor('bluesky'),
+      publish: vi.fn(async () => ({
+        status: 'unknown' as const,
+        remoteId: 'at://did:plc:fixture/app.bsky.feed.post/abc123',
+        error: {
+          kind: 'remote-unknown' as const,
+          message: 'Response lost after the provider accepted the record.',
+          remoteOutcome: 'unknown' as const,
+        },
+      })),
+    }
+    const result = await executeVariantDelivery(
+      post,
+      variant,
+      delivery,
+      adapter,
+      { accountId: 'a', accountHandle: 'fixture', network: 'bluesky', credentials: {} },
+      undefined,
+      { workerId: 'rc407' },
+    )
+    expect(result.status).toBe('unknown')
+    expect(delivery.status).toBe('unknown')
+    // The ID the adapter already held must survive on the delivery
+    // record — without it, read-only reconciliation has nothing to
+    // settle against (the durable tasks.ts executor already persisted
+    // it; the in-memory path dropped it before RC4-07).
+    expect(delivery.remotePostId).toBe('at://did:plc:fixture/app.bsky.feed.post/abc123')
+    expect(isDeliveryReady(post, delivery)).toBe(false)
+  })
+
   it('labels a local fixture receipt from the configured endpoint', async () => {
     vi.stubEnv('SOCIAL_LOCAL_ADAPTER_ORIGINS', 'http://127.0.0.1:3130')
     const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {

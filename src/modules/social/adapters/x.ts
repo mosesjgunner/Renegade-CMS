@@ -268,6 +268,7 @@ export class XAdapter implements SocialProviderAdapter {
       }
     }
 
+    let sent = false
     try {
       this.checkBudgetGuardrail()
 
@@ -312,6 +313,7 @@ export class XAdapter implements SocialProviderAdapter {
       const ssrf = validateOutboundUrl(endpoint)
       if (!ssrf.isValid) throw new Error(`SSRF Blocked: ${ssrf.reason}`)
 
+      sent = true
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -350,7 +352,25 @@ export class XAdapter implements SocialProviderAdapter {
         }
       }
 
-      const data = (await res.json()) as { data: { id: string; text: string } }
+      const data = (await res.json().catch(() => null)) as {
+        data?: { id?: string; text?: string }
+      } | null
+
+      // Receipt honesty: X confirms creation by returning the created
+      // tweet object. Without a real tweet ID in that response there is
+      // no receipt to record — never build a URL from an undefined ID.
+      if (!data?.data?.id) {
+        return {
+          status: 'unknown',
+          error: normalizeProviderError({
+            kind: 'remote-unknown',
+            remoteOutcome: 'unknown',
+            message:
+              'X accepted the request but its response did not include the created tweet ID, so the post cannot be confirmed. Reconcile before retrying — do not post it again blindly.',
+          }),
+        }
+      }
+
       const tweetId = data.data.id
       const remoteUrl = `https://x.com/i/web/status/${tweetId}`
 
@@ -370,9 +390,10 @@ export class XAdapter implements SocialProviderAdapter {
     } catch (e: unknown) {
       const err = e as { message?: string }
       return {
-        status: 'failed',
+        status: sent ? 'unknown' : 'failed',
         error: normalizeProviderError({
-          kind: 'transient',
+          kind: sent ? 'remote-unknown' : 'transient',
+          remoteOutcome: sent ? 'unknown' : 'known-failed',
           message: err.message || 'X post dispatch failed.',
         }),
       }

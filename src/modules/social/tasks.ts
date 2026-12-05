@@ -4,6 +4,7 @@ import { youtubeApprovedSettings } from './adapters/youtube'
 import { createLocalReq, type Payload, type TaskConfig } from 'payload'
 import { withExecutionLock } from '../operations/execution-lock'
 import { transactionPayload } from '../core/transaction-payload'
+import { messagingHalted } from '../core/messaging-halt'
 import { loadConfig } from '../core/config'
 import { mediaStorage } from '../media/storage'
 import { assertMediaIdsPublishable } from '../media/workflow'
@@ -451,6 +452,12 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
         },
       }
       const issues = validateForProvider(approved, provider.capabilities)
+      // RC4-07: the cross-channel kill switch refuses before any
+      // provider call, settled as a validation failure — no post sent.
+      if (messagingHalted())
+        issues.push(
+          'Outbound messaging is halted by the operator kill switch (MESSAGING_HALT); no post was sent.',
+        )
       try {
         await assertMediaIdsPublishable(
           payload,

@@ -5,7 +5,7 @@ import { loadPublicForm } from '@/modules/audience/form-runtime'
 import { submitPublicForm } from '@/modules/audience/service'
 import { publicSiteForHost, samePublicOrigin } from '@/modules/public/site-scope'
 import { audienceDigest } from '@/modules/audience/contracts'
-import { takeAudiencePublicRequest } from '@/modules/audience/public-rate-limit'
+import { audienceClientKey, takeAudiencePublicRequest } from '@/modules/audience/public-rate-limit'
 
 export const dynamic = 'force-dynamic'
 const headers = { 'cache-control': 'private, no-store' }
@@ -62,7 +62,10 @@ export async function POST(request: Request, context: Context) {
     // RC4-01 (review finding Y-5): the bucket was keyed on the constant
     // 'public', so one caller could exhaust a form's whole minute budget
     // for everyone. Key per client, as the subscribe route does.
-    const clientKey = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
+    // RC4-07: the key now comes from audienceClientKey, which only
+    // trusts x-forwarded-for under the installation's declared trusted
+    // proxy posture — the raw first entry is client-spoofable.
+    const clientKey = audienceClientKey(request.headers)
     if (!takeAudiencePublicRequest(clientKey, `form:${siteId}:${formId}`, Date.now(), 120))
       return Response.json(
         { error: 'Try again later.' },
@@ -95,9 +98,7 @@ export async function POST(request: Request, context: Context) {
       schema: definition.snapshot,
       values: body.values as Record<string, unknown>,
       honeypot: String(body.honeypot ?? ''),
-      ipDigest: audienceDigest(
-        `${process.env.PAYLOAD_SECRET}:${siteId}:${request.headers.get('x-forwarded-for') ?? 'unknown'}`,
-      ),
+      ipDigest: audienceDigest(`${process.env.PAYLOAD_SECRET}:${siteId}:${clientKey}`),
       idempotencyKey: body.idempotencyKey,
     })
     if (result.errors) return Response.json({ errors: result.errors }, { status: 422, headers })

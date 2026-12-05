@@ -34,6 +34,13 @@ describe('RC-04 Public Subscription Journey & Audience System Integration', () =
     process.env.EMAIL_MODE = 'development'
     process.env.TELECOM_MODE = 'emulator'
     process.env.EMAIL_FROM = 'newsletter@renegadeparty.org'
+    // RC4-07: this journey drives the public routes with per-scenario
+    // x-forwarded-for values, which the rate limiter only trusts when
+    // the installation declares a trusted proxy posture (the limiter
+    // key derivation is audienceClientKey; in direct mode the header
+    // is spoofable and every caller shares one bucket).
+    process.env.PROXY_MODE = 'trusted'
+    process.env.TRUSTED_PROXY_HOPS = '1'
 
     payload = await getPayload({ config })
     demo = await ensureRenegadePartyDemo(payload)

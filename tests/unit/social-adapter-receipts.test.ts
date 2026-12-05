@@ -4,6 +4,9 @@ import { FacebookAdapter } from '@/modules/social/adapters/facebook'
 import { InstagramAdapter } from '@/modules/social/adapters/instagram'
 import { ThreadsAdapter } from '@/modules/social/adapters/threads'
 import { LinkedInAdapter } from '@/modules/social/adapters/linkedin'
+import { PinterestAdapter } from '@/modules/social/adapters/pinterest'
+import { TelegramAdapter } from '@/modules/social/adapters/telegram'
+import { XAdapter } from '@/modules/social/adapters/x'
 import type { AuthContext, MediaResolver, SocialVariant } from '@/modules/social/contracts'
 
 /**
@@ -13,6 +16,12 @@ import type { AuthContext, MediaResolver, SocialVariant } from '@/modules/social
  * identifiers the platform actually returned; a receipt URL only from
  * a real platform ID / permalink, never constructed or invented; an
  * unconfirmable outcome is 'unknown', never 'published'.
+ *
+ * RC4-07 extends the same discipline to the three adapters the RC4-07
+ * audit found still short of it (Pinterest, X, Telegram): a missing-ID
+ * 2xx is 'unknown', and a network failure after the creating call was
+ * sent is 'unknown' with remoteOutcome 'unknown' — never a blindly
+ * retryable known failure.
  */
 
 const originalFetch = globalThis.fetch
@@ -391,6 +400,157 @@ describe('LinkedInAdapter URN presence guard (SUSPECT fix)', () => {
     if (result.status === 'published') {
       expect(result.remoteId).toBe('urn:li:share:123456')
       expect(result.remoteUrl).toContain('urn%3Ali%3Ashare%3A123456')
+    }
+  })
+})
+
+describe('PinterestAdapter receipt honesty (RC4-07 fix)', () => {
+  const adapter = new PinterestAdapter()
+  const auth: AuthContext = {
+    accountId: 'acc-pin',
+    accountHandle: 'Renegade Pins',
+    network: 'pinterest',
+    credentials: { accessToken: 'pinterest-oauth-token', boardId: 'board-123' },
+  }
+  const variant = makeVariant({
+    network: 'pinterest',
+    attachments: [{ mediaAssetId: 'img-pin', role: 'image' }],
+  })
+
+  it('returns unknown — never a pin/undefined URL — when the 2xx body has no pin ID', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      headers: new Headers(),
+      json: async () => ({ title: 'A pin with no id' }),
+    } as unknown as Response)
+
+    const result = await adapter.publish(variant, auth, mockMediaResolver)
+    expect(result.status).toBe('unknown')
+    if (result.status === 'unknown') {
+      expect(result.error.kind).toBe('remote-unknown')
+      expect(result.error.remoteOutcome).toBe('unknown')
+    }
+    expect(JSON.stringify(result)).not.toContain('pin/undefined')
+  })
+
+  it('settles unknown when the network fails after the create call was sent', async () => {
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('socket hang up'))
+
+    const result = await adapter.publish(variant, auth, mockMediaResolver)
+    expect(result.status).toBe('unknown')
+    if (result.status === 'unknown') {
+      expect(result.error.remoteOutcome).toBe('unknown')
+    }
+  })
+
+  it('still publishes with the real pin ID and its canonical URL', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      headers: new Headers(),
+      json: async () => ({ id: '987654321', title: 'Real pin' }),
+    } as unknown as Response)
+
+    const result = await adapter.publish(variant, auth, mockMediaResolver)
+    expect(result.status).toBe('published')
+    if (result.status === 'published') {
+      expect(result.remoteId).toBe('987654321')
+      expect(result.remoteUrl).toBe('https://www.pinterest.com/pin/987654321/')
+      expect(result.receipt?.remotePostId).toBe('987654321')
+    }
+  })
+})
+
+describe('XAdapter receipt honesty (RC4-07 fix)', () => {
+  const adapter = new XAdapter()
+  const auth: AuthContext = {
+    accountId: 'acc-x',
+    accountHandle: '@renegade',
+    network: 'x',
+    credentials: { accessToken: 'x-oauth-token' },
+  }
+  const variant = makeVariant({ network: 'x' })
+
+  it('returns unknown — never a crash or an invented ID — when the 2xx body has no tweet ID', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: async () => ({ data: {} }),
+    } as unknown as Response)
+
+    const result = await adapter.publish(variant, auth)
+    expect(result.status).toBe('unknown')
+    if (result.status === 'unknown') {
+      expect(result.error.kind).toBe('remote-unknown')
+      expect(result.error.remoteOutcome).toBe('unknown')
+    }
+    expect(JSON.stringify(result)).not.toContain('web/status/undefined')
+  })
+
+  it('settles unknown when the network fails after the tweet POST was sent', async () => {
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('connection reset'))
+
+    const result = await adapter.publish(variant, auth)
+    expect(result.status).toBe('unknown')
+    if (result.status === 'unknown') {
+      expect(result.error.remoteOutcome).toBe('unknown')
+    }
+  })
+
+  it('still publishes with the real tweet ID and its canonical URL', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: async () => ({ data: { id: '1720000000000000000', text: 'hi' } }),
+    } as unknown as Response)
+
+    const result = await adapter.publish(variant, auth)
+    expect(result.status).toBe('published')
+    if (result.status === 'published') {
+      expect(result.remoteId).toBe('1720000000000000000')
+      expect(result.remoteUrl).toBe('https://x.com/i/web/status/1720000000000000000')
+    }
+  })
+})
+
+describe('TelegramAdapter receipt honesty (RC4-07 fix)', () => {
+  const adapter = new TelegramAdapter()
+  const auth: AuthContext = {
+    accountId: 'acc-tg',
+    accountHandle: '@renegade_bot',
+    network: 'telegram',
+    credentials: { botToken: '123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11' },
+  }
+  const variant = makeVariant({
+    network: 'telegram',
+    platformSettings: { chatId: '@renegade_broadcast' },
+  })
+
+  it('settles unknown — not a blindly retryable failure — when ok=true lacks a message_id', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, result: { chat: { id: -1001 } } }),
+    } as unknown as Response)
+
+    const result = await adapter.publish(variant, auth)
+    expect(result.status).toBe('unknown')
+    if (result.status === 'unknown') {
+      expect(result.error.kind).toBe('remote-unknown')
+      expect(result.error.remoteOutcome).toBe('unknown')
+    }
+  })
+
+  it('settles unknown when the network fails after the send call was made', async () => {
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('socket hang up'))
+
+    const result = await adapter.publish(variant, auth)
+    expect(result.status).toBe('unknown')
+    if (result.status === 'unknown') {
+      expect(result.error.remoteOutcome).toBe('unknown')
     }
   })
 })

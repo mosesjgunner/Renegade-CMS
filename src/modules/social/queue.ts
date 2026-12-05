@@ -265,10 +265,23 @@ export async function executeVariantDelivery(
       delivery.status = 'unknown'
       variant.status = 'unknown'
       delivery.nextRetryAt = undefined
+      // Persist the provider object ID the adapter already holds (the
+      // AdapterResult.unknown contract) so read-only reconciliation can
+      // settle this delivery from provider truth — the durable executor
+      // in tasks.ts does the same; dropping it here would strand the
+      // delivery with nothing to reconcile against.
+      const unknownRemoteId =
+        publishResult.status === 'unknown' ? publishResult.remoteId : undefined
+      if (unknownRemoteId) {
+        delivery.remotePostId = unknownRemoteId
+      }
       delivery.executionAudit.push({
         action: 'delivery.unknown',
         timestamp: new Date().toISOString(),
-        details: { error: errorMessage },
+        details: {
+          error: errorMessage,
+          ...(unknownRemoteId ? { remotePostId: unknownRemoteId } : {}),
+        },
       })
       post.status = evaluateCanonicalPostStatus(post)
       return {
