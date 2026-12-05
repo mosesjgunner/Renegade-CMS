@@ -167,6 +167,11 @@ function addOccurrence(start: Date, timeZone: string, recurrence: EventRecurrenc
   )
 }
 
+function wallClockTimestamp(date: Date, timeZone: string) {
+  const { year, month, day, hour, minute, second } = zonedParts(date, timeZone)
+  return Date.UTC(year, month - 1, day, hour, minute, second)
+}
+
 /** Expansion is deliberately bounded: at most 250 occurrences and a 366-day requested range. */
 export function expandEvent(
   event: EventRecord,
@@ -180,7 +185,13 @@ export function expandEvent(
   )
     throw new Error(`Event expansion range may not exceed ${MAX_EVENT_EXPANSION_DAYS} days.`)
   const base = new Date(event.startsAt)
-  const duration = event.endsAt ? new Date(event.endsAt).getTime() - base.getTime() : undefined
+  const baseEnd = event.endsAt ? new Date(event.endsAt) : null
+  const duration = baseEnd ? baseEnd.getTime() - base.getTime() : null
+  // All-day ends are local calendar boundaries, not a fixed elapsed hour count.
+  const wallDuration =
+    event.allDay && baseEnd
+      ? wallClockTimestamp(baseEnd, event.timeZone) - wallClockTimestamp(base, event.timeZone)
+      : null
   const recurrence = event.recurrence
   const count = recurrence
     ? Math.min(recurrence.count ?? MAX_EVENT_OCCURRENCES, MAX_EVENT_OCCURRENCES)
@@ -192,7 +203,10 @@ export function expandEvent(
     index < count * (recurrence?.frequency === 'monthly' ? 12 : 1) && generated < count;
     index++
   ) {
-    const start = recurrence ? addOccurrence(base, event.timeZone, recurrence, index) : base
+    // Preserve the stored instant for occurrence zero, including which side
+    // of an ambiguous DST overlap the organizer chose.
+    const start =
+      recurrence && index > 0 ? addOccurrence(base, event.timeZone, recurrence, index) : base
     if (!start) continue
     generated += 1
     if (recurrence?.until && start > new Date(recurrence.until)) break
@@ -211,12 +225,21 @@ export function expandEvent(
       recurrence: event.recurrence,
     }
     const occurrenceStart = override?.startsAt ? new Date(override.startsAt) : start
-    const occurrenceEnd =
-      override?.endsAt !== undefined
-        ? override.endsAt
-        : duration == null
-          ? null
-          : new Date(occurrenceStart.getTime() + duration).toISOString()
+    let occurrenceEnd = override?.endsAt ?? null
+    if (override?.endsAt === undefined && duration != null) {
+      if (edited.allDay && wallDuration != null && baseEnd) {
+        if (occurrenceStart.getTime() === base.getTime() && edited.timeZone === event.timeZone) {
+          occurrenceEnd = baseEnd.toISOString()
+        } else {
+          const wallEnd = new Date(
+            wallClockTimestamp(occurrenceStart, edited.timeZone) + wallDuration,
+          )
+          occurrenceEnd = resolveWallTime(zonedParts(wallEnd, 'UTC'), edited.timeZone).toISOString()
+        }
+      } else {
+        occurrenceEnd = new Date(occurrenceStart.getTime() + duration).toISOString()
+      }
+    }
     assertEvent({ ...edited, startsAt: occurrenceStart.toISOString(), endsAt: occurrenceEnd })
     if (occurrenceStart < rangeStart || occurrenceStart > rangeEnd) continue
     output.push({
