@@ -1,3 +1,4 @@
+import { optionalPublicExportTasks } from './modules/provenance/ipfs/task'
 import { configureEditorialLocks } from './modules/editorial/document-locks'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor, RelationshipFeature } from '@payloadcms/richtext-lexical'
@@ -123,7 +124,7 @@ export default buildConfig({
       },
     }),
     processingOrder: 'createdAt',
-    tasks: domainRegistrations.tasks,
+    tasks: [...domainRegistrations.tasks, ...optionalPublicExportTasks()],
   },
   onInit: async (payload) => {
     configureEditorialLocks(payload)

@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { WalletLinkSettings } from '@/modules/identity/WalletLinkSettings'
 import { createMemberPasskey } from '@/modules/identity/member-passkey-browser'
 import { MemberRelationshipList } from '@/modules/community/MemberRelationshipList'
 import { NotificationPreferences } from '@/modules/community/NotificationPreferences'
@@ -494,6 +495,8 @@ export default function MemberSettingsPage() {
           Save profile
         </button>
       </form>
+      <WalletLinkSettings csrf={csrfHeader} />
+
       <section className="mt-8">
         <h2 className="text-xl font-semibold">Passkeys</h2>
         <p className="mt-2">

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { PublicReleaseActions } from './PublicReleaseActions'
 import styles from './RevisionHistory.module.css'
 
 type Revision = {
@@ -91,6 +92,7 @@ export default function RevisionHistory({ contentId }: { contentId: string }) {
           {message}
         </p>
       )}
+      {history?.contentType === 'article' && <PublicReleaseActions contentId={contentId} />}
       {!history && !error && <p>Loading saved revisions…</p>}
       {history?.revisions.length === 0 && <p>No saved body revisions are available.</p>}
       {history && history.revisions.length > 0 && (
