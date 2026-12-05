@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-const mocks = vi.hoisted(() => ({ payload: {}, schedule: vi.fn(), allowed: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  payload: {},
+  schedule: vi.fn(),
+  allowed: vi.fn(),
+  move: vi.fn(),
+}))
 vi.mock('payload', () => ({
   getPayload: async () => mocks.payload,
   createLocalReq: async (_input: unknown, payload: unknown) => ({ payload }),
@@ -12,10 +17,14 @@ vi.mock('@/modules/editorial/persistence', () => ({
   scheduleEditorialPublication: mocks.schedule,
   cancelScheduledPublication: vi.fn(),
 }))
+vi.mock('@/modules/calendar/move-publish-job', () => ({
+  moveQueuedArticleSchedule: mocks.move,
+  CalendarMoveConflict: class extends Error {},
+}))
 import { NextRequest } from 'next/server'
 import { POST } from '@/app/(frontend)/api/admin/calendar/schedule/route'
 
-const request = () =>
+const request = (overrides = {}) =>
   new NextRequest('https://local.test/api/admin/calendar/schedule', {
     method: 'POST',
     body: JSON.stringify({
@@ -25,6 +34,7 @@ const request = () =>
       startsAt: '2030-01-01T12:00:00',
       timeZone: 'UTC',
       expectedSequence: 1,
+      ...overrides,
     }),
     headers: { 'content-type': 'application/json' },
   })
@@ -66,6 +76,34 @@ describe('calendar canonical approval boundary', () => {
     )
     expect((mocks.payload as any).db.commitTransaction).toHaveBeenCalledWith('transaction-1')
   })
+  it('moves an existing calendar job instead of trying to schedule an already scheduled article', async () => {
+    ;(mocks.payload as any).findByID.mockResolvedValue({
+      id: 'article',
+      site: 'site',
+      lifecycle: 'scheduled',
+      currentRevisionSequence: 4,
+    })
+    const response = await POST(
+      request({
+        action: 'reschedule',
+        scheduleId: 'calendar-job',
+        expectedStartsAt: '2029-11-01T00:00:00.000Z',
+        expectedSequence: 4,
+      }),
+    )
+    expect(response.status).toBe(200)
+    expect(mocks.move).toHaveBeenCalledWith(
+      mocks.payload,
+      expect.objectContaining({
+        articleId: 'article',
+        scheduleId: 'calendar-job',
+        expectedStartsAt: '2029-11-01T00:00:00.000Z',
+        startsAt: '2030-01-01T12:00:00.000Z',
+      }),
+    )
+    expect(mocks.schedule).not.toHaveBeenCalled()
+  })
+
   it('rejects a canonical draft even if a legacy status says approved', async () => {
     ;(mocks.payload as any).findByID.mockResolvedValue({
       id: 'article',

@@ -64,7 +64,10 @@ export const scheduledContentProvider: CalendarSourceProvider = {
       sort: 'scheduledFor',
     })
     return jobs.map((job): CalendarProjection => {
-      const content = (job.article as Doc | undefined)?.content as Doc | undefined
+      const article = job.article as Doc | undefined
+      const content = article?.content as Doc | undefined
+      const articleId = id(job.article)
+      const revisionSequence = article?.currentRevisionSequence
       return {
         id: `scheduled-publish-job:${job.id}`,
         sourceType: 'content',
@@ -77,7 +80,15 @@ export const scheduledContentProvider: CalendarSourceProvider = {
         startsAt: job.scheduledFor ? String(job.scheduledFor) : null,
         timeZone: String(job.timeZone ?? 'UTC'),
         status: String(job.status),
-        editHref: `/admin/collections/scheduled-publish-jobs/${job.id}`,
+        editHref: articleId
+          ? `/admin/collections/article-family-content/${articleId}`
+          : `/admin/collections/scheduled-publish-jobs/${job.id}`,
+        ...(job.status === 'queued' &&
+        articleId &&
+        typeof revisionSequence === 'number' &&
+        Number.isInteger(revisionSequence)
+          ? { articleSchedule: { articleId, revisionSequence } }
+          : {}),
       }
     })
   },

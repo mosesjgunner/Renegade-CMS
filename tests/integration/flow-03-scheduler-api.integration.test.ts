@@ -18,6 +18,8 @@ import {
   sanitizeErrorLog,
 } from '../../src/modules/editorial/scheduler'
 
+import { moveQueuedArticleSchedule } from '../../src/modules/calendar/move-publish-job'
+import type { User } from '../../src/payload-types'
 import { generateICalendarFeed } from '../../src/app/(frontend)/api/calendar/export/route'
 
 type Doc = Record<string, any>
@@ -206,6 +208,98 @@ describe('FLOW-03 Scheduling & Calendar Integration Suite', () => {
       'Error: DB authentication failed for postgres://postgres:super_secret_pw@127.0.0.1:5432/cms'
     const sanitized = sanitizeErrorLog(rawError)
     expect(sanitized).not.toContain('super_secret_pw')
+  })
+
+  it('moves the actual queued article, defers the old slot, and publishes at the new slot', async () => {
+    expect(hasDb).toBe(true)
+    const slug = `flow03-move-${randomUUID().slice(0, 8)}`
+    const author = { id: authorDoc.id, role: 'author' as const }
+    const { article } = await createEditorialArticle(payload, {
+      siteId: site.id,
+      publicationId: publication.id,
+      title: 'Calendar move test',
+      slug,
+      canonicalPath: `/articles/${slug}`,
+      summary: 'Publication move test.',
+      authorIds: [authorDoc.id],
+      actor: author,
+      sourceMarkdown: '# Calendar move test\n\nThe approved article.',
+    })
+    const articleId = String(article.id)
+    await requestEditorialReview(payload, { articleId, actor: author })
+    await decideEditorialReview(payload, {
+      articleId,
+      actor: { id: 'flow03-editor', role: 'editor' },
+      approved: 'approved',
+      comment: 'Calendar move fixture',
+    })
+    const oldTime = new Date(Date.now() + 3_600_000).toISOString()
+    const newTime = new Date(Date.now() + 7_200_000).toISOString()
+    await scheduleEditorialPublication(payload, {
+      articleId,
+      scheduledFor: oldTime,
+      timeZone: 'UTC',
+      actor: { id: 'flow03-publisher', role: 'publisher' },
+      idempotencyKey: slug,
+    })
+    const schedule = await findOne(payload, 'scheduled-publish-jobs', {
+      article: { equals: articleId },
+    })
+    const actorRecord = await findOne(payload, 'users', { email: { equals: 'river@example.test' } })
+    const input = {
+      user: { ...actorRecord, role: 'owner' } as User,
+      scheduleId: String(schedule.id),
+      articleId,
+      expectedStartsAt: oldTime,
+      startsAt: newTime,
+      timeZone: 'UTC',
+    }
+    await moveQueuedArticleSchedule(payload, input)
+    await expect(moveQueuedArticleSchedule(payload, input)).rejects.toThrow('Refresh the calendar')
+    const moved = await payload.findByID({
+      collection: 'scheduled-publish-jobs',
+      id: schedule.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(moved).toMatchObject({ scheduledFor: newTime, status: 'queued', idempotencyKey: slug })
+    expect(idOf(moved.revision)).toBe(idOf(schedule.revision))
+    const job = await payload.findByID({
+      collection: 'payload-jobs',
+      id: idOf(schedule.job),
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(job.waitUntil).toBe(newTime)
+    expect(
+      (
+        await payload.count({
+          collection: 'scheduled-publish-jobs',
+          where: { article: { equals: articleId } },
+          overrideAccess: true,
+        })
+      ).totalDocs,
+    ).toBe(1)
+    expect(
+      await findOne(payload, 'calendar-entry-audits', {
+        and: [{ article: { equals: articleId } }, { action: { equals: 'calendar.rescheduled' } }],
+      }),
+    ).toMatchObject({ before: { scheduledFor: oldTime }, after: { scheduledFor: newTime } })
+
+    const oldSlot = await executeScheduledPublishJob(payload, schedule.id, {
+      workerId: slug,
+      now: oldTime,
+    })
+    expect(oldSlot).toMatchObject({ success: false, published: false })
+    expect((await loadBundleByArticleId(payload, articleId)).article.lifecycle).toBe('scheduled')
+    const newSlot = await executeScheduledPublishJob(payload, schedule.id, {
+      workerId: slug,
+      now: newTime,
+    })
+    expect(newSlot).toMatchObject({ success: true, published: true })
+    expect(
+      idOf((await loadBundleByArticleId(payload, articleId)).article.latestPublishedRevision),
+    ).toBe(idOf(schedule.revision))
   })
 
   it('5. Generates valid RFC 5545 iCalendar (.ics) feed output', () => {

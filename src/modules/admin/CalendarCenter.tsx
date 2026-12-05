@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
+import Link from 'next/link'
 import type { CalendarProjection } from '@/modules/calendar/contracts'
 
 export type CalendarFilterState = {
@@ -25,7 +26,27 @@ export type RescheduleModalTarget = {
   timeZone: string
 }
 
-export function CalendarCenter({ initialEntries = [] }: { initialEntries?: CalendarProjection[] }) {
+function scheduleLocalInput(iso: string, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(iso))
+  const fields = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+  return `${fields.year}-${fields.month}-${fields.day}T${fields.hour}:${fields.minute}`
+}
+
+export function CalendarCenter({
+  initialEntries = [],
+  canRescheduleArticles = false,
+}: {
+  initialEntries?: CalendarProjection[]
+  canRescheduleArticles?: boolean
+}) {
   const [entries, setEntries] = useState<CalendarProjection[]>(initialEntries)
   const [view, setView] = useState<'Month' | 'Week' | 'List'>('Month')
   const [filter, setFilter] = useState<CalendarFilterState>({
@@ -116,6 +137,7 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
     localDateTime: string,
     timeZone: string,
   ) => {
+    if (!canRescheduleArticles || !item.articleSchedule || !item.startsAt) return
     setIsSubmitting(true)
     setStatusMessage(null)
     setErrorMessage(null)
@@ -126,11 +148,13 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'reschedule',
-          sourceId: item.sourceId,
-          sourceType: item.sourceType === 'content-release' ? 'release' : 'article',
+          sourceId: item.articleSchedule.articleId,
+          sourceType: 'article',
+          scheduleId: item.sourceId,
+          expectedStartsAt: item.startsAt,
           startsAt: localDateTime,
           timeZone,
-          expectedSequence: 1, // optimistic concurrency protection
+          expectedSequence: item.articleSchedule.revisionSequence,
         }),
       })
 
@@ -138,7 +162,7 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
       if (!res.ok) {
         if (res.status === 409) {
           throw new Error(
-            `Optimistic Concurrency Conflict: ${json.message || 'Item was updated by another user.'}`,
+            `Optimistic Concurrency Conflict: ${json.error || json.message || 'Item was updated by another user.'}`,
           )
         }
         throw new Error(json.error || json.message || 'Reschedule failed')
@@ -163,7 +187,8 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
 
   // Handle Drag Start & Drop
   const handleDragStart = (e: React.DragEvent, item: CalendarProjection) => {
-    e.dataTransfer.setData('text/plain', JSON.stringify(item))
+    if (canRescheduleArticles && item.articleSchedule)
+      e.dataTransfer.setData('text/plain', JSON.stringify(item))
   }
 
   const handleDropOnDate = (e: React.DragEvent, dateStr: string) => {
@@ -171,10 +196,13 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
     const itemDataStr = e.dataTransfer.getData('text/plain')
     if (!itemDataStr) return
     try {
-      const item = JSON.parse(itemDataStr) as CalendarProjection
+      const { id } = JSON.parse(itemDataStr) as { id?: string }
+      const item = entries.find((entry) => entry.id === id)
+      if (!canRescheduleArticles || !item?.articleSchedule || !item.startsAt) return
+      const localTime = scheduleLocalInput(item.startsAt, filter.timeZone).slice(11)
       setDragConfirm({
         item,
-        targetDate: `${dateStr}T14:00:00`,
+        targetDate: `${dateStr}T${localTime}`,
         timeZone: filter.timeZone,
       })
     } catch {
@@ -304,7 +332,7 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
               {filteredEntries.map((item) => (
                 <div
                   key={item.id}
-                  draggable
+                  draggable={Boolean(canRescheduleArticles && item.articleSchedule)}
                   onDragStart={(e) => handleDragStart(e, item)}
                   className="p-4 flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-stone-900 hover:bg-stone-50 transition"
                 >
@@ -328,21 +356,24 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
                     <span className="px-2 py-1 text-xs font-semibold rounded capitalize bg-blue-50 text-blue-800">
                       {item.status}
                     </span>
-                    {/* Accessible Non-Drag Reschedule Alternative */}
-                    <button
-                      onClick={() =>
-                        setRescheduleModal({
-                          item,
-                          newLocalDateTime: item.startsAt
-                            ? item.startsAt.slice(0, 16)
-                            : '2026-09-20T14:00',
-                          timeZone: filter.timeZone,
-                        })
-                      }
-                      className="px-3 py-1 text-xs font-medium rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100"
-                    >
-                      Reschedule
-                    </button>
+                    {canRescheduleArticles && item.articleSchedule && item.startsAt ? (
+                      <button
+                        onClick={() =>
+                          setRescheduleModal({
+                            item,
+                            newLocalDateTime: scheduleLocalInput(item.startsAt!, filter.timeZone),
+                            timeZone: filter.timeZone,
+                          })
+                        }
+                        className="px-3 py-1 text-xs font-medium rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100"
+                      >
+                        Reschedule
+                      </button>
+                    ) : (
+                      <Link className="text-xs underline" href={item.editHref}>
+                        Open source
+                      </Link>
+                    )}
                   </div>
                 </div>
               ))}
@@ -420,19 +451,33 @@ export function CalendarCenter({ initialEntries = [] }: { initialEntries?: Calen
                   {dayItems.map((item) => (
                     <div
                       key={item.id}
-                      draggable
+                      draggable={Boolean(canRescheduleArticles && item.articleSchedule)}
                       onDragStart={(e) => handleDragStart(e, item)}
-                      onClick={() =>
-                        setRescheduleModal({
-                          item,
-                          newLocalDateTime: `${dateStr}T14:00`,
-                          timeZone: filter.timeZone,
-                        })
+                      onClick={
+                        canRescheduleArticles && item.articleSchedule && item.startsAt
+                          ? () =>
+                              setRescheduleModal({
+                                item,
+                                newLocalDateTime: scheduleLocalInput(
+                                  item.startsAt!,
+                                  filter.timeZone,
+                                ),
+                                timeZone: filter.timeZone,
+                              })
+                          : undefined
                       }
-                      className="p-2 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 cursor-grab active:cursor-grabbing hover:border-stone-400 transition"
+                      className={`p-2 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:border-stone-400 transition ${
+                        canRescheduleArticles && item.articleSchedule
+                          ? 'cursor-grab active:cursor-grabbing'
+                          : ''
+                      }`}
                     >
                       <div className="font-semibold text-stone-800 dark:text-stone-200 truncate">
-                        {item.title}
+                        {canRescheduleArticles && item.articleSchedule ? (
+                          item.title
+                        ) : (
+                          <Link href={item.editHref}>{item.title}</Link>
+                        )}
                       </div>
                       <div className="text-[10px] text-stone-400 truncate">
                         {item.sourceType} • {item.status}
