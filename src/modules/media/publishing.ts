@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { safeFetch } from '../core/external-boundary'
 import type { Lookup } from '../core/external-boundary'
 import { canRenderPublic } from '../public/contracts'
+import { decodeEntities } from '../podcast-studio/feed-validate'
 import {
   assertTranscriptSegments,
   externalIdentityKey,
@@ -333,7 +334,13 @@ export function parseRssEpisodes(source: string) {
       title: text(item, 'title') ?? 'Untitled episode',
       description: text(item, 'description') ?? '',
       publishedAt: text(item, 'pubDate') ?? new Date(0).toUTCString(),
-      enclosureUrl: a.url,
+      // Keep raw fallback identity stable for existing imports, but use
+      // the decoded URL for downloads and playback. Decode exactly once.
+      originalEnclosureUrl: a.url,
+      enclosureUrl: a.url.replace(
+        /&(?:amp|lt|gt|quot|apos|#[0-9]+|#[xX][0-9a-fA-F]+);/g,
+        decodeEntities,
+      ),
       enclosureBytes: Number(a.length),
       enclosureMimeType: a.type,
       checksum: createHash('sha256').update(item).digest('hex'),
@@ -448,8 +455,24 @@ export async function importPodcastFeed(
         })
         updated++
         if (input.migrateRemoteMedia) migrationTargets.push(id(found.docs[0]))
-      } else if (input.migrateRemoteMedia && found.docs[0].mediaMigrationState !== 'done') {
-        migrationTargets.push(id(found.docs[0]))
+      } else {
+        // Legacy imports may have stored the XML-escaped URL verbatim.
+        // Repair only that field, without changing publication or identity.
+        if (
+          item.originalEnclosureUrl !== item.enclosureUrl &&
+          found.docs[0].externalUrl === item.originalEnclosureUrl
+        ) {
+          await store.update({
+            collection: 'podcast-episodes',
+            id: found.docs[0].id,
+            data: { externalUrl: item.enclosureUrl },
+            overrideAccess: true,
+            context: { [PODCAST_IMPORT_WRITE_CONTEXT]: true },
+          })
+          updated++
+        }
+        if (input.migrateRemoteMedia && found.docs[0].mediaMigrationState !== 'done')
+          migrationTargets.push(id(found.docs[0]))
       }
     } else {
       const episode = await store.create({
