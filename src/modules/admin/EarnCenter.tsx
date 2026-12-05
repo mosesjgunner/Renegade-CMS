@@ -26,6 +26,22 @@ type EarnData = {
     affiliate: Array<{ currency: string; settledAmountMinor: string; eligibleAmountMinor: string }>
     external: StatementBucket[]
     notes: string[]
+    market?: Array<{
+      currency: string
+      grossMarketSalesMinor: string
+      feesAccruedMinor: string
+      feesReversedMinor: string
+      feesOutstandingMinor: string
+      orderCount: number
+    }>
+    business?: Array<{
+      currency: string
+      revenueMinor: string
+      refundsMinor: string
+      marketFeesOutstandingMinor: string
+      netBeforeUnknownCostsMinor: string
+    }>
+    businessNotes?: string[]
   }
 }
 
@@ -214,6 +230,40 @@ export function EarnCenter() {
               </p>
             ))}
             {data.statement.notes.map((note) => (
+              <p key={note}>
+                <em>{note}</em>
+              </p>
+            ))}
+          </section>
+          <section>
+            <h2>Sold through the Market</h2>
+            {(data.statement.market ?? []).length === 0 ? (
+              <p>
+                No Market sales yet. Hosted shops list free; self-hosted submissions pay $0.50 + 2%
+                per transaction, recorded here as an itemized receivable — the Market never
+                withholds it from a payment.
+              </p>
+            ) : null}
+            {(data.statement.market ?? []).map((bucket) => (
+              <p key={bucket.currency}>
+                {bucket.currency}: gross Market sales {bucket.grossMarketSalesMinor} minor units
+                across {bucket.orderCount} order(s); Market fees charged {bucket.feesAccruedMinor},
+                reversed {bucket.feesReversedMinor}, outstanding {bucket.feesOutstandingMinor} minor
+                units.
+              </p>
+            ))}
+          </section>
+          <section>
+            <h2>Business rollup</h2>
+            {(data.statement.business ?? []).length === 0 ? <p>No business activity yet.</p> : null}
+            {(data.statement.business ?? []).map((bucket) => (
+              <p key={bucket.currency}>
+                {bucket.currency}: revenue {bucket.revenueMinor}, refunds {bucket.refundsMinor},
+                Market fees outstanding {bucket.marketFeesOutstandingMinor} — net before unknown
+                costs {bucket.netBeforeUnknownCostsMinor} minor units.
+              </p>
+            ))}
+            {(data.statement.businessNotes ?? []).map((note) => (
               <p key={note}>
                 <em>{note}</em>
               </p>

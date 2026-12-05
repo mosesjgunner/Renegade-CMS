@@ -1064,6 +1064,11 @@ export const migrations = [
     down: rc409PodTracking.down,
     name: '20261205_140000_rc409_pod_tracking',
   },
+  {
+    up: rc410Marketplace.up,
+    down: rc410Marketplace.down,
+    name: '20261205_150000_rc410_marketplace',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1097,3 +1102,4 @@ import * as rc406EventRsvps from './20261204_130000_rc406_event_rsvps'
 import * as rc406MediaFolders from './20261204_140000_rc406_media_folders'
 import * as rc408AiEnforcement from './20261205_120000_rc408_ai_enforcement'
 import * as rc409PodTracking from './20261205_140000_rc409_pod_tracking'
+import * as rc410Marketplace from './20261205_150000_rc410_marketplace'
