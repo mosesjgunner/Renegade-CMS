@@ -1,0 +1,85 @@
+{
+  "areas": [
+    {
+      "area": 25,
+      "evidence": "tests/integration/rc314-campaign-release.integration.test.ts (coordinated release incl. distribution + newsletter legs); tests/unit/flow-04-coordinated-releases.test.ts; campaign funnel projection + unified calendar in aud-08 gate test 9; named limits: campaigns collection is unwired schema, no single cross-channel campaign entity, several command-center health inputs hard-coded in the route",
+      "journey": "partial",
+      "name": "Campaign orchestration",
+      "productChange": false,
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 26,
+      "evidence": "tests/unit/social-adapter-receipts.test.ts (RC4-07: Pinterest/X/Telegram sent-flag + missing-ID honesty, 23 tests); tests/unit/social-tiktok-receipt.test.ts (SUCCESS-without-post-ID settles unknown with task ID persisted; post-acceptance throw settles unknown); adapter audit of all 12 in RESULT.md; live delivery NOT VERIFIED \u2014 six networks manual-handoff pending per-platform app scopes/approvals; YouTube real path verified by audit (published only on processed, read-only reconcile, double env gate)",
+      "journey": "partial",
+      "name": "Social Media Studio",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 27,
+      "evidence": "tests/unit/dist-06-distribution.test.ts (queue lifecycle, retries, dedupe, reconciliation, approval gates); tests/integration/audience-dispatch-concurrency.integration.test.ts; tests/unit/rc3-16-social-outcome.test.ts (RC4-07: in-memory queue unknown branch now persists the adapter remoteId for reconciliation); evergreen recurrence in social tasks (idempotency-keyed next occurrence, variant approval hash)",
+      "journey": "passed",
+      "name": "Social queue & evergreen publishing",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 28,
+      "evidence": "tests/integration/rc314-repurpose.integration.test.ts (staging provenance, draft-only materialization, staff gates; RC4-07: concurrent-approval race test \u2014 claim-first decision, exactly one derivative); tests/unit/rc3-14-repurpose.test.ts; podcast promotion idempotency in tests/integration/pod18-promotion.integration.test.ts",
+      "journey": "passed",
+      "name": "Content repurposing engine",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 29,
+      "evidence": "tests/integration/aud-08-audience-pass-gate.integration.test.ts tests 3/5/6 (double opt-in, segment + snapshot, local-SMTP delivery, dedupe, late-unsubscribe suppression, bounce/complaint suppression); tests/integration/aud-public-subscription-journey.integration.test.ts (RC4-07: declares trusted proxy posture for the hardened limiter key); tests/unit/rc407-public-rate-limit-key.test.ts (spoofable x-forwarded-for keying fixed); live sending HELD at owner's word \u2014 EMAIL_MODE defaults to disabled, nothing enabled by this pass",
+      "journey": "passed",
+      "name": "Newsletter publishing",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 30,
+      "evidence": "tests/integration/aud-09d-automation-journey-closure.integration.test.ts (confirmed-subscription trigger end-to-end: subscribe -> confirm -> automation -> welcome delivery; RC4-07: proxy posture declared); tests/integration/aud-08-audience-pass-gate.integration.test.ts test 7 (activation, replay rejection, pause/resume, idempotent progression); named gap: 6 of 7 declared trigger types have no caller; failed runs terminal; definition conditions/quietHours unread",
+      "journey": "partial",
+      "name": "Marketing automation",
+      "productChange": false,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 31,
+      "evidence": "tests/unit/rc407-httpsms-adapter.test.ts (new httpSMS adapter: fail-closed config, outbound gate, real API shape, unknown-on-unconfirmed acceptance, secret redaction, reconcile matrix, selector + operator truth with Firebase caveat); tests/unit/aud-06-telecom.test.ts; tests/unit/rc319-telecom-truth.test.ts; aud-08 gate test 8 (emulator: RCS fallback, quiet hours, STOP/HELP); live carrier delivery NOT VERIFIED (Twilio account; httpSMS live leg needs owner's phone + key); RCS sending NOT VERIFIED \u2014 refused as capability mismatch by both real adapters",
+      "journey": "partial",
+      "name": "SMS/RCS",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 32,
+      "evidence": "tests/integration/aud-08-audience-pass-gate.integration.test.ts test 2 (publish, valid/invalid/duplicate/spam/consent paths, immutable submissions); form limiter + ipDigest now use audienceClientKey (tests/unit/rc407-public-rate-limit-key.test.ts); attachments safe-by-omission (no upload route; contract-only metadata validation) \u2014 named in RESULT.md",
+      "journey": "passed",
+      "name": "Forms & lead capture",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 33,
+      "evidence": "Composition proven by parts: tests/unit/s2-06-composition.test.tsx (publisher.form block resolves published, site-scoped forms on public pages); form_submit conversion outcome recorded by the forms route; consent-gated UTM/rcid attribution in analytics definitions; named limits: no landing-page entity, no funnel-step model, no automatic outbound rcid tagging",
+      "journey": "partial",
+      "name": "Landing pages & funnels",
+      "productChange": false,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    }
+  ]
+}

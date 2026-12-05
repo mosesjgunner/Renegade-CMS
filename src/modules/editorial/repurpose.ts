@@ -420,8 +420,18 @@ async function materializeRepurposeDraft(
 /**
  * Record the human decision. Approval materializes the derivative (as
  * a draft); rejection materializes nothing. A decided draft cannot be
- * decided again — the decision and its materialization are one durable
- * record, so a retry can never create a second derivative.
+ * decided again.
+ *
+ * RC4-07: the decision is claimed FIRST with one conditional UPDATE
+ * (… WHERE status = 'pending-approval'), and only the claim holder
+ * materializes. The previous order — materialize, then record — let
+ * two concurrent approvals both create a derivative before one of
+ * them lost the UPDATE and threw 409, leaving an orphaned duplicate.
+ * Claim-first makes duplicates impossible; the trade is that a crash
+ * between materializing and recording the reference leaves the draft
+ * 'approved' with no materialization reference — visible to the
+ * operator, and the derivative itself is findable through its
+ * provenance (repurposeDraftId), never silently duplicated.
  */
 export async function decideRepurposeDraft(
   payload: Payload,
@@ -444,30 +454,48 @@ export async function decideRepurposeDraft(
       409,
     )
   }
-  const materialized =
-    input.decision === 'approve' ? await materializeRepurposeDraft(payload, draft) : null
-  const updated = await poolOf(payload).query(
+  const claimed = await poolOf(payload).query(
     `UPDATE content_repurpose_drafts
-     SET status = $2, decided_by_member_id = $3, decided_at = now(),
-         materialized_collection = $4, materialized_id = $5, updated_at = now()
+     SET status = $2, decided_by_member_id = $3, decided_at = now(), updated_at = now()
      WHERE id = $1 AND status = 'pending-approval'
      RETURNING ${DRAFT_COLUMNS}`,
-    [
-      input.draftId,
-      input.decision === 'approve' ? 'approved' : 'rejected',
-      input.actorMemberId,
-      materialized?.collection ?? null,
-      materialized?.id ?? null,
-    ],
+    [input.draftId, input.decision === 'approve' ? 'approved' : 'rejected', input.actorMemberId],
   )
-  if (!updated.rows[0]) {
+  if (!claimed.rows[0]) {
     throw new RepurposeError(
       'REPURPOSE_ALREADY_DECIDED',
       'Repurpose draft was already decided.',
       409,
     )
   }
-  return toDraft(updated.rows[0])
+  if (input.decision === 'reject') return toDraft(claimed.rows[0])
+
+  let materialized: { collection: string; id: string }
+  try {
+    materialized = await materializeRepurposeDraft(payload, draft)
+  } catch (error) {
+    // Materialization failed before a derivative reference existed:
+    // release the claim so the decision can be retried, instead of
+    // stranding the draft as approved-with-nothing.
+    await poolOf(payload)
+      .query(
+        `UPDATE content_repurpose_drafts
+         SET status = 'pending-approval', decided_by_member_id = NULL, decided_at = NULL,
+             updated_at = now()
+         WHERE id = $1 AND status = 'approved' AND materialized_id IS NULL`,
+        [input.draftId],
+      )
+      .catch(() => undefined)
+    throw error
+  }
+  const updated = await poolOf(payload).query(
+    `UPDATE content_repurpose_drafts
+     SET materialized_collection = $2, materialized_id = $3, updated_at = now()
+     WHERE id = $1 AND status = 'approved'
+     RETURNING ${DRAFT_COLUMNS}`,
+    [input.draftId, materialized.collection, materialized.id],
+  )
+  return toDraft(updated.rows[0] ?? claimed.rows[0])
 }
 
 /**

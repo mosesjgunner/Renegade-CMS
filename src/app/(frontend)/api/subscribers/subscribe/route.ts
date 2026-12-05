@@ -1,12 +1,12 @@
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { requestNewsletterSubscription } from '@/modules/audience/service'
-import { takeAudiencePublicRequest } from '@/modules/audience/public-rate-limit'
+import { audienceClientKey, takeAudiencePublicRequest } from '@/modules/audience/public-rate-limit'
 import { communitySiteForHost } from '@/modules/community/site-scope'
 import { normalizeEmailAddress } from '@/modules/audience/contracts'
 
 export async function POST(request: Request) {
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
+  const ip = audienceClientKey(request.headers)
   if (!takeAudiencePublicRequest(ip, 'subscribe'))
     return Response.json({ error: 'Please try again shortly.' }, { status: 429 })
   const body = (await request.json().catch(() => ({}))) as Record<string, string>

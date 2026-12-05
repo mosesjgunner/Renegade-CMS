@@ -367,14 +367,30 @@ export class TikTokAdapter implements SocialProviderAdapter {
       }
 
       if (outcome.status === 'SUCCESS') {
+        // Receipt honesty: SUCCESS confirms the video posted, but the
+        // publish-task ID is not the post ID. Without the real post ID
+        // there is no receipt to record — settle as unknown with the
+        // task ID persisted so reconciliation can settle the item from
+        // provider truth, instead of passing the task ID off as the
+        // post ID (the original RC3-TT fabrication, one level down).
+        if (!outcome.postId) {
+          return {
+            status: 'unknown',
+            remoteId: publishId,
+            error: normalizeProviderError({
+              kind: 'remote-unknown',
+              remoteOutcome: 'unknown',
+              message: `TikTok confirmed publish task ${publishId} succeeded but did not return the post ID, so the post cannot be referenced yet. Reconcile before retrying — do not upload it again blindly.`,
+            }),
+          }
+        }
         const handle = auth?.accountHandle?.replace(/^@/, '').trim()
-        const remoteUrl =
-          outcome.postId && handle
-            ? `https://www.tiktok.com/@${handle}/video/${outcome.postId}`
-            : undefined
+        const remoteUrl = handle
+          ? `https://www.tiktok.com/@${handle}/video/${outcome.postId}`
+          : undefined
         return {
           status: 'published',
-          remoteId: outcome.postId ?? publishId,
+          remoteId: outcome.postId,
           ...(remoteUrl ? { remoteUrl } : {}),
           rawResponse: {
             publish_id: publishId,
@@ -442,6 +458,7 @@ export class TikTokAdapter implements SocialProviderAdapter {
     }
 
     const att = variant.attachments[0]
+    let publishId: string | undefined
 
     try {
       const { buffer } = await mediaResolver.resolveBuffer(att.mediaAssetId)
@@ -466,6 +483,8 @@ export class TikTokAdapter implements SocialProviderAdapter {
         },
       })
 
+      publishId = initResult.publishId
+
       // Step 2: Upload Binary Chunk to TikTok S3 destination
       if (initResult.uploadUrl) {
         await this.uploadBinaryChunk(initResult.uploadUrl, buffer)
@@ -477,6 +496,22 @@ export class TikTokAdapter implements SocialProviderAdapter {
       return await this.confirmPublish(accessToken, initResult.publishId, auth)
     } catch (e: unknown) {
       const err = e as { message?: string }
+      // Once TikTok has accepted a publish task, a thrown error (network
+      // failure during upload, a status-check outage) cannot prove the
+      // video was not posted — settle as unknown with the task ID
+      // persisted so reconciliation can settle it, never as a blindly
+      // retryable known failure.
+      if (publishId) {
+        return {
+          status: 'unknown',
+          remoteId: publishId,
+          error: normalizeProviderError({
+            kind: 'remote-unknown',
+            remoteOutcome: 'unknown',
+            message: `TikTok accepted publish task ${publishId} but the dispatch then failed (${err.message || 'unknown error'}), so the outcome is unconfirmed. Reconcile before retrying — do not upload it again blindly.`,
+          }),
+        }
+      }
       return {
         status: 'failed',
         error: normalizeProviderError({

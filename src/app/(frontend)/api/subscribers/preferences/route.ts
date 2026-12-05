@@ -1,10 +1,10 @@
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { authorizeAudienceAccess, recordAudienceChoices } from '@/modules/audience/service'
-import { takeAudiencePublicRequest } from '@/modules/audience/public-rate-limit'
+import { audienceClientKey, takeAudiencePublicRequest } from '@/modules/audience/public-rate-limit'
 
 export async function POST(request: Request) {
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
+  const ip = audienceClientKey(request.headers)
   if (!takeAudiencePublicRequest(ip, 'preferences'))
     return Response.json({ error: 'Please try again shortly.' }, { status: 429 })
   const body = (await request.json().catch(() => ({}))) as {

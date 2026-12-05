@@ -165,15 +165,51 @@ describe('TikTokAdapter publish receipt gate (RC3-TT)', () => {
     expectNoFabrication(result)
   })
 
-  it('reports published on SUCCESS without inventing a URL when TikTok returns no post ID', async () => {
+  it('settles unknown — never published under the task ID — when SUCCESS returns no post ID', async () => {
+    // RC4-07 residual fix: the pre-RC4-07 code returned 'published' with
+    // remoteId = the publish-task ID here. The task ID is not the post
+    // ID; passing it off as one is the original fabrication one level
+    // down. The honest settle is unknown with the task ID persisted so
+    // reconciliation can resolve the real post ID from provider truth.
     mockTikTok([{ status: 'SUCCESS' }])
 
     const result = await fastAdapter().publish(variant, context, mockMediaResolver)
 
-    expect(result.status).toBe('published')
-    if (result.status === 'published') {
-      expect(result.remoteUrl).toBeUndefined()
-      expect(result.receipt).toBeUndefined()
+    expect(result.status).toBe('unknown')
+    if (result.status === 'unknown') {
+      expect(result.remoteId).toBe(PUBLISH_ID)
+      expect(result.error.kind).toBe('remote-unknown')
+      expect(result.error.remoteOutcome).toBe('unknown')
+    }
+    expectNoFabrication(result)
+  })
+
+  it('settles unknown with the task ID when dispatch throws after TikTok accepted the task', async () => {
+    // Upload chunk PUT fails at the network layer after init succeeded:
+    // TikTok holds a publish task whose outcome this dispatch can no
+    // longer prove either way, so a known-failure verdict (blindly
+    // retryable) would be a lie.
+    globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('/video/init/')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              publish_id: PUBLISH_ID,
+              upload_url: 'https://storage.tiktok.com/upload/chunk_4242',
+            },
+          }),
+          { status: 200 },
+        )
+      }
+      throw new Error('connection reset by peer')
+    })
+
+    const result = await fastAdapter().publish(variant, context, mockMediaResolver)
+
+    expect(result.status).toBe('unknown')
+    if (result.status === 'unknown') {
+      expect(result.remoteId).toBe(PUBLISH_ID)
+      expect(result.error.remoteOutcome).toBe('unknown')
     }
     expectNoFabrication(result)
   })

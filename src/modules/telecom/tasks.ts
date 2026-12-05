@@ -8,6 +8,8 @@ import {
 import { deterministicTelecomEmulator } from './emulator'
 import { disabledTelecomAdapter, type MessagingProviderAdapter } from './delivery'
 import { createTwilioTelecomAdapter } from './real-provider'
+import { createHttpsmsTelecomAdapter } from './httpsms-provider'
+import { messagingHalted } from '../core/messaging-halt'
 import { withExecutionLock } from '../operations/execution-lock'
 import { eventNotificationEnabled } from '../community/event-notification-preferences'
 
@@ -16,6 +18,8 @@ type Doc = Record<string, any>
 
 export function selectTelecomAdapter(): MessagingProviderAdapter {
   const env = process.env
+  // RC4-07: the cross-channel kill switch wins over every mode.
+  if (messagingHalted(env)) return disabledTelecomAdapter
   const mode = env.TELECOM_MODE || 'disabled'
 
   if (mode === 'development' || mode === 'emulator') {
@@ -29,6 +33,17 @@ export function selectTelecomAdapter(): MessagingProviderAdapter {
         authToken: env.TWILIO_AUTH_TOKEN,
         fromNumber: env.TWILIO_FROM_NUMBER,
         messagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID,
+        allowOutboundLiveSend: env.TELECOM_ALLOW_OUTBOUND === 'true',
+      })
+    }
+  }
+
+  if (mode === 'httpsms') {
+    if (env.HTTPSMS_API_KEY) {
+      return createHttpsmsTelecomAdapter({
+        apiKey: env.HTTPSMS_API_KEY,
+        fromNumber: env.HTTPSMS_FROM_NUMBER,
+        apiBaseUrl: env.HTTPSMS_API_BASE_URL,
         allowOutboundLiveSend: env.TELECOM_ALLOW_OUTBOUND === 'true',
       })
     }
@@ -68,7 +83,9 @@ export function telecomProviderTruth(): TelecomProviderTruth {
       mode: 'disabled',
       provider: adapter.id,
       status: 'disabled',
-      name: 'Telecom disabled — no provider configured for this environment',
+      name: messagingHalted(env)
+        ? 'Outbound messaging halted by the operator kill switch (MESSAGING_HALT) — no SMS/RCS sends'
+        : 'Telecom disabled — no provider configured for this environment',
       outboundAllowed: false,
       routesActive: [],
     }
@@ -83,6 +100,24 @@ export function telecomProviderTruth(): TelecomProviderTruth {
       routesActive: adapter.contract.channels.map(
         (channel) => `${channel.toUpperCase()} (emulated)`,
       ),
+    }
+  }
+  if (adapter.id === 'httpsms-telecom') {
+    const outboundAllowed = mode === 'httpsms' && env.TELECOM_ALLOW_OUTBOUND === 'true'
+    return {
+      mode: 'live',
+      provider: adapter.id,
+      // Same honesty rule as Twilio below: configured is not verified.
+      status: 'degraded',
+      // The Firebase caveat rides the operator surface, not just the
+      // docs: the phone is woken through Google Firebase Cloud
+      // Messaging even when the httpSMS server is self-hosted, so this
+      // rail is never presented as fully sovereign.
+      name: outboundAllowed
+        ? 'httpSMS — SMS via your own Android phone and SIM, live sends allowed (phone is woken via Firebase Cloud Messaging; not fully sovereign)'
+        : 'httpSMS — SMS via your own Android phone and SIM, live sends not allowed (TELECOM_ALLOW_OUTBOUND is not true; phone is woken via Firebase Cloud Messaging when sends are on)',
+      outboundAllowed,
+      routesActive: adapter.contract.channels.map((channel) => channel.toUpperCase()),
     }
   }
   const outboundAllowed =

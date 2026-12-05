@@ -2,6 +2,7 @@ import nodemailer, { type Transporter } from 'nodemailer'
 
 import type { AppConfig } from '../core/config'
 import { configuredSecretValues, redact } from '../core/logging'
+import { messagingHalted } from '../core/messaging-halt'
 import { createPostmarkEmailAdapter } from './postmark'
 
 export type EmailDeliveryRequest = {
@@ -357,6 +358,8 @@ export function selectEmailAdapterForBoundary(
   boundary: 'account' | 'audience',
   config: AppConfig,
 ): EmailDeliveryAdapter {
+  // RC4-07: the cross-channel kill switch wins over every provider.
+  if (messagingHalted()) return disabledEmailAdapter
   const boundaryConfig = config.email.boundaries?.[boundary]
   if (boundaryConfig?.provider === 'postmark' && boundaryConfig.postmark) {
     return createPostmarkEmailAdapter(boundary, boundaryConfig.postmark)

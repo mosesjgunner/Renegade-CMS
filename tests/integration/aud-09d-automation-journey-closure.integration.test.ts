@@ -54,6 +54,11 @@ describe('09D closure — automation execution and visitor/UI/local-sink journey
     process.env.EMAIL_MODE = 'development'
     process.env.TELECOM_MODE = 'emulator'
     process.env.EMAIL_FROM = 'newsletter@renegadeparty.org'
+    // RC4-07: the public subscribe route's rate limiter only trusts
+    // x-forwarded-for under a declared trusted proxy posture
+    // (audienceClientKey); this journey drives it with one.
+    process.env.PROXY_MODE = 'trusted'
+    process.env.TRUSTED_PROXY_HOPS = '1'
 
     payload = await getPayload({ config })
     demo = await ensureRenegadePartyDemo(payload)
