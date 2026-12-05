@@ -696,6 +696,14 @@ export const Orders: CollectionConfig = {
     read: operatorSiteReadAccess,
     update: () => false,
   },
+  // RC4-10 note: Market fee accrual/reversal deliberately does NOT
+  // ride an orders hook. Settlement and refund effects run inside
+  // their own transactions with a transaction-scoped payload; a hook
+  // reading through the request payload cannot see the uncommitted
+  // order (proven in the RC4-10 run: findByID returned null for every
+  // in-flight settlement). The calls live inside finalizeVerifiedOrder
+  // and persistRefundEffects instead, on the same handle that writes
+  // the order — see src/modules/marketplace/service.ts.
   fields: [
     ...ownerFields(),
     ref('checkoutSession', 'checkout-sessions', true),

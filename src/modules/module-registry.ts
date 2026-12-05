@@ -480,6 +480,13 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'donation-events',
       'subscriptions',
       'subscription-events',
+      // RC4-10: the Market lives and dies with the commerce engine it
+      // routes buyers into — a floor install without checkout has no
+      // seller-owned checkout for a listing to hand off to.
+      'market-sellers',
+      'market-listings',
+      'market-fees',
+      'market-catalog-submissions',
     ],
     tasks: [
       'commerce-abandon-checkouts',

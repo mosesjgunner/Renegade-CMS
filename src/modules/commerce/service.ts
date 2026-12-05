@@ -14,6 +14,7 @@ import {
   verifyCryptoObservation,
 } from './contracts'
 import { persistOrderFulfillment } from './fulfillment-persistence'
+import { accrueMarketFeeForOrder } from '../marketplace/service'
 
 export type CartLine = {
   productId: string
@@ -735,6 +736,15 @@ export async function finalizeVerifiedOrder(
       },
       overrideAccess: true,
     })
+    // RC4-10 (#52): accrue the Market fee on this same handle, inside
+    // the settlement transaction, from the order doc in hand. The fee
+    // is a recorded receivable against the seller (free for hosted
+    // shops; $0.50 + 2% for self-hosted submissions) — never a
+    // withholding from the payment. Idempotent: a settlement replay
+    // finds the existing fee and creates nothing. See
+    // src/modules/marketplace/service.ts for why this cannot ride an
+    // orders hook (hook reads cannot see uncommitted settlement).
+    await accrueMarketFeeForOrder(db, String(order.id), order)
     const appliedPromoCodes = new Set<string>(
       (Array.isArray(proposal?.pricingSnapshot?.adjustments)
         ? proposal.pricingSnapshot.adjustments

@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { summarizeCommissionLiabilities } from '../commerce/settlement-service'
 import type { CommissionLedger } from '../commerce/affiliate-referral-contracts'
+import { marketStatementRows } from '../marketplace/service'
+import type { MarketStatementBucket } from '../marketplace/contracts'
 import { findProvider } from './catalog'
 import {
   computeStatement,
@@ -262,13 +264,95 @@ export async function externalMoneyRows(db: any, siteId: string): Promise<Extern
   }))
 }
 
-export async function statementForSite(db: any, siteId: string): Promise<Statement> {
-  const [native, affiliate, external] = await Promise.all([
+/**
+ * RC4-10 shelf — Business Engine visibility (R&D OPS-01) over the
+ * existing ledger: revenue, refunds, disputes, market fees and
+ * affiliate settlements per currency, rolled up from the same rows
+ * the statement is built from. Operating costs are NOT recorded in
+ * this ledger, so the net is labeled before-unknown-costs — an
+ * estimate, never a final margin.
+ */
+export type BusinessRollupBucket = Readonly<{
+  currency: string
+  revenueMinor: string
+  refundsMinor: string
+  disputesMinor: string
+  knownProviderFeesMinor: string
+  marketFeesOutstandingMinor: string
+  affiliateSettledMinor: string
+  netBeforeUnknownCostsMinor: string
+}>
+
+export type SiteStatement = Statement &
+  Readonly<{
+    /** Earn Center depth (RC4-10): this shop's Market lines. */
+    market: readonly MarketStatementBucket[]
+    business: readonly BusinessRollupBucket[]
+    businessNotes: readonly string[]
+  }>
+
+export function computeBusinessRollup(
+  statement: Statement,
+  market: readonly MarketStatementBucket[],
+): BusinessRollupBucket[] {
+  const currencies = new Set<string>([
+    ...statement.native.map((b) => b.currency),
+    ...market.map((b) => b.currency),
+  ])
+  return [...currencies].sort().map((currency) => {
+    const native = statement.native.find((b) => b.currency === currency)
+    const marketBucket = market.find((b) => b.currency === currency)
+    const revenue = BigInt(native?.grossCapturedMinor ?? '0')
+    const refunds = BigInt(native?.refundsMinor ?? '0')
+    const disputes = BigInt(native?.disputesMinor ?? '0')
+    const knownFees = BigInt(native?.knownFeesMinor ?? '0')
+    const marketFees = BigInt(marketBucket?.feesOutstandingMinor ?? '0')
+    const affiliateSettled = statement.affiliate
+      .filter((row) => row.currency === currency)
+      .reduce((total, row) => total + BigInt(row.settledAmountMinor || '0'), 0n)
+    return {
+      currency,
+      revenueMinor: revenue.toString(),
+      refundsMinor: refunds.toString(),
+      disputesMinor: disputes.toString(),
+      knownProviderFeesMinor: knownFees.toString(),
+      marketFeesOutstandingMinor: marketFees.toString(),
+      affiliateSettledMinor: affiliateSettled.toString(),
+      netBeforeUnknownCostsMinor: (
+        revenue -
+        refunds -
+        disputes -
+        knownFees -
+        marketFees
+      ).toString(),
+    }
+  })
+}
+
+export async function statementForSite(db: any, siteId: string): Promise<SiteStatement> {
+  const [native, affiliate, external, market] = await Promise.all([
     nativeMoneyRows(db, siteId),
     affiliateLiabilityRows(db, siteId),
     externalMoneyRows(db, siteId),
+    // On an install where the commerce module (and with it the Market
+    // collections) is not registered there is no market to report —
+    // the bucket is honestly empty. Any other failure is real and
+    // propagates instead of masquerading as "no market sales".
+    marketStatementRows(db, siteId).catch((error: unknown) => {
+      if (error instanceof Error && /can't be found|not found/i.test(error.message))
+        return [] as MarketStatementBucket[]
+      throw error
+    }),
   ])
-  return computeStatement({ native, affiliate, external })
+  const statement = computeStatement({ native, affiliate, external })
+  return {
+    ...statement,
+    market,
+    business: computeBusinessRollup(statement, market),
+    businessNotes: [
+      'Operating costs (hosting, supplies, labor) are not recorded in this ledger. The business net is shown before those unknown costs and is an estimate, never a final margin.',
+    ],
+  }
 }
 
 // ---- External evidence import commit (CE-04) ----
