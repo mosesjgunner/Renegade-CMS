@@ -53,7 +53,7 @@ import {
 } from '../../src/app/(frontend)/api/member-auth/wallet/route'
 import { POST as issueRoute } from '../../src/app/(frontend)/api/admin/workflow/manifests/route'
 
-const origin = 'http://localhost:3000'
+const origin = new URL(loadConfig().appUrl).origin
 const run = randomUUID().slice(0, 8)
 let payload: Payload
 let site = ''
