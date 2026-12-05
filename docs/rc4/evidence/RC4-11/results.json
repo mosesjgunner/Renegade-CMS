@@ -1,0 +1,35 @@
+{
+  "baseline": "66b901ada7546ddec5f813dfa60f951b815cf53e",
+  "areas": [
+    {
+      "area": 54,
+      "rc3ExitLevel": "E0",
+      "rc4Status": "IN PROGRESS",
+      "local": "passed",
+      "external": "NOT VERIFIED",
+      "blocker": "Authorized browser wallet and approved origin"
+    },
+    {
+      "area": 55,
+      "rc3ExitLevel": "E0",
+      "rc4Status": "IN PROGRESS",
+      "local": "passed",
+      "productionOrigin": "not exercised"
+    },
+    {
+      "area": 56,
+      "rc3ExitLevel": "E0",
+      "rc4Status": "IN PROGRESS",
+      "local": "passed: Kubo 0.34.1 offline plus independent CLI raw-block readback",
+      "external": "NOT VERIFIED",
+      "blocker": "Owner-authorized public sample, reachable node and independent gateway/peer"
+    }
+  ],
+  "counts": {
+    "rc411IntegrationWithOfflineKubo": 5,
+    "rc404PublishingRegression": 5,
+    "rc409CommerceRegression": 8,
+    "memberIdentityUnit": 14
+  },
+  "e3Awarded": false
+}

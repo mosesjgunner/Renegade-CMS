@@ -576,8 +576,7 @@ export function walletCapability(): {
 } {
   return {
     enabled: false,
-    reason:
-      'Wallet authentication is disabled until the pinned AppKit/Wagmi/Viem browser smoke matrix is installed.',
+    reason: 'Wallets can be linked when configured but cannot authenticate or recover a member.',
     supportedNamespaces: [],
   }
 }
@@ -630,6 +629,30 @@ export async function changeMemberAccountState(
   })
   if (SESSION_REVOKING_STATES.includes(input.state)) {
     await revokeAllMemberSessions(store, input.memberId, now)
+    let wallets: Array<Record<string, unknown>>
+    do {
+      wallets = (
+        await store.find({
+          collection: 'linked-identities',
+          limit: 100,
+          overrideAccess: true,
+          where: {
+            and: [
+              { member: { equals: input.memberId } },
+              { kind: { equals: 'wallet' } },
+              { revokedAt: { exists: false } },
+            ],
+          },
+        })
+      ).docs
+      for (const wallet of wallets)
+        await store.update({
+          collection: 'linked-identities',
+          id: String(wallet.id),
+          overrideAccess: true,
+          data: { revokedAt: now.toISOString() },
+        })
+    } while (wallets.length === 100)
   }
   await audit(store, input.memberId, `member.state.${input.state}`, {
     actorUserId: input.actorUserId,
@@ -1028,6 +1051,7 @@ async function memberVerifiedIdentityCount(
     where: {
       and: [
         { member: { equals: memberId } },
+        { kind: { in: ['email-magic-link', 'passkey'] } },
         { verifiedAt: { exists: true } },
         { revokedAt: { exists: false } },
       ],
@@ -1137,7 +1161,8 @@ export async function unlinkIdentity(
   if (owner !== memberId) return { ok: false, reason: 'not_found' }
   if (identity.revokedAt) return { ok: true }
   const verifiedCount = await memberVerifiedIdentityCount(store, memberId)
-  if (verifiedCount <= 1) return { ok: false, reason: 'last_recovery_method' }
+  if (identity.kind !== 'wallet' && verifiedCount <= 1)
+    return { ok: false, reason: 'last_recovery_method' }
   await store.update({
     collection: 'linked-identities',
     id: identityId,
