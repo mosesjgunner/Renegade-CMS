@@ -192,6 +192,37 @@ describe('RC4-06 WS-5: event RSVPs (#18)', () => {
     )
   })
 
+  it('leaves the waitlist alone until a capacity reduction actually frees a seat', async () => {
+    const event = await createEvent({ capacity: 2 })
+    const [first, second, waiting] = await Promise.all([
+      createMember('reduced-first'),
+      createMember('reduced-second'),
+      createMember('reduced-waiting'),
+    ])
+    const register = (member: typeof first) =>
+      registerRsvp(payload, { eventId: event.id, memberId: member.id })
+    expect((await register(first)).status).toBe('confirmed')
+    expect((await register(second)).status).toBe('confirmed')
+    const waitlisted = await register(waiting)
+    expect(waitlisted.status).toBe('waitlisted')
+
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: { capacity: 1 },
+      overrideAccess: true,
+    })
+
+    const cancel = (member: typeof first) =>
+      cancelRsvp(payload, { eventId: event.id, memberId: member.id })
+    expect((await cancel(first)).promoted).toBeNull()
+    expect((await register(waiting)).status).toBe('waitlisted')
+    expect((await cancel(second)).promoted).toMatchObject({
+      id: waitlisted.id,
+      status: 'confirmed',
+    })
+  })
+
   it('entitlement-gated event refuses the unentitled and admits the entitled; draft is not found', async () => {
     const resource = `event:rc406-gated-${suffix}`
     const gated = await createEvent({
