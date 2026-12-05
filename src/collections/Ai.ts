@@ -25,6 +25,7 @@ export const AiConnections: CollectionConfig = {
     { name: 'monthlyUsd', type: 'number', required: true },
     { name: 'maxInputTokens', type: 'number', required: true },
     { name: 'maxOutputTokens', type: 'number', required: true },
+    { name: 'requestsPerMinute', type: 'number', required: true, defaultValue: 60 },
     { name: 'inputUsdPer1k', type: 'number', required: true },
     { name: 'outputUsdPer1k', type: 'number', required: true },
     { name: 'budgetMonth', type: 'text' },

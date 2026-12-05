@@ -1,36 +1,84 @@
-import type { AgentRun, ApprovalRequest, ToolManifest } from './contracts'
+import type { FixedWindowRateLimiter } from '../ai/rate-limit'
+import type { AgentRun, ApprovalRequest, ToolCall, ToolManifest } from './contracts'
+import {
+  executeWithTimeout,
+  newToolRateLimiter,
+  parseRateLimitPerMinute,
+  toolRateLimitScope,
+} from './tool-enforcement'
 export type ToolExecutor = (input: Record<string, unknown>) => Promise<Record<string, unknown>>
+
+/**
+ * RC4-08 / RAI-00: AgentToolRuntime now enforces what ToolManifest
+ * declares. Permission and the approval gate existed before; this pass
+ * adds the declared rate limit (fail closed when the declaration cannot
+ * be parsed), the declared timeout (a timed-out call is recorded with
+ * `outcomeUnknown` — the tool may have acted), idempotency dedupe
+ * within the run, and cancellation via AbortSignal. The durable,
+ * cross-process form of the same enforcement lives in the integration
+ * agent service's database-backed path.
+ */
 export class AgentToolRuntime {
+  private readonly limiter: FixedWindowRateLimiter
+
   constructor(
     private readonly tools: Record<string, { manifest: ToolManifest; execute: ToolExecutor }>,
-  ) {}
+    options: { limiter?: FixedWindowRateLimiter } = {},
+  ) {
+    this.limiter = options.limiter ?? newToolRateLimiter()
+  }
+
   async invoke(
     run: AgentRun,
     toolName: string,
     input: Record<string, unknown>,
     permissions: readonly string[],
+    options: { idempotencyKey?: string; signal?: AbortSignal } = {},
   ): Promise<{ run: AgentRun; approval?: ApprovalRequest }> {
     const tool = this.tools[toolName]
     const auditId = `audit:${run.id}:${toolName}`
-    if (!tool || !permissions.includes(tool.manifest.permission))
-      return {
-        run: {
-          ...run,
-          status: 'denied',
-          toolCalls: [
-            ...run.toolCalls,
-            { id: crypto.randomUUID(), tool: toolName, input, status: 'denied', auditId },
-          ],
-        },
-      }
-    const call = {
+    const deny = (status: ToolCall['status'], runStatus: AgentRun['status'] = 'denied') => ({
+      run: {
+        ...run,
+        status: runStatus,
+        toolCalls: [
+          ...run.toolCalls,
+          {
+            id: crypto.randomUUID(),
+            tool: toolName,
+            input,
+            status,
+            auditId,
+            ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
+          },
+        ],
+      },
+    })
+    if (!tool || !permissions.includes(tool.manifest.permission)) return deny('denied')
+    const { manifest } = tool
+    // Idempotency: the runtime dedupes when a key is supplied. A keyless
+    // call cannot be deduped and still executes here (the pre-existing
+    // observable contract); the durable production seam in the
+    // integration agent service additionally refuses keyless calls for
+    // manifests that require idempotency, as it already did.
+    if (options.idempotencyKey && manifest.idempotency !== 'none') {
+      const prior = run.toolCalls.find(
+        (call) =>
+          call.tool === toolName &&
+          call.idempotencyKey === options.idempotencyKey &&
+          call.status === 'completed',
+      )
+      if (prior) return { run: { ...run, status: 'completed' } }
+    }
+    const call: ToolCall = {
       id: crypto.randomUUID(),
       tool: toolName,
       input,
-      status: 'proposed' as const,
+      status: 'proposed',
       auditId,
+      ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
     }
-    if (tool.manifest.approval === 'always')
+    if (manifest.approval === 'always')
       return {
         run: { ...run, status: 'awaiting-approval', toolCalls: [...run.toolCalls, call] },
         approval: {
@@ -40,12 +88,55 @@ export class AgentToolRuntime {
           status: 'pending',
         },
       }
-    const output = await tool.execute(input)
+    const parsed = parseRateLimitPerMinute(manifest.rateLimit)
+    if (!parsed) return deny('denied')
+    if (!this.limiter.consume(toolRateLimitScope(manifest, run.id), parsed.limit, parsed.windowMs))
+      return deny('rate-limited')
+    if (options.signal?.aborted)
+      return {
+        run: {
+          ...run,
+          status: 'cancelled',
+          toolCalls: [...run.toolCalls, { ...call, status: 'cancelled' }],
+        },
+      }
+    const result = await executeWithTimeout(
+      () => tool.execute(input),
+      manifest.timeoutMs,
+      options.signal,
+    )
+    if (result.status === 'completed')
+      return {
+        run: {
+          ...run,
+          status: 'completed',
+          toolCalls: [...run.toolCalls, { ...call, status: 'completed', output: result.value }],
+        },
+      }
+    if (result.status === 'timed-out')
+      return {
+        run: {
+          ...run,
+          status: 'failed',
+          toolCalls: [...run.toolCalls, { ...call, status: 'timed-out', outcomeUnknown: true }],
+        },
+      }
+    if (result.status === 'cancelled')
+      return {
+        run: {
+          ...run,
+          status: 'cancelled',
+          toolCalls: [
+            ...run.toolCalls,
+            { ...call, status: 'cancelled', outcomeUnknown: result.outcomeUnknown },
+          ],
+        },
+      }
     return {
       run: {
         ...run,
-        status: 'completed',
-        toolCalls: [...run.toolCalls, { ...call, status: 'completed', output }],
+        status: 'failed',
+        toolCalls: [...run.toolCalls, { ...call, status: 'failed' }],
       },
     }
   }
@@ -92,6 +183,5 @@ export const RENEGRADE_TOOL_MANIFESTS: readonly ToolManifest[] = [
     timeoutMs: 10000,
     audit: 'required',
     rollback: 'compensating-action',
-    capability: 'payments.refund',
   },
 ]

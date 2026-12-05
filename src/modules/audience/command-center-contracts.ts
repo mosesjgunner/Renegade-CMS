@@ -470,12 +470,14 @@ export type UnifiedCampaignCalendarItem = {
 // 7. Deliverability & System Health Contracts
 // ============================================================================
 
-export type DeliverabilityAlertSeverity = 'normal' | 'advisory' | 'warning' | 'critical'
+export type DeliverabilityAlertSeverity = 'normal' | 'advisory' | 'warning' | 'critical' | 'unknown'
 
 export type DeliverabilityHealthMetric = {
   key: string
   title: string
-  currentValue: number
+  /** Null when the signal is not measured: an unmeasured metric must never
+   * be presented as a measured zero (RC4-08 truthfulness). */
+  currentValue: number | null
   formattedValue: string
   thresholdWarning: number
   thresholdCritical: number
@@ -495,7 +497,8 @@ export type AudienceCommandCenterHealth = {
       spfVerified: boolean
       dkimVerified: boolean
       dmarcVerified: boolean
-      tlsVerified: boolean
+      /** Null when TLS posture has not been probed — unknown, not failed. */
+      tlsVerified: boolean | null
       readiness: 'ready' | 'unconfigured' | 'degraded'
     }
     telecom: {

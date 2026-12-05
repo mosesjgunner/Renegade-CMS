@@ -1878,6 +1878,7 @@ export interface AiConnection {
   monthlyUsd: number;
   maxInputTokens: number;
   maxOutputTokens: number;
+  requestsPerMinute: number;
   inputUsdPer1k: number;
   outputUsdPer1k: number;
   budgetMonth?: string | null;

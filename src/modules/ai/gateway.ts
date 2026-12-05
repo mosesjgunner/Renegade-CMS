@@ -32,6 +32,10 @@ export function buildInspectableContext(
       'Use only the supplied text metadata. Return JSON with an altText string under 240 characters and optional caption (at most 500 characters) and description (at most 2000 characters) strings. Do not claim to have seen the image.',
     'distribution.copy-variants':
       'Return JSON with variants: an array of 2 to 4 concise text strings based only on the supplied draft and source summary. Do not include invented links or claims.',
+    'intelligence.taxonomy':
+      'Return JSON with categories, topics, and tags: arrays of term IDs chosen ONLY from the supplied sources, whose IDs are prefixed with the vocabulary they belong to (category:, topic:, tag:). Propose at most 10 IDs per vocabulary, fewer when the article supports fewer. Never invent an ID that is not in the sources.',
+    'intelligence.related-links':
+      'Return JSON with related: an array of at most 5 content IDs chosen ONLY from the supplied sources, ordered most relevant first. Never invent an ID that is not in the sources.',
   }
   const instruction = instructions[task.key]
   if (instruction) parts.push(instruction)
@@ -144,6 +148,31 @@ export function validateProposalOutput(task: AiTaskDefinition, output: unknown):
       ...(typeof value.caption === 'string' ? { caption: value.caption.trim() } : {}),
       ...(typeof value.description === 'string' ? { description: value.description.trim() } : {}),
     }
+  }
+  if (task.key === 'intelligence.taxonomy') {
+    const value = output as Record<string, unknown>
+    const ids = (field: string) => {
+      const list = value[field]
+      if (list === undefined) return []
+      if (
+        !Array.isArray(list) ||
+        list.length > 10 ||
+        list.some((x: unknown) => typeof x !== 'string' || !x || x.length > 200)
+      )
+        throw new Error('AI taxonomy proposal output is invalid.')
+      return [...new Set(list as string[])]
+    }
+    return { categories: ids('categories'), topics: ids('topics'), tags: ids('tags') }
+  }
+  if (task.key === 'intelligence.related-links') {
+    const value = output as Record<string, unknown>
+    if (
+      !Array.isArray(value.related) ||
+      value.related.length > 5 ||
+      value.related.some((x: unknown) => typeof x !== 'string' || !x || x.length > 200)
+    )
+      throw new Error('AI related-links proposal output is invalid.')
+    return { related: [...new Set(value.related as string[])] }
   }
   if (task.key === 'distribution.copy-variants') {
     const value = output as Record<string, unknown>
@@ -272,6 +301,34 @@ export class AiGateway {
         contextPreview: preview,
         audit,
       }
+    // RC4-08 / RAI-00: the declared per-connection rate limit is enforced
+    // here, at the dispatch seam, after every cheaper refusal (scope,
+    // allowlist, budget) and before the adapter is invoked. A rejected
+    // call produces no provider request at all.
+    if (input.rateLimit) {
+      const scopeKey = [
+        'ai',
+        input.connection.id,
+        input.siteId ?? input.connection.siteId,
+        input.actorId ?? 'unattributed',
+        input.task,
+      ].join(':')
+      let allowed = false
+      try {
+        allowed = await input.rateLimit.consume(scopeKey, input.rateLimit.requestsPerMinute)
+      } catch {
+        allowed = false
+      }
+      if (!allowed)
+        return {
+          status: 'rate-limited',
+          task: input.task,
+          original,
+          output: null,
+          contextPreview: preview,
+          audit,
+        }
+    }
     const timeout = AbortSignal.timeout(
       Number.isFinite(input.timeoutMs) && (input.timeoutMs ?? 0) > 0
         ? Math.min(task.timeoutMs, input.timeoutMs!)

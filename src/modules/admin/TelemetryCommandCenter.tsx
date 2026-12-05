@@ -54,19 +54,18 @@ interface DashboardData {
     feeFormatted: string
     netFormatted: string
     grossMinor: string
-    reconciledMinor: string
+    reconciledMinor: string | null
     unreconciledMinor: string
-    providerReportedMinor: string
+    providerReportedMinor: string | null
     estimatedMinor: string
     orderCount: number
-    reconciliationRatePct: number
+    reconciliationRatePct: number | null
   }>
   campaignFunnels: Array<{
     campaign: string
     uniqueVisitors: number
     conversionAmounts: Record<string, string>
     attribution: Array<{ source: string; firstTouch: string; lastNonDirect: string }>
-    impressions: number
     landings: number
     engagements: number
     conversions: number
@@ -185,6 +184,7 @@ export function TelemetryCommandCenter() {
   // Winner Approval Modal State
   const [winnerVariantId, setWinnerVariantId] = useState<string>('')
   const [approvalReason, setApprovalReason] = useState<string>('')
+  const [overrideGuardrail, setOverrideGuardrail] = useState(false)
   const [approvingWinner, setApprovingWinner] = useState(false)
   const [approvalSuccess, setApprovalSuccess] = useState<string | null>(null)
 
@@ -229,6 +229,37 @@ export function TelemetryCommandCenter() {
     void loadDashboard()
   }, [loadDashboard])
 
+  const handleLifecycle = async (action: 'pause' | 'stop') => {
+    if (!data || !approvalReason.trim()) return
+    setApprovingWinner(true)
+    setApprovalSuccess(null)
+    try {
+      const res = await fetch('/api/admin/telemetry/experiment/winner', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          experimentId: data.experiment.definition.id,
+          reason: approvalReason.trim(),
+          siteId: selectedSite,
+        }),
+      })
+      const result = await res.json()
+      if (!res.ok) throw new Error(result.error ?? `Failed to ${action} experiment`)
+      setApprovalSuccess(
+        action === 'pause'
+          ? 'Experiment paused; the decision and analysis snapshot were recorded.'
+          : 'Experiment stopped; the decision and analysis snapshot were recorded.',
+      )
+      setApprovalReason('')
+      await loadDashboard()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Error recording ${action}`)
+    } finally {
+      setApprovingWinner(false)
+    }
+  }
+
   const handleApproveWinner = async (e: React.FormEvent, rollback = false) => {
     e.preventDefault()
     if (!data || !winnerVariantId || !approvalReason.trim()) return
@@ -244,6 +275,7 @@ export function TelemetryCommandCenter() {
           selectedVariantId: winnerVariantId,
           reason: approvalReason.trim(),
           siteId: selectedSite,
+          overrideGuardrail: rollback ? undefined : overrideGuardrail,
         }),
       })
       const result = await res.json()
@@ -630,41 +662,27 @@ export function TelemetryCommandCenter() {
                 </div>
               </div>
 
-              {/* 4-Step Funnel Pipeline */}
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-6">
+              {/* 3-Step Funnel Pipeline. RC4-08: no impression source exists,
+                  so the landing is step 1 — the previous layout duplicated the
+                  landing count as a fabricated first stage. */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
                 <div className="rounded-xl border border-stone-100 bg-stone-50/70 p-4 dark:border-stone-800 dark:bg-stone-800/40">
                   <div className="flex items-center justify-between text-xs text-stone-400 font-semibold mb-1">
                     <span>STEP 1</span>
                     <span>100%</span>
-                  </div>
-                  <p className="font-bold text-stone-900 dark:text-white">
-                    Observed Campaign Landings
-                  </p>
-                  <p className="text-2xl font-extrabold text-stone-900 dark:text-white mt-2">
-                    {funnel.impressions}
-                  </p>
-                  <p className="text-[11px] text-stone-500 mt-1">
-                    Consented page views carrying campaign labels
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-stone-100 bg-stone-50/70 p-4 dark:border-stone-800 dark:bg-stone-800/40">
-                  <div className="flex items-center justify-between text-xs text-stone-400 font-semibold mb-1">
-                    <span>STEP 2</span>
-                    <span>{Math.round((funnel.landings / funnel.impressions) * 100)}%</span>
                   </div>
                   <p className="font-bold text-stone-900 dark:text-white">Consented Landings</p>
                   <p className="text-2xl font-extrabold text-stone-900 dark:text-white mt-2">
                     {funnel.landings}
                   </p>
                   <p className="text-[11px] text-stone-500 mt-1">
-                    Page views with active analytics consent
+                    Consented page views carrying campaign labels, with active analytics consent
                   </p>
                 </div>
 
                 <div className="rounded-xl border border-stone-100 bg-stone-50/70 p-4 dark:border-stone-800 dark:bg-stone-800/40">
                   <div className="flex items-center justify-between text-xs text-stone-400 font-semibold mb-1">
-                    <span>STEP 3</span>
+                    <span>STEP 2</span>
                     <span>
                       {Math.round((funnel.engagements / Math.max(1, funnel.landings)) * 100)}%
                     </span>
@@ -680,7 +698,7 @@ export function TelemetryCommandCenter() {
 
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
                   <div className="flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-400 font-semibold mb-1">
-                    <span>STEP 4</span>
+                    <span>STEP 3</span>
                     <span>{funnel.conversionRate}%</span>
                   </div>
                   <p className="font-bold text-emerald-950 dark:text-emerald-200">
@@ -796,7 +814,8 @@ export function TelemetryCommandCenter() {
                     <div className="flex items-center justify-between border-b border-stone-200/50 pb-3 dark:border-stone-800">
                       <div>
                         <span className="text-xs font-mono font-semibold uppercase text-stone-400">
-                          {variant.isControl ? 'Control Baseline (50%)' : 'Treatment Variant (50%)'}
+                          {variant.isControl ? 'Control Baseline' : 'Treatment Variant'} (
+                          {variant.allocation}%)
                         </span>
                         <h3 className="text-lg font-bold text-stone-900 dark:text-white">
                           {variant.name}
@@ -846,8 +865,19 @@ export function TelemetryCommandCenter() {
             {/* Statistical Rigor & Guardrails */}
             <div className="mt-6 rounded-xl border border-stone-200 bg-stone-50 p-4 dark:border-stone-800 dark:bg-stone-800/40">
               <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">
-                Statistical Significance & Uncertainty Intervals
+                Effect Sizes & Uncertainty Intervals (no significance test is run)
               </h4>
+              <div className="mb-3 space-y-1 text-xs text-stone-600 dark:text-stone-300">
+                {experiment.statisticalAnalysis.results.map((result) => (
+                  <p key={result.id}>
+                    <strong>{result.id}</strong>: conversion rate{' '}
+                    {(result.conversionRate * 100).toFixed(1)}% · effect vs control{' '}
+                    {result.practicalEffect >= 0 ? '+' : ''}
+                    {(result.practicalEffect * 100).toFixed(1)} pts ±{' '}
+                    {(result.uncertainty95 * 100).toFixed(1)} (95% interval)
+                  </p>
+                ))}
+              </div>
               {experiment.statisticalAnalysis.warnings.length > 0 ? (
                 <div className="rounded-lg bg-amber-50 p-3 border border-amber-200 text-xs text-amber-900 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-200">
                   <p className="font-bold">⚠️ Statistical Guardrail Warning:</p>
@@ -943,6 +973,16 @@ export function TelemetryCommandCenter() {
                       />
                     </div>
 
+                    <label className="flex items-center gap-2 text-xs text-stone-600 dark:text-stone-300">
+                      <input
+                        type="checkbox"
+                        checked={overrideGuardrail}
+                        onChange={(event) => setOverrideGuardrail(event.target.checked)}
+                      />
+                      Override the statistical guardrail (recorded in the decision analysis
+                      snapshot)
+                    </label>
+
                     <button
                       type="submit"
                       disabled={approvingWinner || !approvalReason.trim()}
@@ -951,6 +991,27 @@ export function TelemetryCommandCenter() {
                       {approvingWinner ? 'Recording Audit Approval…' : 'Approve Winner'}
                     </button>
                   </form>
+
+                  {['running', 'paused'].includes(experiment.definition.state) && (
+                    <div className="mt-4 flex gap-2">
+                      <button
+                        type="button"
+                        disabled={approvingWinner || !approvalReason.trim()}
+                        onClick={() => void handleLifecycle('pause')}
+                        className="rounded-lg border px-4 py-2 text-xs font-bold disabled:opacity-50"
+                      >
+                        Pause experiment (audited)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={approvingWinner || !approvalReason.trim()}
+                        onClick={() => void handleLifecycle('stop')}
+                        className="rounded-lg border px-4 py-2 text-xs font-bold disabled:opacity-50"
+                      >
+                        Stop experiment (audited)
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
           </div>
@@ -979,9 +1040,7 @@ export function TelemetryCommandCenter() {
                   <span className="rounded bg-stone-100 px-2 py-0.5 text-xs font-mono font-bold dark:bg-stone-800">
                     {item.currency}
                   </span>
-                  <span className="text-xs text-stone-500">
-                    {item.orderCount} Reconciled Orders
-                  </span>
+                  <span className="text-xs text-stone-500">{item.orderCount} Paid Orders</span>
                 </div>
 
                 <div className="mt-4 space-y-3">
@@ -1016,7 +1075,9 @@ export function TelemetryCommandCenter() {
                     </p>
                     <div className="flex justify-between">
                       <span className="text-stone-500">Reconciled Canonical:</span>
-                      <span className="font-mono text-emerald-600">{item.reconciledMinor}</span>
+                      <span className="font-mono text-emerald-600">
+                        {item.reconciledMinor ?? 'Not measured — no provider report compared'}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-stone-500">Unreconciled / Discrepancy:</span>

@@ -138,6 +138,36 @@ export async function POST(request: Request) {
           overrideAccess: true,
           req,
         })
+      } else if (!choices.personalization) {
+        // RC4-08 (#35): turning personalization off resets the subject's
+        // experiment state. Serving already stops (the public runtime
+        // requires personalization consent), but until this pass the
+        // recorded exposure/conversion history survived, so re-opting in
+        // silently resumed the old experiment record. Purge the subject's
+        // experiment events in both stores; analytics events of other
+        // kinds are untouched while analytics consent remains granted.
+        await payload.delete({
+          collection: 'analytics-events',
+          where: {
+            and: [
+              { site: { equals: siteId } },
+              { anonymousHash: { equals: subjectHash } },
+              { eventType: { in: ['experiment_exposure', 'experiment_conversion'] } },
+            ],
+          },
+          overrideAccess: true,
+          req,
+        })
+        if (payload.collections['experiment-events']) {
+          await payload.delete({
+            collection: 'experiment-events',
+            where: {
+              and: [{ site: { equals: siteId } }, { dedupeKey: { contains: subjectHash } }],
+            },
+            overrideAccess: true,
+            req,
+          })
+        }
       }
       await payload.db.commitTransaction(transactionID)
     } catch {

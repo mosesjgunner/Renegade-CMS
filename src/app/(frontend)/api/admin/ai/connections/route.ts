@@ -11,6 +11,7 @@ import {
   validateDiscoveryInput,
 } from '@/modules/ai/connections'
 import { discoverAiModels } from '@/modules/ai/gateway'
+import { AI_PROBE_REQUESTS_PER_MINUTE, dbRateLimitConsumer } from '@/modules/ai/rate-limit'
 
 import { resolveOperatorGrantContext } from '@/modules/operations/operator-grants'
 import { withExecutionLock } from '@/modules/operations/execution-lock'
@@ -58,6 +59,14 @@ export async function POST(request: Request) {
       const input = validateDiscoveryInput(body)
       if (!session.grant.isGlobalOwner && !session.grant.authorizedSiteIds.includes(input.siteId))
         return errorResponse('Forbidden. You do not have operator access to this site.', 403)
+      // RC4-08 / RAI-00: discovery is unaudited provider egress no longer —
+      // it consumes the caller's probe window before any request is made.
+      const allowed = await dbRateLimitConsumer(session.payload)(
+        `ai-probe:discover:${input.siteId}:${session.user.id}`,
+        AI_PROBE_REQUESTS_PER_MINUTE,
+      ).catch(() => false)
+      if (!allowed)
+        return errorResponse('Provider probe rate limit reached. Wait a minute and retry.', 429)
       try {
         const models = await discoverAiModels(input.providerKey, input.endpoint, input.apiKey)
         return NextResponse.json({ models })
@@ -88,10 +97,16 @@ export async function POST(request: Request) {
     let test: Awaited<ReturnType<typeof testAiProvider>> | null = null
     let lastError: string | null = null
     try {
-      test = await testAiProvider(input)
+      test = await testAiProvider(input, {
+        scopeKey: `ai-probe:test:${input.siteId}:${input.endpoint}:${session.user.id}`,
+        limitPerMinute: AI_PROBE_REQUESTS_PER_MINUTE,
+        consume: dbRateLimitConsumer(session.payload),
+      })
     } catch (error) {
       lastError =
-        error instanceof Error && error.message.startsWith('The selected model')
+        error instanceof Error &&
+        (error.message.startsWith('The selected model') ||
+          error.message.startsWith('Provider probe rate limit'))
           ? error.message
           : 'Connection test failed. Check endpoint, credentials, model, and provider health.'
     }
@@ -118,6 +133,7 @@ export async function POST(request: Request) {
         monthlyUsd: input.monthlyUsd,
         maxInputTokens: input.maxInputTokens,
         maxOutputTokens: input.maxOutputTokens,
+        requestsPerMinute: input.requestsPerMinute,
         inputUsdPer1k: input.inputUsdPer1k,
         outputUsdPer1k: input.outputUsdPer1k,
         createdBy: session.user.id,
@@ -218,12 +234,19 @@ export async function PATCH(request: Request) {
     let test: Awaited<ReturnType<typeof testAiProvider>> | null = null
     try {
       const apiKey = await connectionCredential(session.payload, connection.id)
-      test = await testAiProvider({
-        providerKey: connection.providerKey as 'ai.ollama' | 'ai.openai-compatible',
-        endpoint: String(connection.endpoint),
-        apiKey,
-        model: String(connection.model),
-      })
+      test = await testAiProvider(
+        {
+          providerKey: connection.providerKey as 'ai.ollama' | 'ai.openai-compatible',
+          endpoint: String(connection.endpoint),
+          apiKey,
+          model: String(connection.model),
+        },
+        {
+          scopeKey: `ai-probe:retest:${connection.id}:${session.user.id}`,
+          limitPerMinute: Number(connection.requestsPerMinute ?? 60),
+          consume: dbRateLimitConsumer(session.payload),
+        },
+      )
     } catch {
       /* Keep a redacted degraded state. */
     }

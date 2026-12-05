@@ -82,6 +82,7 @@ describe('Payload domain registration', () => {
         'commerce-reconcile-subscriptions',
         'commerce-reconcile-referrals',
         'analytics-retention-cleanup',
+        'analytics-rollup-aggregation',
         'community-message-attachment-scan',
         'community-message-attachment-cleanup',
         'audio-recipe-task',

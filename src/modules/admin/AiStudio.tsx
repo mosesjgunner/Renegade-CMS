@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { providerDisclosureForEndpoint } from '../ai/provider-disclosure'
 
 type Site = { id: string; name: string }
 type Connection = {
@@ -22,6 +23,7 @@ type Connection = {
   budgetMonth: string | null
   maxInputTokens: number
   maxOutputTokens: number
+  requestsPerMinute?: number
 }
 type Proposal = {
   id: string
@@ -44,6 +46,8 @@ type Proposal = {
 const tasks = [
   ['editor.improve-selection', 'Writer revision of one draft text node'],
   ['intelligence.metadata-seo', 'Discovery title and description'],
+  ['intelligence.taxonomy', 'Taxonomy terms from this site’s own vocabulary'],
+  ['intelligence.related-links', 'Related links to this site’s published content'],
   ['media.alt-text', 'Media alt text, caption and description from metadata'],
   ['distribution.copy-variants', 'Distribution draft copy variants'],
 ] as const
@@ -84,9 +88,11 @@ export default function AiStudio() {
     monthlyUsd: 10,
     maxInputTokens: 6000,
     maxOutputTokens: 600,
+    requestsPerMinute: 60,
     inputUsdPer1k: 0.01,
     outputUsdPer1k: 0.01,
   })
+  const [editDrafts, setEditDrafts] = useState<Record<string, string>>({})
 
   const refresh = useCallback(async (selected: string) => {
     if (!selected) return
@@ -202,6 +208,28 @@ export default function AiStudio() {
       setMessage(`Proposal ${decision === 'apply' ? 'applied' : 'declined'} and attributed.`)
       await refresh(siteId)
     })
+  const decideEdited = (proposal: Proposal) =>
+    run(async () => {
+      const draft = editDrafts[proposal.id]
+      if (draft === undefined) throw new Error('Edit the proposal output first.')
+      // Text proposals travel as plain text; structured proposals as JSON
+      // text the server parses and re-validates with the gateway validator.
+      let editedOutput: unknown = draft
+      if (typeof proposal.output !== 'string') {
+        try {
+          editedOutput = JSON.parse(draft)
+        } catch {
+          throw new Error('Edited output must be valid JSON for this workflow.')
+        }
+      }
+      await jsonRequest(`/api/admin/ai/proposals/${proposal.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ siteId, decision: 'edit-apply', editedOutput }),
+      })
+      setMessage('Edited proposal applied and attributed (edit recorded on the application).')
+      await refresh(siteId)
+    })
   const input = (name: keyof typeof form, type = 'text') => (
     <label className="grid gap-1 text-sm" key={name}>
       <span>{name}</span>
@@ -295,11 +323,20 @@ export default function AiStudio() {
                 'monthlyUsd',
                 'maxInputTokens',
                 'maxOutputTokens',
+                'requestsPerMinute',
                 'inputUsdPer1k',
                 'outputUsdPer1k',
               ] as const
             ).map((name) => input(name, 'number'))}
           </div>
+          {(() => {
+            const disclosure = providerDisclosureForEndpoint(form.endpoint)
+            return disclosure ? (
+              <p className="rounded border p-3 text-sm" role="note">
+                <strong>{disclosure.provider}:</strong> {disclosure.dataTrade}
+              </p>
+            ) : null
+          })()}
           <button
             className="rounded border px-4 py-2"
             disabled={busy || !siteId}
@@ -335,9 +372,17 @@ export default function AiStudio() {
             <br />
             <small>
               Task budget ${item.perTaskUsd}; {item.budgetMonth || 'Current'} month estimated spend
-              ${item.spentMonthUsd || 0} / ${item.monthlyUsd}; last test{' '}
-              {item.lastTestedAt || 'never'}
+              ${item.spentMonthUsd || 0} / ${item.monthlyUsd}; rate limit{' '}
+              {item.requestsPerMinute ?? 60} requests/min; last test {item.lastTestedAt || 'never'}
             </small>
+            {(() => {
+              const disclosure = providerDisclosureForEndpoint(item.endpoint)
+              return disclosure ? (
+                <p className="text-xs">
+                  <strong>{disclosure.provider}:</strong> {disclosure.dataTrade}
+                </p>
+              ) : null
+            })()}
             {item.lastError && <p role="alert">{item.lastError}</p>}
             {item.status === 'disconnected' && (
               <p>Credentials removed. Save a new connection to reconnect.</p>
@@ -534,6 +579,36 @@ export default function AiStudio() {
               <p role="alert" className="text-xs">
                 {proposal.failureCode}
               </p>
+            )}
+            {proposal.status === 'ready' && (
+              <div className="space-y-2">
+                <label className="grid gap-1 text-xs">
+                  Edit before applying (the edit is re-validated and recorded)
+                  <textarea
+                    className="rounded border p-2 font-mono text-xs"
+                    rows={5}
+                    value={
+                      editDrafts[proposal.id] ??
+                      (typeof proposal.output === 'string'
+                        ? proposal.output
+                        : JSON.stringify(proposal.output, null, 2))
+                    }
+                    onChange={(event) =>
+                      setEditDrafts((current) => ({
+                        ...current,
+                        [proposal.id]: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <button
+                  className="rounded border px-3 py-1"
+                  disabled={busy || editDrafts[proposal.id] === undefined}
+                  onClick={() => decideEdited(proposal)}
+                >
+                  Apply edited proposal
+                </button>
+              </div>
             )}
             {proposal.status === 'ready' && (
               <div className="flex items-end gap-2">

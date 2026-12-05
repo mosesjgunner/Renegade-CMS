@@ -3,7 +3,7 @@ import { withExecutionLock } from '@/modules/operations/execution-lock'
 import config from '@payload-config'
 import { createLocalReq, getPayload } from 'payload'
 import { NextResponse } from 'next/server'
-import { approveWinner } from '@/modules/experiences/contracts'
+import { analyzeExperiment, approveWinner } from '@/modules/experiences/contracts'
 import { getActivePublicExperiment } from '@/modules/experiences/public-experiment'
 import { checkOperatorSiteAccess } from '@/modules/operations/operator-grants'
 import { transactionPayload } from '@/modules/core/transaction-payload'
@@ -25,18 +25,25 @@ async function decide(request: Request) {
   }
 
   const body = (await request.json().catch(() => ({}))) as {
-    action?: 'approve' | 'rollback'
+    action?: 'approve' | 'rollback' | 'pause' | 'stop'
     experimentId?: string
     selectedVariantId?: string
     reason?: string
     siteId?: string
+    overrideGuardrail?: boolean
   }
 
-  if (!body.siteId || !body.experimentId || !body.selectedVariantId || !body.reason?.trim()) {
+  const lifecycleAction = body.action === 'pause' || body.action === 'stop'
+  if (
+    !body.siteId ||
+    !body.experimentId ||
+    (!lifecycleAction && !body.selectedVariantId) ||
+    !body.reason?.trim()
+  ) {
     return NextResponse.json(
       {
         error:
-          'siteId, experimentId, selectedVariantId, and a documented decision reason are required.',
+          'siteId, experimentId, a documented decision reason, and (for winner decisions) selectedVariantId are required.',
       },
       { status: 400 },
     )
@@ -60,7 +67,7 @@ async function decide(request: Request) {
     ![experiment.id, experiment.dbId].includes(body.experimentId)
   )
     return NextResponse.json({ error: 'Experiment not found for this site.' }, { status: 404 })
-  if (!experiment.variants.some((v) => v.id === body.selectedVariantId)) {
+  if (body.selectedVariantId && !experiment.variants.some((v) => v.id === body.selectedVariantId)) {
     return NextResponse.json(
       { error: `Variant ${body.selectedVariantId} is not a valid variant of this experiment.` },
       { status: 400 },
@@ -70,7 +77,77 @@ async function decide(request: Request) {
   const rollback = body.action === 'rollback'
   if (rollback && experiment.state !== 'winner-selected')
     return NextResponse.json({ error: 'No winner to roll back.' }, { status: 409 })
-  if (!rollback) {
+
+  // RC4-08 (#36): pause/stop are first-class audited decisions. Until this
+  // pass the only way to halt an experiment was a Payload admin edit,
+  // which wrote no decision record and never set stoppedAt.
+  if (lifecycleAction) {
+    if (!['running', 'paused'].includes(experiment.state))
+      return NextResponse.json(
+        {
+          error: `A ${experiment.state} experiment cannot be ${body.action === 'pause' ? 'paused' : 'stopped'}.`,
+        },
+        { status: 409 },
+      )
+  }
+
+  // RC4-08 (#36): the winner guardrail is now enforced server-side. The
+  // analysis is recomputed from the recorded events at decision time; if
+  // it warns (e.g. fewer than 100 exposures in a variant — the state the
+  // UI labels "Insufficient evidence: do not select a winner"), approval
+  // is refused unless the operator explicitly overrides, and the override
+  // is recorded in the persisted analysis snapshot.
+  let analysis: ReturnType<typeof analyzeExperiment> | null = null
+  if (body.action === 'approve' || lifecycleAction) {
+    const events = await payload.find({
+      collection: 'analytics-events',
+      where: {
+        and: [
+          { site: { equals: body.siteId } },
+          { eventType: { in: ['experiment_exposure', 'experiment_conversion'] } },
+        ],
+      },
+      pagination: false,
+      limit: 0,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const stats = experiment.variants.map((variant) => {
+      const props = (event: (typeof events.docs)[number]) =>
+        event.properties as Record<string, unknown> | null
+      return {
+        id: variant.id,
+        isControl: variant.isControl,
+        exposures: events.docs.filter(
+          (event) =>
+            event.eventType === 'experiment_exposure' &&
+            props(event)?.experimentId === experiment.id &&
+            props(event)?.variantId === variant.id,
+        ).length,
+        conversions: events.docs.filter(
+          (event) =>
+            event.eventType === 'experiment_conversion' &&
+            props(event)?.experimentId === experiment.id &&
+            props(event)?.variantId === variant.id,
+        ).length,
+      }
+    })
+    analysis = analyzeExperiment(stats)
+  }
+  if (
+    body.action === 'approve' &&
+    analysis &&
+    analysis.warnings.length > 0 &&
+    body.overrideGuardrail !== true
+  )
+    return NextResponse.json(
+      {
+        error: `Statistical guardrail: ${analysis.warnings.join(' ')} Resubmit with overrideGuardrail to record an explicit override.`,
+        warnings: analysis.warnings,
+      },
+      { status: 409 },
+    )
+  if (!rollback && !lifecycleAction) {
     const measured = await payload.find({
       collection: 'analytics-events',
       where: {
@@ -98,7 +175,7 @@ async function decide(request: Request) {
 
   // Contract validation: requires human approval and valid state
   try {
-    if (!rollback)
+    if (!rollback && !lifecycleAction)
       approveWinner({
         state: experiment.state,
         selectedVariantId: body.selectedVariantId,
@@ -124,6 +201,18 @@ async function decide(request: Request) {
   req.transactionID = transactionID
   req.context = { ...req.context, experimentDecision: true }
   const store = transactionPayload(payload, req)
+  const decisionKind = lifecycleAction
+    ? (body.action as 'pause' | 'stop')
+    : rollback
+      ? 'pause'
+      : 'winner-selected'
+  const nextState = lifecycleAction
+    ? body.action === 'pause'
+      ? 'paused'
+      : 'stopped'
+    : rollback
+      ? 'paused'
+      : 'winner-selected'
   try {
     // Persist the human decision and resulting state in the same transaction.
     await store.create({
@@ -131,8 +220,8 @@ async function decide(request: Request) {
       data: {
         site: body.siteId,
         experiment: experiment.dbId,
-        selectedVariant: body.selectedVariantId,
-        decision: rollback ? 'pause' : 'winner-selected',
+        ...(body.selectedVariantId ? { selectedVariant: body.selectedVariantId } : {}),
+        decision: decisionKind,
         reason: body.reason.trim(),
         actor: actorId,
         decidedAt: now,
@@ -143,11 +232,34 @@ async function decide(request: Request) {
       overrideAccess: true,
     } as never)
 
+    // RC4-08 (#36): every decision persists the analysis it was made on.
+    // experiment-analyses was previously never written by any code path.
+    if (analysis) {
+      await store.create({
+        collection: 'experiment-analyses',
+        data: {
+          site: body.siteId,
+          experiment: experiment.dbId,
+          computedAt: now,
+          result: {
+            ...analysis,
+            decision: decisionKind,
+            guardrailOverride:
+              body.action === 'approve' &&
+              analysis.warnings.length > 0 &&
+              body.overrideGuardrail === true,
+          },
+          warnings: analysis.warnings,
+        },
+        overrideAccess: true,
+      } as never)
+    }
+
     await store.update({
       collection: 'experiments',
       id: experiment.dbId,
       data: {
-        state: rollback ? 'paused' : 'winner-selected',
+        state: nextState,
         stoppedAt: now,
       },
       overrideAccess: true,
@@ -163,9 +275,9 @@ async function decide(request: Request) {
 
   return NextResponse.json({
     success: true,
-    state: rollback ? 'paused' : 'winner-selected',
+    state: nextState,
     experimentId: body.experimentId,
-    selectedVariantId: body.selectedVariantId,
+    selectedVariantId: body.selectedVariantId ?? null,
     approvedBy: actorId,
     decidedAt: now,
     reason: body.reason.trim(),

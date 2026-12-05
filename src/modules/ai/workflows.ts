@@ -6,11 +6,29 @@ import { relationId } from './connections'
 export const AI_WORKFLOW_TASKS = [
   'editor.improve-selection',
   'intelligence.metadata-seo',
+  'intelligence.taxonomy',
+  'intelligence.related-links',
   'media.alt-text',
   'distribution.copy-variants',
 ] as const satisfies readonly AiTaskKey[]
 export type AiWorkflowTask = (typeof AI_WORKFLOW_TASKS)[number]
 type Doc = Record<string, unknown> & { id: string }
+
+const relationIds = (value: unknown): string[] =>
+  Array.isArray(value) ? value.map((item) => relationId(item)).filter(Boolean) : []
+
+/**
+ * RC4-08 (#59): the allowed ID sets a taxonomy / related-links proposal may
+ * reference. They are recomputed from the database on every load — at
+ * proposal time (they become the prompt's sources) and again at apply
+ * time, where membership is enforced. A model can therefore only ever
+ * apply IDs that exist on this site right now; anything else fails the
+ * apply instead of writing a dangling or cross-site reference.
+ */
+export type AiWorkflowAllowedSets = {
+  taxonomy?: { categories: string[]; topics: string[]; tags: string[] }
+  relatedCandidates?: string[]
+}
 
 function exactTextNodeCount(value: unknown, selection: string): number {
   if (!value || typeof value !== 'object') return 0
@@ -48,6 +66,7 @@ export type AiWorkflowTarget = {
   context: AiContext
   updatedAt: string
   dependencyVersion?: string
+  allowedSets?: AiWorkflowAllowedSets
 }
 
 export async function loadAiWorkflowTarget(
@@ -57,7 +76,12 @@ export async function loadAiWorkflowTarget(
   selection?: string,
   expectedSiteId?: string,
 ): Promise<AiWorkflowTarget> {
-  if (task === 'editor.improve-selection' || task === 'intelligence.metadata-seo') {
+  if (
+    task === 'editor.improve-selection' ||
+    task === 'intelligence.metadata-seo' ||
+    task === 'intelligence.taxonomy' ||
+    task === 'intelligence.related-links'
+  ) {
     const doc = (await payload.findByID({
       collection: 'content',
       id,
@@ -98,6 +122,92 @@ export async function loadAiWorkflowTarget(
           revisionId,
           selection,
           article: bodyText,
+        },
+      }
+    }
+    if (task === 'intelligence.taxonomy') {
+      const vocabularies = ['categories', 'topics', 'tags'] as const
+      const allowedSets: AiWorkflowAllowedSets = {
+        taxonomy: { categories: [], topics: [], tags: [] },
+      }
+      const sources: NonNullable<AiContext['sources']>[number][] = []
+      for (const vocabulary of vocabularies) {
+        const terms = await payload.find({
+          collection: vocabulary as never,
+          where: { site: { equals: siteId } },
+          limit: 200,
+          depth: 0,
+          overrideAccess: true,
+        })
+        for (const term of terms.docs as unknown as Doc[]) {
+          const prefix =
+            vocabulary === 'categories' ? 'category' : vocabulary === 'topics' ? 'topic' : 'tag'
+          allowedSets.taxonomy![vocabulary].push(String(term.id))
+          sources.push({
+            id: `${prefix}:${String(term.id)}`,
+            text: `${prefix} term: ${String(term.name ?? term.title ?? term.id)}`,
+            visibility: 'public',
+            status: 'published',
+          })
+        }
+      }
+      return {
+        task,
+        collection: 'content',
+        doc,
+        siteId,
+        publicationId,
+        original: {
+          categories: relationIds(doc.categories),
+          topics: relationIds(doc.topics),
+          tags: relationIds(doc.tags),
+        },
+        updatedAt: String(doc.updatedAt),
+        allowedSets,
+        context: {
+          articleId: id,
+          revisionId,
+          article: `TITLE: ${String(doc.title)}\nSUMMARY: ${String(doc.summary ?? '')}\nBODY: ${bodyText}`,
+          sources,
+        },
+      }
+    }
+    if (task === 'intelligence.related-links') {
+      const candidates = await payload.find({
+        collection: 'content',
+        where: {
+          and: [
+            { site: { equals: siteId } },
+            { status: { equals: 'published' } },
+            { visibility: { equals: 'public' } },
+            { id: { not_equals: id } },
+          ],
+        },
+        sort: '-updatedAt',
+        limit: 50,
+        depth: 0,
+        overrideAccess: true,
+      })
+      const candidateDocs = candidates.docs as unknown as Doc[]
+      return {
+        task,
+        collection: 'content',
+        doc,
+        siteId,
+        publicationId,
+        original: { related: relationIds(doc.relatedContent) },
+        updatedAt: String(doc.updatedAt),
+        allowedSets: { relatedCandidates: candidateDocs.map((item) => String(item.id)) },
+        context: {
+          articleId: id,
+          revisionId,
+          article: `TITLE: ${String(doc.title)}\nSUMMARY: ${String(doc.summary ?? '')}\nBODY: ${bodyText}`,
+          sources: candidateDocs.map((item) => ({
+            id: String(item.id),
+            text: `${String(item.title ?? item.id)} — ${String(item.summary ?? item.excerpt ?? '')}`,
+            visibility: 'public' as const,
+            status: 'published' as const,
+          })),
         },
       }
     }
@@ -218,6 +328,40 @@ export function aiWorkflowUpdate(
     const value = output as { title: string; description: string }
     if (!value?.title || !value?.description) throw new Error('SEO proposal is incomplete.')
     return { seoTitle: value.title, seoDescription: value.description }
+  }
+  if (target.task === 'intelligence.taxonomy') {
+    // RC4-08 (#59): membership in the site's own vocabulary, recomputed at
+    // load (i.e. again at apply time), is enforced here. The model saw the
+    // terms as prefixed source IDs (category:<id>); both forms are accepted
+    // on input, only bare IDs from the allowed set are ever written.
+    const value = output as { categories?: string[]; topics?: string[]; tags?: string[] }
+    const allowed = target.allowedSets?.taxonomy
+    if (!allowed) throw new Error('Taxonomy vocabulary is unavailable.')
+    const pick = (ids: string[] | undefined, prefix: string, set: string[]) =>
+      (ids ?? []).map((raw) => {
+        const id = raw.startsWith(`${prefix}:`) ? raw.slice(prefix.length + 1) : raw
+        if (!set.includes(id))
+          throw new Error('Taxonomy proposal references a term outside this site.')
+        return id
+      })
+    return {
+      categories: pick(value?.categories, 'category', allowed.categories),
+      topics: pick(value?.topics, 'topic', allowed.topics),
+      tags: pick(value?.tags, 'tag', allowed.tags),
+    }
+  }
+  if (target.task === 'intelligence.related-links') {
+    // RC4-08 (#59): only same-site, currently published, public content —
+    // the candidate set is recomputed at apply time, so a candidate that
+    // was unpublished or moved since the proposal fails the apply.
+    const value = output as { related?: string[] }
+    const allowed = target.allowedSets?.relatedCandidates ?? []
+    const related = (value?.related ?? []).map((id) => {
+      if (!allowed.includes(id))
+        throw new Error('Related-links proposal references content outside this site.')
+      return id
+    })
+    return { relatedContent: related }
   }
   if (target.task === 'media.alt-text') {
     const value = output as { altText: string; caption?: string; description?: string }

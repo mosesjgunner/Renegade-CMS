@@ -257,4 +257,15 @@ describe('grammar corpora fixtures', () => {
       '23d829adccf3db691f8f789aed936c25fa7672c7a09f6c80c307f65b311d9890',
     )
   })
+
+  it('the tuning corpus is byte-identical to its RC4-08 pinned bytes', () => {
+    // RC4-08: the tuning corpus previously carried no hash pin, so it
+    // could drift silently while the blind set stayed frozen. Pinning it
+    // makes any edit a deliberate, visible act (update the pin in the
+    // same commit that re-freezes the corpus).
+    const bytes = readFileSync(join(process.cwd(), 'tests/fixtures/grammar/corpus-tuning.json'))
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(
+      'b62d9de5b8510d278a3df3a0735542c4dce863fd3fbe3e14a57a2d70781d3f62',
+    )
+  })
 })

@@ -1,0 +1,76 @@
+{
+  "areas": [
+    {
+      "area": 34,
+      "evidence": "tests/unit/rc408-ai-enforcement.test.ts (reconciliation honesty, no impressions key, unknown health severities); tests/unit/aud-07-audience-command.test.ts; analytics truthfulness fixes T1/T2/T3/T4/T5/T8/T9 in RESULT.md; ConsentManager now emits click_internal/click_outbound/read_depth; analytics-rollup-aggregation task writes analytics-rollups (registered in both persisted jobs enums by the RC4-08 migration)",
+      "journey": "partial",
+      "name": "Unified analytics",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 35,
+      "evidence": "consent route: personalization opt-out (analytics still on) now purges the subject's experiment_exposure/experiment_conversion analytics events and experiment-events rows; analytics-off full purge unchanged; no dark-pattern mechanics added; residual: generic runtime's only production consumer remains the homepage surface",
+      "journey": "partial",
+      "name": "Privacy-conscious personalization",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 36,
+      "evidence": "tests/integration/rc408-ai-enforcement.integration.test.ts (#36 journey: tiny-sample winner blocked 409, override recorded with guardrailOverride true, rollback -> pause, stop -> stopped + stoppedAt, decisions [pause, stop, winner-selected]); winner route recomputes analyzeExperiment server-side and writes experiment-analyses on every decision; getActivePublicExperiment generalized beyond the canonical-name experiment; conversion goalKey resolved from the linked goal record",
+      "journey": "passed",
+      "name": "Experimentation / A-B testing",
+      "productChange": true,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 57,
+      "evidence": "tests/unit/rc408-ai-enforcement.test.ts (gateway rate limit blocks (limit+1)th call, adapter never invoked; per-actor scoping; limiter-error fail-closed); tests/integration/rc408-ai-enforcement.integration.test.ts (connection at 1/min: second proposal persisted rate-limited, no provider call); provider probes metered 10/min; provider data-trade disclosure in AiStudio; live hosted-provider journey NOT VERIFIED — blocked on owner BYO keys; gateway remains non-streaming single-shot; ChatGPT plan-connect NOT BUILT — blocked on owner OpenAI open-source client registration",
+      "journey": "partial",
+      "name": "AI provider gateway",
+      "productChange": true,
+      "rc3ExitLevel": "E2 (harness-bounded)",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 58,
+      "evidence": "tests/integration/rc408-ai-enforcement.integration.test.ts (edit-before-apply journey: invalid edit -> 400, proposal stays ready; valid edit applies edited values, application record carries editedBeforeApply); AiStudio edit UI; live hosted-provider proof NOT VERIFIED — owner BYO keys",
+      "journey": "partial",
+      "name": "AI writing tools",
+      "productChange": true,
+      "rc3ExitLevel": "E2 (harness-bounded)",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 59,
+      "evidence": "tests/integration/rc408-ai-enforcement.integration.test.ts (taxonomy journey: proposal applies only the site's vocabulary terms; related-links journey: applies the published same-site candidate); apply-time membership re-validation against freshly recomputed sets; heuristic suggester accept route now requires a site grant; live hosted-provider proof NOT VERIFIED — owner BYO keys",
+      "journey": "passed",
+      "name": "AI content intelligence",
+      "productChange": true,
+      "rc3ExitLevel": "E2 (journey-backed: metadata-seo proposal → review → apply, G-01) / E1 (taxonomy, related-links)",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 60,
+      "evidence": "tests/integration/rc408-ai-enforcement.integration.test.ts (durable store: idempotent replay executes once across invocations, approval persist + resume only with approved:true, DB rate limit refusal persisted, timed-out call outcome_unknown and never re-executed); tests/unit/rc408-ai-enforcement.test.ts (runtime rate limit/timeout/cancellation/approval); migration 20261205_120000_rc408_ai_enforcement (agent_runs, agent_tool_calls, ai_rate_windows); residual: no production mutating tool mounted yet (product decision)",
+      "journey": "passed",
+      "name": "AI agent system",
+      "productChange": true,
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 61,
+      "evidence": "no product change in this pass (build weight sits with RC4-12 per the pass plan); grammar corpora hash-pinned in tests/unit/grammar-deep.test.ts (tuning corpus pinned this pass, blind pin verified); BYO grammar run NOT RUN by design — no local model runtime, scoring a stub would fabricate the number; live translation provider NOT VERIFIED — simulated fixture is the only adapter (blocked: owner provider account); residuals: in-memory localization workflow state, reader-fallback interpretation",
+      "journey": "partial",
+      "name": "Translation & localization",
+      "productChange": false,
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    }
+  ]
+}

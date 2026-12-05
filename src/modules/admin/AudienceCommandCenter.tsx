@@ -107,10 +107,10 @@ type ContactDetail = {
   metrics: {
     deliveriesAttempted: number
     deliveriesAccepted: number
-    observedOpensConfirmed: number
-    observedOpensProxyCached: number
-    observedClicksHuman: number
-    observedClicksBot: number
+    observedOpensConfirmed: number | null
+    observedOpensProxyCached: number | null
+    observedClicksHuman: number | null
+    observedClicksBot: number | null
     uncertaintyNotice: string
   }
 }
@@ -1107,7 +1107,7 @@ export default function AudienceCommandCenter() {
                       marginTop: '2px',
                     }}
                   >
-                    {selectedContact.metrics.observedClicksHuman}
+                    {selectedContact.metrics.observedClicksHuman ?? 'Not measured'}
                   </div>
                 </div>
               </div>

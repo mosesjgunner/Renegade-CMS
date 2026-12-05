@@ -1054,6 +1054,11 @@ export const migrations = [
     down: rc406MediaFolders.down,
     name: '20261204_140000_rc406_media_folders',
   },
+  {
+    up: rc408AiEnforcement.up,
+    down: rc408AiEnforcement.down,
+    name: '20261205_120000_rc408_ai_enforcement',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1085,3 +1090,4 @@ import * as rc405CommunityOverhaul from './20261203_120000_rc405_community_overh
 import * as rc406InterviewConsent from './20261204_120000_rc406_interview_consent'
 import * as rc406EventRsvps from './20261204_130000_rc406_event_rsvps'
 import * as rc406MediaFolders from './20261204_140000_rc406_media_folders'
+import * as rc408AiEnforcement from './20261205_120000_rc408_ai_enforcement'

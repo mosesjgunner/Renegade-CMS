@@ -141,8 +141,11 @@ async function readCRM(request: Request) {
           label: 'Active Subscribers',
           eligible: subscribersCount.totalDocs,
           delivered: acceptedCount,
-          observedClicks: 0,
-          conversions: 0,
+          // RC4-08 truthfulness: click/conversion observation is not wired
+          // into this export; null renders as `not-measured` instead of a
+          // zero that reads as measured.
+          observedClicks: null,
+          conversions: null,
         },
       ],
     })
@@ -246,10 +249,13 @@ async function readCRM(request: Request) {
     // Observed Engagement Metrics (do NOT infer opens/clicks without observed events)
     let deliveriesCount = 0
     let acceptedCount = 0
-    const observedOpensConfirmed = 0
-    const observedOpensProxyCached = 0
-    const observedClicksHuman = 0
-    const observedClicksBot = 0
+    // RC4-08 truthfulness: open/click tracking is not collected for this
+    // view, so these are null (unmeasured) — previously hard-coded zeros
+    // that read as measured "no engagement".
+    const observedOpensConfirmed = null
+    const observedOpensProxyCached = null
+    const observedClicksHuman = null
+    const observedClicksBot = null
 
     const deliveryOutcomes = await executeDbQuery<{ status: string; count: number }>(
       payload,
