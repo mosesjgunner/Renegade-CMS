@@ -224,17 +224,6 @@ export const calendarEntriesProvider: CalendarSourceProvider = {
 export const eventsProvider: CalendarSourceProvider = {
   id: 'events',
   async list(payload, scope) {
-    const records = await findDocs(payload, {
-      collection: 'events',
-      where: { site: { equals: scope.siteId } },
-      depth: 0,
-      limit: 1000,
-      sort: 'startsAt',
-    })
-    const visible = records.filter(
-      (record) => canDiscoverPublic(record) && !record.requiredEntitlement,
-    )
-    if (!visible.length) return []
     // Expansion is bounded to a 366-day window by the events
     // contracts; default to the year ahead when the caller gave no
     // window, and clamp an over-wide window to the bound.
@@ -243,6 +232,26 @@ export const eventsProvider: CalendarSourceProvider = {
     if (to.getTime() - from.getTime() > 366 * 86_400_000)
       to = new Date(from.getTime() + 366 * 86_400_000)
     if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to < from) return []
+    // A fixed first page drops upcoming events on sites with a long archive.
+    // Page by a unique key and keep old series: they can recur into this window.
+    const visible: Doc[] = []
+    for (let page = 1; ; page++) {
+      const batch = await payload.find({
+        collection: 'events',
+        where: { site: { equals: scope.siteId } },
+        depth: 0,
+        page,
+        limit: 250,
+        sort: 'id',
+        overrideAccess: true,
+      } as never)
+      visible.push(
+        ...(batch.docs as unknown as Doc[]).filter(
+          (record) => canDiscoverPublic(record) && !record.requiredEntitlement,
+        ),
+      )
+      if (!batch.hasNextPage) break
+    }
     const occurrences = publicEventOccurrences(
       visible.map(
         (record): EventRecord => ({
