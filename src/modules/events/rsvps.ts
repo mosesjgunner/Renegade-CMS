@@ -22,8 +22,8 @@ import { canDiscoverPublic } from '../public/contracts'
  *
  * Waitlist: when confirmed registrations reach capacity, further
  * registrations are WAITLISTED (not refused). Cancelling a confirmed
- * RSVP promotes the earliest waitlisted registration inside the same
- * transaction, so a freed seat is never lost or double-given.
+ * RSVP promotes the earliest waitlisted registration if the current
+ * capacity has room, inside the same transaction.
  *
  * Race safety: register/cancel run in one transaction on a single
  * pooled connection and take `SELECT ... FOR UPDATE` on the events
@@ -176,6 +176,22 @@ async function withEventTransaction<T>(
 const RSVP_COLUMNS =
   'id, event_id, site_id, member_id, status, idempotency_key, created_at, updated_at'
 
+async function lockEventCapacity(query: PoolClient['query'], eventId: string) {
+  const result = await query('SELECT capacity FROM events WHERE id=$1 FOR UPDATE', [eventId])
+  const event = result.rows[0] as { capacity: number | null } | undefined
+  if (!event) throw new EventRsvpError('Event not found', 404, 'EVENT_NOT_FOUND')
+  return event.capacity == null ? null : Math.max(1, Math.floor(Number(event.capacity)))
+}
+
+async function hasOpenSeat(query: PoolClient['query'], eventId: string, capacity: number | null) {
+  if (capacity == null) return true
+  const result = await query(
+    `SELECT COUNT(*)::int AS count FROM event_rsvps WHERE event_id=$1 AND status='confirmed'`,
+    [eventId],
+  )
+  return Number(result.rows[0]?.count ?? 0) < capacity
+}
+
 async function findByIdempotencyKey(
   query: PoolClient['query'] | null,
   payload: Payload,
@@ -224,13 +240,7 @@ export async function registerRsvp(
   try {
     return await withEventTransaction(payload, async (query) => {
       // Serialize seat accounting for this event.
-      const locked = await query('SELECT id, capacity FROM events WHERE id=$1 FOR UPDATE', [
-        eventId,
-      ])
-      const eventRow = locked.rows[0] as { capacity: number | null } | undefined
-      if (!eventRow) throw new EventRsvpError('Event not found', 404, 'EVENT_NOT_FOUND')
-      const capacity =
-        eventRow.capacity == null ? null : Math.max(1, Math.floor(Number(eventRow.capacity)))
+      const capacity = await lockEventCapacity(query, eventId)
 
       // Idempotent replay: the same key returns the original record.
       const byKey = await findByIdempotencyKey(query, payload, idempotencyKey)
@@ -255,14 +265,9 @@ export async function registerRsvp(
       )) as { rows: RsvpRow[] }
       if (active.rows[0]) return toRsvp(active.rows[0])
 
-      const confirmed = (await query(
-        `SELECT COUNT(*)::int AS count FROM event_rsvps WHERE event_id=$1 AND status='confirmed'`,
-        [eventId],
-      )) as { rows: { count: number }[] }
-      const status: EventRsvpStatus =
-        capacity == null || Number(confirmed.rows[0]?.count ?? 0) < capacity
-          ? 'confirmed'
-          : 'waitlisted'
+      const status: EventRsvpStatus = (await hasOpenSeat(query, eventId, capacity))
+        ? 'confirmed'
+        : 'waitlisted'
 
       if (byKey) {
         // Revive the cancelled row that owns this key.
@@ -314,7 +319,7 @@ export async function cancelRsvp(
       'EVENT_RSVP_INVALID',
     )
   return withEventTransaction(payload, async (query) => {
-    await query('SELECT id FROM events WHERE id=$1 FOR UPDATE', [eventId])
+    const capacity = await lockEventCapacity(query, eventId)
     const mine = (await query(
       `SELECT ${RSVP_COLUMNS} FROM event_rsvps
        WHERE event_id=$1 AND member_id=$2 AND status <> 'cancelled'`,
@@ -328,7 +333,9 @@ export async function cancelRsvp(
       [current.id],
     )) as { rows: RsvpRow[] }
     let promoted: EventRsvp | null = null
-    if (current.status === 'confirmed') {
+    // If an organizer lowered capacity, a cancellation may only bring
+    // the confirmed count down to the new limit, not free an actual seat.
+    if (current.status === 'confirmed' && (await hasOpenSeat(query, eventId, capacity))) {
       // The freed seat goes to the earliest waitlisted registration.
       const next = (await query(
         `UPDATE event_rsvps SET status='confirmed', updated_at=now()
