@@ -17,10 +17,12 @@ export default async function AdminCalendarPage() {
   // events, projected by the calendar service. A failure here must
   // never break the page itself; the center renders its empty state.
   let entries: CalendarProjection[] = []
+  let canRescheduleArticles = false
   try {
     const payload = await getPayload({ config })
     const { user } = await payload.auth({ headers: await headers() })
     if (user) {
+      canRescheduleArticles = ['owner', 'administrator'].includes(String(user.role))
       const grant = await resolveOperatorGrantContext(payload, user)
       if (grant.authorized) {
         const sites = await payload.find({
@@ -44,7 +46,7 @@ export default async function AdminCalendarPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <p className="mb-4 text-xs text-stone-500">Renegade CMoS Workflow Pass FLOW-03</p>
-      <CalendarCenter initialEntries={entries} />
+      <CalendarCenter initialEntries={entries} canRescheduleArticles={canRescheduleArticles} />
     </div>
   )
 }

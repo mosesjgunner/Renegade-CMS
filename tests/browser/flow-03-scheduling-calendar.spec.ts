@@ -6,7 +6,7 @@ import { loadConfig } from '@/modules/core/config'
 import { createPasskeySession } from '@/modules/operations/passkey-auth'
 
 test.describe('FLOW-03 Calendar & Scheduling Browser Suite', () => {
-  test('renders Calendar Center with Month/Week/Agenda views, filters, and reschedule modal', async ({
+  test('renders the Calendar Center and opens release sources instead of offering article controls', async ({
     page,
     context,
     baseURL: fixtureBaseURL,
@@ -66,8 +66,9 @@ test.describe('FLOW-03 Calendar & Scheduling Browser Suite', () => {
       limit: 1,
       overrideAccess: true,
     } as never)
-    if (!existingRelease.docs[0]) {
-      await payload.create({
+    let release = existingRelease.docs[0]
+    if (!release) {
+      release = await payload.create({
         collection: 'content-releases',
         data: {
           title: 'Release: Autumn Feature Series',
@@ -104,17 +105,11 @@ test.describe('FLOW-03 Calendar & Scheduling Browser Suite', () => {
       timeout: 20_000,
     })
 
-    // 4. Test Accessible Reschedule Modal
-    const rescheduleBtns = page.getByRole('button', { name: 'Reschedule' })
-    await expect(rescheduleBtns.first()).toBeVisible({ timeout: 20_000 })
-    await rescheduleBtns.first().click()
-
-    await expect(page.getByRole('heading', { name: 'Reschedule Item' })).toBeVisible()
-    await expect(page.getByText('New Local Date & Time')).toBeVisible()
-
-    // Cancel modal
-    await page.getByRole('button', { name: 'Cancel' }).click()
-    await expect(page.getByRole('heading', { name: 'Reschedule Item' })).toHaveCount(0)
+    // This row has a release editor, not an article schedule.
+    await expect(
+      page.locator(`a[href="/admin/collections/content-releases/${release.id}"]`),
+    ).toHaveText('Open source')
+    await expect(page.getByRole('button', { name: 'Reschedule' })).toHaveCount(0)
 
     // 5. Switch back to Month View
     await page.getByRole('button', { name: 'Month View' }).click()

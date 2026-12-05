@@ -10,6 +10,10 @@ import {
 import { EditorialPermissionError, type EditorialActor } from '@/modules/editorial/workflow'
 import { checkOperatorRecordAccess } from '@/modules/operations/operator-grants'
 import { transactionPayload } from '@/modules/core/transaction-payload'
+import {
+  CalendarMoveConflict,
+  moveQueuedArticleSchedule,
+} from '@/modules/calendar/move-publish-job'
 
 type Doc = Record<string, any>
 
@@ -33,6 +37,8 @@ export async function POST(req: NextRequest) {
       startsAt,
       timeZone = 'America/Chicago',
       expectedSequence,
+      scheduleId,
+      expectedStartsAt,
 
       reason,
       policy = 'block',
@@ -147,6 +153,33 @@ export async function POST(req: NextRequest) {
           )
         }
 
+        if (action === 'reschedule') {
+          if (!canPublish)
+            return NextResponse.json({ error: 'Publishing access required.' }, { status: 403 })
+          if (typeof scheduleId !== 'string' || !scheduleId || typeof expectedStartsAt !== 'string')
+            return NextResponse.json(
+              { error: 'Select a queued article in the calendar before rescheduling.' },
+              { status: 400 },
+            )
+          await moveQueuedArticleSchedule(payload, {
+            user: auth.user,
+            articleId: String(sourceId),
+            scheduleId,
+            expectedStartsAt,
+            startsAt: tzResult.utcInstant,
+            timeZone: tzResult.timeZone,
+          })
+          return NextResponse.json({
+            ok: true,
+            scheduledForUtc: tzResult.utcInstant,
+            timeZone: tzResult.timeZone,
+            localFormatted: tzResult.localFormatted,
+            isDst: tzResult.isDst,
+            wasNonexistent: tzResult.wasNonexistent,
+            isAmbiguous: tzResult.isAmbiguous,
+          })
+        }
+
         // Scheduling and its real source audit either persist together or roll back.
         const idempotencyKey = `sched-cal-${sourceId}-${Date.now()}`
         const transactionID = await payload.db.beginTransaction()
@@ -169,7 +202,7 @@ export async function POST(req: NextRequest) {
             collection: 'calendar-entry-audits',
             data: {
               article: String(article.id),
-              action: action === 'reschedule' ? 'calendar.rescheduled' : 'calendar.scheduled',
+              action: 'calendar.scheduled',
               actor: actorUserId,
               before: { scheduledFor: article.scheduledFor, timeZone: article.timeZone },
               after: {
@@ -204,6 +237,8 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     )
   } catch (error) {
+    if (error instanceof CalendarMoveConflict)
+      return NextResponse.json({ error: error.message }, { status: 409 })
     if (error instanceof EditorialPermissionError) {
       // Authorization denial (e.g. staff attempting publisher-only
       // scheduling): log it and answer 403, not a 500.

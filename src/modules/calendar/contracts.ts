@@ -31,6 +31,7 @@ export type CalendarProjection = CalendarScope & {
   status: string
   ownerId?: string | null
   editHref: string
+  articleSchedule?: { articleId: string; revisionSequence: number }
 }
 
 export const assertIanaTimeZone = (timeZone: string) => {
