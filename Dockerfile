@@ -54,8 +54,10 @@ RUN npm install --global npm@12.2.0 && \
     cp -a /opt/npm-patches/node_modules/undici /usr/local/lib/node_modules/npm/node_modules/undici && \
     rm -rf /opt/npm-patches
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
-RUN apk add --no-cache ffmpeg poppler-utils
-RUN mkdir -p /app/media /tmp/renegade-worker && chown -R nextjs:nodejs /app /tmp/renegade-worker
+# The operations backup task executes PostgreSQL 17 clients and GNU tar inside
+# the production worker, not on the Compose host or in the database container.
+RUN apk add --no-cache ffmpeg poppler-utils postgresql17-client tar
+RUN mkdir -p /app/media /app/backups /tmp/renegade-worker && chown -R nextjs:nodejs /app /tmp/renegade-worker
 # The web server uses Next's standalone output. Payload's migration and worker
 # CLIs require runtime dependencies (including tsx for the worker), but NOT
 # build or test harnesses (such as vitest, tinypool, eslint, playwright).

@@ -16,6 +16,7 @@ on:
       - 'Dockerfile'
       - '.dockerignore'
       - 'tests/rc1-17c/**'
+      - 'src/modules/operations/backup*.ts'
       - 'compose.production.yaml'
       - 'package.json'
       - 'package-lock.json'
@@ -25,6 +26,7 @@ on:
       - 'Dockerfile'
       - '.dockerignore'
       - 'tests/rc1-17c/**'
+      - 'src/modules/operations/backup*.ts'
       - 'compose.production.yaml'
       - 'package.json'
       - 'package-lock.json'
@@ -83,6 +85,8 @@ jobs:
           export PAYLOAD_SECRET=$(openssl rand -hex 32)
           docker compose -f compose.production.yaml --profile media-heavy up -d --build --wait --wait-timeout 900
           curl -fsS http://127.0.0.1:3000/health/ready
+          docker compose -f compose.production.yaml exec -T renegade-worker \
+            node --import tsx --input-type=module < tests/rc1-17c/backup-roundtrip.mjs
           docker compose -f compose.production.yaml ps > compose-ps.txt
           echo 'COMPOSE PROOF OK: production stack healthy, /health/ready responded'
 
