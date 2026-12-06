@@ -41,6 +41,8 @@
     "verify:release:checks": "tsx src/scripts/verify-release.ts",
     "verify:presentation-bundles": "node scripts/verify-presentation-bundles.mjs",
     "check:rc4-ledger": "node scripts/check-rc4-ledger.mjs",
+    "check:import-cycles": "node scripts/check-import-cycles.mjs",
+    "check:privileged-calls": "node scripts/scan-privileged-calls.mjs",
     "verify:release": "node scripts/verify-clean-clone.mjs",
     "release:inventory": "node --import tsx scripts/release-inventory.ts",
     "verify": "npm run verify:release",

@@ -36,30 +36,33 @@ import type { ComponentDefinition } from '../../src/modules/public/page-builder'
  */
 const EXCLUSIONS: Array<{ id: string; reason: string }> = []
 
-const BESPOKE_H3 = new Set([
+/**
+ * Components whose DEFAULT heading level is h3 (every other heading-bearing
+ * component defaults to h2, except publisher.hero at h1). Before RC4-14 the
+ * three components below — plus publisher.columns and the composition-shell
+ * components (album-and-gallery, form, custom-embed) — declared the
+ * `headingLevel` field but ignored the prop and always rendered their
+ * default tag; the RC4-03 version of this test codified that defect in
+ * BESPOKE_H3/SHELL_H2 sets. RC4-14 wired the prop through, so the
+ * headingLevel-honouring test below now covers every heading-bearing
+ * component instead of only the simple family.
+ */
+const DEFAULT_H3 = new Set([
   'publisher.newsletter-cta',
   'publisher.donation',
   'publisher.product-showcase',
-])
-const SHELL_H2 = new Set([
-  'publisher.album-and-gallery',
-  'publisher.form',
-  'publisher.custom-embed',
-  'publisher.columns',
 ])
 const NO_HEADING = new Set(['publisher.pattern'])
 
 const coveredIds = Object.keys(starterComponents).filter(
   (id) => !EXCLUSIONS.some((exclusion) => exclusion.id === id),
 )
-const simpleFamilyIds = coveredIds.filter(
-  (id) =>
-    !BESPOKE_H3.has(id) && !SHELL_H2.has(id) && !NO_HEADING.has(id) && !id.startsWith('commerce.'),
+const headingLevelIds = coveredIds.filter(
+  (id) => !NO_HEADING.has(id) && !id.startsWith('commerce.'),
 )
 
 function expectedHeading(id: string): string | null {
-  if (BESPOKE_H3.has(id)) return 'h3'
-  if (SHELL_H2.has(id)) return 'h2'
+  if (DEFAULT_H3.has(id)) return 'h3'
   if (NO_HEADING.has(id) || id.startsWith('commerce.')) return null
   return id === 'publisher.hero' ? 'h1' : 'h2'
 }
@@ -283,11 +286,14 @@ describe('RC4-03 a11y component contracts — starterComponents', () => {
     await expectAxeClean(root)
   })
 
-  it.each(simpleFamilyIds)('%s honours an explicit headingLevel prop', (id) => {
-    const root = renderComponentIntoDom(id, { headingLevel: 'h3' })
+  it.each(headingLevelIds)('%s honours an explicit headingLevel prop', (id) => {
+    // Use a level that differs from the component's default, so the test
+    // fails if the component ignores the prop (the pre-RC4-14 defect).
+    const level = expectedHeading(id) === 'h3' ? 'h4' : 'h3'
+    const root = renderComponentIntoDom(id, { headingLevel: level })
     const headings = [...root.querySelectorAll('h1, h2, h3, h4, h5, h6')]
     expect(headings).toHaveLength(1)
-    expect(headings[0].tagName.toLowerCase()).toBe('h3')
+    expect(headings[0].tagName.toLowerCase()).toBe(level)
     expect(headings[0].textContent?.trim()).toBeTruthy()
   })
 })

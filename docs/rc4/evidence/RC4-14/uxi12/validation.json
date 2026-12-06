@@ -1,0 +1,9 @@
+{
+  "ariaInvalid": "true",
+  "describedby": "member-auth-email-error",
+  "describedText": "Enter a valid email address, like name@example.com.",
+  "alertText": "Enter a valid email address, like name@example.com.",
+  "nativeInvalid": true,
+  "formNoValidate": true,
+  "activeIsInput": true
+}

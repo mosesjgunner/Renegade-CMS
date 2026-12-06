@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "description": "RC4-14 import-cycle ratchet baseline (area #89 / A07): every strongly connected component with >1 member in the static value-import graph over all of src/. Regenerate deliberately with `node scripts/check-import-cycles.mjs --write-baseline`; new signatures are written with an empty justification and fail the check until a human writes a real one.",
+  "cycles": [
+    {
+      "members": [
+        "src/modules/collaboration/realtime.ts",
+        "src/modules/collaboration/service.ts",
+        "src/modules/editorial/persistence.ts",
+        "src/modules/media/audio.ts",
+        "src/modules/media/storage.ts",
+        "src/modules/media/variants.ts",
+        "src/modules/media/workflow.ts"
+      ],
+      "justification": "Media/collaboration/editorial service cluster: media workflow checks team permissions in collaboration/service, collaboration/realtime saves drafts through editorial/persistence, persistence drives media/workflow, and media storage/audio/variants call each other. The bindings are only invoked at runtime, after all modules evaluate; accepted as a modules-internal service cycle (the RC2-DEBT-12 finding) and ratcheted so it cannot grow silently."
+    },
+    {
+      "members": [
+        "src/modules/community/comment-composer.ts",
+        "src/modules/community/external-notifications.ts",
+        "src/modules/community/features.ts",
+        "src/modules/community/moderation-reports.ts",
+        "src/modules/community/notification-delivery.ts",
+        "src/modules/community/profile-projection.ts",
+        "src/modules/community/reactions.ts",
+        "src/modules/community/service.ts",
+        "src/modules/community/xp.ts"
+      ],
+      "justification": "Community service cluster: service.ts orchestrates the feature modules (comment composer, profile projection, notification delivery, features, reactions, xp) while those modules call back into service.ts for shared community state, and notification-delivery, external-notifications and the comment composer reference each other. Runtime-only cross-calls after module evaluation; accepted modules-internal cycle from the RC2-DEBT-12 finding, ratcheted against growth."
+    },
+    {
+      "members": [
+        "src/modules/community/conversation-composer.ts",
+        "src/modules/community/message-attachments.ts"
+      ],
+      "justification": "Mutual pair inside community messaging: the conversation composer uses message-attachments to prepare attachments, and message-attachments calls back into the composer for conversation context. Small, stable two-file cycle within one feature; accepted and ratcheted."
+    },
+    {
+      "members": [
+        "src/modules/community/live-events.ts",
+        "src/modules/community/room-media.ts",
+        "src/modules/live-media/sessions.ts"
+      ],
+      "justification": "Live-events cluster: community live-events and room-media are mutually dependent, live-media/sessions loads live events (loadLiveEvent), and live-events references session state in return. Cross-module live-room wiring exercised only at runtime; accepted and ratcheted."
+    },
+    {
+      "members": [
+        "src/modules/core/site-settings.ts",
+        "src/modules/presentation/request-theme.ts",
+        "src/modules/public/site-scope.ts"
+      ],
+      "justification": "Theme/site-scope triangle (the RC2-DEBT-12 'public/core/presentation theme scope' finding): core/site-settings imports presentation/request-theme, request-theme resolves the site via public/site-scope, and site-scope reads resolved settings from core/site-settings. Resolution happens per request at runtime; accepted and ratcheted."
+    },
+    {
+      "members": [
+        "src/modules/editorial/hierarchy.ts",
+        "src/modules/public/discovery.ts",
+        "src/modules/public/hierarchy.ts",
+        "src/modules/public/semantic-url-service.ts"
+      ],
+      "justification": "Editorial/public hierarchy and discovery cluster (RC2-DEBT-12 finding): public/hierarchy builds on editorial/hierarchy, editorial/hierarchy uses public/semantic-url-service, and semantic-url-service plus public/discovery close the loop through public/hierarchy. Runtime-only calls; accepted and ratcheted."
+    },
+    {
+      "members": [
+        "src/modules/podcast-studio/intelligence/service.ts",
+        "src/modules/podcast-studio/production.ts",
+        "src/modules/podcast-studio/promotion.ts",
+        "src/modules/podcast-studio/render/render-service.ts"
+      ],
+      "justification": "Podcast-studio production cluster: production drives promotion, promotion uses intelligence/service, intelligence renders through render/render-service, and render-service calls back into production. One feature's internal pipeline wiring, invoked at runtime only; accepted and ratcheted."
+    },
+    {
+      "members": ["src/modules/presentation/document.tsx", "src/modules/public/page-builder.tsx"],
+      "justification": "Presentation/public rendering pair: presentation/document renders pages assembled by public/page-builder, and page-builder renders through presentation/document (renderPresentation). Mutual renderer entrypoints called at request time; accepted and ratcheted."
+    },
+    {
+      "members": ["src/modules/social/provider-runtime.ts", "src/modules/social/worker.ts"],
+      "justification": "Social dispatch pair: provider-runtime drives the social worker, and the worker executes sends through provider-runtime. Runtime-only cross-calls within one feature; accepted and ratcheted."
+    }
+  ]
+}
