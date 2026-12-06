@@ -4,6 +4,8 @@ import { safeFetch } from '../core/external-boundary'
 import { digestForBody } from '../social/activitypub'
 import { withExecutionLock } from '../operations/execution-lock'
 import { isConfiguredLocalPeer } from './local-peer'
+import { permitsRemoteSource, type RemotePolicy } from './experience'
+import { executeRenegadeDelivery } from './renegade-link'
 
 const MAX_ATTEMPTS = 3
 const keyManager = () => {
@@ -36,13 +38,40 @@ export const networkDeliveryTask = {
         idempotencyKey: string
       }
       if (['delivered', 'blocked', 'failed'].includes(delivery.status)) return { output: {} }
-      const decisions = await req.payload.find({
-        collection: 'network-access-decisions',
-        where: { subject: { equals: new URL(delivery.target).origin } },
-        limit: 1,
-        overrideAccess: true,
-      })
-      if (decisions.docs[0]?.decision === 'block') {
+      // RC4-12 (#69): unified block enforcement. The previous check only
+      // consulted decisions whose subject was the target ORIGIN, so an
+      // actor-level block never stopped a queued delivery. Now both the
+      // target (inbox URL) and its origin are evaluated through
+      // permitsRemoteSource, plus the canonical id of the remote actor
+      // whose stored inbox this delivery targets.
+      const [decisionDocs, settingsDoc] = await Promise.all([
+        req.payload.find({
+          collection: 'network-access-decisions',
+          limit: 1000,
+          overrideAccess: true,
+        }),
+        req.payload.findGlobal({ slug: 'network-settings', overrideAccess: true }),
+      ])
+      const allDecisions = decisionDocs.docs as never[]
+      const policy = (settingsDoc as { remotePolicy?: RemotePolicy }).remotePolicy
+      const targetOrigin = new URL(delivery.target).origin
+      let permitted =
+        permitsRemoteSource(delivery.target, allDecisions, policy) &&
+        permitsRemoteSource(targetOrigin, allDecisions, policy)
+      if (permitted) {
+        const actors = await req.payload.find({
+          collection: 'remote-actors',
+          limit: 1000,
+          depth: 0,
+          overrideAccess: true,
+        })
+        const recipient = (
+          actors.docs as Array<{ canonicalId?: string; profile?: { inbox?: string } }>
+        ).find((actor) => actor.profile?.inbox === delivery.target)
+        if (recipient?.canonicalId)
+          permitted = permitsRemoteSource(recipient.canonicalId, allDecisions, policy)
+      }
+      if (!permitted) {
         await req.payload.update({
           collection: 'outbound-network-deliveries',
           id: delivery.id,
@@ -150,4 +179,26 @@ export const networkDeliveryTask = {
   },
 } as unknown as TaskConfig
 
-export const networkTasks = [networkDeliveryTask]
+/**
+ * RC4-12 (#70): durable Renegade-link outbox worker. Mirrors
+ * network-delivery's lock + backoff: the payload job retry policy gives
+ * 3 attempts in total before the delivery record is marked failed
+ * (terminal) by executeRenegadeDelivery.
+ */
+export const renegadeDeliveryTask = {
+  slug: 'renegade-delivery',
+  label: 'Renegade link delivery',
+  inputSchema: [{ name: 'deliveryId', type: 'text', required: true }],
+  outputSchema: [],
+  retries: { attempts: MAX_ATTEMPTS - 1, backoff: { delay: 1000, type: 'exponential' } },
+  concurrency: ({ input }: { input: { deliveryId: string } }) =>
+    `renegade.delivery:${input.deliveryId}`,
+  handler: async ({ input, req }: { input: { deliveryId: string }; req: { payload: Payload } }) => {
+    return withExecutionLock(req.payload, `renegade:${input.deliveryId}`, async () => {
+      await executeRenegadeDelivery(req.payload, input.deliveryId)
+      return { output: {} }
+    })
+  },
+} as unknown as TaskConfig
+
+export const networkTasks = [networkDeliveryTask, renegadeDeliveryTask]

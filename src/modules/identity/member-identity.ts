@@ -64,7 +64,17 @@ export function digest(value: string): string {
   return createHash('sha256').update(value).digest('base64url')
 }
 
-/** Database compare-and-set makes a challenge single-use across concurrent web processes. */
+const fallbackTokenClaims = new Map<string, Promise<void>>()
+
+/**
+ * Database compare-and-set makes a challenge single-use across concurrent web
+ * processes. The no-pool fallback (test doubles and non-Postgres stores) must
+ * never fail open: claims for one token are serialized in-process, the record
+ * is re-read inside the critical section, and the claim succeeds only when the
+ * token is still unconsumed and unexpired — so exactly one concurrent caller
+ * can win. A store that cannot even re-read the record cannot claim safely
+ * and throws instead of returning true.
+ */
 export async function consumeIdentityToken(store: IdentityStore, id: string, now: Date) {
   const pool = (
     store as unknown as {
@@ -78,13 +88,34 @@ export async function consumeIdentityToken(store: IdentityStore, id: string, now
     )
     return claimed.rows.length === 1
   }
-  await store.update({
-    collection: 'identity-tokens',
-    id,
-    data: { consumedAt: now.toISOString() },
-    overrideAccess: true,
+  const previous = fallbackTokenClaims.get(id) ?? Promise.resolve()
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
   })
-  return true
+  const chained = previous.then(() => gate)
+  fallbackTokenClaims.set(id, chained)
+  await previous
+  try {
+    let record: Record<string, unknown>
+    try {
+      record = await store.findByID({ collection: 'identity-tokens', id, overrideAccess: true })
+    } catch {
+      throw new Error('Identity token claim requires storage that can re-read the token record.')
+    }
+    if (record.consumedAt) return false
+    if (new Date(String(record.expiresAt)).getTime() <= now.getTime()) return false
+    await store.update({
+      collection: 'identity-tokens',
+      id,
+      data: { consumedAt: now.toISOString() },
+      overrideAccess: true,
+    })
+    return true
+  } finally {
+    release()
+    if (fallbackTokenClaims.get(id) === chained) fallbackTokenClaims.delete(id)
+  }
 }
 export function opaqueToken(): string {
   return randomBytes(32).toString('base64url')
@@ -1222,7 +1253,7 @@ export async function changeMemberHandle(
   return { ok: true, handle: canonical.handle }
 }
 
-async function audit(
+export async function audit(
   store: IdentityStore,
   member: string | undefined,
   event: string,
@@ -1233,4 +1264,168 @@ async function audit(
     overrideAccess: true,
     data: { ...(member ? { member } : {}), event, details },
   })
+}
+
+export const MEMBER_RECOVERY_CODE_COUNT = 10
+
+function normalizeMemberRecoveryCode(value: string): string {
+  return value
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-F0-9]/g, '')
+}
+
+/**
+ * Member recovery codes (RC4-12 #62): the member-recovery-codes collection
+ * existed unwired. Semantics mirror the staff kit in installation.ts — a set
+ * of hashed, single-use codes; issuing a fresh set burns every previous
+ * unused code; consuming a code burns it, rejects replays, mints a session,
+ * and revokes the member's other sessions.
+ */
+export async function issueMemberRecoveryCodes(
+  store: IdentityStore,
+  memberId: string,
+  now = new Date(),
+): Promise<{ recoveryCodes: string[] }> {
+  const existing = await store.find({
+    collection: 'member-recovery-codes',
+    where: { member: { equals: memberId } },
+    limit: 500,
+    overrideAccess: true,
+  })
+  for (const code of existing.docs) {
+    if (!code.usedAt)
+      await store.update({
+        collection: 'member-recovery-codes',
+        id: String(code.id),
+        data: { usedAt: now.toISOString() },
+        overrideAccess: true,
+      })
+  }
+  const recoveryCodes: string[] = []
+  for (let index = 0; index < MEMBER_RECOVERY_CODE_COUNT; index++) {
+    const code = randomBytes(10).toString('hex').toUpperCase()
+    recoveryCodes.push(code)
+    await store.create({
+      collection: 'member-recovery-codes',
+      overrideAccess: true,
+      data: { member: memberId, codeHash: digest(code) },
+    })
+  }
+  await audit(store, memberId, 'member.recovery_codes.issued', {
+    count: recoveryCodes.length,
+  })
+  return { recoveryCodes }
+}
+
+export async function countUnusedMemberRecoveryCodes(
+  store: IdentityStore,
+  memberId: string,
+): Promise<number> {
+  const codes = await store.find({
+    collection: 'member-recovery-codes',
+    where: { member: { equals: memberId } },
+    limit: 500,
+    overrideAccess: true,
+  })
+  return codes.docs.filter((code) => !code.usedAt).length
+}
+
+const recoveryCodeClaims = new Map<string, Promise<void>>()
+
+/** Serializes one key's critical section in-process (the no-pool claim pattern above). */
+async function withKeyLock<T>(
+  map: Map<string, Promise<void>>,
+  key: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  const previous = map.get(key) ?? Promise.resolve()
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const chained = previous.then(() => gate)
+  map.set(key, chained)
+  await previous
+  try {
+    return await run()
+  } finally {
+    release()
+    if (map.get(key) === chained) map.delete(key)
+  }
+}
+
+export async function consumeMemberRecoveryCode(
+  store: IdentityStore,
+  codeInput: string,
+  now = new Date(),
+): Promise<{ memberId: string; sessionToken: string } | null> {
+  const code = normalizeMemberRecoveryCode(codeInput)
+  if (code.length !== 20) {
+    await audit(store, undefined, 'member.recovery_code.failed', { reason: 'malformed' })
+    return null
+  }
+  // The find/burn/mint sequence is serialized per code so a concurrent
+  // replay observes usedAt and is rejected instead of minting a second session.
+  return withKeyLock(recoveryCodeClaims, digest(code), () =>
+    consumeMemberRecoveryCodeUnlocked(store, code, now),
+  )
+}
+
+async function consumeMemberRecoveryCodeUnlocked(
+  store: IdentityStore,
+  code: string,
+  now: Date,
+): Promise<{ memberId: string; sessionToken: string } | null> {
+  const found = await store.find({
+    collection: 'member-recovery-codes',
+    where: { codeHash: { equals: digest(code) } },
+    limit: 1,
+    overrideAccess: true,
+  })
+  const record = found.docs[0]
+  const memberId = record
+    ? typeof record.member === 'string'
+      ? record.member
+      : String((record.member as { id?: string } | undefined)?.id ?? '')
+    : undefined
+  if (!record || !memberId || record.usedAt) {
+    await audit(store, memberId, 'member.recovery_code.failed', {
+      reason: record ? 'already_used' : 'not_found',
+    })
+    return null
+  }
+  const member = await store
+    .findByID({
+      collection: 'members',
+      id: memberId,
+      overrideAccess: true,
+    })
+    .catch(() => null)
+  if (!member || !memberMayAuthenticate(member)) {
+    await audit(store, memberId, 'member.recovery_code.failed', { reason: 'member_not_active' })
+    return null
+  }
+  // Burn before minting: a replayed code must never produce a second session.
+  await store.update({
+    collection: 'member-recovery-codes',
+    id: String(record.id),
+    data: { usedAt: now.toISOString() },
+    overrideAccess: true,
+  })
+  const sessionToken = opaqueToken()
+  const session = await store.create({
+    collection: 'member-sessions',
+    overrideAccess: true,
+    data: {
+      member: memberId,
+      tokenHash: digest(sessionToken),
+      expiresAt: new Date(now.getTime() + MEMBER_SESSION_TTL_MS).toISOString(),
+      createdFrom: 'recovery',
+      lastSeenAt: now.toISOString(),
+    },
+  })
+  await revokeAllMemberSessions(store, memberId, now, String(session.id))
+  await audit(store, memberId, 'member.recovery_code.used')
+  return { memberId, sessionToken }
 }

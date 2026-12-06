@@ -23,12 +23,16 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as {
     nonce?: string
     scopes?: string[]
+    audience?: string
   }
   if (body.nonce && !(await consumeChallengeNonce(idConfig, body.nonce, memberId)))
     return Response.json({ error: 'Challenge nonce is invalid or already used.' }, { status: 400 })
   const result = await issueAssertion(payload as never, idConfig, memberId, {
     nonce: body.nonce,
     scopes: Array.isArray(body.scopes) ? body.scopes : undefined,
+    // The relying-party origin from the challenge request becomes the
+    // assertion audience, so the token is only valid for that party.
+    audience: typeof body.audience === 'string' && body.audience ? body.audience : undefined,
   })
   if (!result.ok)
     return Response.json({ error: 'Assertion refused.', reason: result.reason }, { status: 403 })

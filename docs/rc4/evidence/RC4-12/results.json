@@ -1,0 +1,96 @@
+{
+  "areas": [
+    {
+      "area": 62,
+      "local": "passed: real counter clone detection (member + staff), fail-closed token consume, member UV, throttled auth endpoints, member passkey lifecycle audited, member recovery codes wired (issue/use/replay-rejected)",
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 63,
+      "blocker": "Second independent public install (no public HTTPS host; year-of-hosting purchase held by owner)",
+      "external": "NOT VERIFIED",
+      "local": "passed: scope allowlist, aud-bound assertions, generation/revocation tombstones, key-rotation window, jti replay guard, two-install proof (issue on A, verify on B, revoked fails)",
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 64,
+      "blocker": "External/production OIDC IdP (owner's IdP). SAML/SCIM not built: owner decision.",
+      "external": "NOT VERIFIED",
+      "local": "passed: OIDC aud + nonce, connection status at callback, email_verified gate, terminal revoked link; fixture IdP with rotation; 8 negative journeys",
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 66,
+      "local": "passed: audit-stream event log + status header, derived warnings, owner-only security-events API, proxy origin rejections recorded; alerts are audit-visible event types (no staff notification system exists)",
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 69,
+      "blocker": "Public federation peer (owner call #5; no public HTTPS host)",
+      "external": "NOT VERIFIED",
+      "local": "passed: inbound Accept/Reject/Update + Undo-Follow, outbound Create/Update/Delete/Block, actor key pinning, attributedTo binding, unspoofable quota key, rsa-sha256 fail-closed",
+      "rc3ExitLevel": "E2 (local-peer bounded)",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 70,
+      "blocker": "Second independent public HTTPS install (hosting purchase held by owner)",
+      "external": "NOT VERIFIED",
+      "local": "passed: envelope v2 only (deliveryId/sequence/recipient/via), tombstone anti-resurrection, loop rejection, durable outbox with persisted receipts, key rotation overlap, two-install exchange/update/withdraw incl. loopback-HTTPS leg",
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 72,
+      "local": "passed: persisted lifecycle (extension-records), upgrade with versioned migration stepping, registry/capabilities fail closed unless enabled",
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 73,
+      "external": "live provider legs remain owned by their domains",
+      "local": "passed: conformance kit + typed ProviderReceipt + normalized errors, runtime gate (active + min scopes), BTCPay wrapped as ProviderAdapter and run through the kit",
+      "rc3ExitLevel": "E2",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 74,
+      "local": "passed: scoped pagination totals, by-id reads, PATCH draft-only idempotent update, 10-case machine-API suite (scope/cross-site/revoked/429 negatives), GraphQL create/update under staff grant",
+      "notBuilt": "Machine-credential GraphQL: Payload GraphQL authenticates via user strategies only; machine clients use REST (labeled)",
+      "rc3ExitLevel": "E2 (REST) / E2 (GraphQL)",
+      "rc4Status": "IN PROGRESS"
+    },
+    {
+      "area": 75,
+      "external": "npm publication not performed (owner's npm account action)",
+      "local": "passed: @renegade/extension-sdk 0.1.0 package + renegade-extension CLI (validate/pack, deterministic .repkg), independent fixture extension installed from npm tarball, enabled, tool called via AgentToolRuntime, ungranted-permission variant refused",
+      "rc3ExitLevel": "E1",
+      "rc4Status": "IN PROGRESS"
+    }
+  ],
+  "baseline": "f4ff97fbdca6eae84f429b8885e77f79e1867cb4",
+  "branch": "rc4-12-identity-network",
+  "e3Awarded": false,
+  "gauntlet": {
+    "formatCheck": "passed",
+    "freshMigrations": "passed",
+    "integration": "942 passed / 1 failed / 15 skipped of 958 in the full run; the 1 failure (installation-resume) was a real RC4-12 defect, fixed, file re-proven 5/5; setup-first-run 8/8",
+    "ledgerCheck": "passed",
+    "lint": "passed",
+    "productionBuild": "not completed locally: OOM-killed on this ~6 GB VM at 'Creating an optimized production build' (known local limit); CI arbitrates",
+    "seed": "passed",
+    "smokeAndBrowser": "not run locally (depend on production build); CI arbitrates",
+    "typecheck": "passed",
+    "unit": "3443 passed / 1 failed of 3444 (dist-01 AES-GCM tag-tamper flake: passed 19/19 in 3 isolated re-runs; RC4-12 touches no file in its path)",
+    "upgradeMigrations": "passed (all rehearsal states, zero data loss)"
+  },
+  "migrations": [
+    "20261205_220000_rc412_trusted_issuers",
+    "20261205_231000_rc412_renegade_link_v2",
+    "20261205_240000_rc412_extension_records"
+  ]
+}

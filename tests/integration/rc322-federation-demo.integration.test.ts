@@ -5,7 +5,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import config from '@/payload.config'
 import { POST } from '@/app/(frontend)/ap/actors/[handle]/inbox/route'
-import { blockRemoteSource, followRemoteActor } from '@/modules/network/service'
+import {
+  blockRemoteSource,
+  followRemoteActor,
+  queueContentPublicationDeliveries,
+} from '@/modules/network/service'
 
 /**
  * RC3-22 #69 — federation SANDBOX DEMO (local peers only).
@@ -290,6 +294,9 @@ describe('federation sandbox demo (RC3-22, local peers only)', () => {
     await sweep('remote-objects', { canonicalId: { in: [NOTE_POST, NOTE_POST2, NOTE_STRANGER] } })
     await sweep('network-blocks', { subject: { equals: peerP.actorUrl } })
     await sweep('network-relationships', { localSubjectId: { equals: accountId } })
+    await sweep('network-relationships', {
+      localSubjectId: { equals: `reject-subject-${suffix}` },
+    })
     const peerActors = await sweep('remote-actors', {
       canonicalId: { in: [peerP.actorUrl, peerQ.actorUrl] },
     })
@@ -380,6 +387,64 @@ describe('federation sandbox demo (RC3-22, local peers only)', () => {
     expect(relationship.state).toBe('pending')
   })
 
+  const relationshipState = async (localSubjectId: string, direction: 'inbound' | 'outbound') => {
+    const found = await payload.find({
+      collection: 'network-relationships',
+      where: {
+        and: [
+          { localSubjectId: { equals: localSubjectId } },
+          { direction: { equals: direction } },
+          { kind: { equals: 'follow' } },
+        ],
+      },
+      limit: 5,
+      depth: 0,
+      overrideAccess: true,
+    })
+    return found.docs[0] as unknown as { state?: string } | undefined
+  }
+
+  it('an Accept from the peer activates our pending outbound follow (RC4-12)', async () => {
+    expect((await relationshipState(accountId, 'outbound'))?.state).toBe('pending')
+    const status = await deliver(peerP, {
+      id: `${peerP.origin}/activities/accept-${suffix}`,
+      type: 'Accept',
+      actor: peerP.actorUrl,
+      object: {
+        id: `${APP_ORIGIN}/activities/follow-${suffix}`,
+        type: 'Follow',
+        actor: localActorUrl,
+        object: peerP.actorUrl,
+      },
+    })
+    expect(status).toBe(202)
+    expect((await relationshipState(accountId, 'outbound'))?.state).toBe('active')
+  })
+
+  it('a Reject from the peer marks our outbound follow rejected (RC4-12)', async () => {
+    const subjectId = `reject-subject-${suffix}`
+    await followRemoteActor({
+      payload: payload as never,
+      localActor: localActorUrl,
+      localSubjectId: subjectId,
+      remoteActorId: peerP.actorUrl,
+    })
+    expect((await relationshipState(subjectId, 'outbound'))?.state).toBe('pending')
+    const status = await deliver(peerP, {
+      id: `${peerP.origin}/activities/reject-${suffix}`,
+      type: 'Reject',
+      actor: peerP.actorUrl,
+      object: {
+        id: `${APP_ORIGIN}/activities/follow-reject-${suffix}`,
+        type: 'Follow',
+        actor: localActorUrl,
+        object: peerP.actorUrl,
+      },
+    })
+    expect(status).toBe(202)
+    expect((await relationshipState(subjectId, 'outbound'))?.state).toBe('rejected')
+  })
+
   it('a followed peer’s standalone posts are cached as remote references', async () => {
     for (const [noteId, label] of [
       [NOTE_POST, 'first'],
@@ -400,6 +465,78 @@ describe('federation sandbox demo (RC3-22, local peers only)', () => {
       expect(status).toBe(202)
       const cached = await remoteObject(noteId)
       expect(cached?.visibility).toBe('visible')
+    }
+  })
+
+  it('a non-author Update of a cached post is a no-op; the author’s Update refreshes it (RC4-12)', async () => {
+    const before = await remoteObject(NOTE_POST2)
+    expect(before?.visibility).toBe('visible')
+    const forged = await deliver(peerQ, {
+      id: `${peerQ.origin}/activities/update-foreign-${suffix}`,
+      type: 'Update',
+      actor: peerQ.actorUrl,
+      object: {
+        id: NOTE_POST2,
+        type: 'Note',
+        attributedTo: peerQ.actorUrl,
+        summary: 'forged summary',
+        content: '<p>forged</p>',
+      },
+    })
+    expect(forged).toBe(202)
+    const afterForged = (await remoteObject(NOTE_POST2)) as unknown as {
+      reference?: { summary?: string }
+    }
+    expect(afterForged?.reference?.summary ?? '').not.toBe('forged summary')
+
+    const updated = await deliver(peerP, {
+      id: `${peerP.origin}/activities/update-post2-${suffix}`,
+      type: 'Update',
+      actor: peerP.actorUrl,
+      object: {
+        id: NOTE_POST2,
+        type: 'Note',
+        attributedTo: peerP.actorUrl,
+        summary: 'revised summary',
+        content: '<p>demo second post, revised</p>',
+      },
+    })
+    expect(updated).toBe(202)
+    const afterAuthor = (await remoteObject(NOTE_POST2)) as unknown as {
+      reference?: { summary?: string }
+      visibility?: string
+    }
+    expect(afterAuthor?.visibility).toBe('visible')
+    expect(afterAuthor?.reference?.summary).toBe('revised summary')
+  })
+
+  it('publishing queues Create/Update/Delete deliveries to active followers (RC4-12)', async () => {
+    for (const action of ['Create', 'Update', 'Delete'] as const) {
+      const queued = await queueContentPublicationDeliveries(payload as never, {
+        localSubjectId: accountId,
+        localActor: localActorUrl,
+        canonicalUrl: `${APP_ORIGIN}/articles/rc412-${action.toLowerCase()}-${suffix}`,
+        title: `RC4-12 ${action}`,
+        action,
+      })
+      expect(queued).toBeGreaterThan(0)
+      const deliveries = await payload.find({
+        collection: 'outbound-network-deliveries',
+        limit: 200,
+        depth: 0,
+        overrideAccess: true,
+      })
+      expect(
+        deliveries.docs.some((doc) => {
+          const serialized = JSON.stringify(
+            (doc as unknown as { envelope?: unknown }).envelope ?? {},
+          )
+          return (
+            serialized.includes(`"type":"${action}"`) &&
+            serialized.includes(`rc412-${action.toLowerCase()}-${suffix}`)
+          )
+        }),
+      ).toBe(true)
     }
   })
 
@@ -466,6 +603,18 @@ describe('federation sandbox demo (RC3-22, local peers only)', () => {
     })
     expect(postDelete).toBe(202)
     expect((await remoteObject(NOTE_POST))?.visibility).toBe('removed')
+  })
+
+  it('an Undo of the peer’s Follow ends the inbound relationship (RC4-12)', async () => {
+    expect((await relationshipState(accountId, 'inbound'))?.state).toBe('active')
+    const status = await deliver(peerP, {
+      id: `${peerP.origin}/activities/undo-follow-${suffix}`,
+      type: 'Undo',
+      actor: peerP.actorUrl,
+      object: { type: 'Follow', actor: peerP.actorUrl, object: localActorUrl },
+    })
+    expect(status).toBe(202)
+    expect((await relationshipState(accountId, 'inbound'))?.state).toBe('ended')
   })
 
   it('blocking the peer hides its cached references and rejects further deliveries', async () => {

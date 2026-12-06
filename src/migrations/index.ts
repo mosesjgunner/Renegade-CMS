@@ -1074,6 +1074,21 @@ export const migrations = [
     down: rc411Provenance.down,
     name: '20261205_200000_rc411_provenance',
   },
+  {
+    up: rc412TrustedIssuers.up,
+    down: rc412TrustedIssuers.down,
+    name: '20261205_220000_rc412_trusted_issuers',
+  },
+  {
+    up: rc412RenegadeLinkV2.up,
+    down: rc412RenegadeLinkV2.down,
+    name: '20261205_231000_rc412_renegade_link_v2',
+  },
+  {
+    up: rc412ExtensionRecords.up,
+    down: rc412ExtensionRecords.down,
+    name: '20261205_240000_rc412_extension_records',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1109,3 +1124,6 @@ import * as rc408AiEnforcement from './20261205_120000_rc408_ai_enforcement'
 import * as rc409PodTracking from './20261205_140000_rc409_pod_tracking'
 import * as rc410Marketplace from './20261205_150000_rc410_marketplace'
 import * as rc411Provenance from './20261205_200000_rc411_provenance'
+import * as rc412TrustedIssuers from './20261205_220000_rc412_trusted_issuers'
+import * as rc412RenegadeLinkV2 from './20261205_231000_rc412_renegade_link_v2'
+import * as rc412ExtensionRecords from './20261205_240000_rc412_extension_records'

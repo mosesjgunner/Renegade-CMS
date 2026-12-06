@@ -206,4 +206,90 @@ describe('headless REST and GraphQL surfaces (RC3-22)', () => {
     expect(serialized).not.toContain(siteA)
     expect(serialized).not.toContain(siteAName)
   })
+
+  // RC4-12 #74 GraphQL leg: mutations under the same staff grant.
+  // NOTE (limitation): Payload's generated GraphQL authenticates via
+  // user strategies only — machine credentials from the v1 API cannot
+  // call GraphQL. Machine clients use the v1 REST routes instead.
+  let createdPublicationId = ''
+  let siteBPublicationId = ''
+
+  it('GraphQL: create + update mutations succeed inside the staff grant', async () => {
+    siteBPublicationId = String(
+      (
+        (await payload.create({
+          collection: 'publications' as never,
+          data: {
+            site: siteB,
+            name: `RC4-12 Foreign Publication ${suffix}`,
+            slug: `rc412-foreign-pub-${suffix}`,
+            status: 'active',
+          } as never,
+          overrideAccess: true,
+        })) as any
+      ).id,
+    )
+    const created = await callGraphql(
+      `mutation { createPublication(data: { site: "${siteA}", name: "RC4-12 GraphQL Publication ${suffix}", slug: "rc412-graphql-pub-${suffix}", canonicalBasePath: "/blogs/", status: active, visibility: public }) { id name } }`,
+      staffCookie,
+    )
+    expect(created.json?.errors ?? null).toBeNull()
+    createdPublicationId = String(created.json?.data?.createPublication?.id ?? '')
+    expect(createdPublicationId).toBeTruthy()
+    expect(created.json?.data?.createPublication?.name).toBe(`RC4-12 GraphQL Publication ${suffix}`)
+
+    const updated = await callGraphql(
+      `mutation { updatePublication(id: "${createdPublicationId}", data: { name: "RC4-12 GraphQL Renamed ${suffix}" }) { id name } }`,
+      staffCookie,
+    )
+    expect(updated.json?.errors ?? null).toBeNull()
+    expect(updated.json?.data?.updatePublication?.name).toBe(`RC4-12 GraphQL Renamed ${suffix}`)
+  })
+
+  it('GraphQL: mutations against the foreign site are denied', async () => {
+    const createForeign = await callGraphql(
+      `mutation { createPublication(data: { site: "${siteB}", name: "RC4-12 Should Not Exist ${suffix}", slug: "rc412-should-not-exist-${suffix}", canonicalBasePath: "/blogs/", status: active, visibility: public }) { id name } }`,
+      staffCookie,
+    )
+    expect(createForeign.json?.data?.createPublication ?? null).toBeNull()
+    const leaked = await payload.find({
+      collection: 'publications' as never,
+      where: { slug: { equals: `rc412-should-not-exist-${suffix}` } } as never,
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(leaked.docs).toHaveLength(0)
+
+    const updateForeign = await callGraphql(
+      `mutation { updatePublication(id: "${siteBPublicationId}", data: { name: "RC4-12 Hijacked ${suffix}" }) { id name } }`,
+      staffCookie,
+    )
+    expect(updateForeign.json?.data?.updatePublication?.name ?? null).not.toBe(
+      `RC4-12 Hijacked ${suffix}`,
+    )
+    const foreign = await payload.findByID({
+      collection: 'publications' as never,
+      id: siteBPublicationId,
+      depth: 0,
+      overrideAccess: true,
+    } as never)
+    expect((foreign as any)?.name).toBe(`RC4-12 Foreign Publication ${suffix}`)
+  })
+
+  afterAll(async () => {
+    const found = await payload
+      .find({
+        collection: 'publications' as never,
+        where: { site: { in: [siteA, siteB] } } as never,
+        limit: 50,
+        depth: 0,
+        overrideAccess: true,
+      })
+      .catch(() => ({ docs: [] as Array<{ id: string }> }))
+    for (const doc of found.docs as Array<{ id: string }>)
+      await payload
+        .delete({ collection: 'publications' as never, id: doc.id, overrideAccess: true })
+        .catch(() => undefined)
+  })
 })

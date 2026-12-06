@@ -11,6 +11,7 @@ import {
   RemoteInstances,
   RemoteObjects,
   RenegadePeerLinks,
+  RenegadeDeliveries,
   SyndicatedItems,
 } from '../../collections/Network'
 import type { DomainDefinition } from '../core/payload-domains'
@@ -31,6 +32,7 @@ export const networkDomain: DomainDefinition = {
     NetworkAuditEvents,
     RenegadePeerLinks,
     SyndicatedItems,
+    RenegadeDeliveries,
   ],
   globals: [NetworkSettings],
   tasks: networkTasks,

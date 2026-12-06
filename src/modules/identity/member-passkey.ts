@@ -8,6 +8,7 @@ import {
 } from '@simplewebauthn/server'
 
 import {
+  audit,
   digest,
   consumeIdentityToken,
   memberMayAuthenticate,
@@ -53,7 +54,7 @@ export async function beginMemberPasskeyRegistration(
     userID: Buffer.from(input.memberId),
     userName: input.memberEmail || `member-${input.memberId}`,
     userDisplayName: input.memberEmail || 'Community member',
-    authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },
+    authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
   })
   const challengeToken = opaqueToken()
   await store.create({
@@ -113,7 +114,7 @@ export async function completeMemberPasskeyRegistration(
     // fail closed rather than depending on configuration formatting.
     expectedOrigin: origin.origin,
     expectedRPID: origin.hostname,
-    requireUserVerification: false,
+    requireUserVerification: true,
   })
   if (!verification.verified || !verification.registrationInfo) {
     throw new MemberPasskeyError('VERIFICATION_FAILED', 'This passkey could not be verified.')
@@ -140,6 +141,9 @@ export async function completeMemberPasskeyRegistration(
       metadata,
     },
   })
+  await audit(store, input.memberId, 'member.passkey.enrolled', {
+    credentialId: verification.registrationInfo.credential.id,
+  })
 }
 
 /**
@@ -155,7 +159,7 @@ export async function beginMemberPasskeyLogin(
   const origin = new URL(appUrl)
   const options = await generateAuthenticationOptions({
     rpID: origin.hostname,
-    userVerification: 'preferred',
+    userVerification: 'required',
   })
   const challengeToken = opaqueToken()
   await store.create({
@@ -204,7 +208,16 @@ export async function completeMemberPasskeyLogin(
     overrideAccess: true,
   })
   const identity = identities.docs[0]
-  if (!identity) throw new MemberPasskeyError('NOT_FOUND', 'This passkey is not registered.')
+  if (!identity) {
+    await audit(store, undefined, 'member.passkey.login.failed', {
+      reason: 'credential_not_registered',
+    })
+    throw new MemberPasskeyError('NOT_FOUND', 'This passkey is not registered.')
+  }
+  const memberId =
+    typeof identity.member === 'string'
+      ? identity.member
+      : String((identity.member as { id?: string }).id)
   if (!(await consumeIdentityToken(store, String(record.id), now)))
     throw new MemberPasskeyError('ALREADY_USED', 'This request already completed.')
   const challenge = String((record.metadata as { challenge?: string } | undefined)?.challenge)
@@ -221,24 +234,30 @@ export async function completeMemberPasskeyLogin(
       counter: metadata.counter,
       transports: (metadata.transports ?? []) as never,
     },
-    requireUserVerification: false,
-  })
-  if (!verification.verified) {
+    requireUserVerification: true,
+  }).catch(() => null)
+  if (!verification?.verified) {
+    await audit(store, memberId, 'member.passkey.login.failed', { reason: 'verification_failed' })
     throw new MemberPasskeyError('VERIFICATION_FAILED', 'This passkey could not be verified.')
   }
-  // Clone-detection: a counter that fails to advance indicates a duplicated authenticator.
+  // Clone detection: a signature counter that fails to advance past the
+  // stored value indicates a duplicated (cloned) authenticator. Reject the
+  // sign-in instead of overwriting the stored counter. A stored counter of
+  // 0 means the authenticator does not support counters at all.
+  const newCounter = verification.authenticationInfo.newCounter
+  if (metadata.counter !== 0 && newCounter <= metadata.counter) {
+    await audit(store, memberId, 'member.passkey.login.failed', { reason: 'counter_regressed' })
+    throw new MemberPasskeyError('VERIFICATION_FAILED', 'This passkey could not be verified.')
+  }
   await store.update({
     collection: 'linked-identities',
     id: String(identity.id),
-    data: { metadata: { ...metadata, counter: verification.authenticationInfo.newCounter } },
+    data: { metadata: { ...metadata, counter: newCounter } },
     overrideAccess: true,
   })
-  const memberId =
-    typeof identity.member === 'string'
-      ? identity.member
-      : String((identity.member as { id?: string }).id)
   const member = await store.findByID({ collection: 'members', id: memberId, overrideAccess: true })
   if (!memberMayAuthenticate(member)) {
+    await audit(store, memberId, 'member.passkey.login.failed', { reason: 'member_not_active' })
     throw new MemberPasskeyError('NOT_FOUND', 'This account cannot sign in.')
   }
   const sessionToken = opaqueToken()
@@ -252,6 +271,9 @@ export async function completeMemberPasskeyLogin(
       createdFrom: 'passkey',
       lastSeenAt: now.toISOString(),
     },
+  })
+  await audit(store, memberId, 'member.passkey.login.completed', {
+    credentialId: input.credential.id,
   })
   return { memberId, sessionToken }
 }

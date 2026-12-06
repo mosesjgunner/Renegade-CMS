@@ -1,0 +1,31 @@
+{
+  "bin": {
+    "renegade-extension": "./dist/cli.js"
+  },
+  "description": "Authoring SDK for Renegade extensions: contracts, manifest validators, defineExtension, agent-tool types, and the renegade-extension CLI.",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "license": "AGPL-3.0-or-later",
+  "main": "./dist/index.js",
+  "name": "@renegade/extension-sdk",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "npm run build"
+  },
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "version": "0.1.0"
+}

@@ -1,6 +1,7 @@
 import {
   ApiClients,
   ApiRequestRecords,
+  ExtensionRecords,
   IntegrationAuditEvents,
   WebhookDeliveries,
   WebhookSubscriptions,
@@ -14,6 +15,7 @@ export const integrationsDomain: DomainDefinition = {
   collections: [
     ApiClients,
     ApiRequestRecords,
+    ExtensionRecords,
     WebhookSubscriptions,
     WebhookDeliveries,
     IntegrationAuditEvents,

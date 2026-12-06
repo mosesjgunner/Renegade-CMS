@@ -239,6 +239,24 @@ export const RenegadePeerLinks: CollectionConfig = {
     },
     { name: 'peerPublicKey', type: 'textarea', required: true },
     {
+      // RC4-12 (#70): key rotation. The legacy peerPublicKey above is
+      // keyId 'legacy'; these entries add named rotation keys. The
+      // receiver accepts active/retiring keys and refuses retired ones.
+      name: 'peerPublicKeys',
+      type: 'array',
+      fields: [
+        text('keyId', true),
+        { name: 'publicKeyPem', type: 'textarea', required: true },
+        {
+          name: 'status',
+          type: 'select',
+          required: true,
+          defaultValue: 'active',
+          options: ['active', 'retiring', 'retired'],
+        },
+      ],
+    },
+    {
       name: 'state',
       type: 'select',
       required: true,
@@ -291,8 +309,50 @@ export const SyndicatedItems: CollectionConfig = {
       options: ['received', 'withdrawn'],
     },
     { name: 'receivedAt', type: 'date', required: true },
+    // RC4-12 (#70): replay/ordering receipts — last accepted sequence,
+    // delivery ids already seen, and the true origin (first via entry).
+    { name: 'lastSequence', type: 'number' },
+    { name: 'deliveryIds', type: 'json' },
+    text('provenanceOrigin'),
   ],
   indexes: [{ fields: ['dedupeKey'], unique: true }],
+}
+/**
+ * RC4-12 (#70): durable Renegade-link outbox. sendSyndication writes a
+ * record here before any transport runs; the renegade-delivery task
+ * executes it with lock + backoff (3 attempts, then 'failed' terminal)
+ * and persists the peer's {accepted, outcome} receipt.
+ */
+export const RenegadeDeliveries: CollectionConfig = {
+  ...base('renegade-deliveries', 'sourceItemId'),
+  fields: [
+    {
+      name: 'link',
+      type: 'relationship',
+      relationTo: 'renegade-peer-links' as never,
+      required: true,
+    },
+    text('sourceItemId', true),
+    {
+      name: 'kind',
+      type: 'select',
+      required: true,
+      defaultValue: 'item',
+      options: ['item', 'withdraw'],
+    },
+    { name: 'envelope', type: 'json', required: true },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'queued',
+      options: ['queued', 'sending', 'delivered', 'failed'],
+    },
+    { name: 'attempts', type: 'number', required: true, defaultValue: 0 },
+    { name: 'receipt', type: 'json' },
+    text('lastError'),
+  ],
+  indexes: [{ fields: ['link', 'sourceItemId'] }],
 }
 export const NetworkAuditEvents: CollectionConfig = {
   ...base('network-audit-events', 'action'),

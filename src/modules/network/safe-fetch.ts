@@ -14,7 +14,9 @@ export async function fetchRemoteJson(
       allowPrivate: options.allowPrivateDevelopment || localPeer,
       ...(localPeer ? { maxRedirects: 0 } : {}),
       allowedContentTypes: ['application/json', 'application/activity+json', 'application/ld+json'],
-      retries: 2,
+      // RC4-12 (#69): no `retries` option is passed — external-boundary's
+      // safeFetch declares the field but never reads it, so passing it
+      // promised retry behavior that does not exist.
     },
   )
   if (!response.ok) throw new Error('Remote request was not accepted.')

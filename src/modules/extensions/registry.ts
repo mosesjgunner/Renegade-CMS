@@ -7,6 +7,7 @@ import type {
   ExtensionManifest,
   ProviderAdapter,
 } from './contracts'
+import { normalizeProviderError } from './contracts'
 
 const extensionLabel = (manifest: ExtensionManifest) =>
   `Extension ${JSON.stringify(manifest.key)} version ${JSON.stringify(manifest.version)}`
@@ -82,11 +83,23 @@ export function validateEnable(
   ]
   return issues
 }
+/** Resolves an extension/provider key to its lifecycle state, when wired. */
+export type LifecycleStateResolver = (key: string) => string | undefined
 export class CapabilityRegistry {
-  constructor(private readonly adapters: readonly ProviderAdapter[]) {}
+  constructor(
+    private readonly adapters: readonly ProviderAdapter[],
+    private readonly lifecycleState?: LifecycleStateResolver,
+  ) {}
+  private enabled(key: string) {
+    // Without a resolver the registry keeps its historical behaviour; with
+    // one, non-enabled extensions fail closed.
+    return !this.lifecycleState || this.lifecycleState(key) === 'enabled'
+  }
   available(connections: readonly ConnectionRecord[], now: Iso8601Instant): readonly Capability[] {
     return connections.flatMap((connection) =>
-      connection.status === 'active' && (!connection.expiresAt || connection.expiresAt > now)
+      connection.status === 'active' &&
+      (!connection.expiresAt || connection.expiresAt > now) &&
+      this.enabled(connection.providerKey)
         ? connection.capabilities
         : [],
     )
@@ -97,6 +110,7 @@ export class CapabilityRegistry {
     )
   }
   adapter(key: string) {
+    if (!this.enabled(key)) return undefined
     return this.adapters.find((adapter) => adapter.contract.key === key)
   }
 }
@@ -118,15 +132,15 @@ export async function testConnection(
       lastError: null,
     }
   } catch (error) {
+    // Mirror ProviderConnectionRuntime.failure(): only a recognizable
+    // credential failure is 'expired_credentials'; anything else is a
+    // retryable 'unavailable'.
+    const normalized = normalizeProviderError(error)
     return {
       ...connection,
       status: 'invalid',
       lastHealthCheckAt: now,
-      lastError: {
-        code: 'expired_credentials',
-        message: redactDiagnostic(error),
-        retryable: false,
-      },
+      lastError: normalized,
     }
   }
 }

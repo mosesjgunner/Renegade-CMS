@@ -27,6 +27,7 @@ import {
   Spaces,
 } from '../../collections/Identity'
 import { EnterpriseIdpConnections, EnterpriseIdpCredentials } from '../../collections/EnterpriseIdp'
+import { RenegadeIdTrustedIssuers } from '../../collections/RenegadeIdTrust'
 import type { AppConfig } from '../core/config'
 import type { DomainDefinition } from '../core/payload-domains'
 
@@ -44,6 +45,7 @@ export function identityDomain(config: AppConfig): DomainDefinition {
       IdentityAuditEvents,
       EnterpriseIdpConnections,
       EnterpriseIdpCredentials,
+      RenegadeIdTrustedIssuers,
       MemberSiteRoles,
       Profiles,
       Spaces,

@@ -1,7 +1,6 @@
 import { loadConfig } from '@/modules/core/config'
 import { resolveSiteSettings } from '@/modules/core/site-settings'
 import {
-  boundedActivity,
   readBoundedActivityBody,
   relationshipActivity,
   remoteReply,
@@ -13,6 +12,7 @@ import {
   verifyInboundActivity,
 } from '@/modules/social/activitypub-runtime'
 import { takeNetworkQuota } from '@/modules/network/experience'
+import { audienceClientKey } from '@/modules/audience/public-rate-limit'
 import { cacheRemoteObject } from '@/modules/network/service'
 import { activityJson, publicationActor } from '../actor'
 
@@ -27,11 +27,11 @@ export async function POST(request: Request, context: { params: Promise<{ handle
   let createdRecordId: string | null = null
   try {
     body = await readBoundedActivityBody(request)
-    const sender =
-      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-      request.headers.get('host') ??
-      'unknown'
-    if (!takeNetworkQuota('inboxPerMinute', sender))
+    // RC4-12 (#69): the quota key follows the install's declared proxy
+    // posture (audienceClientKey), never the raw first x-forwarded-for
+    // entry, which a sender controls outright in direct mode.
+    const clientKey = audienceClientKey(request.headers)
+    if (!takeNetworkQuota('inboxPerMinute', clientKey))
       return activityJson({ error: 'Federation inbox is temporarily rate limited.' }, 429)
     const verified = await verifyInboundActivity({
       request,
@@ -85,6 +85,96 @@ export async function POST(request: Request, context: { params: Promise<{ handle
           },
         }),
       })
+    }
+    // RC4-12 (#69): Accept/Reject settle OUR outbound follow requests.
+    if (verified.activity.type === 'Accept' || verified.activity.type === 'Reject') {
+      const pending = await actor.payload.find({
+        collection: 'network-relationships',
+        where: {
+          and: [
+            { remoteActor: { equals: verified.remoteActor.id } },
+            { kind: { equals: 'follow' } },
+            { direction: { equals: 'outbound' } },
+            { state: { equals: 'pending' } },
+          ],
+        },
+        limit: 1,
+        depth: 0,
+        overrideAccess: true,
+      })
+      if (pending.docs[0])
+        await actor.payload.update({
+          collection: 'network-relationships',
+          id: pending.docs[0].id,
+          data:
+            verified.activity.type === 'Accept'
+              ? { state: 'active' }
+              : { state: 'rejected', endedAt: new Date().toISOString() },
+          overrideAccess: true,
+        })
+    }
+    // RC4-12 (#69): an Undo of a Follow ends the inbound relationship —
+    // the peer no longer follows this actor, so it leaves the followers
+    // list and stops receiving publication deliveries.
+    if (verified.activity.type === 'Undo') {
+      const undone = verified.activity.object as { type?: string } | string | undefined
+      const undoneType = typeof undone === 'object' && undone ? undone.type : undefined
+      if (undoneType === 'Follow' || typeof verified.activity.object === 'string') {
+        const active = await actor.payload.find({
+          collection: 'network-relationships',
+          where: {
+            and: [
+              { remoteActor: { equals: verified.remoteActor.id } },
+              { kind: { equals: 'follow' } },
+              { direction: { equals: 'inbound' } },
+              { state: { equals: 'active' } },
+            ],
+          },
+          limit: 1,
+          depth: 0,
+          overrideAccess: true,
+        })
+        if (active.docs[0])
+          await actor.payload.update({
+            collection: 'network-relationships',
+            id: active.docs[0].id,
+            data: { state: 'ended', endedAt: new Date().toISOString() },
+            overrideAccess: true,
+          })
+      }
+    }
+    // RC4-12 (#69): Update refreshes a cached remote-object reference,
+    // under the same ownership discipline as Delete: the object must be
+    // attributed to the verified actor, and the cached reference must
+    // already belong to that actor. Anything else is a no-op.
+    if (
+      verified.activity.type === 'Update' &&
+      typeof verified.activity.object === 'object' &&
+      verified.activity.object !== null
+    ) {
+      const object = verified.activity.object as Record<string, unknown>
+      if (
+        typeof object.id === 'string' &&
+        (object.attributedTo === undefined || object.attributedTo === verified.activity.actor)
+      ) {
+        const cached = await actor.payload.find({
+          collection: 'remote-objects',
+          where: { canonicalId: { equals: object.id } },
+          limit: 1,
+          depth: 0,
+          overrideAccess: true,
+        })
+        const cachedDoc = cached.docs[0] as unknown as { actor?: unknown } | undefined
+        if (
+          cachedDoc &&
+          String(
+            typeof cachedDoc.actor === 'object' && cachedDoc.actor
+              ? (cachedDoc.actor as { id: unknown }).id
+              : cachedDoc.actor,
+          ) === String(verified.remoteActor.id)
+        )
+          await cacheRemoteObject(actor.payload, verified.remoteActor as never, object)
+      }
     }
     if (
       verified.activity.type === 'Create' &&
@@ -154,18 +244,33 @@ export async function POST(request: Request, context: { params: Promise<{ handle
         // editable local content). A post from an actor with no active
         // follow relationship is acknowledged and not retained: the
         // follow is the audience's authorization to hold the reference.
-        const follow = await actor.payload.find({
-          collection: 'network-relationships',
-          where: {
-            and: [
-              { remoteActor: { equals: verified.remoteActor.id } },
-              { kind: { equals: 'follow' } },
-              { state: { equals: 'active' } },
-            ],
-          },
-          limit: 1,
-          overrideAccess: true,
-        })
+        // RC4-12 (#69): create binding — a standalone Note is cached
+        // only when it is attributed to the verified actor and its id
+        // lives on the actor's own origin (the same ownership checks
+        // Delete applies). A Note naming someone else, or hosted on a
+        // foreign origin, is acknowledged and never cached.
+        let boundToActor = false
+        try {
+          boundToActor =
+            object.attributedTo === verified.activity.actor &&
+            new URL(object.id).origin === new URL(String(verified.activity.actor)).origin
+        } catch {
+          boundToActor = false
+        }
+        const follow = boundToActor
+          ? await actor.payload.find({
+              collection: 'network-relationships',
+              where: {
+                and: [
+                  { remoteActor: { equals: verified.remoteActor.id } },
+                  { kind: { equals: 'follow' } },
+                  { state: { equals: 'active' } },
+                ],
+              },
+              limit: 1,
+              overrideAccess: true,
+            })
+          : { docs: [] as unknown[] }
         if (follow.docs[0])
           await cacheRemoteObject(
             actor.payload,
@@ -254,12 +359,12 @@ export async function POST(request: Request, context: { params: Promise<{ handle
     // back the record this request created so the peer's legitimate retry
     // is processed fresh instead of acknowledged as a duplicate.
     if (createdRecordId) await releaseInbound(actor.payload, createdRecordId)
-    try {
-      remoteActorId = boundedActivity(body).actor ?? remoteActorId
-    } catch {
-      // Malformed input has no trustworthy actor identity; the source quota above still applies.
-    }
-    if (!takeNetworkQuota('invalidSignaturesPerHour', remoteActorId))
+    // RC4-12 (#69): the invalid-signature quota is keyed on the client
+    // key only. The previous code keyed it on the actor id parsed from
+    // the UNVERIFIED body, so an attacker could burn a victim actor's
+    // quota (or dodge their own) by naming someone else in the body.
+    void remoteActorId
+    if (!takeNetworkQuota('invalidSignaturesPerHour', audienceClientKey(request.headers)))
       return activityJson(
         { error: 'Federation source is temporarily blocked after invalid requests.' },
         429,

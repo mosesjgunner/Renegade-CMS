@@ -125,6 +125,75 @@ describe('provider connection runtime', () => {
     expect(deleted).toEqual(['credential:1'])
   })
 
+  it('executes through the runtime only for active, fully-scoped connections', async () => {
+    let calls = 0
+    const scopedAdapter = {
+      ...developmentEmailAdapter,
+      contract: {
+        ...developmentEmailAdapter.contract,
+        authorization: { modes: ['configuration'], minimumScopes: ['email.send'] },
+      },
+      async execute() {
+        calls += 1
+        return {
+          providerRef: 'development-sink:exec-1',
+          status: 'development-sink',
+          observedAt: now,
+        }
+      },
+    }
+    const store = {
+      async put() {
+        return 'unused'
+      },
+      async get() {
+        return null
+      },
+      async delete() {},
+    }
+    const runtime = new ProviderConnectionRuntime(
+      [scopedAdapter],
+      store,
+      new EncryptedCredentialBoundary(keyring),
+    )
+    const active: ProviderConnection = {
+      ...connection(),
+      status: 'active',
+      scopes: ['email.send'],
+    }
+    const receipt = await runtime.execute(
+      active,
+      { capability: 'email.transactional', payload: {}, idempotencyKey: 'exec-1' },
+      now,
+    )
+    expect(receipt).toEqual({
+      providerRef: 'development-sink:exec-1',
+      status: 'development-sink',
+      observedAt: now,
+    })
+    expect(calls).toBe(1)
+
+    // Revoked connection: denied before the adapter is touched.
+    await expect(
+      runtime.execute(
+        { ...active, status: 'revoked' },
+        { capability: 'email.transactional', payload: {}, idempotencyKey: 'exec-2' },
+        now,
+      ),
+    ).rejects.toMatchObject({ code: 'revoked', retryable: false })
+    expect(calls).toBe(1)
+
+    // Missing a minimum scope: denied before the adapter is touched.
+    await expect(
+      runtime.execute(
+        { ...active, scopes: [] },
+        { capability: 'email.transactional', payload: {}, idempotencyKey: 'exec-3' },
+        now,
+      ),
+    ).rejects.toMatchObject({ code: 'unauthorized', retryable: false })
+    expect(calls).toBe(1)
+  })
+
   it('fails closed on invalid, replayed, stale, or oversized webhooks', async () => {
     const seen = new Set<string>(),
       persisted: string[] = []

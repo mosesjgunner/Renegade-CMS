@@ -113,6 +113,105 @@ describe('extension lifecycle', () => {
       lifecycle.records().find((record) => record.manifest.key === 'example.good')?.state,
     ).toBe('enabled')
   })
+  it('upgrades by running only newer migrations and swapping the installed version once', async () => {
+    const lifecycle = service()
+    const ran: string[] = []
+    lifecycle.discover({
+      manifest: manifest('example.upgrade', {
+        provides: ['grammar.local.check'],
+        migrations: { owner: 'example.upgrade', versions: ['1.0.0'] },
+      }),
+      source: 'local-deployment',
+      trusted: true,
+    })
+    lifecycle.install('example.upgrade')
+    await lifecycle.enable('example.upgrade')
+    const upgraded = await lifecycle.upgrade(
+      'example.upgrade',
+      manifest('example.upgrade', {
+        version: '1.1.0',
+        provides: ['grammar.local.check'],
+        migrations: { owner: 'example.upgrade', versions: ['1.0.0', '1.1.0'] },
+      }),
+      {
+        migrations: [
+          {
+            version: '1.0.0',
+            up: async () => {
+              ran.push('1.0.0')
+            },
+          },
+          {
+            version: '1.1.0',
+            up: async () => {
+              ran.push('1.1.0')
+            },
+          },
+        ],
+      },
+    )
+    expect(ran).toEqual(['1.1.0'])
+    expect(upgraded.state).toBe('enabled')
+    expect(upgraded.installedVersion).toBe('1.1.0')
+    expect(upgraded.appliedMigrationVersions).toEqual(['1.0.0', '1.1.0'])
+    expect(lifecycle.capabilities('example.upgrade').map((item) => item.key)).toEqual([
+      'grammar.local.check',
+    ])
+  })
+  it('keeps the old version enabled when an upgrade is incompatible or a migration fails', async () => {
+    const lifecycle = service()
+    lifecycle.discover({
+      manifest: manifest('example.stuck', { provides: ['grammar.local.check'] }),
+      source: 'local-deployment',
+      trusted: true,
+    })
+    lifecycle.install('example.stuck')
+    await lifecycle.enable('example.stuck')
+    const incompatible = await lifecycle.upgrade(
+      'example.stuck',
+      manifest('example.stuck', { version: '2.0.0', compatibleCore: '^2.0.0' }),
+    )
+    expect(incompatible.state).toBe('enabled')
+    expect(incompatible.installedVersion).toBe('1.0.0')
+    expect(incompatible.diagnostics.join(' ')).toContain('incompatible')
+    const failed = await lifecycle.upgrade(
+      'example.stuck',
+      manifest('example.stuck', {
+        version: '1.1.0',
+        migrations: { owner: 'example.stuck', versions: ['1.1.0'] },
+      }),
+      {
+        migrations: [
+          {
+            version: '1.1.0',
+            up: async () => {
+              throw new Error('boom')
+            },
+          },
+        ],
+      },
+    )
+    expect(failed.state).toBe('enabled')
+    expect(failed.installedVersion).toBe('1.0.0')
+    expect(failed.diagnostics.join(' ')).toContain('upgrade failed')
+    expect(
+      lifecycle.records().find((record) => record.manifest.key === 'example.stuck')?.state,
+    ).toBe('enabled')
+  })
+  it('exposes no capabilities unless the extension is enabled', async () => {
+    const lifecycle = service()
+    lifecycle.discover({
+      manifest: manifest('example.gated', { provides: ['grammar.local.check'] }),
+      source: 'local-deployment',
+      trusted: true,
+    })
+    lifecycle.install('example.gated')
+    expect(lifecycle.capabilities('example.gated')).toEqual([])
+    await lifecycle.enable('example.gated')
+    expect(lifecycle.capabilities('example.gated')).toHaveLength(1)
+    await lifecycle.disable('example.gated')
+    expect(lifecycle.capabilities('example.gated')).toEqual([])
+  })
   it('fails a migration safely and requires declared uninstall policy confirmation', async () => {
     const lifecycle = service()
     lifecycle.discover({

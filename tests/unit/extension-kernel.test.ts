@@ -15,6 +15,7 @@ import {
   validateEnable,
 } from '../../src/modules/extensions/registry'
 import type { ConnectionRecord, ExtensionManifest } from '../../src/modules/extensions/contracts'
+import { ExtensionLifecycleService } from '../../src/modules/extensions/lifecycle'
 import { PROFILE_GUIDANCE, recommendProfile } from '../../src/modules/extensions/profiles'
 
 const manifest = (key: `${string}.${string}`, core = '^0.1.0'): ExtensionManifest => ({
@@ -88,12 +89,12 @@ describe('extension kernel', () => {
       await developmentEmailAdapter.execute(
         {
           capability: 'email.transactional',
-          payload: { idempotencyKey: 'a' },
+          payload: { idempotencyKey: 'payload-value-must-not-be-used' },
           idempotencyKey: 'a',
         },
         tested,
       ),
-    ).toMatchObject({ accepted: true })
+    ).toMatchObject({ providerRef: 'development-sink:a', status: 'development-sink' })
     expect(
       new CapabilityRegistry([developmentEmailAdapter]).has(
         'email.transactional',
@@ -101,6 +102,46 @@ describe('extension kernel', () => {
         '2026-08-24T00:00:00.000Z',
       ),
     ).toBe(false)
+  })
+  it('maps a non-credential test failure to retryable unavailable, not expired_credentials', async () => {
+    const broken = {
+      ...developmentEmailAdapter,
+      test: async () => {
+        throw new Error('connect ECONNREFUSED 10.0.0.1:587')
+      },
+    }
+    const tested = await testConnection(
+      broken,
+      connection('email.development', 'email.transactional'),
+      '2026-08-24T00:00:00.000Z',
+    )
+    expect(tested.status).toBe('invalid')
+    expect(tested.lastError).toMatchObject({ code: 'unavailable', retryable: true })
+  })
+  it('refuses non-enabled extensions through a lifecycle-wired registry', async () => {
+    const lifecycle = new ExtensionLifecycleService({
+      coreVersion: '0.1.0',
+      schemaVersion: '1.0.0',
+      grantedPermissions: ['connections.manage'],
+      now: () => '2026-08-24T00:00:00.000Z',
+    })
+    lifecycle.discover({
+      manifest: developmentEmailAdapter.contract,
+      source: 'local-deployment',
+      trusted: true,
+    })
+    const registry = new CapabilityRegistry(
+      [developmentEmailAdapter],
+      (key) => lifecycle.records().find((record) => record.manifest.key === key)?.state,
+    )
+    // Discovered but not enabled: fail closed.
+    expect(registry.adapter('email.development')).toBeUndefined()
+    lifecycle.reviewPermissions('email.development', ['connections.manage'])
+    lifecycle.install('email.development')
+    await lifecycle.enable('email.development')
+    expect(registry.adapter('email.development')).toBe(developmentEmailAdapter)
+    await lifecycle.disable('email.development')
+    expect(registry.adapter('email.development')).toBeUndefined()
   })
   it('redacts credentials and isolates a failed provider', async () => {
     const broken = {

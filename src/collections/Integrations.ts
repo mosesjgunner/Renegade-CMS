@@ -101,6 +101,46 @@ export const IntegrationAuditEvents: CollectionConfig = {
   ],
 }
 
+/**
+ * RC4-12 (#72): durable extension lifecycle records. Extensions are
+ * installation-scoped, not site-scoped, so this collection carries no site
+ * relationship; the manifest snapshot is stored verbatim as JSON.
+ */
+export const ExtensionRecords: CollectionConfig = {
+  ...base('extension-records', 'key'),
+  fields: [
+    { name: 'key', type: 'text', required: true, unique: true, index: true },
+    { name: 'manifest', type: 'json', required: true },
+    { name: 'source', type: 'text', required: true },
+    {
+      name: 'state',
+      type: 'select',
+      required: true,
+      defaultValue: 'discovered',
+      options: [
+        'discovered',
+        'compatible',
+        'incompatible',
+        'installed',
+        'disabled',
+        'enabled',
+        'degraded',
+        'update-available',
+        'failed',
+      ],
+    },
+    { name: 'diagnostics', type: 'json', required: true, defaultValue: [] },
+    { name: 'permissionsReviewed', type: 'json', required: true, defaultValue: [] },
+    { name: 'grantedPermissions', type: 'json', required: true, defaultValue: [] },
+    { name: 'appliedMigrationVersions', type: 'json', required: true, defaultValue: [] },
+    { name: 'installedVersion', type: 'text' },
+    { name: 'restartRequired', type: 'checkbox', defaultValue: false },
+    { name: 'health', type: 'json' },
+    { name: 'installedAt', type: 'date' },
+    { name: 'updatedVersion', type: 'text' },
+  ],
+}
+
 /** Durable API write deduplication. Responses are intentionally public-contract shaped. */
 export const ApiRequestRecords: CollectionConfig = {
   ...base('api-request-records', 'idempotencyKey'),

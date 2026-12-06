@@ -828,10 +828,21 @@ export async function completePasskeyAuthentication(
       transports: [],
     },
     requireUserVerification: true,
-  }).catch(() => {
+  }).catch(async () => {
+    await audit(payload, stored.user_id, 'passkey.authentication.failed', stored.credential_id)
     throw new InstallationError('INSTALLATION_INVALID', 'Passkey sign-in could not be verified.')
   })
   if (!verification.verified) {
+    await audit(payload, stored.user_id, 'passkey.authentication.failed', stored.credential_id)
+    throw new InstallationError('INSTALLATION_INVALID', 'Passkey sign-in could not be verified.')
+  }
+  // Clone detection: a signature counter that fails to advance past the
+  // stored value indicates a duplicated authenticator. Reject instead of
+  // overwriting the stored counter. A stored counter of 0 means the
+  // authenticator does not support counters at all.
+  const storedCounter = Number(stored.counter)
+  if (storedCounter !== 0 && verification.authenticationInfo.newCounter <= storedCounter) {
+    await audit(payload, stored.user_id, 'passkey.authentication.failed', stored.credential_id)
     throw new InstallationError('INSTALLATION_INVALID', 'Passkey sign-in could not be verified.')
   }
   const consumed = await pool.query(
@@ -878,6 +889,7 @@ export async function authenticateWithRecoveryCode(
   )
   const user = userResult.rows[0]
   if (!user) {
+    await audit(payload, null, 'recovery_code.failed')
     throw new InstallationError('INSTALLATION_INVALID', 'Invalid recovery credentials.')
   }
 
@@ -890,6 +902,7 @@ export async function authenticateWithRecoveryCode(
   )
 
   if (!codeResult.rowCount) {
+    await audit(payload, user.id, 'recovery_code.failed')
     throw new InstallationError('INSTALLATION_INVALID', 'Invalid or already used recovery code.')
   }
 
@@ -897,7 +910,17 @@ export async function authenticateWithRecoveryCode(
     email: user.email,
     id: user.id,
   })
+  // Session revocation on recovery events lives in rotateOwnRecoveryCodes
+  // (which keeps the rotating session alive). A recovery-code sign-in does
+  // NOT revoke other admin sessions: the shipped rotation contract
+  // (installation-resume integration journey) has the owner's current
+  // session survive, and silently killing it here would break that
+  // contract. The sign-in is audited and alerted below instead.
   await audit(payload, user.id, 'recovery_code.used')
+  // Alert slice (#66): there is no staff/owner notification system (the
+  // notifications collection is member-scoped), so the alert is an
+  // audit-visible event the Security Center surfaces.
+  await audit(payload, user.id, 'alert.recovery_code.used')
   return session
 }
 
@@ -922,9 +945,19 @@ async function audit(
   event: string,
   credentialId?: string,
 ) {
-  await getPool(payload).query(
-    `INSERT INTO admin_auth_audit_events (user_id, event, credential_id) VALUES ($1, $2, $3)`,
-    [userId, event, credentialId ?? null],
+  await auditPool(getPool(payload), userId, event, credentialId)
+}
+
+async function auditPool(
+  pool: SqlPool,
+  userId: string | null,
+  event: string,
+  credentialId?: string,
+  detail?: Record<string, unknown>,
+) {
+  await pool.query(
+    `INSERT INTO admin_auth_audit_events (user_id, event, credential_id, detail) VALUES ($1, $2, $3, $4)`,
+    [userId, event, credentialId ?? null, JSON.stringify(detail ?? {})],
   )
 }
 
@@ -940,6 +973,8 @@ async function enforceRateLimit(pool: SqlPool, key: string) {
     [key, new Date(now.getTime() - authWindowMs)],
   )
   if ((result.rows[0]?.attempts ?? authWindowAttempts + 1) > authWindowAttempts) {
+    // Security Center (#66): a tripped limiter is itself a security event.
+    await auditPool(pool, null, 'auth.rate_limited', undefined, { key }).catch(() => undefined)
     throw new InstallationError(
       'INSTALLATION_INVALID',
       'Too many sign-in attempts. Try again later.',
@@ -1072,6 +1107,8 @@ export async function listOrRemovePasskeys(
     )
     if (!removed.rowCount) throw new InstallationError('INSTALLATION_INVALID', 'Passkey not found.')
     await audit(payload, user.id, 'passkey.removed', credentialId)
+    // Alert slice (#66): audit-visible alert event (no staff notification system exists).
+    await audit(payload, user.id, 'alert.passkey.removed', credentialId)
     return []
   }
   return (

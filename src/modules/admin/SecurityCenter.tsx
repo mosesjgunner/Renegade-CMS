@@ -3,12 +3,36 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import StaffInvitations from './StaffInvitations'
+import { deriveSecurityWarnings } from './security-warnings'
 
 type Passkey = {
   credential_id: string
   name: string
   created_at: string
   last_used_at: string | null
+}
+
+type SecurityEvent = {
+  source: 'staff' | 'member'
+  event: string
+  actor: string | null
+  credentialId: string | null
+  at: string
+}
+
+type SecurityStatus = {
+  staffPasskeyCount: number
+  ownerPasskeyCount: number
+  unusedRecoveryCodes: number
+  lastRecoveryRotationAt: string | null
+  failedAuthLast24h: number
+}
+
+type BackupSummary = {
+  status: string
+  lastSuccessfulAt: string | null
+  verified: boolean | null
+  destinationLabel: string
 }
 
 export default function SecurityCenter() {
@@ -20,6 +44,24 @@ export default function SecurityCenter() {
   const [rotatedCodes, setRotatedCodes] = useState<string[]>()
   const [rotating, setRotating] = useState(false)
   const [codesCopied, setCodesCopied] = useState(false)
+  const [securityEvents, setSecurityEvents] = useState<SecurityEvent[]>([])
+  const [securityStatus, setSecurityStatus] = useState<SecurityStatus>()
+  const [backup, setBackup] = useState<BackupSummary>()
+  const loadSecurity = async () => {
+    const response = await fetch('/api/auth/security-events?limit=50', {
+      credentials: 'same-origin',
+    })
+    if (!response.ok) return
+    const body = (await response.json()) as { events?: SecurityEvent[]; status?: SecurityStatus }
+    if (Array.isArray(body.events)) setSecurityEvents(body.events)
+    if (body.status) setSecurityStatus(body.status)
+    // Backup summary reuses the GuidedOperationsPanel data source; display only.
+    const guided = await fetch('/api/operations/guided', { credentials: 'same-origin' })
+    if (guided.ok) {
+      const guidedBody = (await guided.json()) as { backup?: BackupSummary }
+      if (guidedBody.backup) setBackup(guidedBody.backup)
+    }
+  }
   const load = async () => {
     const response = await fetch('/api/auth/passkeys', { credentials: 'same-origin' })
     const body = (await response.json()) as Passkey[] | { error?: string }
@@ -33,6 +75,7 @@ export default function SecurityCenter() {
       void load().catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not load passkeys.')
       })
+      void loadSecurity().catch(() => undefined)
     }, 0)
     return () => {
       active = false
@@ -165,6 +208,32 @@ export default function SecurityCenter() {
         Use at least two passkeys or retain your offline recovery codes before removing a device.
       </p>
       {error ? <p role="alert">{error}</p> : null}
+      {securityStatus ? (
+        <section aria-label="Security status">
+          <h2>Status</h2>
+          <p>
+            Staff passkeys: <strong>{securityStatus.staffPasskeyCount}</strong> · Unused recovery
+            codes: <strong>{securityStatus.unusedRecoveryCodes}</strong>
+            {securityStatus.lastRecoveryRotationAt
+              ? ` · Recovery codes last rotated ${new Date(securityStatus.lastRecoveryRotationAt).toLocaleString()}`
+              : ''}
+          </p>
+          {backup ? (
+            <p>
+              Backups: <strong>{backup.status.replace('_', ' ')}</strong>
+              {backup.lastSuccessfulAt
+                ? ` · Last successful backup ${new Date(backup.lastSuccessfulAt).toLocaleString()}`
+                : ' · No successful backup recorded yet'}
+              {` · Destination: ${backup.destinationLabel}`}
+            </p>
+          ) : null}
+          {deriveSecurityWarnings(securityStatus).map((warning) => (
+            <p key={warning.id} role="alert">
+              {warning.message}
+            </p>
+          ))}
+        </section>
+      ) : null}
       <section>
         <h2>Your passkeys</h2>
         {passkeys.length ? (
@@ -240,6 +309,22 @@ export default function SecurityCenter() {
         ) : null}
       </section>
       <StaffInvitations />
+      <section style={{ marginTop: 28 }} aria-label="Security event log">
+        <h2>Security events</h2>
+        {securityEvents.length ? (
+          <ul>
+            {securityEvents.map((event, index) => (
+              <li key={`${event.at}-${event.event}-${index}`}>
+                <strong>{event.event}</strong> — {event.source}
+                {event.actor ? ` · actor ${event.actor}` : ''} ·{' '}
+                {new Date(event.at).toLocaleString()}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No security events recorded yet.</p>
+        )}
+      </section>
       <section style={{ marginTop: 28 }}>
         <h2>Session</h2>
         <button type="button" onClick={() => void logout()}>
