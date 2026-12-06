@@ -1,0 +1,74 @@
+{
+  "areas": {
+    "87": {
+      "axeViolationsAllPages": 0,
+      "headingLevelFix": "7 components wired to the declared headingLevel prop (newsletter-cta, donation, product-showcase, columns, album-and-gallery, form, custom-embed); RC4-03 contract test de-codified; negative control: 7 failed on pre-fix code, 154/154 on fixed tree",
+      "ending": "IN PROGRESS — scoped WCAG 2.2 AA audit executed; E3 claim belongs to RC4-16",
+      "name": "Accessibility infrastructure",
+      "pagesAudited": 10,
+      "rc303FieldErrorsSpec": "3/3 passed solo — first recorded execution of the spec",
+      "screenReaderHumanPass": "NOT RUN — no human participant; never inferred from automation",
+      "starting": "E1, IN PROGRESS (RC4-03 harness evidence)"
+    },
+    "88": {
+      "ending": "IN PROGRESS — fresh-profile baselines measured and recorded; E3 claim belongs to RC4-16",
+      "memoryEnvelopeReproof": "NOT RUN — needs the standalone server (same blocker); RC2-H-06 numbers carried as NOT RE-PROVEN to RC4-16",
+      "name": "Performance optimization",
+      "productionProfileLatency": "NOT RUN — production build OOM-killed on this rig (2 solo attempts); CI arbitrates the build",
+      "scheduleHealthCallsPerRequest": { "allModules": 123, "lean": 24, "rc2H06Baseline": 1235 },
+      "slowQueryMaxMeanMs": 0.49,
+      "soak": { "errors": 0, "requests": 137, "seconds": 120, "workers": 4 },
+      "starting": "E1, NOT RUN"
+    },
+    "89": {
+      "ending": "IN PROGRESS — re-proof executed on the candidate tree; E3 retention claim belongs to RC4-16",
+      "importCycleRatchet": {
+        "clusters": 9,
+        "memberFiles": 36,
+        "negativeControl": "planted cycle failed the test; removal passed"
+      },
+      "name": "Development & maintainability",
+      "privilegedCallBaseline": {
+        "adminRoute": { "files": 81, "occurrences": 81 },
+        "entries": 582,
+        "negativeControl": "planted undocumented privileged call failed the test; removal passed",
+        "overrideAccess": { "files": 353, "occurrences": 2526 },
+        "payloadDb": { "files": 49, "occurrences": 138 },
+        "processEnv": { "files": 99, "occurrences": 250 }
+      },
+      "sbom": {
+        "components": 1015,
+        "deterministic": true,
+        "lockfileReconciliation": "components == lockfile packages - root - link: entries (1015)",
+        "sha256": "fce7db5c18009715ed89bf49f32c0eefd185d15402230ce763852959a94dd77f"
+      },
+      "starting": "E3, IN PROGRESS (re-prove)"
+    }
+  },
+  "base": "148b93062f511cef4513a56483507cb50838800f",
+  "branch": "rc4-14-performance-accessibility",
+  "name": "Performance & Accessibility",
+  "notRun": [
+    {
+      "disposition": "RC4-16 audit work per the staging brief — recorded, not absorbed by this pass",
+      "item": "#83/#84 jobs/webhooks durability closure"
+    },
+    {
+      "disposition": "Belongs to RC4-15 — not run early",
+      "item": "Outside developer/operator pilot"
+    },
+    {
+      "disposition": "NOT RUN — no participant available; automated structural proxies reported instead and labeled as such",
+      "item": "Screen-reader pass with a human participant (#87)"
+    },
+    {
+      "disposition": "NOT RUN — production build OOM-killed locally (documented rig ceiling); named inputs to RC4-16 / PERF-00",
+      "item": "Production-profile latency + memory-envelope re-proof + bundle sizes (#88)"
+    },
+    {
+      "disposition": "NOT RUN — workflow permissions; carried from RC4-03 to RC4-16",
+      "item": "Attestation/signing (#89 provenance)"
+    }
+  ],
+  "pass": "RC4-14"
+}

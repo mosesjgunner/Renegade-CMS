@@ -1,0 +1,226 @@
+{
+  "path": "/events",
+  "finalUrl": "http://localhost:3110/events",
+  "status": 200,
+  "h1Count": 1,
+  "hasMain": true,
+  "lang": "en",
+  "violations": [],
+  "incomplete": [],
+  "tabStops": [
+    {
+      "tag": "a",
+      "label": "Skip to content",
+      "indicator": true
+    },
+    {
+      "tag": "a",
+      "label": "Analytics E2E",
+      "indicator": true
+    },
+    {
+      "tag": "a",
+      "label": "Home",
+      "indicator": true
+    },
+    {
+      "tag": "a",
+      "label": "Articles",
+      "indicator": true
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "indicator": true
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "indicator": true,
+      "sameElementAsPrevious": true
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "indicator": true,
+      "sameElementAsPrevious": true
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "indicator": false,
+      "sameElementAsPrevious": true
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "indicator": true
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "indicator": true,
+      "sameElementAsPrevious": true
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "indicator": true,
+      "sameElementAsPrevious": true
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "indicator": false,
+      "sameElementAsPrevious": true
+    },
+    {
+      "tag": "button",
+      "label": "Filter",
+      "indicator": true
+    },
+    {
+      "tag": "a",
+      "label": "Subscribe with ICS",
+      "indicator": true
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "indicator": true
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "indicator": true
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "indicator": true
+    },
+    {
+      "tag": "button",
+      "label": "Reject non-essential",
+      "indicator": true
+    },
+    {
+      "tag": "button",
+      "label": "Save choices",
+      "indicator": true
+    },
+    {
+      "tag": "button",
+      "label": "Accept all",
+      "indicator": true
+    },
+    {
+      "tag": "a",
+      "label": "Home",
+      "indicator": true
+    },
+    {
+      "tag": "a",
+      "label": "Articles",
+      "indicator": true
+    },
+    {
+      "tag": "a",
+      "label": "Search",
+      "indicator": true
+    },
+    {
+      "tag": "nextjs-portal",
+      "label": "",
+      "indicator": false
+    }
+  ],
+  "focusIndicatorMissing": 1,
+  "reflow": {
+    "320": {
+      "scrollWidth": 320,
+      "clientWidth": 320,
+      "overflow": false
+    },
+    "640": {
+      "scrollWidth": 640,
+      "clientWidth": 640,
+      "overflow": false
+    }
+  },
+  "smallTargets": [],
+  "smallLinks": [
+    {
+      "label": "Skip to content",
+      "width": 1,
+      "height": 1
+    },
+    {
+      "label": "Subscribe with ICS",
+      "width": 145,
+      "height": 20
+    },
+    {
+      "label": "Home",
+      "width": 36,
+      "height": 16
+    },
+    {
+      "label": "Articles",
+      "width": 46,
+      "height": 16
+    },
+    {
+      "label": "Search",
+      "width": 42,
+      "height": 16
+    }
+  ],
+  "smallPrimaryTargets": [
+    {
+      "label": "Skip to content",
+      "width": 1,
+      "height": 1
+    },
+    {
+      "label": "Analytics E2E",
+      "width": 105,
+      "height": 26
+    },
+    {
+      "label": "Home",
+      "width": 63,
+      "height": 33
+    },
+    {
+      "label": "Articles",
+      "width": 72,
+      "height": 33
+    },
+    {
+      "label": "Filter",
+      "width": 62,
+      "height": 42
+    },
+    {
+      "label": "Subscribe with ICS",
+      "width": 145,
+      "height": 20
+    },
+    {
+      "label": "INPUT",
+      "width": 24,
+      "height": 24
+    },
+    {
+      "label": "INPUT",
+      "width": 24,
+      "height": 24
+    },
+    {
+      "label": "INPUT",
+      "width": 24,
+      "height": 24
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "/": {
+    "loads": 6,
+    "responseP50": 626,
+    "dclP50": 783,
+    "loadP50": 1009,
+    "loadMax": 1441
+  },
+  "/articles": {
+    "loads": 6,
+    "responseP50": 580,
+    "dclP50": 623,
+    "loadP50": 918,
+    "loadMax": 1745
+  },
+  "/events": {
+    "loads": 6,
+    "responseP50": 343,
+    "dclP50": 372,
+    "loadP50": 625,
+    "loadMax": 668
+  }
+}

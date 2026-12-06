@@ -19,6 +19,20 @@ import type { HydratedEmbed, HydratedFormDefinition, HydratedGalleryItem } from 
 const text = (props: Record<string, unknown>, key: string, fallback: string) =>
   typeof props[key] === 'string' && props[key].trim() ? String(props[key]) : fallback
 
+type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4'
+
+/**
+ * Resolve the declared `headingLevel` field to a heading tag, falling back
+ * to the component's shipped default when the prop is unset or invalid.
+ * Every component that spreads `common` declares this field, so every such
+ * component must render through this helper (RC4-14 fix: four bespoke
+ * components and the composition shell previously ignored the prop).
+ */
+const headingTag = (props: Record<string, unknown>, fallback: HeadingTag): HeadingTag => {
+  const level = text(props, 'headingLevel', fallback)
+  return (['h1', 'h2', 'h3', 'h4'].includes(level) ? level : fallback) as HeadingTag
+}
+
 const common = {
   title: { type: 'text', label: 'Heading', maxLength: 160 },
   headingLevel: { type: 'select', label: 'Heading level', options: ['h1', 'h2', 'h3', 'h4'] },
@@ -221,12 +235,17 @@ const compositionShell = (
   id: string,
   props: Record<string, unknown>,
   children: ReactNode,
-): ReactNode => (
-  <section data-component={id} data-align={text(props, 'alignment', 'left')}>
-    {typeof props.title === 'string' && props.title.trim() ? <h2>{props.title}</h2> : null}
-    {children}
-  </section>
-)
+): ReactNode => {
+  const Heading = headingTag(props, 'h2')
+  return (
+    <section data-component={id} data-align={text(props, 'alignment', 'left')}>
+      {typeof props.title === 'string' && props.title.trim() ? (
+        <Heading>{props.title}</Heading>
+      ) : null}
+      {children}
+    </section>
+  )
+}
 
 /**
  * Real gallery (S2-06): renders the media of a canonical album record,
@@ -494,6 +513,7 @@ starterComponents['publisher.newsletter-cta'] = {
         : null
     const ctaHref = String(linkTarget?.href ?? '/subscribe')
     const ctaLabel = String(linkTarget?.label ?? 'Subscribe to Updates')
+    const Heading = headingTag(props, 'h3')
     return (
       <section
         id="publisher-newsletter-cta"
@@ -506,9 +526,9 @@ starterComponents['publisher.newsletter-cta'] = {
         data-emphasis={text(props, 'emphasis', 'bold')}
         data-variant={text(props, 'variant', 'contained')}
       >
-        <h3 className="text-2xl md:text-3xl font-black mb-2 text-stone-900 dark:text-stone-100">
+        <Heading className="text-2xl md:text-3xl font-black mb-2 text-stone-900 dark:text-stone-100">
           {title}
-        </h3>
+        </Heading>
         <p className="text-stone-600 dark:text-stone-300 text-sm md:text-base mb-6 max-w-xl mx-auto">
           {description}
         </p>
@@ -543,6 +563,7 @@ starterComponents['publisher.donation'] = {
       typeof props.body === 'string'
         ? props.body
         : '100% grassroots funded by everyday working people.'
+    const Heading = headingTag(props, 'h3')
     return (
       <section
         id="publisher-donation"
@@ -555,9 +576,9 @@ starterComponents['publisher.donation'] = {
         data-emphasis={text(props, 'emphasis', 'bold')}
         data-variant={text(props, 'variant', 'default')}
       >
-        <h3 className="text-2xl md:text-3xl font-black mb-2 text-stone-900 dark:text-stone-100">
+        <Heading className="text-2xl md:text-3xl font-black mb-2 text-stone-900 dark:text-stone-100">
           {title}
-        </h3>
+        </Heading>
         <p className="text-stone-600 dark:text-stone-300 text-sm md:text-base mb-6 max-w-xl mx-auto">
           {description}
         </p>
@@ -623,6 +644,7 @@ starterComponents['publisher.product-showcase'] = {
       typeof props.body === 'string'
         ? props.body
         : 'Browse published products and current availability.'
+    const Heading = headingTag(props, 'h3')
     return (
       <section
         id="publisher-product-showcase"
@@ -637,7 +659,9 @@ starterComponents['publisher.product-showcase'] = {
       >
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-6 gap-4">
           <div>
-            <h3 className="text-2xl font-black text-stone-900 dark:text-stone-100">{title}</h3>
+            <Heading className="text-2xl font-black text-stone-900 dark:text-stone-100">
+              {title}
+            </Heading>
             <p className="text-stone-600 dark:text-stone-300 text-sm mt-1">{description}</p>
           </div>
           <Link
@@ -922,6 +946,7 @@ starterComponents['publisher.columns'] = {
     const renderSlot = (value: unknown) =>
       typeof value === 'function' ? (value as () => ReactNode)() : (value as ReactNode)
     const title = typeof props.title === 'string' && props.title.trim() ? props.title : undefined
+    const Heading = headingTag(props, 'h2')
     return (
       <section
         data-block="Columns"
@@ -932,7 +957,7 @@ starterComponents['publisher.columns'] = {
         data-bg={text(props, 'background', 'canvas')}
         data-emphasis={text(props, 'emphasis', 'normal')}
       >
-        {title ? <h2>{title}</h2> : null}
+        {title ? <Heading>{title}</Heading> : null}
         <div className="rg-columns" data-variant={text(props, 'balance', 'equal')}>
           <div className="rg-column">{renderSlot(props.column0)}</div>
           <div className="rg-column">{renderSlot(props.column1)}</div>
