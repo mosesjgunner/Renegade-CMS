@@ -19,7 +19,12 @@ export async function POST(request: Request) {
     Array.isArray(body.scopes) ? body.scopes : undefined,
   )
   if (!result.ok)
-    return Response.json({ error: 'A profile is required to enroll.' }, { status: 409 })
+    return result.reason === 'insufficient_scope'
+      ? Response.json(
+          { error: 'Requested scope is not allowed.', reason: result.reason },
+          { status: 400 },
+        )
+      : Response.json({ error: 'A profile is required to enroll.' }, { status: 409 })
   return Response.json({
     enrolled: true,
     subject: result.subject,

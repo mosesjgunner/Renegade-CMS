@@ -3,7 +3,15 @@ import { createHash, verify } from 'node:crypto'
 export const ACTIVITYSTREAMS = 'https://www.w3.org/ns/activitystreams'
 export const SECURITY = 'https://w3id.org/security/v1'
 export const MAX_ACTIVITYPUB_BYTES = 256 * 1024
-export const SUPPORTED_INBOX_TYPES = ['Follow', 'Undo', 'Create', 'Delete'] as const
+export const SUPPORTED_INBOX_TYPES = [
+  'Follow',
+  'Undo',
+  'Create',
+  'Delete',
+  'Accept',
+  'Reject',
+  'Update',
+] as const
 
 export type PublicationActor = {
   id: string
@@ -72,7 +80,7 @@ export function activityForContent(input: {
   }
 }
 export function relationshipActivity(input: {
-  type: 'Follow' | 'Accept' | 'Reject' | 'Undo' | 'Announce'
+  type: 'Follow' | 'Accept' | 'Reject' | 'Undo' | 'Announce' | 'Block'
   id: string
   actor: string
   object: unknown
@@ -133,8 +141,14 @@ export function verifyHttpSignature(input: {
   publicKeyPem: string
   algorithm?: string
 }) {
+  // RC4-12 (#69): fail closed on any algorithm other than rsa-sha256.
+  // The previous fallback silently downgraded unknown algorithms to a
+  // plain sha256 verification, which is not the signature scheme the
+  // signer claimed to use.
+  if (input.algorithm !== undefined && input.algorithm !== 'rsa-sha256')
+    throw new Error(`Unsupported federation signature algorithm: ${input.algorithm}.`)
   return verify(
-    input.algorithm === 'rsa-sha256' ? 'RSA-SHA256' : 'sha256',
+    'RSA-SHA256',
     Buffer.from(input.signingString),
     input.publicKeyPem,
     Buffer.from(input.signature, 'base64'),

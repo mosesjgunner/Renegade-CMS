@@ -1,31 +1,30 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
 import { redact } from '../core/logging'
+import { MAX_WEBHOOK_PAYLOAD_BYTES, WEBHOOK_FAILURE_LIMIT } from './contracts'
+import type {
+  IntegrationScope,
+  IntegrationScopeTarget,
+  WebhookDeliveryDiagnosis,
+} from './contracts'
 
-export const INTEGRATION_API_VERSION = 'v1'
-export const MAX_WEBHOOK_PAYLOAD_BYTES = 256 * 1024
-export const WEBHOOK_FAILURE_LIMIT = 5
-export const INTEGRATION_SCOPES = [
-  'site.read',
-  'content.read',
-  'content.draft.read',
-  'content.draft.write',
-  'content.schedule.read',
-  'media.read',
-  'capabilities.read',
-  'commerce.catalog.read',
-  'commerce.orders.read',
-  'audience.read',
-  'integrations.read',
-  'webhooks.manage',
-  'agent.invoke',
-] as const
-export type IntegrationScope = (typeof INTEGRATION_SCOPES)[number]
-export type IntegrationScopeTarget = {
-  siteId: string
-  publicationId?: string | null
-  spaceId?: string | null
-}
+/**
+ * Single source of truth: the scope/version constants live in
+ * `./contracts`; they are re-exported here so existing importers of the
+ * service module keep working unchanged.
+ */
+export {
+  INTEGRATION_API_VERSION,
+  INTEGRATION_SCOPES,
+  MAX_WEBHOOK_PAYLOAD_BYTES,
+  WEBHOOK_FAILURE_LIMIT,
+} from './contracts'
+export type {
+  IntegrationScope,
+  IntegrationScopeTarget,
+  WebhookDiagnosisCategory,
+  WebhookDeliveryDiagnosis,
+} from './contracts'
 
 export type MachineCredential = IntegrationScopeTarget & {
   id: string
@@ -140,26 +139,6 @@ export function rotateMachineCredential(client: MachineCredential) {
     },
     token,
   }
-}
-
-export type WebhookDiagnosisCategory =
-  | 'delivered'
-  | 'transient_network'
-  | 'auth_failure'
-  | 'rate_limited'
-  | 'payload_rejected'
-  | 'endpoint_error'
-  | 'dead_letter'
-  | 'unknown'
-
-export type WebhookDeliveryDiagnosis = {
-  category: WebhookDiagnosisCategory
-  statusCode: number | null
-  explanation: string
-  nextSafeRepairAction: string
-  canRedeliver: boolean
-  backoffDelaySeconds: number | null
-  isDeadLetter: boolean
 }
 
 export function diagnoseWebhookDelivery(input: {

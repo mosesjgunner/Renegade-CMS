@@ -29,6 +29,11 @@ export default function MemberSettingsPage() {
   const [history, setHistory] = useState<
     Array<{ id: string; event: string; at: string; details?: { fields?: string[] } }>
   >([])
+  const [passkeyIdentities, setPasskeyIdentities] = useState<
+    Array<{ id: string; kind: string; verifiedAt: string | null; revokedAt: string | null }>
+  >([])
+  const [unusedRecoveryCodes, setUnusedRecoveryCodes] = useState<number | null>(null)
+  const [newRecoveryCodes, setNewRecoveryCodes] = useState<string[]>([])
   const links = Array.isArray(profile.links)
     ? (profile.links as Array<{ label: string; url: string }>)
     : []
@@ -51,6 +56,7 @@ export default function MemberSettingsPage() {
         setInitialHandle(String(data.profile.handle ?? ''))
         setSiteId(data.siteId ?? '')
         setProfileLoaded(true)
+        void loadSecuritySettings().catch(() => undefined)
         void fetch('/api/member-auth/profile')
           .then(async (response) => {
             if (response.ok) setHistory((await response.json()).history ?? [])
@@ -144,6 +150,41 @@ export default function MemberSettingsPage() {
     if (response.ok) router.push('/member-auth')
     else setMessage('Could not sign out. Please try again.')
   }
+  async function loadSecuritySettings() {
+    const linkResponse = await fetch('/api/member-auth/link')
+    if (linkResponse.ok) {
+      const body = await linkResponse.json()
+      setPasskeyIdentities(
+        (body.identities ?? []).filter(
+          (identity: { kind: string; revokedAt: string | null }) =>
+            identity.kind === 'passkey' && !identity.revokedAt,
+        ),
+      )
+    }
+    const codesResponse = await fetch('/api/member-auth/recovery-codes/issue')
+    if (codesResponse.ok) setUnusedRecoveryCodes((await codesResponse.json()).unused ?? 0)
+  }
+  async function removePasskey(identityId: string) {
+    const response = await fetch('/api/member-auth/unlink', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...csrfHeader() },
+      body: JSON.stringify({ identityId }),
+    })
+    const body = await response.json().catch(() => ({}))
+    setMessage(response.ok ? 'Passkey removed.' : (body.error ?? 'Could not remove passkey.'))
+    if (response.ok) void loadSecuritySettings()
+  }
+  async function issueRecoveryCodes() {
+    const response = await fetch('/api/member-auth/recovery-codes/issue', {
+      method: 'POST',
+      headers: csrfHeader(),
+    })
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok) return setMessage(body.error ?? 'Could not generate recovery codes.')
+    setNewRecoveryCodes(body.recoveryCodes ?? [])
+    setUnusedRecoveryCodes(body.unused ?? 0)
+    setMessage('New recovery codes generated. Save them now — they are shown only once.')
+  }
   async function enrollPasskey() {
     if (!window.PublicKeyCredential)
       return setMessage('Passkeys are not supported by this browser.')
@@ -165,6 +206,7 @@ export default function MemberSettingsPage() {
       setMessage(
         complete.ok ? 'Passkey enrolled.' : (completeBody.error ?? 'Passkey enrollment failed.'),
       )
+      if (complete.ok) void loadSecuritySettings().catch(() => undefined)
     } catch {
       setMessage('Passkey enrollment was cancelled or could not be completed.')
     }
@@ -502,9 +544,57 @@ export default function MemberSettingsPage() {
         <p className="mt-2">
           Add a passkey for passwordless sign-in on this device or a synced authenticator.
         </p>
+        {passkeyIdentities.length ? (
+          <ul className="mt-3 grid gap-2">
+            {passkeyIdentities.map((identity) => (
+              <li key={identity.id} className="flex items-center gap-3">
+                <span>
+                  Passkey
+                  {identity.verifiedAt
+                    ? ` added ${new Date(identity.verifiedAt).toLocaleDateString()}`
+                    : ''}
+                </span>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => void removePasskey(identity.id)}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2">No passkeys enrolled yet.</p>
+        )}
         <button className="btn mt-3" type="button" onClick={() => void enrollPasskey()}>
           Add a passkey
         </button>
+      </section>
+      <section className="mt-8">
+        <h2 className="text-xl font-semibold">Recovery codes</h2>
+        <p className="mt-2">
+          Recovery codes sign you in once each if you lose your passkey device.
+          {unusedRecoveryCodes !== null
+            ? ` You have ${unusedRecoveryCodes} unused code${unusedRecoveryCodes === 1 ? '' : 's'}.`
+            : ''}{' '}
+          Generating a new set replaces every unused code.
+        </p>
+        <button className="btn mt-3" type="button" onClick={() => void issueRecoveryCodes()}>
+          Generate new recovery codes
+        </button>
+        {newRecoveryCodes.length ? (
+          <div className="mt-3">
+            <p role="status">
+              <strong>Save these codes now.</strong> They will not be shown again.
+            </p>
+            <ul className="mt-2 grid grid-cols-2 gap-2 font-mono">
+              {newRecoveryCodes.map((code) => (
+                <li key={code}>{code}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </section>
       {siteId ? <MemberRelationshipList siteId={siteId} /> : null}
       {siteId ? <NotificationPreferences siteId={siteId} /> : null}

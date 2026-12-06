@@ -40,31 +40,67 @@ const base = (
   },
   disconnect: { revokeRemote: false, preserveCanonicalData: true, callbackOwner: key },
 })
-export const localFilesystemAdapter: ProviderAdapter = {
+/**
+ * Reference storage adapter backed by a real (in-memory) object store owned
+ * by this adapter instance: execute() persists the bytes, and readObject()
+ * observes them afterwards. It does the work; it does not echo the caller.
+ */
+export const localFilesystemObjects = new Map<string, string>()
+export const localFilesystemAdapter: ProviderAdapter & {
+  readObject(objectKey: string): string | null
+} = {
   contract: base('storage.local-filesystem', 'Media', ['storage.object']),
-  async test() {
+  async test(connection) {
+    if (connection.providerKey !== 'storage.local-filesystem')
+      throw new Error(
+        `connection providerKey ${connection.providerKey} does not match storage.local-filesystem`,
+      )
     return {
       capabilities: [
         { key: 'storage.object', support: 'supported', observedAt: new Date().toISOString() },
       ],
     }
   },
-  async execute({ capability, payload }) {
+  async execute({ capability, payload, idempotencyKey }) {
     if (capability !== 'storage.object') throw new Error('unsupported capability')
-    return { accepted: true, objectKey: payload.objectKey }
+    const objectKey = typeof payload.objectKey === 'string' ? payload.objectKey : ''
+    if (!objectKey) throw new Error('storage.object execute requires payload.objectKey')
+    const contents = typeof payload.contents === 'string' ? payload.contents : ''
+    localFilesystemObjects.set(objectKey, contents)
+    return {
+      providerRef: `local-filesystem:${objectKey}:${idempotencyKey}`,
+      status: 'stored',
+      rawStatus: 'stored',
+      observedAt: new Date().toISOString(),
+    }
+  },
+  readObject(objectKey: string) {
+    return localFilesystemObjects.get(objectKey) ?? null
   },
 }
 export const developmentEmailAdapter: ProviderAdapter = {
   contract: base('email.development', 'Email', ['email.transactional']),
-  async test() {
+  async test(connection) {
+    if (connection.providerKey !== 'email.development')
+      throw new Error(
+        `connection providerKey ${connection.providerKey} does not match email.development`,
+      )
     return {
       capabilities: [
         { key: 'email.transactional', support: 'supported', observedAt: new Date().toISOString() },
       ],
     }
   },
-  async execute({ capability, payload }) {
+  async execute({ capability, idempotencyKey }) {
     if (capability !== 'email.transactional') throw new Error('unsupported capability')
-    return { accepted: true, delivery: 'development-sink', messageId: payload.idempotencyKey }
+    // Development sink: nothing leaves the process. The receipt is keyed by
+    // the idempotencyKey ARGUMENT (not a payload field) and its status names
+    // the sink honestly instead of claiming a real delivery.
+    return {
+      providerRef: `development-sink:${idempotencyKey}`,
+      status: 'development-sink',
+      rawStatus: 'development-sink',
+      observedAt: new Date().toISOString(),
+    }
   },
 }

@@ -8,12 +8,13 @@ import {
   MAGIC_LINK_TTL_MS,
 } from '@/modules/identity/member-identity'
 import { loadConfig } from '@/modules/core/config'
+import { audienceClientKey } from '@/modules/audience/public-rate-limit'
 import { boundaryFrom } from '@/modules/email/delivery'
 import { dispatchEmailIntent, enqueueEmailIntent } from '@/modules/email/outbox'
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as { email?: string }
-  const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
-  const throttle = enforceAuthRateLimit(clientIp)
+  // RC4-12: declared-proxy-posture client key; raw x-forwarded-for is spoofable.
+  const throttle = enforceAuthRateLimit(audienceClientKey(request.headers))
   if (!throttle.allowed) {
     return Response.json(
       { status: 'Too many requests. Try again shortly.' },

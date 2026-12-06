@@ -137,12 +137,20 @@ function webhookView(doc: Record<string, any>) {
     created_at: doc.createdAt ?? null,
   }
 }
-const matchScope = (credential: MachineCredential, doc: Record<string, any>) =>
-  canAccess(credential, 'content.read', {
-    siteId: asId(doc.site),
-    publicationId: doc.publication ? asId(doc.publication) : null,
-    spaceId: doc.space ? asId(doc.space) : null,
-  })
+const scopeTarget = (doc: Record<string, any>) => ({
+  siteId: asId(doc.site),
+  publicationId: doc.publication ? asId(doc.publication) : null,
+  spaceId: doc.space ? asId(doc.space) : null,
+})
+const matchScope = (
+  credential: MachineCredential,
+  doc: Record<string, any>,
+  scope: IntegrationScope,
+) => canAccess(credential, scope, scopeTarget(doc))
+const PUBLISHED_STATUSES = ['published', 'updated']
+/** The read scope a document actually requires: drafts need the draft scope. */
+const readScopeFor = (doc: Record<string, any>): IntegrationScope =>
+  PUBLISHED_STATUSES.includes(String(doc.status)) ? 'content.read' : 'content.draft.read'
 
 export async function GET(request: Request, context: { params: Promise<{ segments: string[] }> }) {
   const mismatch = version(request)
@@ -169,31 +177,53 @@ export async function GET(request: Request, context: { params: Promise<{ segment
     if (auth.credential.spaceId) where.space = { equals: auth.credential.spaceId }
     const requestedStatus = url.searchParams.get('status')
     const canReadDrafts = auth.credential.scopes.includes('content.draft.read')
-    if (requestedStatus && !['published', 'updated'].includes(requestedStatus) && !canReadDrafts)
+    if (requestedStatus && !PUBLISHED_STATUSES.includes(requestedStatus) && !canReadDrafts)
       return problem(403, 'insufficient_scope', 'Draft content requires content.draft.read.')
     if (requestedStatus) where.and = [{ status: { equals: requestedStatus } }]
-    else if (!canReadDrafts) where.and = [{ status: { in: ['published', 'updated'] } }]
-    const result = await auth.payload.find({
-      collection: 'content' as never,
-      where,
-      page,
-      limit,
-      depth: 0,
-      sort: url.searchParams.get('sort') === 'title' ? 'title' : '-updatedAt',
-      overrideAccess: true,
-    } as never)
-    const docs = result.docs.filter((doc) =>
-      matchScope(auth.credential, doc as Record<string, any>),
-    ) as Record<string, any>[]
+    else if (!canReadDrafts) where.and = [{ status: { in: PUBLISHED_STATUSES } }]
+    const sort = url.searchParams.get('sort') === 'title' ? 'title' : '-updatedAt'
     if (segments[1]) {
-      const doc = docs.find((item) => String(item.id) === segments[1])
-      return doc
-        ? json({ data: contentView(doc) })
-        : problem(404, 'not_found', 'Content was not found.')
+      // Single-item reads fetch by id and scope-check the record itself;
+      // searching one list page 404s in-scope items beyond that page.
+      const found = await auth.payload
+        .findByID({
+          collection: 'content' as never,
+          id: segments[1],
+          depth: 0,
+          overrideAccess: true,
+        } as never)
+        .catch(() => null)
+      const doc = found as Record<string, any> | null
+      if (
+        !doc ||
+        !matchScope(auth.credential, doc, readScopeFor(doc)) ||
+        (requestedStatus !== null && String(doc.status) !== requestedStatus)
+      )
+        return problem(404, 'not_found', 'Content was not found.')
+      return json({ data: contentView(doc) })
     }
+    // Totals must describe the scoped result set, not the pre-filter query:
+    // page through the scoped query, apply the per-document scope check,
+    // and only then slice the requested page out of the filtered set.
+    const scoped: Record<string, any>[] = []
+    for (let scanPage = 1; ; scanPage++) {
+      const result = await auth.payload.find({
+        collection: 'content' as never,
+        where,
+        page: scanPage,
+        limit: 100,
+        depth: 0,
+        sort,
+        overrideAccess: true,
+      } as never)
+      for (const doc of result.docs as Record<string, any>[])
+        if (matchScope(auth.credential, doc, readScopeFor(doc))) scoped.push(doc)
+      if (scanPage >= result.totalPages || result.docs.length === 0) break
+    }
+    const total = scoped.length
     return json({
-      data: docs.map(contentView),
-      pagination: { page, limit, total: result.totalDocs, total_pages: result.totalPages },
+      data: scoped.slice((page - 1) * limit, page * limit).map(contentView),
+      pagination: { page, limit, total, total_pages: Math.ceil(total / limit) },
     })
   }
   if (segments[0] === 'webhooks') {
@@ -250,6 +280,158 @@ export async function GET(request: Request, context: { params: Promise<{ segment
   return problem(404, 'not_found', 'Unknown API resource.')
 }
 
+/**
+ * Machine content update: draft-only, scoped to drafts inside the
+ * credential's site/publication/space boundary, with the same
+ * idempotency-key + audit semantics as the POST create. Published
+ * content is never editable through this route.
+ */
+async function patchContent(request: Request, id: string) {
+  const auth = await authenticate(request, 'content.draft.write')
+  if ('error' in auth)
+    return auth.retryAfter
+      ? new Response(await auth.error.text(), {
+          status: 429,
+          headers: {
+            'content-type': 'application/json',
+            'retry-after': String(auth.retryAfter),
+            'x-renegade-api-version': INTEGRATION_API_VERSION,
+          },
+        })
+      : auth.error
+  const body = (await request.json().catch(() => null)) as Record<string, any> | null
+  if (!body) return problem(400, 'validation_error', 'Request body must be JSON.')
+  const suppliedKey = request.headers.get('idempotency-key')
+  if (!suppliedKey || suppliedKey.length > 255)
+    return problem(400, 'idempotency_required', 'An Idempotency-Key header is required for writes.')
+  if (body.status && body.status !== 'draft')
+    return problem(
+      422,
+      'validation_error',
+      'Machine authoring edits drafts. Publication requires editorial approval.',
+      { status: 'must be draft' },
+    )
+  const fields: Record<string, string> = {}
+  if (body.slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(body.slug ?? '')))
+    fields.slug = 'must be a canonical slug'
+  if (body.canonical_path !== undefined && !String(body.canonical_path ?? '').startsWith('/'))
+    fields.canonical_path = 'must be an absolute path'
+  if (Object.keys(fields).length)
+    return problem(422, 'validation_error', 'One or more fields are invalid.', fields)
+  const key = createHash('sha256')
+    .update(
+      `${auth.credential.siteId}|${auth.credential.id}|PATCH|/api/v1/content/${id}|${suppliedKey}`,
+    )
+    .digest('hex')
+  const requestHash = createHash('sha256').update(JSON.stringify(body)).digest('hex')
+  return withExecutionLock(auth.payload, `integration.request:${key}`, async () => {
+    const transactionID = await auth.payload.db.beginTransaction()
+    if (!transactionID)
+      return problem(503, 'temporarily_unavailable', 'The write could not begin. Retry later.')
+    const req = await createLocalReq({}, auth.payload)
+    req.transactionID = transactionID
+    const store = transactionPayload(auth.payload, req)
+    try {
+      const response = await (async () => {
+        const prior = await store.find({
+          collection: 'api-request-records' as never,
+          where: { idempotencyKey: { equals: key } },
+          limit: 1,
+          depth: 0,
+          overrideAccess: true,
+        } as never)
+        if (prior.docs[0] && (prior.docs[0] as any).requestHash !== requestHash)
+          return problem(
+            409,
+            'idempotency_conflict',
+            'This key already identifies another request.',
+          )
+        if (prior.docs[0])
+          return json(
+            (prior.docs[0] as any).response,
+            Number((prior.docs[0] as any).responseStatus),
+            {
+              'idempotency-replayed': 'true',
+            },
+          )
+        const existing = await store
+          .findByID({
+            collection: 'content' as never,
+            id,
+            depth: 0,
+            overrideAccess: true,
+          } as never)
+          .catch(() => null)
+        const doc = existing as Record<string, any> | null
+        // Foreign or out-of-scope drafts are indistinguishable from missing ones.
+        if (!doc || !matchScope(auth.credential, doc, 'content.draft.write'))
+          return problem(404, 'not_found', 'Content was not found.')
+        if (String(doc.status) !== 'draft')
+          return problem(
+            409,
+            'content_not_draft',
+            'Only drafts can be updated through the machine API.',
+          )
+        const data: Record<string, any> = {}
+        if (body.title !== undefined) data.title = body.title
+        if (body.slug !== undefined) data.slug = body.slug
+        if (body.canonical_path !== undefined) data.canonicalPath = body.canonical_path
+        if (body.summary !== undefined) data.summary = body.summary
+        if (body.excerpt !== undefined) data.excerpt = body.excerpt
+        if (body.content_type !== undefined) data.contentType = body.content_type
+        const updated = (await store.update({
+          collection: 'content' as never,
+          id,
+          data: data as never,
+          overrideAccess: true,
+        } as never)) as unknown as Record<string, any>
+        const responseBody = { data: contentView(updated) }
+        await store.create({
+          collection: 'api-request-records' as never,
+          data: {
+            site: auth.credential.siteId,
+            publication: auth.credential.publicationId ?? undefined,
+            space: auth.credential.spaceId ?? undefined,
+            client: auth.credential.id,
+            idempotencyKey: key,
+            requestHash,
+            method: 'PATCH',
+            path: `/api/v1/content/${id}`,
+            responseStatus: 200,
+            response: responseBody,
+          } as never,
+          overrideAccess: true,
+        } as never)
+        await recordExecutionEvent(store as any, {
+          siteId: auth.credential.siteId,
+          tenantId: auth.credential.publicationId ?? auth.credential.siteId,
+          actor: { kind: 'service', id: auth.credential.id },
+          eventType: 'content.updated',
+          idempotencyKey: `event:${key}`,
+          privacyClass: 'public',
+          payload: {
+            contentId: String(updated.id),
+            status: (updated as any).status,
+            contentType: (updated as any).contentType,
+            canonicalPath: (updated as any).canonicalPath,
+          },
+        })
+        return json(responseBody, 200)
+      })()
+      if (response.status < 400) await auth.payload.db.commitTransaction(transactionID)
+      else await auth.payload.db.rollbackTransaction(transactionID)
+      return response
+    } catch {
+      await auth.payload.db.rollbackTransaction(transactionID)
+      return problem(
+        503,
+        'write_incomplete',
+        'The write was not completed. Refresh the resource before retrying.',
+      )
+    }
+  })
+}
+
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ segments: string[] }> },
@@ -257,6 +439,7 @@ export async function PATCH(
   const mismatch = version(request)
   if (mismatch) return mismatch
   const segments = (await context.params).segments
+  if (segments[0] === 'content' && segments[1]) return patchContent(request, segments[1])
   if (segments[0] !== 'webhooks' || !segments[1])
     return problem(404, 'not_found', 'Unknown API operation.')
   const auth = await authenticate(request, 'webhooks.manage')

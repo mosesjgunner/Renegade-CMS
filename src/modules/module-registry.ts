@@ -253,9 +253,10 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'network-audit-events',
       'renegade-peer-links',
       'syndicated-items',
+      'renegade-deliveries',
     ],
     globals: ['network-settings'],
-    tasks: ['network-delivery'],
+    tasks: ['network-delivery', 'renegade-delivery'],
   },
   {
     id: 'integrations',
@@ -270,6 +271,7 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
     collections: [
       'api-clients',
       'api-request-records',
+      'extension-records',
       'webhook-subscriptions',
       'webhook-deliveries',
       'integration-audit-events',

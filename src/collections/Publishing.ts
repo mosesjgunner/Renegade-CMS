@@ -1197,6 +1197,20 @@ export const Content: CollectionConfig = {
           record: doc as Record<string, unknown>,
           req,
         })
+        // RC4-12 (#69): queue Create/Update/Delete federation deliveries
+        // to active followers on publication status transitions. The
+        // network module owns the logic; a federation failure must never
+        // fail the content change itself.
+        try {
+          const { queueContentStatusDelivery } = await import('../modules/network/service')
+          await queueContentStatusDelivery(req.payload as never, {
+            doc: doc as never,
+            previousDoc: previousDoc as never,
+          })
+        } catch {
+          // Deliveries are durable once queued; an unqueued transition
+          // is visible in the network audit trail tooling, not here.
+        }
         if (operation !== 'update') return doc
         const fromPath =
           typeof previousDoc?.canonicalPath === 'string' ? previousDoc.canonicalPath : ''
@@ -1275,6 +1289,18 @@ export const Content: CollectionConfig = {
     ],
     afterDelete: [
       async ({ doc, req }) => {
+        // RC4-12 (#69): a deleted public item queues a Delete delivery
+        // to active followers (same seam as the status transitions).
+        try {
+          const { queueContentStatusDelivery } = await import('../modules/network/service')
+          await queueContentStatusDelivery(req.payload as never, {
+            doc: doc as never,
+            previousDoc: doc as never,
+            forceAction: 'Delete',
+          })
+        } catch {
+          // Federation delivery failure must not fail the delete.
+        }
         await removeSearchDocument(req.payload, 'content', doc as Record<string, unknown>, req)
         await updateContentNavigation(
           req.payload,

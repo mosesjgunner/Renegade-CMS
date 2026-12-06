@@ -60,6 +60,32 @@ export async function resolveRemoteActor(
     actor.publicKey.owner !== canonicalId
   )
     throw new Error('Remote actor document is not usable.')
+  // RC4-12 (#69): actor key pinning. The first-seen public key for an
+  // actor is pinned in its stored profile; a later fetch presenting a
+  // different key is refused and audited until an operator deliberately
+  // updates the stored key (staff edit of the remote-actors record).
+  // Without pinning, whoever controls the actor URL at fetch time can
+  // rotate in their own key and impersonate the actor thereafter.
+  const existingDoc = existing.docs[0] as
+    | { profile?: { publicKey?: { publicKeyPem?: string } } }
+    | undefined
+  const pinnedKey = existingDoc?.profile?.publicKey?.publicKeyPem
+  if (pinnedKey && pinnedKey !== actor.publicKey.publicKeyPem) {
+    await payload
+      .create({
+        collection: 'network-audit-events',
+        data: {
+          action: 'remote_actor.key_changed',
+          subject: canonicalId,
+          details: { pinnedKeyId: '', presentedKeyId: actor.publicKey.id ?? '' },
+        },
+        overrideAccess: true,
+      })
+      .catch(() => undefined)
+    throw new Error(
+      'Remote actor public key has changed since it was first seen; refusing until an operator updates the stored key.',
+    )
+  }
   const origin = new URL(canonicalId).origin
   const instance = await payload.find({
     collection: 'remote-instances',

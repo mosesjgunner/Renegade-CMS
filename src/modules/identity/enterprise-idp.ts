@@ -237,6 +237,9 @@ export async function beginSsoSignIn(
       supportsPkce: true,
     },
     connection.id,
+    new Date(),
+    600_000,
+    { nonce: true },
   )
 }
 
@@ -271,6 +274,9 @@ export async function completeSsoSignIn(
   | { ok: false; reason: string }
 > {
   const now = input.now ?? new Date()
+  // A connection disabled (or otherwise deactivated) after the flow
+  // started must not complete a sign-in.
+  if (connection.status !== 'active') return { ok: false, reason: 'connection_not_active' }
   validateOAuthCallback(
     input.transaction,
     input.state,
@@ -299,33 +305,63 @@ export async function completeSsoSignIn(
     const verified = await jwtVerify(
       tokens.id_token,
       createRemoteJWKSet(new URL(discovery.jwks_uri)),
-      { issuer: connection.issuer, algorithms: ['RS256'] },
+      { issuer: connection.issuer, algorithms: ['RS256'], audience: connection.clientId },
     )
     claims = verified.payload as Record<string, unknown>
   } catch {
     return { ok: false, reason: 'id_token_invalid' }
   }
+  // Nonce binding: when the transaction requested a nonce, the ID token
+  // must echo it (compared by hash, like state).
+  if (input.transaction.nonceHash) {
+    const nonceClaim = typeof claims.nonce === 'string' ? claims.nonce : ''
+    if (!nonceClaim || digest(nonceClaim) !== input.transaction.nonceHash) {
+      await audit(store, undefined, 'member.sso_rejected', {
+        connectionId: connection.id,
+        reason: 'nonce_mismatch',
+      })
+      return { ok: false, reason: 'nonce_mismatch' }
+    }
+  }
   const sub = typeof claims.sub === 'string' ? claims.sub : ''
   if (!sub) return { ok: false, reason: 'id_token_missing_sub' }
   const email = typeof claims.email === 'string' ? claims.email.toLowerCase() : null
 
-  // Identity mapping: an existing link for (connection, sub) wins; else
-  // find-or-link the member by the verified email claim.
-  const existingLink = await store.find({
+  // Revoke semantics: a revoked link for (connection, sub) is a hard
+  // refusal — checked BEFORE any email fall-through so a revoked SSO
+  // identity can never silently re-link itself by email.
+  const anyLink = await store.find({
     collection: 'linked-identities',
     where: {
-      and: [
-        { providerKey: { equals: connection.id } },
-        { externalSubject: { equals: sub } },
-        { revokedAt: { exists: false } },
-      ],
+      and: [{ providerKey: { equals: connection.id } }, { externalSubject: { equals: sub } }],
     },
     limit: 1,
     overrideAccess: true,
   })
+  if (anyLink.docs[0]?.revokedAt) {
+    await audit(store, relId(anyLink.docs[0].member) || undefined, 'member.sso_rejected', {
+      connectionId: connection.id,
+      reason: 'link_revoked',
+    })
+    return { ok: false, reason: 'link_revoked' }
+  }
+
+  // Identity mapping: an existing link for (connection, sub) wins; else
+  // find-or-link the member by the verified email claim.
+  const existingLink = anyLink
   let memberId = existingLink.docs[0] ? relId(existingLink.docs[0].member) : ''
   let linkedIdentityId = existingLink.docs[0] ? String(existingLink.docs[0].id) : ''
   if (!memberId) {
+    // Email-based matching/provisioning requires a VERIFIED email claim:
+    // an unverified `email` from an IdP must never attach to (or create)
+    // a local account. Subject-based links above are unaffected.
+    if (email && claims.email_verified !== true) {
+      await audit(store, undefined, 'member.sso_rejected', {
+        connectionId: connection.id,
+        reason: 'email_not_verified',
+      })
+      return { ok: false, reason: 'email_not_verified' }
+    }
     if (email) {
       const byEmail = await store.find({
         collection: 'members',
@@ -430,7 +466,13 @@ export async function completeSsoSignIn(
   return { ok: true, memberId, sessionToken, linkedIdentityId }
 }
 
-/** Revokes the SSO link for (connection, sub); later sign-ins re-link from scratch. */
+/**
+ * Revokes the SSO link for (connection, sub). RC4-12: revocation is
+ * terminal for that (connection, sub) — later sign-ins are REFUSED by
+ * completeSsoSignIn (reason `link_revoked`, audited), never silently
+ * re-linked. Restoring access is a staff action on the row, not a
+ * side effect of signing in again.
+ */
 export async function revokeSsoLink(
   store: IdentityStore,
   connectionId: string,

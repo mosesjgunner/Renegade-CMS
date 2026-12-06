@@ -1,5 +1,5 @@
 import type { Payload } from 'payload'
-import { relationshipActivity } from '../social/activitypub'
+import { activityForContent, relationshipActivity } from '../social/activitypub'
 import { queueActivityDelivery, resolveRemoteActor } from '../social/activitypub-runtime'
 import {
   permitsRemoteSource,
@@ -189,6 +189,156 @@ export async function cacheRemoteObject(
     : payload.create({ collection: 'remote-objects', data, overrideAccess: true } as never)
 }
 
+/**
+ * RC4-12 (#69): outbound publication delivery. When local content is
+ * published, edited while public, or unpublished, every ACTIVE inbound
+ * follower (a remote actor whose Follow this install accepted) gets a
+ * queued Create/Update/Delete delivery through the durable delivery
+ * queue — never a direct POST on the request path. Returns the number
+ * of deliveries queued. Callers on non-federation paths must treat a
+ * failure here as non-fatal to the content change itself.
+ */
+export async function queueContentPublicationDeliveries(
+  payload: PayloadLike,
+  input: {
+    localSubjectId: string
+    localActor: string
+    canonicalUrl: string
+    title: string
+    summary?: string | null
+    publishedAt?: string | null
+    updatedAt?: string | null
+    action: 'Create' | 'Update' | 'Delete'
+  },
+) {
+  const followers = await payload.find({
+    collection: 'network-relationships',
+    where: {
+      and: [
+        { localSubjectId: { equals: input.localSubjectId } },
+        { kind: { equals: 'follow' } },
+        { direction: { equals: 'inbound' } },
+        { state: { equals: 'active' } },
+      ],
+    },
+    limit: 1000,
+    depth: 1,
+    overrideAccess: true,
+  })
+  const envelope = activityForContent({
+    actor: input.localActor,
+    canonicalUrl: input.canonicalUrl,
+    title: input.title,
+    summary: input.summary,
+    publishedAt: input.publishedAt,
+    updatedAt: input.updatedAt,
+    action: input.action,
+  })
+  let queued = 0
+  const seen = new Set<string>()
+  for (const relationship of followers.docs as Array<{ remoteActor?: unknown }>) {
+    const remote = relationship.remoteActor
+    if (!remote || typeof remote !== 'object') continue
+    const remoteId = id(remote)
+    if (seen.has(remoteId)) continue
+    seen.add(remoteId)
+    await queueActivityDelivery(payload, {
+      remoteActor: remote as { id?: string; profile?: unknown },
+      envelope,
+    })
+    queued += 1
+  }
+  return queued
+}
+
+type ContentLike = {
+  status?: string | null
+  visibility?: string | null
+  canonicalPath?: string | null
+  title?: string | null
+  summary?: string | null
+  publishedAt?: string | null
+  updatedAtEditorial?: string | null
+  site?: unknown
+  publication?: unknown
+}
+const isPublicContent = (doc?: ContentLike | null) =>
+  Boolean(
+    doc &&
+      ['published', 'updated'].includes(String(doc.status)) &&
+      doc.visibility === 'public' &&
+      doc.canonicalPath,
+  )
+
+/**
+ * RC4-12 (#69): the content-status change seam. The content collection's
+ * afterChange/afterDelete hooks call this; it derives Create / Update /
+ * Delete from the status transition, resolves the publication's
+ * ActivityPub actor, and queues deliveries to active followers. No-ops
+ * when networking is disabled or the publication has no federation
+ * account. Hook callers must not let a failure here fail the content
+ * change itself.
+ */
+export async function queueContentStatusDelivery(
+  payload: PayloadLike,
+  input: { doc: ContentLike; previousDoc?: ContentLike | null; forceAction?: 'Delete' },
+) {
+  if (process.env.NETWORKING_ENABLED !== 'true') return 0
+  const wasPublic = isPublicContent(input.previousDoc)
+  const nowPublic = isPublicContent(input.doc)
+  const action =
+    input.forceAction ??
+    (nowPublic && !wasPublic
+      ? 'Create'
+      : nowPublic && wasPublic
+        ? 'Update'
+        : !nowPublic && wasPublic
+          ? 'Delete'
+          : null)
+  if (!action) return 0
+  const source = action === 'Delete' && !nowPublic ? (input.previousDoc ?? input.doc) : input.doc
+  const publicationId = id(source.publication)
+  if (!publicationId) return 0
+  const publication = (await payload.findByID({
+    collection: 'publications',
+    id: publicationId,
+    depth: 0,
+    overrideAccess: true,
+  })) as unknown as { slug?: string } | null
+  if (!publication?.slug) return 0
+  const accounts = await payload.find({
+    collection: 'social-accounts',
+    where: {
+      and: [
+        { publication: { equals: publicationId } },
+        { network: { equals: 'activitypub' } },
+        { capabilityState: { in: ['available', 'limited'] } },
+      ],
+    },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  } as never)
+  const account = accounts.docs[0] as unknown as { id: string } | undefined
+  if (!account) return 0
+  const { resolveSiteSettings } = await import('../core/site-settings')
+  const settings = await resolveSiteSettings(payload, { includeTheme: false })
+  const siteId = id(source.site)
+  const origin = settings.canonicalOriginsBySite[siteId] ?? settings.canonicalOrigin
+  if (!origin) return 0
+  const actorUrl = `${new URL(origin).origin}/ap/actors/${publication.slug}`
+  return queueContentPublicationDeliveries(payload, {
+    localSubjectId: String(account.id),
+    localActor: actorUrl,
+    canonicalUrl: `${new URL(origin).origin}${source.canonicalPath ?? ''}`,
+    title: source.title ?? '',
+    summary: source.summary,
+    publishedAt: source.publishedAt,
+    updatedAt: source.updatedAtEditorial,
+    action,
+  })
+}
+
 /** Blocking is human-directed, records a note/audit trail, and hides prior remote references by default. */
 export async function blockRemoteSource(
   payload: PayloadLike,
@@ -237,5 +387,47 @@ export async function blockRemoteSource(
   await audit(payload, `moderation.${input.subjectType}_blocked`, subject, {
     note: input.note ?? '',
   })
+  // RC4-12 (#69): an actor-level block also notifies the blocked actor's
+  // inbox with a Block activity, queued through the durable delivery
+  // path. The local actor identity is the install's canonical actor for
+  // the relationship, when one can be determined; a block of an actor
+  // this install has never resolved simply records the decision (the
+  // delivery task's policy check stops any already-queued traffic).
+  if (input.subjectType === 'actor') {
+    try {
+      const actorDoc = await payload.find({
+        collection: 'remote-actors',
+        where: { canonicalId: { equals: subject } },
+        limit: 1,
+        depth: 0,
+        overrideAccess: true,
+      })
+      const remote = actorDoc.docs[0] as unknown as
+        | { id: string; profile?: { inbox?: string } }
+        | undefined
+      if (remote?.profile?.inbox) {
+        const settingsDoc = (await payload.findGlobal({
+          slug: 'network-settings',
+          overrideAccess: true,
+        })) as { canonicalOrigin?: string }
+        // Without a configured canonical origin there is no truthful
+        // local actor id to sign the Block as; skip the notification.
+        if (!settingsDoc.canonicalOrigin) return result
+        const localActor = `${settingsDoc.canonicalOrigin}/ap/actors/main`
+        await queueActivityDelivery(payload, {
+          remoteActor: remote as never,
+          envelope: relationshipActivity({
+            type: 'Block',
+            id: `${localActor}#block-${remote.id}`,
+            actor: localActor,
+            object: subject,
+          }),
+        })
+      }
+    } catch {
+      // The block decision itself is already recorded; a failed Block
+      // notification must not un-record a moderator's decision.
+    }
+  }
   return result
 }

@@ -137,14 +137,67 @@ export type NormalizedProviderError = {
   retryable: boolean
   retryAfterSeconds?: number
 }
+/** Typed outcome of a provider execute() call: a receipt, never an echo of caller payload. */
+export type ProviderReceipt = {
+  providerRef: string
+  status: string
+  observedAt: Iso8601Instant
+  rawStatus?: string
+}
 export type ProviderAdapter = {
   contract: ProviderContract
   test(connection: ConnectionRecord): Promise<{ capabilities: readonly Capability[] }>
   execute(
     input: { capability: CapabilityKey; payload: Record<string, unknown>; idempotencyKey: string },
     connection: ConnectionRecord,
-  ): Promise<Record<string, unknown>>
+  ): Promise<ProviderReceipt>
   revoke?(connection: ConnectionRecord): Promise<void>
+}
+
+const CREDENTIAL_ERROR_PATTERN =
+  /(credential|unauthori[sz]ed|invalid[_ ]?(api[_ ]?key|token)|api[_ ]?key|expired|revoked|\b401\b|\b403\b)/i
+export function isCredentialProviderError(error: unknown): boolean {
+  if (error && typeof error === 'object' && 'code' in error) {
+    const code = String((error as { code?: unknown }).code ?? '')
+    if (code === 'expired_credentials' || code === 'unauthorized' || code === 'revoked') return true
+  }
+  return CREDENTIAL_ERROR_PATTERN.test(error instanceof Error ? error.message : String(error))
+}
+/**
+ * Maps any raw adapter throw onto the canonical provider error shape.
+ * Only recognizable credential failures keep a credential code; every other
+ * failure is a retryable 'unavailable' — an outage is not an expired login.
+ */
+export function normalizeProviderError(error: unknown): NormalizedProviderError {
+  if (
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    'message' in error &&
+    'retryable' in error
+  ) {
+    const candidate = error as NormalizedProviderError
+    if (
+      typeof candidate.message === 'string' &&
+      typeof candidate.retryable === 'boolean' &&
+      [
+        'unauthorized',
+        'expired_credentials',
+        'rate_limited',
+        'transient',
+        'invalid_request',
+        'unavailable',
+        'revoked',
+      ].includes(candidate.code)
+    )
+      return candidate
+  }
+  const message = (error instanceof Error ? error.message : String(error))
+    .replace(/(bearer|token|secret|password)[=: ]+[^\s,]+/gi, '$1=[REDACTED]')
+    .slice(0, 300)
+  if (isCredentialProviderError(error))
+    return { code: 'expired_credentials', message, retryable: false }
+  return { code: 'unavailable', message, retryable: true }
 }
 
 export type ToolManifest = {

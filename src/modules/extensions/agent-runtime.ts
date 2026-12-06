@@ -18,14 +18,32 @@ export type ToolExecutor = (input: Record<string, unknown>) => Promise<Record<st
  * cross-process form of the same enforcement lives in the integration
  * agent service's database-backed path.
  */
+export type RegisteredTool = { manifest: ToolManifest; execute: ToolExecutor }
+
 export class AgentToolRuntime {
   private readonly limiter: FixedWindowRateLimiter
+  private readonly tools: Map<string, RegisteredTool>
 
   constructor(
-    private readonly tools: Record<string, { manifest: ToolManifest; execute: ToolExecutor }>,
+    tools: Record<string, RegisteredTool>,
     options: { limiter?: FixedWindowRateLimiter } = {},
   ) {
+    this.tools = new Map(Object.entries(tools))
     this.limiter = options.limiter ?? newToolRateLimiter()
+  }
+
+  /** Register (or replace) a tool at runtime; used by the extension lifecycle. */
+  registerTool(tool: RegisteredTool): void {
+    this.tools.set(tool.manifest.name, tool)
+  }
+
+  /** Remove a tool so later invocations are denied as unknown. */
+  unregisterTool(name: string): void {
+    this.tools.delete(name)
+  }
+
+  hasTool(name: string): boolean {
+    return this.tools.has(name)
   }
 
   async invoke(
@@ -35,7 +53,7 @@ export class AgentToolRuntime {
     permissions: readonly string[],
     options: { idempotencyKey?: string; signal?: AbortSignal } = {},
   ): Promise<{ run: AgentRun; approval?: ApprovalRequest }> {
-    const tool = this.tools[toolName]
+    const tool = this.tools.get(toolName)
     const auditId = `audit:${run.id}:${toolName}`
     const deny = (status: ToolCall['status'], runStatus: AgentRun['status'] = 'denied') => ({
       run: {

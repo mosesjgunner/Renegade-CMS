@@ -9,7 +9,14 @@ import {
 
 import type { Iso8601Instant } from '../core/contracts'
 import { redact } from '../core/logging'
-import type { ConnectionRecord, ProviderAdapter } from './contracts'
+import type {
+  CapabilityKey,
+  ConnectionRecord,
+  NormalizedProviderError,
+  ProviderAdapter,
+  ProviderReceipt,
+} from './contracts'
+import { normalizeProviderError } from './contracts'
 
 export const PROVIDER_CONNECTION_STATES = [
   'unconfigured',
@@ -127,6 +134,8 @@ export type OAuthProviderDetails = Readonly<{
 export type OAuthTransaction = Readonly<{
   stateHash: string
   verifier?: string
+  /** SHA-256 (base64url) of the OIDC nonce, when one was requested. */
+  nonceHash?: string
   redirectUri: string
   providerKey: string
   scopes: readonly string[]
@@ -141,15 +150,21 @@ export function beginOAuth(
   providerKey: string,
   now = new Date(),
   ttlMs = 600_000,
+  options: { nonce?: boolean } = {},
 ) {
   const state = randomBytes(32).toString('base64url'),
     pkce = details.supportsPkce ? createPkcePair() : undefined,
+    // OIDC nonce: the raw value goes to the provider; only its hash is
+    // kept in the transaction (same treatment as `state`). Optional so
+    // existing non-OIDC callers are unaffected.
+    nonce = options.nonce ? randomBytes(32).toString('base64url') : undefined,
     url = new URL(details.authorizationUrl)
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('client_id', details.clientId)
   url.searchParams.set('redirect_uri', details.redirectUri)
   url.searchParams.set('scope', details.scopes.join(' '))
   url.searchParams.set('state', state)
+  if (nonce) url.searchParams.set('nonce', nonce)
   if (pkce) {
     url.searchParams.set('code_challenge', pkce.challenge)
     url.searchParams.set('code_challenge_method', pkce.method)
@@ -159,6 +174,7 @@ export function beginOAuth(
     transaction: {
       stateHash: sha256(state),
       verifier: pkce?.verifier,
+      ...(nonce ? { nonceHash: sha256(nonce) } : {}),
       redirectUri: details.redirectUri,
       providerKey,
       scopes: details.scopes,
@@ -312,6 +328,60 @@ export class ProviderConnectionRuntime {
     }
     await this.event('connection.disconnected', next, now)
     return next
+  }
+  /**
+   * Executes a capability through the connection's adapter. Fails closed
+   * BEFORE the adapter is called when the connection is not active (revoked,
+   * disconnected, expired, …) or lacks the contract's minimum scopes.
+   * Adapter errors are normalized, never leaked raw.
+   */
+  async execute(
+    connection: ProviderConnection,
+    input: { capability: CapabilityKey; payload: Record<string, unknown>; idempotencyKey: string },
+    now: Iso8601Instant,
+  ): Promise<ProviderReceipt> {
+    const adapter = this.adapter(connection.providerKey)
+    if (connectionState(connection, now) !== 'active') {
+      const error: NormalizedProviderError = {
+        code: 'revoked',
+        message: 'Provider connection is not active; execution refused.',
+        retryable: false,
+      }
+      await this.event('connection.execute_denied', connection, now, { code: error.code })
+      throw error
+    }
+    const missing = adapter.contract.authorization.minimumScopes.filter(
+      (scope) => !connection.scopes.includes(scope),
+    )
+    if (missing.length) {
+      const error: NormalizedProviderError = {
+        code: 'unauthorized',
+        message: `Provider connection is missing required scopes: ${missing.join(', ')}`,
+        retryable: false,
+      }
+      await this.event('connection.execute_denied', connection, now, {
+        code: error.code,
+        missing,
+      })
+      throw error
+    }
+    try {
+      const receipt = await adapter.execute(input, this.asRecord(connection))
+      if (
+        !receipt ||
+        typeof receipt.providerRef !== 'string' ||
+        typeof receipt.status !== 'string' ||
+        typeof receipt.observedAt !== 'string'
+      )
+        throw new Error('Provider adapter returned a malformed receipt.')
+      await this.event('connection.executed', connection, now, {
+        capability: input.capability,
+        providerRef: receipt.providerRef,
+      })
+      return receipt
+    } catch (error) {
+      throw normalizeProviderError(error)
+    }
   }
   async credential(connection: ProviderConnection) {
     if (!connection.credentialRef) return null

@@ -35,6 +35,17 @@ import {
 import { randomUUID } from 'node:crypto'
 import { RENEGRADE_TOOL_MANIFESTS } from '@/modules/extensions/agent-runtime'
 import { invokeIntegrationAgentTool } from '@/modules/integrations/agent-service'
+import {
+  createExtensionLifecycleService,
+  discoveredExtension,
+} from '@/modules/extensions/discovery'
+import { PayloadExtensionRecordStore } from '@/modules/extensions/payload-store'
+import { CapabilityRegistry } from '@/modules/extensions/registry'
+import {
+  developmentEmailAdapter,
+  localFilesystemAdapter,
+} from '@/modules/extensions/reference-adapters'
+import type { ExtensionRecord } from '@/modules/extensions/lifecycle'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -63,6 +74,36 @@ const POD_CREDENTIAL_TOMBSTONE = 'renegade-credential-revoked'
 
 const asId = (value: unknown) =>
   String(typeof value === 'object' && value ? (value as { id?: unknown }).id : (value ?? ''))
+
+/**
+ * RC4-12 (#72): builds the persisted extension lifecycle service for one
+ * request — discovery set re-registered, then persisted records hydrated
+ * over it so state survives restarts. The CapabilityRegistry is wired with
+ * the lifecycle-state resolver, so non-enabled extensions fail closed here.
+ */
+async function extensionService(payload: any) {
+  const service = createExtensionLifecycleService(new PayloadExtensionRecordStore(payload))
+  await service.hydrate()
+  const registry = new CapabilityRegistry(
+    [developmentEmailAdapter, localFilesystemAdapter],
+    (key) => service.records().find((record) => record.manifest.key === key)?.state,
+  )
+  return { service, registry }
+}
+
+const extensionView = (
+  service: ReturnType<typeof createExtensionLifecycleService>,
+  record: ExtensionRecord,
+) => ({
+  key: record.manifest.key,
+  version: record.installedVersion ?? record.manifest.version,
+  manifestVersion: record.manifest.version,
+  state: record.state,
+  diagnostics: record.diagnostics,
+  permissionsReviewed: record.permissionsReviewed,
+  appliedMigrationVersions: record.appliedMigrationVersions,
+  capabilities: service.capabilities(record.manifest.key).map((capability) => capability.key),
+})
 
 export async function GET(request: Request) {
   try {
@@ -1515,6 +1556,87 @@ export async function POST(request: Request) {
           output: result.output,
           audit: result.run.audit,
         })
+      }
+
+      case 'extensions.list':
+      case 'extensions.install':
+      case 'extensions.enable':
+      case 'extensions.disable':
+      case 'extensions.upgrade':
+      case 'extensions.uninstall': {
+        // RC4-12 (#72): staff-only extension lifecycle over the persisted
+        // service. The body names a manifest KEY from the server-side
+        // discovery set — never a manifest or code supplied by the caller.
+        const { service, registry } = await extensionService(payload)
+        if (body.action === 'extensions.list') {
+          return NextResponse.json({
+            extensions: service.records().map((record) => extensionView(service, record)),
+            availableCapabilities: registry
+              .available(
+                service
+                  .records()
+                  .filter((record) => record.state === 'enabled')
+                  .flatMap((record) =>
+                    service.capabilities(record.manifest.key).map((capability) => ({
+                      id: `${record.manifest.key}:${capability.key}`,
+                      siteId: 'installation',
+                      providerKey: record.manifest.key,
+                      externalAccountId: record.manifest.key,
+                      label: record.manifest.key,
+                      status: 'active' as const,
+                      encryptedSecretRef: null,
+                      scopes: [],
+                      expiresAt: null,
+                      refreshMetadata: null,
+                      capabilities: [capability],
+                      lastHealthCheckAt: null,
+                      lastError: null,
+                      auditEventIds: [],
+                    })),
+                  ),
+                new Date().toISOString(),
+              )
+              .map((capability) => capability.key),
+          })
+        }
+        const key = typeof body.key === 'string' ? body.key : ''
+        const discovered = discoveredExtension(key)
+        if (!discovered) {
+          return NextResponse.json(
+            { error: `Unknown extension key: ${key || '(missing)'}` },
+            { status: 404 },
+          )
+        }
+        if (body.action === 'extensions.install') {
+          // A staff install action is the permission review for the
+          // manifest's declared permissions.
+          service.reviewPermissions(key, discovered.manifest.permissions)
+          const record = service.install(key)
+          await service.flushPersistence()
+          return NextResponse.json({ extension: extensionView(service, record) })
+        }
+        if (body.action === 'extensions.enable') {
+          service.reviewPermissions(key, discovered.manifest.permissions)
+          const record = await service.enable(key)
+          await service.flushPersistence()
+          return NextResponse.json({ extension: extensionView(service, record) })
+        }
+        if (body.action === 'extensions.disable') {
+          const record = await service.disable(key)
+          await service.flushPersistence()
+          return NextResponse.json({ extension: extensionView(service, record) })
+        }
+        if (body.action === 'extensions.upgrade') {
+          const record = await service.upgrade(key, discovered.manifest)
+          await service.flushPersistence()
+          return NextResponse.json({ extension: extensionView(service, record) })
+        }
+        const result = await service.uninstall(key, {
+          confirmDelete: body.confirmDelete === true,
+          exported: body.exported === true,
+        })
+        await service.flushPersistence()
+        return NextResponse.json({ success: true, ...result })
       }
 
       default:

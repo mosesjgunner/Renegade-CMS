@@ -1,11 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto'
-import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { generateKeyPairSync, randomUUID } from 'node:crypto'
 
-import { exportJWK, importSPKI, SignJWT } from 'jose'
 import { getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { startFixtureIdp, type FixtureIdp } from '../helpers/fixture-idp'
 
 import config from '../../src/payload.config'
 import {
@@ -46,102 +45,22 @@ const post = (url: string, cookie: string, body: unknown = {}) =>
 const idKeys = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const idPrivatePem = idKeys.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
 
-// ---------- Fixture IdP ----------
-const idpKeys = generateKeyPairSync('rsa', { modulusLength: 2048 })
-const idpPrivatePem = idpKeys.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
-const idpPublicPem = idpKeys.publicKey.export({ type: 'spki', format: 'pem' }).toString()
-let idp: Server
+// ---------- Fixture IdP (shared helper, tests/helpers/fixture-idp.ts) ----------
+let idp: FixtureIdp
 let issuer = ''
-const pendingCodes = new Map<string, { challenge: string; nonce?: string }>()
 const SSO_SUB = `idp-user-${RUN}`
 const SSO_EMAIL = `sso-${RUN}@example.test`
-
-async function startFixtureIdp(): Promise<void> {
-  const jwk = await exportJWK(await importSPKI(idpPublicPem, 'RS256'))
-  idp = createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', issuer)
-    if (url.pathname === '/.well-known/openid-configuration') {
-      res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(
-        JSON.stringify({
-          issuer,
-          authorization_endpoint: `${issuer}/authorize`,
-          token_endpoint: `${issuer}/token`,
-          jwks_uri: `${issuer}/jwks.json`,
-        }),
-      )
-      return
-    }
-    if (url.pathname === '/jwks.json') {
-      res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ keys: [{ ...jwk, kid: 'fixture-1', alg: 'RS256', use: 'sig' }] }))
-      return
-    }
-    if (url.pathname === '/authorize') {
-      const code = `code-${randomUUID()}`
-      pendingCodes.set(code, {
-        challenge: url.searchParams.get('code_challenge') ?? '',
-      })
-      const redirect = new URL(url.searchParams.get('redirect_uri') ?? '')
-      redirect.searchParams.set('code', code)
-      redirect.searchParams.set('state', url.searchParams.get('state') ?? '')
-      redirect.searchParams.set('scope', url.searchParams.get('scope') ?? 'openid')
-      res.writeHead(302, { location: redirect.toString() })
-      res.end()
-      return
-    }
-    if (url.pathname === '/token' && req.method === 'POST') {
-      const raw = await new Promise<string>((resolve) => {
-        let data = ''
-        req.on('data', (chunk) => (data += chunk))
-        req.on('end', () => resolve(data))
-      })
-      const form = new URLSearchParams(raw)
-      const code = form.get('code') ?? ''
-      const pending = pendingCodes.get(code)
-      const verifier = form.get('code_verifier') ?? ''
-      const challenge = createHash('sha256').update(verifier).digest('base64url')
-      if (!pending || pending.challenge !== challenge) {
-        res.writeHead(400, { 'content-type': 'application/json' })
-        res.end(JSON.stringify({ error: 'invalid_grant' }))
-        return
-      }
-      pendingCodes.delete(code)
-      const { importPKCS8 } = await import('jose')
-      const idToken = await new SignJWT({
-        email: SSO_EMAIL,
-        name: 'SSO Fixture User',
-      })
-        .setProtectedHeader({ alg: 'RS256', kid: 'fixture-1' })
-        .setIssuer(issuer)
-        .setSubject(SSO_SUB)
-        .setAudience(form.get('client_id') ?? '')
-        .setIssuedAt()
-        .setExpirationTime(Math.floor(Date.now() / 1000) + 600)
-        .sign(await importPKCS8(idpPrivatePem, 'RS256'))
-      res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(
-        JSON.stringify({ id_token: idToken, access_token: 'fixture-access', token_type: 'Bearer' }),
-      )
-      return
-    }
-    res.writeHead(404)
-    res.end()
-  })
-  await new Promise<void>((resolve) => idp.listen(0, '127.0.0.1', resolve))
-  const port = (idp.address() as AddressInfo).port
-  issuer = `http://127.0.0.1:${port}`
-}
 
 beforeAll(async () => {
   process.env.RENEGADE_ID_PRIVATE_KEY_PEM = idPrivatePem
   process.env.RENEGADE_ID_KEY_ID = 'integration-key-1'
   payload = await getPayload({ config })
-  await startFixtureIdp()
+  idp = await startFixtureIdp({ subject: SSO_SUB, email: SSO_EMAIL })
+  issuer = idp.issuer
 }, 120_000)
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => idp.close(() => resolve()))
+  await idp.stop()
 })
 
 describe('RC3-21 #63 Renegade ID journey (real DB, real routes)', () => {
