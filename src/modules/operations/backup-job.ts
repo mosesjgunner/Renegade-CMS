@@ -53,13 +53,34 @@ export type BackupJobStatus = {
   message: string | null
 }
 
+type JobOutput = { status?: unknown; backupRoot?: unknown; message?: unknown } | null
+
 type PayloadJobDoc = {
   id?: unknown
   createdAt?: unknown
   completedAt?: unknown
   processing?: unknown
   hasError?: unknown
-  output?: { status?: unknown; backupRoot?: unknown; message?: unknown } | null
+  output?: JobOutput
+  log?: Array<{ output?: JobOutput } | null> | null
+}
+
+/**
+ * The jobs store does NOT carry a top-level `output` on the job
+ * document: Payload persists the handler's returned output on the
+ * job's LOG entries (payload_jobs_log.output). A doc read through
+ * the local API therefore exposes the output only via `log` — the
+ * effective output is the last log entry that carries one. (A
+ * top-level `output`, when a caller supplies one, wins.)
+ */
+const effectiveJobOutput = (job: PayloadJobDoc): JobOutput => {
+  if (job.output) return job.output
+  const log = Array.isArray(job.log) ? job.log : []
+  for (let i = log.length - 1; i >= 0; i--) {
+    const output = log[i]?.output
+    if (output) return output
+  }
+  return null
 }
 
 const isoOrNull = (value: unknown) =>
@@ -77,15 +98,16 @@ export function deriveBackupJobStatus(job: PayloadJobDoc | null | undefined): Ba
       message: null,
     }
   }
+  const output = effectiveJobOutput(job)
   const base = {
     jobId: job.id != null ? String(job.id) : null,
     queuedAt: isoOrNull(job.createdAt),
     completedAt: isoOrNull(job.completedAt),
-    backupRoot: typeof job.output?.backupRoot === 'string' ? job.output.backupRoot : null,
-    message: typeof job.output?.message === 'string' ? job.output.message : null,
+    backupRoot: typeof output?.backupRoot === 'string' ? output.backupRoot : null,
+    message: typeof output?.message === 'string' ? output.message : null,
   }
   if (job.hasError === true) return { ...base, state: 'failed' }
-  if (job.output?.status === 'refused')
+  if (output?.status === 'refused')
     return {
       ...base,
       state: 'refused',

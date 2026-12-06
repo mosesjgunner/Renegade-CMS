@@ -2601,6 +2601,12 @@
       "justification": "Operator-invoked CLI script: runs locally with full trust and no request user, so its Payload local-API calls use overrideAccess; there is no access-control context to defer to."
     },
     {
+      "file": "src/scripts/rc415-journey-snapshot.ts",
+      "class": "overrideAccess",
+      "count": 4,
+      "justification": "Payload local-API call with overrideAccess inside server-side code; access is enforced by the calling route/task gate (or the code is operator-invoked tooling). Replace with a file-specific justification where the pattern differs."
+    },
+    {
       "file": "src/scripts/run-jobs-worker.ts",
       "class": "overrideAccess",
       "count": 2,
@@ -2869,6 +2875,18 @@
       "class": "payloadDb",
       "count": 1,
       "justification": "Operator-invoked CLI script: direct adapter access for migration/seed/maintenance work, plus payload.db.destroy teardown before process exit."
+    },
+    {
+      "file": "src/scripts/rc415-journey-snapshot.ts",
+      "class": "payloadDb",
+      "count": 1,
+      "justification": "Direct Payload adapter access (transaction lifecycle, pool, sessions or teardown) in server-side code behind a route/task gate or in operator-invoked tooling. Replace with a file-specific justification where the pattern differs."
+    },
+    {
+      "file": "src/scripts/rc415-migrate-scratch.ts",
+      "class": "payloadDb",
+      "count": 2,
+      "justification": "Direct Payload adapter access (transaction lifecycle, pool, sessions or teardown) in server-side code behind a route/task gate or in operator-invoked tooling. Replace with a file-specific justification where the pattern differs."
     },
     {
       "file": "src/scripts/recover-installation.ts",
@@ -3463,6 +3481,18 @@
       "class": "processEnv",
       "count": 3,
       "justification": "CLI script entrypoint (operator-invoked): reads DATABASE_URL, MEDIA_DIR, RC402_FIXTURE directly from process.env; standalone tooling has no config-module consumer layer."
+    },
+    {
+      "file": "src/scripts/rc415-journey-snapshot.ts",
+      "class": "processEnv",
+      "count": 3,
+      "justification": "process.env read at a configuration/provider boundary. Replace with a file-specific justification naming what is read and why this file reads it directly."
+    },
+    {
+      "file": "src/scripts/rc415-migrate-scratch.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "process.env read at a configuration/provider boundary. Replace with a file-specific justification naming what is read and why this file reads it directly."
     },
     {
       "file": "src/scripts/run-jobs-worker.ts",

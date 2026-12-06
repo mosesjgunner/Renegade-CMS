@@ -1,0 +1,1731 @@
+{
+  "pass": "RC4-15",
+  "generated_from": "fresh main 0d387b8 + RC4-15 tree",
+  "counts": {
+    "PASS": 59,
+    "FAIL": 1,
+    "NOT RUN": 29,
+    "IN PROGRESS": 1
+  },
+  "areas": [
+    {
+      "area": 1,
+      "name": "Core CMS",
+      "primary_pass": "RC4-04",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc404-publishing-journeys.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 2,
+      "name": "Advanced publishing",
+      "primary_pass": "RC4-04",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc404-publishing-journeys.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 3,
+      "name": "Taxonomy & relationships",
+      "primary_pass": "RC4-04",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc404-publishing-journeys.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 4,
+      "name": "Search & discovery",
+      "primary_pass": "RC4-04",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc404-discovery-journeys.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 5,
+      "name": "Complete SEO",
+      "primary_pass": "RC4-04",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc404-discovery-journeys.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 6,
+      "name": "Unified Site Quality Center",
+      "primary_pass": "RC4-04",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc404-discovery-journeys.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 7,
+      "name": "Grammar & editorial intelligence",
+      "primary_pass": "RC4-04",
+      "channels": ["unit-suite", "integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/rc404-grammar-corpus.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc404-presentation-journeys.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 8,
+      "name": "Theme engine",
+      "primary_pass": "RC4-04",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc404-presentation-journeys.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 9,
+      "name": "Visual page builder",
+      "primary_pass": "RC4-04",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc404-presentation-journeys.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 10,
+      "name": "Adaptive template conversion",
+      "primary_pass": "RC4-04",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc404-template-conversion.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc404-wordpress-theme.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc404-joomla-cassiopeia.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 11,
+      "name": "Starter-site generator",
+      "primary_pass": "RC4-04",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc404-starter-journey.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 12,
+      "name": "Media Studio",
+      "primary_pass": "RC4-06",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/med-06-command-center.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/med-01-upload-sessions.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/media-stale-claim-recovery.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/media-stale-video-recovery.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc406-private-links.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 13,
+      "name": "DAM",
+      "primary_pass": "RC4-06",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc406-dam-folders.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc406-private-links.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc406-open-media.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/med-02-dam-governance.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/med-06-command-center.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 14,
+      "name": "Graphics Studio",
+      "primary_pass": "RC4-06",
+      "channels": ["integration-suite", "unit-suite", "browser-gate"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc406-graphics-studio.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc406-graphics-contracts.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/browser/med-ext-02-graphics-studio.spec.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc318-media-desk.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 15,
+      "name": "Podcast Studio & Production Management",
+      "primary_pass": "RC4-06",
+      "channels": ["integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Apple/Spotify accounts + directory acceptance; owner listen-check",
+      "blocked_leg": "Apple/Spotify accounts + directory acceptance; owner listen-check",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc406-podcast-privacy.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/pod03-member-feeds.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc406-clip-render.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/pod13-render.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 16,
+      "name": "Video & livestreaming",
+      "primary_pass": "RC4-06",
+      "channels": ["integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Public/remote livestream interop",
+      "blocked_leg": "Public/remote livestream interop",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc406-private-links.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc318-video-live.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/cre08-live-media.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 17,
+      "name": "Interviews",
+      "primary_pass": "RC4-06",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc406-interviews-consent.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc318-media-desk.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/pod10-guests.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 18,
+      "name": "Events & timelines",
+      "primary_pass": "RC4-06",
+      "channels": ["integration-suite", "browser-gate", "unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc406-events-rsvp.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/browser/events-workflow.spec.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc08b-event-privacy.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 19,
+      "name": "Editorial workflow",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/flow-01-workflow-api.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/flow-06-workflow-pass-gate.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 20,
+      "name": "Git-like content collaboration",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc317-editorial-depth.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 21,
+      "name": "Realtime collaboration",
+      "primary_pass": "RC4-05",
+      "channels": ["unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/realtime-collaboration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 22,
+      "name": "Offline/local-first authoring",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc317-editorial-depth.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 23,
+      "name": "Coordinated releases",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/content-release-acceptance.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc314-campaign-release.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 24,
+      "name": "Unified scheduling calendar",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc405-collaboration-calendar.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 25,
+      "name": "Campaign orchestration",
+      "primary_pass": "RC4-07",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc314-campaign-release.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/flow-04-coordinated-releases.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/aud-08-audience-pass-gate.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 26,
+      "name": "Social Media Studio",
+      "primary_pass": "RC4-07",
+      "channels": ["unit-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Live delivery to real networks (per-platform app scopes/approvals)",
+      "blocked_leg": "Live delivery to real networks (per-platform app scopes/approvals)",
+      "artifacts": [
+        {
+          "path": "tests/unit/social-adapter-receipts.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/social-tiktok-receipt.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 27,
+      "name": "Social queue & evergreen publishing",
+      "primary_pass": "RC4-07",
+      "channels": ["unit-suite", "integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Live delivery to real networks (via #26)",
+      "blocked_leg": "Live delivery to real networks (via #26)",
+      "artifacts": [
+        {
+          "path": "tests/unit/dist-06-distribution.test.ts",
+          "exists": false
+        },
+        {
+          "path": "tests/unit/dist-07-queue-worker.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/audience-dispatch-concurrency.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc3-16-social-outcome.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 28,
+      "name": "Content repurposing engine",
+      "primary_pass": "RC4-07",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc314-repurpose.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc3-14-repurpose.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/pod18-promotion.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 29,
+      "name": "Newsletter publishing",
+      "primary_pass": "RC4-07",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Live sending HELD at owner's word (Nov 18, 2026)",
+      "blocked_leg": "Live sending HELD at owner's word (Nov 18, 2026)",
+      "artifacts": [
+        {
+          "path": "tests/integration/aud-08-audience-pass-gate.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/aud-public-subscription-journey.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc407-public-rate-limit-key.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 30,
+      "name": "Marketing automation",
+      "primary_pass": "RC4-07",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/aud-09d-automation-journey-closure.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/aud-08-audience-pass-gate.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 31,
+      "name": "SMS/RCS",
+      "primary_pass": "RC4-07",
+      "channels": ["unit-suite", "integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Live carrier delivery (Twilio account)",
+      "blocked_leg": "Live carrier delivery (Twilio account)",
+      "artifacts": [
+        {
+          "path": "tests/unit/rc407-httpsms-adapter.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/aud-06-telecom.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc319-telecom-truth.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/aud-08-audience-pass-gate.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 32,
+      "name": "Forms & lead capture",
+      "primary_pass": "RC4-07",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/aud-08-audience-pass-gate.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc407-public-rate-limit-key.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 33,
+      "name": "Landing pages & funnels",
+      "primary_pass": "RC4-07",
+      "channels": ["unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/s2-06-composition.test.tsx",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 34,
+      "name": "Unified analytics",
+      "primary_pass": "RC4-08",
+      "channels": ["unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/rc408-ai-enforcement.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/aud-07-audience-command.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 35,
+      "name": "Privacy-conscious personalization",
+      "primary_pass": "RC4-08",
+      "channels": ["none-local"],
+      "verdict": "NOT RUN",
+      "basis": "No executable local evidence exists for this area (prose-only evidence in its primary pass). Nothing to replay; RC4-16 must decide the proof or the exclusion.",
+      "blocked_leg": "",
+      "artifacts": []
+    },
+    {
+      "area": 36,
+      "name": "Experimentation / A-B testing",
+      "primary_pass": "RC4-08",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc408-ai-enforcement.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 37,
+      "name": "Public member accounts",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/comm-00-community-pass.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc405-community-overhaul.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 38,
+      "name": "Member profiles",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite", "browser-gate"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/comm-02-profile-editor.integration.test.ts",
+          "exists": false
+        },
+        {
+          "path": "tests/browser/comm-02-profile-editor.spec.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc405-community-overhaul.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 39,
+      "name": "Member Spaces",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite", "browser-gate"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc405-community-overhaul.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/browser/comm-03-community-feed.spec.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 40,
+      "name": "Comments",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc405-community-overhaul.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/comm-00-community-pass.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc405-community-pure.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 41,
+      "name": "Forums",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite", "browser-gate"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc405-community-overhaul.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/browser/comm-03-community-feed.spec.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 42,
+      "name": "Moderation & trust",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc405-community-overhaul.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/comm-00-community-pass.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 43,
+      "name": "Social relationships",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite", "browser-gate"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc405-community-overhaul.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/browser/comm-02-three-members.spec.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 44,
+      "name": "Private messaging",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc405-community-overhaul.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 45,
+      "name": "Notification Center",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Digest transports unconfigured (email/SMS/push providers)",
+      "blocked_leg": "Digest transports unconfigured (email/SMS/push providers)",
+      "artifacts": [
+        {
+          "path": "tests/integration/comm-00-community-pass.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/notifications-canonical-read.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 46,
+      "name": "E-commerce engine",
+      "primary_pass": "RC4-09",
+      "channels": ["integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Creator Earnings live-money legs + pilot (owner authorization)",
+      "blocked_leg": "Creator Earnings live-money legs + pilot (owner authorization)",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc409-commerce-integrity.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 47,
+      "name": "Payment gateway system",
+      "primary_pass": "RC4-09",
+      "channels": ["unit-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Live-mode payments (owner authorization)",
+      "blocked_leg": "Live-mode payments (owner authorization)",
+      "artifacts": [
+        {
+          "path": "tests/unit/rc409-commerce-integrity.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 48,
+      "name": "Subscriptions & memberships",
+      "primary_pass": "RC4-09",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Recurring checkout fixture / authorized test-mode proof (F-02)",
+      "blocked_leg": "Recurring checkout fixture / authorized test-mode proof (F-02)",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc409-commerce-integrity.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc409-commerce-integrity.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 49,
+      "name": "Donations & crowdfunding",
+      "primary_pass": "RC4-09",
+      "channels": ["unit-suite", "integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Live provider processing",
+      "blocked_leg": "Live provider processing",
+      "artifacts": [
+        {
+          "path": "tests/unit/rc1-12c-donations-acceptance.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc409-commerce-integrity.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 50,
+      "name": "Affiliate marketing",
+      "primary_pass": "RC4-09",
+      "channels": ["unit-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Live affiliate network reads + payout execution (owner credentials)",
+      "blocked_leg": "Live affiliate network reads + payout execution (owner credentials)",
+      "artifacts": [
+        {
+          "path": "tests/unit/rc409-commerce-integrity.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 51,
+      "name": "Print-on-demand",
+      "primary_pass": "RC4-09",
+      "channels": ["integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Live Printful account/credentials",
+      "blocked_leg": "Live Printful account/credentials",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc409-commerce-integrity.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 52,
+      "name": "Marketplace / P2P commerce",
+      "primary_pass": "RC4-10",
+      "channels": ["unit-suite", "integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/rc410-marketplace-contracts.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc410-marketplace.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 53,
+      "name": "Simple Crypto Pay",
+      "primary_pass": "RC4-09",
+      "channels": ["unit-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Live BTCPay instance + live custodial processor (owner-authorized)",
+      "blocked_leg": "Live BTCPay instance + live custodial processor (owner-authorized)",
+      "artifacts": [
+        {
+          "path": "tests/unit/rc409-commerce-integrity.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 54,
+      "name": "Web3 gateway",
+      "primary_pass": "RC4-11",
+      "channels": ["integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Compatible browser wallet and approved origin",
+      "blocked_leg": "Compatible browser wallet and approved origin",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc411-provenance.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 55,
+      "name": "Content provenance",
+      "primary_pass": "RC4-11",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc411-provenance.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 56,
+      "name": "Optional IPFS",
+      "primary_pass": "RC4-11",
+      "channels": ["integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Authorized public sample, reachable owner node and independent gateway or peer",
+      "blocked_leg": "Authorized public sample, reachable owner node and independent gateway or peer",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc411-provenance.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 57,
+      "name": "AI provider gateway",
+      "primary_pass": "RC4-08",
+      "channels": ["unit-suite", "integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Hosted AI provider (owner BYO key)",
+      "blocked_leg": "Hosted AI provider (owner BYO key)",
+      "artifacts": [
+        {
+          "path": "tests/unit/rc408-ai-enforcement.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc408-ai-enforcement.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 58,
+      "name": "AI writing tools",
+      "primary_pass": "RC4-08",
+      "channels": ["integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Hosted AI provider (owner BYO key)",
+      "blocked_leg": "Hosted AI provider (owner BYO key)",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc408-ai-enforcement.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 59,
+      "name": "AI content intelligence",
+      "primary_pass": "RC4-08",
+      "channels": ["integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Hosted AI provider (owner BYO key)",
+      "blocked_leg": "Hosted AI provider (owner BYO key)",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc408-ai-enforcement.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 60,
+      "name": "AI agent system",
+      "primary_pass": "RC4-08",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc408-ai-enforcement.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc408-ai-enforcement.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 61,
+      "name": "Translation & localization",
+      "primary_pass": "RC4-08",
+      "channels": ["unit-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Live translation provider",
+      "blocked_leg": "Live translation provider",
+      "artifacts": [
+        {
+          "path": "tests/unit/grammar-deep.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 62,
+      "name": "Authentication infrastructure",
+      "primary_pass": "RC4-12",
+      "channels": ["unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/member-passkey.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/installation-readiness.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 63,
+      "name": "Renegade ID",
+      "primary_pass": "RC4-12",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Second independent install (cross-install leg). PARTIAL PROGRESS this pass: the identity chain (tests/integration/rc415-identity-chain.integration.test.ts) executed enrollment on install A verified on a second Payload instance against a second database (peer DB), with revocation on A refused on B (enrollment_revoked) \u2014 the two-instance leg is proven; the blocker stands for a second independent DEPLOYED install.",
+      "blocked_leg": "Second independent install (cross-install leg)",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc412-renegade-id-cross-install.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc412-identity.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 64,
+      "name": "Enterprise identity",
+      "primary_pass": "RC4-12",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): External/production OIDC IdP",
+      "blocked_leg": "External/production OIDC IdP",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc412-sso-negatives.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc412-identity.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/helpers/fixture-idp.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 65,
+      "name": "Roles & permissions",
+      "primary_pass": "RC4-01",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc401-tenant-isolation.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc401-creator-studio-isolation.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc401-standing-map.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 66,
+      "name": "Security Center",
+      "primary_pass": "RC4-12",
+      "channels": ["unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/security-warnings.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 67,
+      "name": "Privacy & data governance",
+      "primary_pass": "RC4-01",
+      "channels": ["none-local"],
+      "verdict": "NOT RUN",
+      "basis": "RC4-01 never ran this area\u2019s deciding journeys (ledger status NOT RUN at replay time). Carried to RC4-16.",
+      "blocked_leg": "",
+      "artifacts": []
+    },
+    {
+      "area": 68,
+      "name": "Retention & ephemeral content",
+      "primary_pass": "RC4-05",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc405-community-overhaul.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 69,
+      "name": "Open social federation",
+      "primary_pass": "RC4-12",
+      "channels": ["unit-suite", "integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Public federation peer (owner call #5)",
+      "blocked_leg": "Public federation peer (owner call #5)",
+      "artifacts": [
+        {
+          "path": "tests/unit/rc412-federation.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc322-federation-demo.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 70,
+      "name": "Renegade-to-Renegade networking",
+      "primary_pass": "RC4-12",
+      "channels": ["unit-suite", "integration-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Second independent HTTPS install. PARTIAL PROGRESS this pass: R2R syndication A\u2192B and a federation follow + Create(Note) into A\u2019s real inbox route were executed across the two instances (identity chain); the blocker stands for a second independent HTTPS install on a public host.",
+      "blocked_leg": "Second independent HTTPS install",
+      "artifacts": [
+        {
+          "path": "tests/unit/rc412-renegade-link-receive.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc322-renegade-link.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 71,
+      "name": "Multi-tenancy",
+      "primary_pass": "RC4-01",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc401-tenant-isolation.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc401-creator-studio-isolation.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 72,
+      "name": "Plugin/module system",
+      "primary_pass": "RC4-12",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/extensions-lifecycle.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 73,
+      "name": "Provider adapter architecture",
+      "primary_pass": "RC4-12",
+      "channels": ["unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/provider-conformance.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/connection-runtime.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 74,
+      "name": "Headless CMS & API",
+      "primary_pass": "RC4-12",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc412-headless-machine-api.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc322-headless-api.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 75,
+      "name": "Developer & agent SDKs",
+      "primary_pass": "RC4-12",
+      "channels": ["integration-suite", "unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/rc412-extension-independent.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc412-extension-tools.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/extension-sdk-package.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 76,
+      "name": "Guided installation",
+      "primary_pass": "RC4-13",
+      "channels": ["unit-suite", "integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/https-diagnosis.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/https-readiness-wiring.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/installation.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/setup-first-run.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 77,
+      "name": "One-click-style provisioning",
+      "primary_pass": "RC4-13",
+      "channels": ["unit-suite", "standalone-script"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Docker-capable rig for live Compose bring-up",
+      "blocked_leg": "Docker-capable rig for live Compose bring-up",
+      "artifacts": [
+        {
+          "path": "tests/unit/bootstrap-mint.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/production-installer.test.ts",
+          "exists": true
+        },
+        {
+          "path": "install.sh",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 78,
+      "name": "Managed hosting capabilities",
+      "primary_pass": "RC4-13",
+      "channels": ["unit-suite"],
+      "verdict": "NOT RUN",
+      "basis": "Blocked leg (ledger, verbatim): Live supplier leg: owner reseller application + held purchase + pilot authorization",
+      "blocked_leg": "Live supplier leg: owner reseller application + held purchase + pilot authorization",
+      "artifacts": [
+        {
+          "path": "tests/unit/hosting-provider.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/provider-conformance.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 79,
+      "name": "Backup & restore",
+      "primary_pass": "RC4-13",
+      "channels": ["standalone-script", "integration-suite", "unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "scripts/rc402-backup-restore-proof.sh",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc402-backup-restore.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/operational-backup-job.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/operational-backup.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 80,
+      "name": "Export & portability",
+      "primary_pass": "RC4-13",
+      "channels": ["unit-suite", "integration-suite", "standalone-script"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/portability-preflight.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/portability-workflow.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc4-02-portability-preflight.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "src/scripts/portability.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 81,
+      "name": "Import & migration",
+      "primary_pass": "RC4-13",
+      "channels": ["unit-suite", "integration-suite", "standalone-script"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/portability-preflight.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/rc4-02-portability-preflight.integration.test.ts",
+          "exists": true
+        },
+        {
+          "path": "src/scripts/verify-upgrade-migration.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/upgrade-migration.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 82,
+      "name": "Updates & version management",
+      "primary_pass": "RC4-13",
+      "channels": ["unit-suite", "standalone-script", "integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/operational-backup-job.test.ts",
+          "exists": true
+        },
+        {
+          "path": "src/scripts/verify-upgrade-migration.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/upgrade-migration.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 83,
+      "name": "Background job engine",
+      "primary_pass": "RC4-02",
+      "channels": ["unit-suite", "integration-suite"],
+      "verdict": "FAIL",
+      "basis": "Fault legs EXECUTED this pass (tests/integration/rc415-jobs-webhooks-faults.integration.test.ts): exactly-once under contention PASS (in-process + cross-process, after sequential drain); media-variant stale-claim recovery PASS; execution-outbox dead-letter PASS. FAIL legs: (1) concurrent queue runners deadlock in Postgres (40P01) inside Payload\u2019s per-row claim/release updates \u2014 nothing enforces a single worker; (2) an operations job stranded by a mid-job kill is never reclaimed (no lease/heartbeat/reconciler for operations/execution queues) and its claimed concurrency key poisons the key for all later jobs of that task. For RC4-16.",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/social-delivery-unknown.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/operations-jobs.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 84,
+      "name": "Webhooks & events",
+      "primary_pass": "RC4-02",
+      "channels": ["integration-suite"],
+      "verdict": "PASS",
+      "basis": "Executed this pass: webhook secret rotation over the real admin route (verify-before-activate; pre-rotation delivery verifies under the NEW secret \u2014 rotation has NO grace window; failureCount reset; webhook.secret_rotated audit row) and dead-letter behaviour (execution outbox leg of the #83 file; failure-limit dead-letter in the existing webhook-failure-recovery suite). CORRECTS RC4-13\u2019s record: rotation DOES exist on this main (admin action rotate-webhook-secret + PATCH /api/v1/webhooks/{id}).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/integration/webhook-failure-recovery.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 85,
+      "name": "System health & diagnostics",
+      "primary_pass": "RC4-13",
+      "channels": ["unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/readiness-probe.unit.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 86,
+      "name": "Unified admin Command Center",
+      "primary_pass": "RC4-13",
+      "channels": ["unit-suite", "integration-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/task-readiness.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/integration/uxi11-guided-operations.integration.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 87,
+      "name": "Accessibility infrastructure",
+      "primary_pass": "RC4-14",
+      "channels": ["browser-gate", "unit-suite"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/browser/uxi12-accessibility.spec.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/browser/rc3-03-field-errors.spec.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc403-a11y-component-contracts.test.ts",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 88,
+      "name": "Performance optimization",
+      "primary_pass": "RC4-14",
+      "channels": ["standalone-script"],
+      "verdict": "NOT RUN",
+      "basis": "Performance bench harness (tests/rc4-14/bench.mjs) not re-executed this pass; the memory-envelope re-proof under cgroup caps remains outstanding (carried NOT RE-PROVEN from RC4-14) \u2014 RC4-16 / PERF-00.",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/rc4-14/bench.mjs",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 89,
+      "name": "Development & maintainability",
+      "primary_pass": "RC4-14",
+      "channels": ["unit-suite", "standalone-script"],
+      "verdict": "PASS",
+      "basis": "Acceptance suites re-run green in this pass\u2019s gauntlet (unit + integration stages; browser-gate legs, where listed, are arbitrated by CI on this pass\u2019s PR \u2014 see RESULT.md).",
+      "blocked_leg": "",
+      "artifacts": [
+        {
+          "path": "tests/unit/rc403-sbom.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc414-import-cycle-ratchet.test.ts",
+          "exists": true
+        },
+        {
+          "path": "tests/unit/rc414-privileged-calls.test.ts",
+          "exists": true
+        },
+        {
+          "path": "scripts/generate-sbom.mjs",
+          "exists": true
+        },
+        {
+          "path": "scripts/check-import-cycles.mjs",
+          "exists": true
+        },
+        {
+          "path": "scripts/scan-privileged-calls.mjs",
+          "exists": true
+        },
+        {
+          "path": "scripts/build.mjs",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "area": 90,
+      "name": "Unified CMoS coordination",
+      "primary_pass": "RC4-15",
+      "channels": ["none-local"],
+      "verdict": "IN PROGRESS",
+      "basis": "This pass: the unified CMoS chain (tests/integration/rc415-cm0s-chain.integration.test.ts) + restore\u2192replay scratch proof (scripts/rc415-journey-restore-proof.sh) executed green; E3 claim belongs to RC4-16.",
+      "blocked_leg": "",
+      "artifacts": []
+    }
+  ]
+}
