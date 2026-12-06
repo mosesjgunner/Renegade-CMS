@@ -140,6 +140,7 @@ services:
     stop_grace_period: 35s
     volumes:
       - renegade_media:/app/media
+      - renegade_backups:/app/backups
       - ./vendor/ffmpeg:/app/vendor/ffmpeg:ro
     depends_on:
       migrate:
@@ -243,3 +244,4 @@ services:
 volumes:
   renegade_postgres_data:
   renegade_media:
+  renegade_backups:
