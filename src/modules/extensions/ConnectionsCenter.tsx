@@ -57,6 +57,7 @@ const groups: readonly ConnectionGroup[] = [
   'Media',
   'Commerce',
   'Identity',
+  'Hosting',
 ]
 
 const groupIcons: Record<ConnectionGroup, string> = {
@@ -72,6 +73,7 @@ const groupIcons: Record<ConnectionGroup, string> = {
   Media: '🎬',
   Commerce: '🛍️',
   Identity: '🆔',
+  Hosting: '🖥️',
 }
 
 export function ConnectionsCenter({

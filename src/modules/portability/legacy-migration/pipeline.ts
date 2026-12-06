@@ -210,6 +210,49 @@ export function planLegacyMigration(
   }
 }
 
+/**
+ * Measured acceptance helpers. A checklist entry may only read `true`
+ * when this run actually measured it; anything a stage cannot measure
+ * is reported `false` (not verified) rather than fabricated.
+ *
+ * Theme safety is measured from the conversion reports: every region
+ * carrying arbitrary-execution material (script, style or PHP code)
+ * must have been quarantined, never converted into output.
+ */
+const arbitraryExecRegionsQuarantined = (presentation: PresentationReconstruction): boolean =>
+  presentation.conversionReports.every((conversionReport) =>
+    conversionReport.report.every(
+      (region) =>
+        !(
+          region.quarantineKind === 'script' ||
+          region.quarantineKind === 'style' ||
+          region.quarantineKind === 'php-code'
+        ) || region.outcome === 'quarantined',
+    ),
+  )
+
+/**
+ * Unsupported-material accounting is measured by counting: every
+ * parser-detected unsupported artifact and every quarantined
+ * conversion region must have exactly one quarantine record. Zero
+ * detected artifacts is a measured pass (nothing to quarantine), not
+ * a failure.
+ */
+const unsupportedFullyQuarantined = (
+  normalized: NormalizedWxr,
+  presentation: PresentationReconstruction,
+  quarantineRecords: QuarantineRecord[],
+): boolean => {
+  const detected =
+    normalized.items.reduce((total, item) => total + item.unsupported.length, 0) +
+    presentation.conversionReports.reduce(
+      (total, conversionReport) =>
+        total + conversionReport.report.filter((region) => region.outcome === 'quarantined').length,
+      0,
+    )
+  return quarantineRecords.length === detected
+}
+
 /** Stage 4: Dry-Run / Preflight simulation */
 export async function dryRunPreflight(
   pkg: LegacySitePackage,
@@ -331,12 +374,19 @@ export async function dryRunPreflight(
     errors,
     acceptanceChecklist: {
       contentCountsMatch: errors.length === 0,
-      mediaChecksumsVerified: true,
+      // A dry run acquires no media bytes and writes nothing, so it
+      // cannot verify media checksums or idempotency: both are
+      // reported not-verified (false), never as fabricated passes.
+      mediaChecksumsVerified: false,
       urlsAndRedirectsLoopFree: !urlPlan.hasLoops && !urlPlan.hasCollisions,
       renderedTemplatesValid: presentation.templates.length > 0,
-      themeSafeNoArbitraryExec: true,
-      unsupportedQuarantined: quarantineRecords.length > 0,
-      idempotencyVerified: true,
+      themeSafeNoArbitraryExec: arbitraryExecRegionsQuarantined(presentation),
+      unsupportedQuarantined: unsupportedFullyQuarantined(
+        normalized,
+        presentation,
+        quarantineRecords,
+      ),
+      idempotencyVerified: false,
     },
     resumableCheckpoint: {
       completedSourceIds: [],
@@ -982,9 +1032,16 @@ export async function executeLegacyMigration(
       mediaChecksumsVerified: Object.keys(mediaChecksums).length >= mediaResult.acquiredMedia.size,
       urlsAndRedirectsLoopFree: !urlPlan.hasLoops && !urlPlan.hasCollisions,
       renderedTemplatesValid: presentation.templates.length > 0,
-      themeSafeNoArbitraryExec: true,
-      unsupportedQuarantined: quarantineRecords.length > 0,
-      idempotencyVerified: true,
+      themeSafeNoArbitraryExec: arbitraryExecRegionsQuarantined(presentation),
+      unsupportedQuarantined: unsupportedFullyQuarantined(
+        normalized,
+        presentation,
+        quarantineRecords,
+      ),
+      // Executing once does not verify idempotency — only a re-run
+      // (or the verification stage) measures it — so this run reports
+      // not-verified (false) instead of claiming the pass.
+      idempotencyVerified: false,
     },
     resumableCheckpoint: {
       completedSourceIds: Array.from(completedSet),

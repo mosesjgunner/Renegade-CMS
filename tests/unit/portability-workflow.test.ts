@@ -61,6 +61,42 @@ describe('executable portable import', () => {
       portableIdentityMap(manifest)['sites/site-1'],
     )
   })
+  it('never lets a dry-run checkpoint claim unwritten records complete', async () => {
+    const freshManifest = createPortableManifest({
+      createdAt: '2026-08-29T00:00:00Z',
+      records: [
+        { collection: 'sites', id: 'site-9', data: { name: 'Fresh', slug: 'fresh' } },
+        { collection: 'content', id: 'content-9', data: { title: 'Post' } },
+      ],
+      media: [],
+    })
+    const written = new Map<string, Record<string, unknown>>()
+    const freshStore: PortableStore = {
+      read: async (collection, id) => written.get(`${collection}/${id}`) ?? null,
+      write: async (collection, id, data) => {
+        const key = `${collection}/${id}`,
+          exists = written.has(key)
+        written.set(key, data)
+        return exists ? 'updated' : 'created'
+      },
+    }
+    const dry = await importPortableManifest(freshManifest, freshStore, {
+      runId: 'dry-9',
+      dryRun: true,
+    })
+    expect(written.size).toBe(0)
+    expect(dry.checkpoint.completedSourceIds).toEqual([])
+    // Resuming an --apply run from the dry-run checkpoint must write
+    // everything: nothing was ever written, so nothing may be skipped.
+    const applied = await importPortableManifest(freshManifest, freshStore, {
+      runId: 'dry-9',
+      dryRun: false,
+      checkpoint: dry.checkpoint,
+    })
+    expect(applied.skipped).toBe(0)
+    expect(applied.created).toBe(2)
+    expect(written.size).toBe(2)
+  })
   it('reports unsupported records and rejects mismatched resume checkpoints', async () => {
     const invalid = createPortableManifest({
       createdAt: '2026-08-29T00:00:00Z',

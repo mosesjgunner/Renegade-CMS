@@ -7,6 +7,7 @@ import {
   createPortableArchive,
   createPortableManifest,
   restorePortableArchive,
+  verifyPortableMediaBytes,
   type PortableArchive,
 } from '../modules/portability/contracts'
 import {
@@ -261,11 +262,12 @@ if (command === 'export') {
         const filename = originalLocation.split('/').pop()
         if (!filename) throw new Error(`Media storage location is invalid for media-assets/${id}.`)
         const location = `${siteId}/${filename}`
-        await storage.put(
-          location,
-          Buffer.from(media.objectData, 'base64'),
-          media.mimeType ?? 'application/octet-stream',
-        )
+        const mediaBytes = Buffer.from(media.objectData, 'base64')
+        // Verify the decoded bytes against the recorded checksum
+        // before anything is stored: a mismatch fails this record
+        // loudly and leaves no object behind.
+        verifyPortableMediaBytes(media, mediaBytes, data.checksum)
+        await storage.put(location, mediaBytes, media.mimeType ?? 'application/octet-stream')
         data = { ...data, storageLocation: location, storageProvider: storage.provider }
       }
       const remappedData = severUnresolvableReferences(
@@ -419,10 +421,18 @@ if (command === 'export') {
       checkpoint,
       runId: value('--run-id') ?? `portable-${manifest.createdAt}`,
     })
-    await writeFile(checkpointFile, `${JSON.stringify(report.checkpoint, null, 2)}\n`, {
-      mode: 0o600,
-    })
-    console.log(JSON.stringify({ ...report, checkpointFile }, null, 2))
+    // Only an --apply run persists a checkpoint: a dry run wrote
+    // nothing, so its checkpoint must never become a resumable file
+    // that claims unwritten records are complete. The dry-run report
+    // itself is still printed in full below.
+    if (has('--apply')) {
+      await writeFile(checkpointFile, `${JSON.stringify(report.checkpoint, null, 2)}\n`, {
+        mode: 0o600,
+      })
+    }
+    console.log(
+      JSON.stringify({ ...report, ...(has('--apply') ? { checkpointFile } : {}) }, null, 2),
+    )
     if (report.failedRows.length || report.validationErrors.length) process.exitCode = 1
   }
 }

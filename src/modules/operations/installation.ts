@@ -55,6 +55,16 @@ const authWindowAttempts = 10
 export type InstallationStatus = {
   state: 'incomplete' | 'installing' | 'complete' | 'expired'
   ownerEmail?: string
+  /**
+   * The fragment claim URL for the bootstrap token — present ONLY on the
+   * call that actually minted the token. The raw token is never stored
+   * (only its HMAC hash), so a later call cannot rebuild the URL; callers
+   * that did not mint must not fabricate one. This is what lets the
+   * installer's completion step (the `mint-bootstrap` CLI) print a real
+   * claim link on a fresh install through this same code path the /setup
+   * page uses, instead of depending on a first page visit.
+   */
+  claimUrl?: string
 }
 
 export type InstallationReadiness = {
@@ -226,6 +236,7 @@ export async function ensureBootstrap(
   if (existing) return toStatus(existing)
 
   const token = createBootstrapToken()
+  let claimUrl: string | undefined
   try {
     await pool.query(
       `INSERT INTO installation_state (singleton, state, bootstrap_token_hash, bootstrap_expires_at)
@@ -233,6 +244,10 @@ export async function ensureBootstrap(
       [hashValue(token, config.payloadSecret), new Date(Date.now() + bootstrapLifetimeMs)],
     )
     announceBootstrapToken(token, config.appUrl)
+    // Only the minting call knows the raw token, so only it can hand out
+    // the claim URL. The insert above is the single claim on the singleton
+    // row: a racing caller loses the insert and returns no URL.
+    claimUrl = buildClaimUrl(config.appUrl, token)
   } catch {
     // Another application process created the singleton row. Its token is the only valid one.
   }
@@ -240,7 +255,8 @@ export async function ensureBootstrap(
   const state = await getState(pool)
   if (!state)
     throw new InstallationError('INSTALLATION_INVALID', 'Installation state is unavailable.')
-  return toStatus(state)
+  const status = toStatus(state)
+  return claimUrl && status.state === 'incomplete' ? { ...status, claimUrl } : status
 }
 
 export async function beginPasskeyRegistration(

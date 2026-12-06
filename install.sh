@@ -284,29 +284,52 @@ fi
 echo
 echo 'Renegade CMS is ready.'
 echo "Setup URL: ${app_url%/}/setup"
-# UXI-04: the primary claim handoff is a fragment link. The web container
-# announces the one-time token (and the ready-made claim link) in its log
-# on first start; the installer reads that line locally and prints the
-# claim link here, in the operator's own terminal. The token rides in the
-# URL fragment (#claim=...), which browsers never send to the server, so
-# opening the link puts the token in no access log or referrer. If the
-# token cannot be read here (log already rotated, container restarted),
-# fall back to retrieving it locally — never paste it into tickets/chat.
-claim_token=''
-claim_log_line="$("${compose[@]}" logs renegade-web 2>/dev/null | grep 'setup token' | tail -n 1 || true)"
-if [[ "$claim_log_line" == *': '* ]]; then
-  claim_token="${claim_log_line##*: }"
+# UXI-04: the primary claim handoff is a fragment link. The bootstrap
+# token is minted by ensureBootstrap, which used to run only on the first
+# /setup page visit — after this script had already finished — so the
+# installer now mints it here, inside the web container, through the same
+# code path (`npm run installation:mint` → the mint-bootstrap Payload
+# script → ensureBootstrap). The minting call is the only one that knows
+# the raw token, and it prints the ready-made claim link, which the
+# installer relays here, in the operator's own terminal. The token rides
+# in the URL fragment (#claim=...), which browsers never send to the
+# server, so opening the link puts the token in no access log or referrer.
+# If the token was already minted (an earlier /setup visit or installer
+# run), the mint step prints no link — the raw token is unrecoverable from
+# its stored hash — and the installer falls back to the token line the
+# web service announced in its log. Never paste the token or link into
+# tickets/chat.
+claim_link=''
+mint_output="$("${compose[@]}" exec -T renegade-web npm run installation:mint 2>/dev/null || true)"
+mint_link_line="$(printf '%s\n' "$mint_output" | grep 'setup claim link' | tail -n 1 || true)"
+if [[ "$mint_link_line" == *': '* ]]; then
+  claim_link="${mint_link_line##*: }"
 fi
-if [[ "$claim_token" =~ ^[A-Za-z0-9_-]{43}$ ]]; then
+unset mint_output mint_link_line
+if [[ "$claim_link" =~ ^[^[:space:]]+/setup#claim=[A-Za-z0-9_-]{43}$ ]]; then
   echo 'Claim your installation (primary handoff; valid 15 minutes, single use):'
-  echo "  ${app_url%/}/setup#claim=$claim_token"
+  echo "  $claim_link"
   echo 'Open that link in your browser: the token is read from the link fragment and removed from the address bar immediately.'
   echo 'Fallback (only if the link does not work): retrieve the one-time token locally with:'
   echo "  docker compose --project-name $instance --env-file .env.production -f compose.production.yaml logs renegade-web | grep 'setup token'"
 else
-  echo 'Retrieve the one-time bootstrap token (valid 15 minutes) locally with:'
-  echo "  docker compose --project-name $instance --env-file .env.production -f compose.production.yaml logs renegade-web | grep 'setup token'"
-  echo "Then open ${app_url%/}/setup#claim=<token> with the token in place of <token>, or paste the token into the setup form."
+  claim_token=''
+  claim_log_line="$("${compose[@]}" logs renegade-web 2>/dev/null | grep 'setup token' | tail -n 1 || true)"
+  if [[ "$claim_log_line" == *': '* ]]; then
+    claim_token="${claim_log_line##*: }"
+  fi
+  if [[ "$claim_token" =~ ^[A-Za-z0-9_-]{43}$ ]]; then
+    echo 'Claim your installation (primary handoff; valid 15 minutes, single use):'
+    echo "  ${app_url%/}/setup#claim=$claim_token"
+    echo 'Open that link in your browser: the token is read from the link fragment and removed from the address bar immediately.'
+    echo 'Fallback (only if the link does not work): retrieve the one-time token locally with:'
+    echo "  docker compose --project-name $instance --env-file .env.production -f compose.production.yaml logs renegade-web | grep 'setup token'"
+  else
+    echo 'Retrieve the one-time bootstrap token (valid 15 minutes) locally with:'
+    echo "  docker compose --project-name $instance --env-file .env.production -f compose.production.yaml logs renegade-web | grep 'setup token'"
+    echo "Then open ${app_url%/}/setup#claim=<token> with the token in place of <token>, or paste the token into the setup form."
+  fi
+  unset claim_token claim_log_line
 fi
-unset claim_token claim_log_line
+unset claim_link
 echo 'Use a reverse proxy (Caddy, Nginx, Traefik, or equivalent) for TLS and forward it only to the loopback listener. In trusted mode it must overwrite forwarded headers. See docs/operations/reverse-proxy.md for the managed Caddy path and the existing-proxy variant.'

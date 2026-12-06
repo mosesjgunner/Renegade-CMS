@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createHash } from 'node:crypto'
 import {
   createPortableManifest,
   createPortableArchive,
@@ -8,6 +9,8 @@ import {
   executeImport,
   previewMapping,
   validatePortableManifest,
+  verifyPortableMediaBytes,
+  IMPORT_ADAPTERS,
   type ImportPlan,
 } from '../../src/modules/portability/contracts'
 
@@ -91,6 +94,84 @@ describe('M15 portability contracts', () => {
         unconvertibleCode: ['legacy.js'],
       }).requiresVisualReview,
     ).toBe(true)
+  })
+
+  it('rejects camelCase and credentials-style secret keys, not just snake_case', () => {
+    for (const data of [
+      { apiKey: 'nope' },
+      { clientSecret: 'nope' },
+      { sessionToken: 'nope' },
+      { accessToken: 'nope' },
+      { refresh_token: 'nope' },
+      { credentials: { user: 'x' } },
+      { nested: [{ apiSecret: 'nope' }] },
+      { privateKey: 'nope' },
+    ]) {
+      expect(() =>
+        createPortableManifest({
+          createdAt: 'x',
+          records: [{ collection: 'members', id: 'm', data }],
+          media: [],
+        }),
+      ).toThrow('refuses secret')
+    }
+  })
+  it('still exports normal content fields that merely resemble secret names', () => {
+    const manifest = createPortableManifest({
+      createdAt: 'x',
+      records: [
+        {
+          collection: 'site-settings',
+          id: 's',
+          data: {
+            title: 'Tokens and keys, a field guide',
+            brandTokens: { brand: '#fff' },
+            maxInputTokens: 4096,
+            tokenHash: 'sha256:digest-only-not-usable-material',
+            keyboardShortcut: 'ctrl+k',
+          },
+        },
+      ],
+      media: [],
+    })
+    expect(() => validatePortableManifest(manifest)).not.toThrow()
+  })
+  it('verifies portable media bytes against the recorded checksum', () => {
+    const bytes = Buffer.from('portable media bytes')
+    const hex = createHash('sha256').update(bytes).digest('hex')
+    const entry = {
+      id: 'm1',
+      originalChecksum: `sha256:${hex}`,
+      derivativeChecksums: [],
+      encryptedBlobChecksum: null,
+    }
+    expect(verifyPortableMediaBytes(entry, bytes)).toBe(`sha256:${hex}`)
+    // Bare-hex record checksum is accepted as the fallback source.
+    expect(verifyPortableMediaBytes({ ...entry, originalChecksum: '' }, bytes, hex)).toBe(
+      `sha256:${hex}`,
+    )
+    expect(() => verifyPortableMediaBytes(entry, Buffer.from('tampered bytes'))).toThrow(
+      'checksum mismatch for media-assets/m1',
+    )
+    expect(() => verifyPortableMediaBytes({ ...entry, originalChecksum: '' }, bytes)).toThrow(
+      'no checksum to verify',
+    )
+  })
+  it('labels parser-less registry adapters contract-only, executable ones implemented', () => {
+    const status = new Map(IMPORT_ADAPTERS.map((adapter) => [adapter.key, adapter.status]))
+    for (const key of ['json-csv', 'wordpress-export', 'podcast-rss'] as const)
+      expect(status.get(key)).toBe('implemented-contract')
+    for (const key of [
+      'markdown',
+      'rss',
+      'ghost-export',
+      'event-timeline-map',
+      'legacy-cms-map',
+      'phpbb-export',
+      'bbpress-export',
+      'discourse-export',
+    ] as const)
+      expect(status.get(key)).toBe('contract-only')
   })
 
   it('encrypts a portable archive and rejects a tampered restore', () => {

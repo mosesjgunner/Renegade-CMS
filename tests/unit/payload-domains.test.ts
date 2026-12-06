@@ -51,6 +51,7 @@ describe('Payload domain registration', () => {
       [
         'operations-heartbeat',
         'operations-forced-failure',
+        'operations-backup',
         'execution-outbox-dispatch',
         'execution-outbox-handle',
         'webhook-delivery-dispatch',

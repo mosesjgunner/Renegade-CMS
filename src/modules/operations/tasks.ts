@@ -9,6 +9,9 @@ import {
 import { executionHandlerFor } from '../execution/service'
 import { deliverWebhook, enqueueWebhookDeliveries } from '../integrations/webhooks'
 import { processIndexingExecutionEvent } from '../public/indexing'
+import { loadConfig } from '../core/config'
+import { runHostNativeOperationalBackup, runOperationalBackupJob } from './backup-job'
+import { loadBackupDestinationConfig } from './guided-operations'
 
 export const OPERATIONS_QUEUE = 'operations'
 
@@ -193,9 +196,69 @@ export const webhookDeliveryDispatchTask = {
   },
 } as unknown as TaskConfig
 
+type OperationalBackupTask = {
+  input: Record<string, never>
+  output: { status: string; backupRoot?: string; message?: string; totalBytes?: number }
+}
+
+/**
+ * RC4-13: the owner-authorized operational backup job. Enqueued only
+ * through the owner-gated backup-run route; runs the host-native
+ * backup flow (backup-job.ts) under the advisory execution lock, so a
+ * second concurrent run completes as `refused` instead of overlapping.
+ * No schedule: backups are owner-initiated, never silent.
+ */
+export const operationalBackupTask: TaskConfig<OperationalBackupTask> = {
+  slug: 'operations-backup',
+  label: 'Operational backup',
+  inputSchema: [],
+  outputSchema: [
+    { name: 'status', type: 'text', required: true },
+    { name: 'backupRoot', type: 'text' },
+    { name: 'message', type: 'text' },
+    { name: 'totalBytes', type: 'number' },
+  ],
+  retries: 0,
+  concurrency: () => 'operations.backup',
+  handler: async ({ req }) => {
+    const appConfig = loadConfig()
+    const result = await runOperationalBackupJob(req.payload as never, async () => {
+      const destination = await loadBackupDestinationConfig(appConfig.storage.mediaDir)
+      if (!destination)
+        throw new Error(
+          'No backup destination is configured. Set where backups go in guided operations before running a backup.',
+        )
+      const { backupRoot, manifest } = await runHostNativeOperationalBackup({
+        databaseUrl: appConfig.databaseUrl,
+        mediaDir: appConfig.storage.mediaDir,
+        outputParent: destination.localPath,
+        destination:
+          destination.kind === 'operator-configured-remote'
+            ? { kind: 'operator-configured-remote', remoteType: destination.remoteType }
+            : { kind: 'local-disk' },
+        version: appConfig.version,
+        buildSha: appConfig.buildSha ?? null,
+      })
+      return { backupRoot, totalBytes: manifest.totals.bytes }
+    })
+    if (result.status === 'refused') {
+      req.payload.logger.warn({ event: 'operations.job.backup_refused' })
+      return { output: { status: 'refused', message: result.message } }
+    }
+    req.payload.logger.info({
+      event: 'operations.job.backup_completed',
+      backupRoot: result.backupRoot,
+    })
+    return {
+      output: { status: 'completed', backupRoot: result.backupRoot, totalBytes: result.totalBytes },
+    }
+  },
+}
+
 export const operationsTasks = [
   operationalHeartbeatTask,
   forcedFailureTask,
+  operationalBackupTask,
   executionOutboxDispatchTask,
   executionOutboxHandleTask,
   webhookDeliveryDispatchTask,

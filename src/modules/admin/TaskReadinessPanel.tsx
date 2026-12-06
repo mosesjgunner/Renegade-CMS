@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
 import type { TaskReadiness } from '../operations/task-readiness'
@@ -86,7 +87,17 @@ export default function TaskReadinessPanel() {
                 </p>
                 {task.state !== 'verified' && task.nextAction.label !== 'Done' ? (
                   <p className="text-xs text-stone-500">
-                    Next: {task.nextAction.label}
+                    Next:{' '}
+                    {task.nextAction.target ? (
+                      <Link
+                        href={task.nextAction.target}
+                        className="font-medium text-stone-700 underline underline-offset-2 hover:text-stone-900 dark:text-stone-200 dark:hover:text-stone-50"
+                      >
+                        {task.nextAction.label}
+                      </Link>
+                    ) : (
+                      task.nextAction.label
+                    )}
                     {task.lastCheckedAt
                       ? ` · Last checked ${new Date(task.lastCheckedAt).toLocaleString()}`
                       : ''}

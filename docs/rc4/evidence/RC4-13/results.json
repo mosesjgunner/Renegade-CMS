@@ -1,0 +1,95 @@
+{
+  "areas": {
+    "76": {
+      "built": "diagnoseHttps wired into task-readiness as setup.https (EXPECTED_PUBLIC_ADDRESSES); honest not-run when unconfigured",
+      "name": "Guided installation",
+      "rc3Exit": "E2",
+      "statusAfter": "IN PROGRESS",
+      "statusBefore": "NOT RUN"
+    },
+    "77": {
+      "built": "installer claim link made real (ensureBootstrap returns claim URL on the minting call; installation:mint bin; install.sh prints the validated link)",
+      "name": "One-click-style provisioning",
+      "notVerified": "live one-command Compose bring-up — no Docker daemon/Compose plugin on this rig; owner VPS purchase HELD (PROVIDER-ACCEPTANCE row 23)",
+      "rc3Exit": "E2",
+      "statusAfter": "IN PROGRESS",
+      "statusBefore": "NOT RUN"
+    },
+    "78": {
+      "built": "hosting capability keys + Hosting connection group; three policies as typed configuration; standard-v1 instance + renegade-golden-v1 image config; provider contract (NODED primary, UpCloud automatic fallback triggers as configuration); local-sink adapter passing runProviderConformance (all 7 checks); concierge runbook docs/HOSTING_OPERATIONS.md",
+      "name": "Managed hosting capabilities",
+      "notVerified": "live NODED/UpCloud provisioning — reseller application unsubmitted, purchase HELD (owner-only)",
+      "rc3Exit": "E0",
+      "statusAfter": "IN PROGRESS",
+      "statusBefore": "NOT RUN"
+    },
+    "79": {
+      "built": "owner-authorized instance-bound single-flight operations-backup job (advisory lock, owner-gated route, wired panel); online-snapshot manifest mode; secret-rebind checklist + live_destination_credentials non-return warning documented",
+      "name": "Backup & restore",
+      "proof": "RC402_BACKUP_RESTORE_PROOF: PASS on this candidate; measured restore rehearsal RPO 644 ms / RTO 3760 ms (restore-rehearsal-receipt.json)",
+      "rc3Exit": "E3",
+      "statusAfter": "IN PROGRESS",
+      "statusBefore": "IN PROGRESS"
+    },
+    "80": {
+      "built": "HTTP export route summary-only (was full plaintext manifest); secret guard normalized for camelCase/credentials keys; registry parser-less adapters relabeled contract-only; IMPORT_EXPORT.md rewritten honestly",
+      "name": "Export & portability",
+      "rc3Exit": "E2",
+      "statusAfter": "IN PROGRESS",
+      "statusBefore": "IN PROGRESS"
+    },
+    "81": {
+      "built": "dry-run checkpoint poisoning fixed; media bytes SHA-256 verified before store on import; legacy dry-run/execute checklists measured, not hardcoded",
+      "name": "Import & migration",
+      "ownerDecision": "collision default (owner call #3) presented, NOT decided; no collision behavior changed",
+      "rc3Exit": "E2",
+      "statusAfter": "IN PROGRESS",
+      "statusBefore": "IN PROGRESS"
+    },
+    "82": {
+      "built": "upgrade path verifies supplied backup with checksums + format readers (pg_restore -l, tar -tzf) before any writer stop, preflight and real run",
+      "name": "Updates & version management",
+      "proof": "upgrade migration rehearsal PASS (rc4-01 state -> current, zero data loss)",
+      "rc3Exit": "E3",
+      "statusAfter": "IN PROGRESS",
+      "statusBefore": "NOT RUN"
+    },
+    "85": {
+      "built": "/health/ready: pool-absent no longer silently skips migration/schema checks (503 with unavailable); migration check compares applied name set, not count",
+      "name": "System health & diagnostics",
+      "rc3Exit": "E2",
+      "statusAfter": "IN PROGRESS",
+      "statusBefore": "NOT RUN"
+    },
+    "86": {
+      "built": "TaskReadinessPanel nextAction renders as a link to its target; operations page gates on isOperator with an honest owner-required state for non-owners (API role set unchanged)",
+      "name": "Unified admin Command Center",
+      "rc3Exit": "E2",
+      "statusAfter": "IN PROGRESS",
+      "statusBefore": "NOT RUN"
+    }
+  },
+  "baseline": "22b0ec7 (merge of PR #191, RC4-12)",
+  "branch": "rc4-13-operations-hosting",
+  "composedNotRescoped": {
+    "83": "Background job engine — primary RC4-02; replay recorded in RESULT.md, row not moved",
+    "84": "Webhooks & events — primary RC4-02; replay recorded in RESULT.md, row not moved"
+  },
+  "e3Awarded": false,
+  "gauntlet": {
+    "build": "OOM-killed locally at Creating an optimized production build (~6 GB VM ceiling) — CI arbitrates build, smoke, browser gate",
+    "format": "PASS",
+    "freshMigrations": "PASS",
+    "integration": "PASS — 161 files passed / 5 skipped; 943 tests passed / 15 skipped, 0 failures",
+    "ledgerCheck": "PASS",
+    "lint": "PASS",
+    "measuredRestoreRehearsal": "PASS — RPO 644 ms, RTO 3760 ms",
+    "rc402Reproof": "PASS",
+    "seed": "PASS",
+    "typecheck": "PASS",
+    "unit": "PASS — 408 files, 3487 tests, 0 failures",
+    "upgradeMigrations": "PASS (zero data loss)"
+  },
+  "migrations": ["20261206_100000_rc413_operations_backup"],
+  "pass": "RC4-13"
+}

@@ -7,6 +7,8 @@ import { getPayload } from 'payload'
 import { getInstallationReadiness } from '@/modules/operations/installation'
 import {
   evaluateSetupTasks,
+  evaluateSetupTasksWithHttps,
+  parseExpectedPublicAddresses,
   persistTaskReadinessSnapshot,
 } from '@/modules/operations/task-readiness'
 import { loadConfig } from '@/modules/core/config'
@@ -112,7 +114,23 @@ export async function GET() {
     // shared task-readiness service, so the setup page and the operator
     // console read one readiness contract. Persisting the snapshot is
     // best-effort and never fails this live response.
-    const tasks = evaluateSetupTasks({ readiness, providers })
+    // The HTTPS check runs the UXI-04 diagnosis against the configured
+    // public origin and the operator-supplied expected addresses
+    // (EXPECTED_PUBLIC_ADDRESSES); without expected addresses it reports
+    // an honest not-run, never a pass.
+    const tasks = await evaluateSetupTasksWithHttps({
+      readiness,
+      providers,
+      https: {
+        publicOrigin: runtimeConfig.appUrl,
+        expectedAddresses: parseExpectedPublicAddresses(process.env.EXPECTED_PUBLIC_ADDRESSES),
+        proxy: {
+          proxyMode: runtimeConfig.proxyMode,
+          trustedProxyHops: runtimeConfig.trustedProxyHops,
+        },
+        listenerBind: process.env.RENEGADE_WEB_BIND,
+      },
+    })
     await persistTaskReadinessSnapshot(payload, tasks).catch(() => false)
 
     return Response.json({

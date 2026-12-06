@@ -25,6 +25,15 @@
 import type { Payload } from 'payload'
 
 import type { InstallationReadiness } from './installation'
+import {
+  createNodeDnsProbe,
+  createNodeTlsProbe,
+  diagnoseHttps,
+  httpsDiagnosisToTaskCheck,
+  type DnsProbe,
+  type HttpsDiagnosisInput,
+  type TlsProbe,
+} from './https-diagnosis'
 
 export type TaskState = 'not-started' | 'in-progress' | 'blocked' | 'ready' | 'verified' | 'failed'
 
@@ -343,14 +352,90 @@ function providerCheck(
     : { taskId, outcome: 'not-run', reason: provider.message, checkedAt }
 }
 
+// ---------------------------------------------------------------------------
+// Public HTTPS check (UXI-04 diagnosis wired into the readiness contract)
+// ---------------------------------------------------------------------------
+
+/**
+ * Configuration for the live `setup.https` check: the installation's
+ * configured public origin plus the host's expected public address(es).
+ * The expected addresses are operator-supplied (EXPECTED_PUBLIC_ADDRESSES,
+ * comma/space separated) — without them DNS correctness cannot be verified,
+ * so the check honestly reports `not-run` instead of passing or failing.
+ */
+export type HttpsReadinessConfig = {
+  publicOrigin: string
+  expectedAddresses?: readonly string[]
+  proxy: HttpsDiagnosisInput['proxy']
+  listenerBind?: string
+  observedHeaders?: HttpsDiagnosisInput['observedHeaders']
+}
+
+export function parseExpectedPublicAddresses(value: string | undefined): string[] {
+  if (!value) return []
+  return value
+    .split(/[\s,]+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+}
+
+/**
+ * Run the HTTPS diagnosis as a `setup.https` task check. Diagnosis probes
+ * are injectable for tests; production callers get the node-backed probes.
+ * An unconfigured check (no config, or no expected addresses) is `not-run`,
+ * never a pass: readiness must not claim HTTPS was verified when it was not.
+ */
+export async function buildHttpsTaskCheck(
+  config: HttpsReadinessConfig | undefined,
+  deps?: { dnsProbe: DnsProbe; tlsProbe: TlsProbe },
+  now?: Date,
+): Promise<TaskCheckResult> {
+  const checkedAt = (now ?? new Date()).toISOString()
+  if (!config) {
+    return {
+      taskId: 'setup.https',
+      outcome: 'not-run',
+      reason: 'HTTPS was not checked: no public origin is configured.',
+      checkedAt,
+      diagnostics: { expectedAddressesConfigured: false },
+    }
+  }
+  const expectedAddresses = config.expectedAddresses ?? []
+  if (!expectedAddresses.length) {
+    return {
+      taskId: 'setup.https',
+      outcome: 'not-run',
+      reason:
+        "HTTPS was not checked: no expected public address is configured. Set EXPECTED_PUBLIC_ADDRESSES to this host's public address(es) and re-check.",
+      checkedAt,
+      diagnostics: { expectedAddressesConfigured: false },
+    }
+  }
+  const diagnosis = await diagnoseHttps(
+    {
+      publicOrigin: config.publicOrigin,
+      expectedAddresses,
+      proxy: config.proxy,
+      ...(config.listenerBind ? { listenerBind: config.listenerBind } : {}),
+      ...(config.observedHeaders ? { observedHeaders: config.observedHeaders } : {}),
+    },
+    deps ?? { dnsProbe: createNodeDnsProbe(), tlsProbe: createNodeTlsProbe() },
+  )
+  return httpsDiagnosisToTaskCheck(diagnosis, checkedAt)
+}
+
 /**
  * Build task check results from the installation readiness probe plus the
  * provider record the setup readiness route already computes from live
  * checks (storage probe, audio-engine probe, environment configuration).
+ * A precomputed `httpsCheck` (see buildHttpsTaskCheck) is included verbatim;
+ * without one no `setup.https` check is emitted and the task stays
+ * not-started rather than silently passing.
  */
 export function buildSetupTaskChecks(input: {
   readiness: InstallationReadiness
   providers: Record<string, SetupProviderStatus>
+  httpsCheck?: TaskCheckResult
   now?: Date
 }): TaskCheckResult[] {
   const checkedAt = (input.now ?? new Date()).toISOString()
@@ -428,6 +513,8 @@ export function buildSetupTaskChecks(input: {
       })
   }
 
+  if (input.httpsCheck) checks.push(input.httpsCheck)
+
   return checks
 }
 
@@ -435,10 +522,35 @@ export function buildSetupTaskChecks(input: {
 export function evaluateSetupTasks(input: {
   readiness: InstallationReadiness
   providers: Record<string, SetupProviderStatus>
+  httpsCheck?: TaskCheckResult
   now?: Date
 }): TaskReadiness[] {
   const now = input.now ?? new Date()
   return evaluateTaskReadiness(taskDefinitions, buildSetupTaskChecks({ ...input, now }), now)
+}
+
+/**
+ * Evaluate the full setup task list, running the live HTTPS diagnosis
+ * (buildHttpsTaskCheck) so `setup.https` reflects the configured public
+ * origin, expected addresses, proxy mode, and listener bind. Both guided
+ * surfaces (setup readiness route, operator tasks route via the persisted
+ * snapshot) read this same evaluation.
+ */
+export async function evaluateSetupTasksWithHttps(input: {
+  readiness: InstallationReadiness
+  providers: Record<string, SetupProviderStatus>
+  https?: HttpsReadinessConfig
+  httpsDeps?: { dnsProbe: DnsProbe; tlsProbe: TlsProbe }
+  now?: Date
+}): Promise<TaskReadiness[]> {
+  const now = input.now ?? new Date()
+  const httpsCheck = await buildHttpsTaskCheck(input.https, input.httpsDeps, now)
+  return evaluateSetupTasks({
+    readiness: input.readiness,
+    providers: input.providers,
+    httpsCheck,
+    now,
+  })
 }
 
 // ---------------------------------------------------------------------------
