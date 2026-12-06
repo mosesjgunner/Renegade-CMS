@@ -121,6 +121,33 @@ describe('RC3-08 WordPress move — plan accounting', () => {
     })
     expect(dry.acceptanceChecklist.urlsAndRedirectsLoopFree).toBe(true)
     expect(dry.acceptanceChecklist.unsupportedQuarantined).toBe(true)
+    // A dry run acquires no media and writes nothing, so it must not
+    // claim media-checksum or idempotency passes it never measured.
+    expect(dry.acceptanceChecklist.mediaChecksumsVerified).toBe(false)
+    expect(dry.acceptanceChecklist.idempotencyVerified).toBe(false)
+  })
+
+  it('reports unsupported-quarantined as a measured pass when nothing is unsupported', async () => {
+    const cleanPkg: LegacySitePackage = {
+      wxr: `<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+<wp:wxr_version>1.2</wp:wxr_version>
+<title>Clean Site</title>
+<item>
+<title>Hello</title>
+<link>https://example.com/hello/</link>
+<wp:post_id>1</wp:post_id>
+<wp:post_name>hello</wp:post_name>
+<wp:post_type>post</wp:post_type>
+<wp:status>publish</wp:status>
+</item>
+</channel>
+</rss>`,
+    }
+    const dry = await dryRunPreflight(cleanPkg, new MemoryLegacyMigrationStore(), options)
+    expect(dry.quarantine).toEqual([])
+    expect(dry.acceptanceChecklist.unsupportedQuarantined).toBe(true)
   })
 })
 
@@ -129,6 +156,9 @@ describe('RC3-08 WordPress move — execute settles media before page conversion
     const store = new MemoryLegacyMigrationStore()
     const executed = await executeLegacyMigration(pkg, store, options)
     expect(executed.stage).toBe('imported')
+    // One execution does not measure idempotency; the execute report
+    // must not claim it (the re-import test below measures it).
+    expect(executed.acceptanceChecklist.idempotencyVerified).toBe(false)
     expect(executed.reconciliation.created).toMatchObject({
       content: 4,
       authors: 2,

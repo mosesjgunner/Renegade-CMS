@@ -1,0 +1,22 @@
+{
+  "format": "renegade-restore-rehearsal-receipt",
+  "version": 1,
+  "writeBoundary": {
+    "id": "write-boundary",
+    "writtenAt": "2026-12-06T11:18:12.439Z"
+  },
+  "postBackupWrite": {
+    "id": "post-backup",
+    "writtenAt": "2026-12-06T11:18:13.083Z"
+  },
+  "lastRecoveredCommittedWrite": {
+    "id": "write-boundary",
+    "writtenAt": "2026-12-06T11:18:12.439Z"
+  },
+  "measuredRpoMs": 644,
+  "restoreStartedAt": "2026-12-06T11:18:13.084Z",
+  "verifiedReadyAt": "2026-12-06T11:18:16.844Z",
+  "measuredRtoMs": 3760,
+  "readinessUrl": "http://127.0.0.1:3101/health/ready",
+  "backupRoot": "/tmp/rc413-rehearsal/backups/renegade-backup-2026-12-06T11-18-12-442Z"
+}

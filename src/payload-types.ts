@@ -582,6 +582,7 @@ export interface Config {
     tasks: {
       'operations-heartbeat': TaskOperationsHeartbeat;
       'operations-forced-failure': TaskOperationsForcedFailure;
+      'operations-backup': TaskOperationsBackup;
       'execution-outbox-dispatch': TaskExecutionOutboxDispatch;
       'execution-outbox-handle': TaskExecutionOutboxHandle;
       'webhook-delivery-dispatch': TaskWebhookDeliveryDispatch;
@@ -3821,6 +3822,7 @@ export interface PayloadJob {
           | 'inline'
           | 'operations-heartbeat'
           | 'operations-forced-failure'
+          | 'operations-backup'
           | 'execution-outbox-dispatch'
           | 'execution-outbox-handle'
           | 'webhook-delivery-dispatch'
@@ -3900,6 +3902,7 @@ export interface PayloadJob {
         | 'inline'
         | 'operations-heartbeat'
         | 'operations-forced-failure'
+        | 'operations-backup'
         | 'execution-outbox-dispatch'
         | 'execution-outbox-handle'
         | 'webhook-delivery-dispatch'
@@ -18842,6 +18845,20 @@ export interface TaskOperationsForcedFailure {
     marker: string;
   };
   output?: unknown;
+}
+
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskOperations-backup".
+ */
+export interface TaskOperationsBackup {
+  input?: unknown;
+  output: {
+    status: string;
+    backupRoot?: string;
+    message?: string;
+    totalBytes?: number;
+  };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

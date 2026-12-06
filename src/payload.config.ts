@@ -83,6 +83,10 @@ export default buildConfig({
       key: 'recover-installation',
       scriptPath: path.resolve(dirname, 'scripts/recover-installation.ts'),
     },
+    {
+      key: 'mint-bootstrap',
+      scriptPath: path.resolve(dirname, 'scripts/mint-bootstrap.ts'),
+    },
   ],
   // RC3-03 / F1: Payload's error formatter drops per-field validation
   // data in this build's module graph; restore it at the afterError

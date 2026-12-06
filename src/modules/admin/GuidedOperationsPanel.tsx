@@ -11,6 +11,15 @@ import type {
   UpdatePreflight,
 } from '../operations/guided-operations'
 
+type BackupRunStatus = {
+  state: 'never-run' | 'queued' | 'running' | 'completed' | 'failed' | 'refused'
+  jobId: string | null
+  queuedAt: string | null
+  completedAt: string | null
+  backupRoot: string | null
+  message: string | null
+}
+
 type GuidedResponse = {
   health: HealthItem[]
   backup: {
@@ -23,6 +32,7 @@ type GuidedResponse = {
     destinationConfig: BackupDestinationConfig | null
     keyCustodyExplanation: string
     offHostExplanation: string
+    backupRun: BackupRunStatus
   }
   update: UpdatePreflight
   supportBundlePreview: { included: string[]; excluded: string }
@@ -100,6 +110,8 @@ export default function GuidedOperationsPanel() {
   const [archiveDir, setArchiveDir] = useState('')
   const [restore, setRestore] = useState<RestoreResult | null>(null)
   const [bundlePreview, setBundlePreview] = useState<string | null>(null)
+  const [backupRun, setBackupRun] = useState<BackupRunStatus | null>(null)
+  const [backupRunMessage, setBackupRunMessage] = useState<string | null>(null)
 
   const load = useCallback(async (target?: string) => {
     const params = new URLSearchParams()
@@ -112,6 +124,7 @@ export default function GuidedOperationsPanel() {
     const body = (await response.json()) as GuidedResponse
     if (!response.ok) throw new Error(body.error ?? 'Guided operations are unavailable.')
     setData(body)
+    if (body.backup.backupRun) setBackupRun(body.backup.backupRun)
     if (body.backup.destinationConfig) {
       setKind(body.backup.destinationConfig.kind)
       setLocalPath(body.backup.destinationConfig.localPath)
@@ -124,6 +137,23 @@ export default function GuidedOperationsPanel() {
       setError(caught instanceof Error ? caught.message : 'Guided operations are unavailable.'),
     )
   }, [load])
+
+  // Poll the real job state while a backup run is in flight.
+  useEffect(() => {
+    if (backupRun?.state !== 'queued' && backupRun?.state !== 'running') return
+    const timer = setInterval(() => {
+      void (async () => {
+        const response = await fetch('/api/operations/backup-run', { credentials: 'same-origin' })
+        if (!response.ok) return
+        const body = (await response.json()) as { backupRun: BackupRunStatus }
+        setBackupRun(body.backupRun)
+        if (body.backupRun.state === 'completed' || body.backupRun.state === 'failed') {
+          await load(targetVersion || undefined).catch(() => undefined)
+        }
+      })()
+    }, 3000)
+    return () => clearInterval(timer)
+  }, [backupRun?.state, load, targetVersion])
 
   if (error) {
     return (
@@ -277,13 +307,62 @@ export default function GuidedOperationsPanel() {
             </p>
           ) : null}
         </form>
-        <p className="text-xs text-stone-500">
-          Run a backup on the server with:{' '}
-          <code>
-            npm run backup:operational -- --output &lt;backup-folder&gt;
-            --maintenance-window-confirmed
-          </code>
-        </p>
+        <div className="space-y-1 text-sm">
+          <span className="flex gap-2 items-center">
+            <button
+              type="button"
+              className="border rounded px-3 py-1"
+              disabled={backupRun?.state === 'queued' || backupRun?.state === 'running'}
+              onClick={() => {
+                void (async () => {
+                  setBackupRunMessage(null)
+                  const response = await fetch('/api/operations/backup-run', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                  })
+                  const body = (await response.json()) as {
+                    backupRun?: BackupRunStatus
+                    coalesced?: boolean
+                    error?: string
+                  }
+                  if (!response.ok || !body.backupRun) {
+                    setBackupRunMessage(body.error ?? 'The backup could not be started.')
+                    return
+                  }
+                  setBackupRun(body.backupRun)
+                  setBackupRunMessage(
+                    body.coalesced
+                      ? 'A backup is already in progress — showing that run instead of starting a second one.'
+                      : 'Backup started. This page updates while it runs.',
+                  )
+                })().catch(() => setBackupRunMessage('The backup could not be started.'))
+              }}
+            >
+              Run backup now
+            </button>
+            {backupRun && backupRun.state !== 'never-run' ? (
+              <span role="status">
+                Last run: <strong>{backupRun.state}</strong>
+                {backupRun.backupRoot ? ` · ${backupRun.backupRoot}` : ''}
+                {backupRun.message ? ` · ${backupRun.message}` : ''}
+              </span>
+            ) : null}
+          </span>
+          {backupRunMessage ? (
+            <p className="text-xs" role="status">
+              {backupRunMessage}
+            </p>
+          ) : null}
+          <p className="text-xs text-stone-500">
+            A backup run is an online snapshot: the database is captured consistently, but the site
+            keeps serving while it runs. For a maintenance-window backup, or any restore, use the
+            server command:{' '}
+            <code>
+              npm run backup:operational -- --output &lt;backup-folder&gt;
+              --maintenance-window-confirmed
+            </code>
+          </p>
+        </div>
       </section>
 
       <section className="surface-card p-5 space-y-3" aria-label="Restore">

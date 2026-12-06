@@ -16,6 +16,7 @@ import {
   translateDiagnosticsToHealthItems,
 } from '@/modules/operations/guided-operations'
 import { backupDestinationLabel } from '@/modules/operations/backup'
+import { latestBackupJobStatus } from '@/modules/operations/backup-job'
 
 export const dynamic = 'force-dynamic'
 
@@ -66,6 +67,7 @@ export async function GET(request: Request) {
       destinationConfig,
       keyCustodyExplanation: KEY_CUSTODY_EXPLANATION,
       offHostExplanation: OFF_HOST_EXPLANATION,
+      backupRun: await latestBackupJobStatus(payload),
     },
     update,
     supportBundlePreview: describeSupportBundlePreview(),

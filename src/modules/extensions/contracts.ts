@@ -34,6 +34,8 @@ export const CAPABILITY_KEYS = [
   'content.hash.anchor',
   'storage.object',
   'commerce.orders',
+  'hosting.instance.provision',
+  'hosting.instance.lifecycle',
 ] as const satisfies readonly Capability['key'][]
 export type CapabilityKey = (typeof CAPABILITY_KEYS)[number]
 export type ExtensionFamily = 'module' | 'theme' | 'provider' | 'trusted-plugin'
@@ -50,6 +52,7 @@ export type ConnectionGroup =
   | 'Messaging'
   | 'Security'
   | 'Webhooks'
+  | 'Hosting'
 export type ConnectionScope = {
   siteId: string
   publicationId?: string

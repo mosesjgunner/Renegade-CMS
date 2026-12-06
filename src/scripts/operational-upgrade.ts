@@ -1,5 +1,5 @@
-import { runOperationalScript } from './operational-process'
-import { verifyOperationalBackup } from '../modules/operations/backup'
+import { runOperationalProcess, runOperationalScript } from './operational-process'
+import { verifyOperationalBackupWithFormatReaders } from '../modules/operations/backup'
 import {
   assertDestructiveOperationAuthorized,
   createUpgradePlan,
@@ -52,11 +52,42 @@ async function createBackup() {
   ])
 }
 
+/**
+ * Restore-grade verification of the supplied pre-upgrade backup:
+ * manifest checksums PLUS the format readers restore runs
+ * (`pg_restore -l` for the dump, `tar -tzf` for the media archive).
+ * This runs before any writer is paused or stopped — a backup that
+ * cannot be read aborts the upgrade before quiesce, not after.
+ */
+async function verifyUpgradeBackupArchive(archive: string) {
+  const images = (await captureDocker(target, ['config', '--images']))
+    .split(/\r?\n/)
+    .filter(Boolean)
+  const appImage = images.find((image) => !image.startsWith('postgres:'))
+  if (!appImage) throw new Error('Upgrade could not determine the application image.')
+  await verifyOperationalBackupWithFormatReaders(archive, {
+    verifyDumpReadable: (dumpPath) =>
+      runOperationalProcess(
+        'docker',
+        ['run', '--rm', '-i', 'postgres:17.6-alpine', 'pg_restore', '-l'],
+        {
+          inputFile: dumpPath,
+        },
+      ),
+    verifyMediaReadable: (mediaPath) =>
+      runOperationalProcess(
+        'docker',
+        ['run', '--rm', '-i', '--entrypoint', 'tar', appImage, '-tzf', '-'],
+        { inputFile: mediaPath },
+      ),
+  })
+}
+
 await runDocker(target, ['config', '--quiet'])
+if (backup.kind === 'existing') await verifyUpgradeBackupArchive(backup.archive)
 const currentMigrations = await migrationState(target)
 const currentServices = await captureDocker(target, ['ps', '--format', 'json'])
 if (has('--preflight')) {
-  if (backup.kind === 'existing') await verifyOperationalBackup(backup.archive)
   console.log(
     JSON.stringify(
       {
@@ -79,9 +110,11 @@ assertDestructiveOperationAuthorized({
   operation: 'upgrade',
   maintenanceWindowConfirmed: has('--maintenance-window-confirmed'),
 })
+// An existing backup was already verified to restore's bar above,
+// before this point; only a freshly created backup remains to check
+// (creation itself verifies checksums and both format readers).
+if (backup.kind === 'create') await createBackup()
 await assertOptionalWritersPaused(target)
-if (backup.kind === 'existing') await verifyOperationalBackup(backup.archive)
-else await createBackup()
 
 let maintenanceActive = false
 try {

@@ -154,7 +154,10 @@ export async function importPortableManifest(
         }
       }
       if (redirectRecord(record)) redirects++
-      completed.add(`${record.collection}/${record.id}`)
+      // A dry run writes nothing, so it must never mark a record
+      // completed: a checkpoint carrying those marks would make a
+      // later --apply resume skip records that were never written.
+      if (!dryRun) completed.add(`${record.collection}/${record.id}`)
       return null
     } catch (error) {
       return error instanceof Error ? error : new Error('Unknown import error.')

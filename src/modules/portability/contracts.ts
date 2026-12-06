@@ -25,17 +25,25 @@ export type ImportAdapter = {
   version: number
   acceptedInputs: readonly string[]
   access: 'local-export' | 'authorized-api' | 'feed'
-  status: 'implemented-contract' | 'requires-source-fixture'
+  status: 'implemented-contract' | 'contract-only' | 'requires-source-fixture'
   preserves: readonly string[]
   limitations: readonly string[]
 }
+/**
+ * Adapter registry. Status is honest about executability:
+ * 'implemented-contract' only where a real executable import path
+ * exists today (the Renegade portable format, WordPress WXR via the
+ * legacy pipeline, and podcast RSS in the podcast modules);
+ * 'contract-only' entries declare a mapping boundary only — there is
+ * no parser or executable import behind them.
+ */
 export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
   {
     key: 'markdown',
     version: 1,
     acceptedInputs: ['.md', '.markdown'],
     access: 'local-export',
-    status: 'implemented-contract',
+    status: 'contract-only',
     preserves: ['content', 'frontmatter', 'slug'],
     limitations: ['unsupported Markdown extensions are reported'],
   },
@@ -44,7 +52,7 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     version: 1,
     acceptedInputs: ['RSS 2.0', 'Atom'],
     access: 'feed',
-    status: 'implemented-contract',
+    status: 'contract-only',
     preserves: ['entries', 'dates', 'enclosures'],
     limitations: ['feed-only fields are reported'],
   },
@@ -80,7 +88,7 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     version: 1,
     acceptedInputs: ['Ghost JSON export'],
     access: 'local-export',
-    status: 'implemented-contract',
+    status: 'contract-only',
     preserves: ['posts', 'tags', 'authors'],
     limitations: ['theme code requires conversion review'],
   },
@@ -125,7 +133,7 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     version: 1,
     acceptedInputs: ['.csv', '.json'],
     access: 'local-export',
-    status: 'implemented-contract',
+    status: 'contract-only',
     preserves: ['events', 'date ranges', 'memberships', 'manual order'],
     limitations: ['unmapped source fields are reported'],
   },
@@ -134,7 +142,7 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     version: 1,
     acceptedInputs: ['documented database/export map'],
     access: 'local-export',
-    status: 'implemented-contract',
+    status: 'contract-only',
     preserves: ['declared mapped fields'],
     limitations: ['requires an explicit source mapping document'],
   },
@@ -143,7 +151,7 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     version: 1,
     acceptedInputs: ['authorized phpBB database/export'],
     access: 'local-export',
-    status: 'implemented-contract',
+    status: 'contract-only',
     preserves: ['forum hierarchy', 'threads', 'posts', 'quotes', 'attachments'],
     limitations: ['extension-specific fields are reported'],
   },
@@ -152,7 +160,7 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     version: 1,
     acceptedInputs: ['WordPress/bbPress export'],
     access: 'local-export',
-    status: 'implemented-contract',
+    status: 'contract-only',
     preserves: ['forums', 'topics', 'replies'],
     limitations: ['plugin fields are reported'],
   },
@@ -161,7 +169,7 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     version: 1,
     acceptedInputs: ['official Discourse export'],
     access: 'local-export',
-    status: 'implemented-contract',
+    status: 'contract-only',
     preserves: ['categories', 'topics', 'posts', 'users'],
     limitations: ['only official supplied exports are accepted'],
   },
@@ -367,13 +375,53 @@ export type PortableManifest = {
   exclusions: readonly string[]
   transferNotes: readonly string[]
 }
-const forbiddenPortableKey =
-  /(^|_)(secret|token|password|private.?key|recovery.?key|seed.?phrase|card.?number|oauth)(_|$)/i
+/**
+ * Secret-material key guard. Keys are normalized before matching —
+ * camelCase boundaries are split (`clientSecret` -> client/secret,
+ * `apiKey` -> api/key) and separators are unified — so the same names
+ * are caught in snake_case, camelCase and PascalCase alike, including
+ * the bare key `credentials`. Legitimate content fields survive:
+ * plural design-token names (`brandTokens`, `maxInputTokens`) are not
+ * the segment `token`, and a token *reference* (`tokenHash`,
+ * `tokenPrefix`) names a digest/prefix, not usable material.
+ */
+const forbiddenPortableSegments = new Set([
+  'secret',
+  'secrets',
+  'password',
+  'passwords',
+  'passwd',
+  'credential',
+  'credentials',
+  'oauth',
+])
+const portableKeySegments = (key: string): string[] =>
+  key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+const isForbiddenPortableKey = (key: string): boolean => {
+  const segments = portableKeySegments(key),
+    joined = segments.join('_')
+  if (/(^|_)(private_key|recovery_key|seed_phrase|card_number)(_|$)/.test(joined)) return true
+  if (segments.some((segment) => forbiddenPortableSegments.has(segment))) return true
+  // API-key spellings: `apiKey`, `apikey`, `api_key`.
+  if (segments.includes('apikey') || (segments.includes('api') && segments.includes('key')))
+    return true
+  const tokenIndex = segments.indexOf('token')
+  if (tokenIndex >= 0) {
+    const next = segments[tokenIndex + 1]
+    if (next !== 'hash' && next !== 'prefix') return true
+  }
+  return false
+}
 const containsForbiddenPortableMaterial = (value: unknown): boolean => {
   if (Array.isArray(value)) return value.some(containsForbiddenPortableMaterial)
   if (!value || typeof value !== 'object') return false
   return Object.entries(value as Record<string, unknown>).some(
-    ([key, nested]) => forbiddenPortableKey.test(key) || containsForbiddenPortableMaterial(nested),
+    ([key, nested]) => isForbiddenPortableKey(key) || containsForbiddenPortableMaterial(nested),
   )
 }
 export function createPortableManifest(
@@ -410,6 +458,41 @@ export function createPortableManifest(
       'Canonical Events and Timelines transfer.',
     ],
   }
+}
+/**
+ * Verify decoded portable media bytes against the checksum recorded
+ * for them (the manifest entry's `originalChecksum`, falling back to
+ * the media record's own `checksum`). Checksums may carry the
+ * `sha256:` prefix or be bare hex. Throws on mismatch — or when no
+ * usable checksum was recorded — so a corrupt or swapped payload can
+ * never be stored silently. Returns the computed `sha256:` digest.
+ */
+export function verifyPortableMediaBytes(
+  entry: Pick<MediaManifestEntry, 'id' | 'originalChecksum'>,
+  bytes: Uint8Array,
+  recordChecksum?: unknown,
+): string {
+  const computed = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+  const normalize = (value: unknown): string | null => {
+    if (typeof value !== 'string') return null
+    const hex = value
+      .trim()
+      .toLowerCase()
+      .replace(/^sha256:/, '')
+    return /^[a-f0-9]{64}$/.test(hex) ? hex : null
+  }
+  const expected = [normalize(entry.originalChecksum), normalize(recordChecksum)].filter(
+    (candidate): candidate is string => candidate !== null,
+  )
+  if (!expected.length)
+    throw new Error(`Media payload for media-assets/${entry.id} has no checksum to verify against.`)
+  if (!expected.includes(computed.slice('sha256:'.length)))
+    throw new Error(
+      `Media payload checksum mismatch for media-assets/${entry.id}: expected ${expected
+        .map((hex) => `sha256:${hex}`)
+        .join(' or ')}, computed ${computed}.`,
+    )
+  return computed
 }
 export function validatePortableManifest(manifest: PortableManifest): void {
   if (

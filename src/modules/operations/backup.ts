@@ -88,7 +88,7 @@ export type OperationalBackupManifest = {
   createdAt: string
   renegade: { version: string; buildSha: string | null }
   postgresql: { version: string }
-  consistency: { mode: 'maintenance-window'; confirmedAt: string }
+  consistency: { mode: 'maintenance-window' | 'online-snapshot'; confirmedAt: string }
   includedComponents: readonly [
     'postgresql-data',
     'media-and-local-generated-assets',
@@ -204,6 +204,32 @@ export async function verifyOperationalBackup(root: string): Promise<Operational
     manifest.totals.bytes !== actual.reduce((sum, file) => sum + file.bytes, 0)
   )
     throw new Error('Operational backup manifest totals do not match components.')
+  return manifest
+}
+
+export type ArchiveFormatReaders = {
+  /** Read the dump's catalogue without restoring it (restore uses `pg_restore -l`). */
+  verifyDumpReadable: (dumpPath: string) => Promise<void>
+  /** List the media archive without extracting it (restore uses `tar -tzf`). */
+  verifyMediaReadable: (mediaPath: string) => Promise<void>
+}
+
+/**
+ * Restore-grade archive verification: manifest checksums AND the native
+ * format readers, so a deliberately malformed archive whose manifest was
+ * regenerated cannot pass on checksums alone. Restore has always run
+ * both readers; the upgrade path now runs this same bar before it stops
+ * any writer. The readers are injected because each caller reaches
+ * `pg_restore`/`tar` through its own transport (isolated Compose stack,
+ * upgrade target image, host binaries).
+ */
+export async function verifyOperationalBackupWithFormatReaders(
+  root: string,
+  readers: ArchiveFormatReaders,
+): Promise<OperationalBackupManifest> {
+  const manifest = await verifyOperationalBackup(root)
+  await readers.verifyDumpReadable(path.join(root, 'database.dump'))
+  await readers.verifyMediaReadable(path.join(root, 'media.tar.gz'))
   return manifest
 }
 

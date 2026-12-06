@@ -14,6 +14,49 @@ The command uses `pg_dump -Fc` inside the PostgreSQL 17 container and archives `
 
 Keep the resulting directory off the VPS according to your retention policy. If encryption at rest is needed, encrypt the completed directory externally; retain keys separately from the archive.
 
+## In-product backup runs (owner-authorized, single-flight)
+
+An owner can also start a backup from the guided operations panel (**Run backup now**) or `POST /api/operations/backup-run` (owner-gated; `GET` on the same route reports the latest run's real state from the jobs store). The run executes as the `operations-backup` background job under the instance advisory lock: a second concurrent request is coalesced onto the in-flight run at enqueue time, and a run that reaches the worker while another backup holds the lock completes as `refused` — never two concurrent backups. The job writes to the backup destination configured in guided operations; with no destination configured it fails honestly with that message.
+
+The in-product run is an **online snapshot**, and its manifest says so (`consistency.mode: online-snapshot`): `pg_dump` is transactionally consistent, but no writer is stopped — the job runs inside the worker a maintenance-window backup would have to stop — so media captured after the dump can be newer than the database. Use the CLI command above when you need the maintenance-window guarantee. The in-product run uses the same components, flags, exclusions, manifest, and verification bar (checksums plus `pg_restore -l` and `tar -tzf`) as the CLI; only the transport is host-native instead of `docker compose exec`. There is deliberately **no in-product restore execution**: restoring stays with the isolated CLI flow below.
+
+## Measured restore rehearsal (RPO/RTO)
+
+The rehearsal command has a measured, host-native mode (no Docker required) that produces recovery evidence instead of a pass/fail alone. It writes a timestamped marker row at T0, takes a backup with the in-product flow, writes a second marker after the backup, restores into an empty target database and media directory, and polls the restored app's `/health/ready` until it answers verified-ready:
+
+```powershell
+npm run restore:rehearsal -- --host-native --source-database-url <url> --restore-database-url <url> --media-dir <dir> --restore-media-dir <dir> --restored-url https://restore.example.test --target-version 0.1.0 --receipt-out receipt.json
+```
+
+The emitted JSON receipt (`renegade-restore-rehearsal-receipt`) records the write boundary (T0), the last recovered committed write after restore, `measuredRpoMs` (time between the last recovered committed write and the first unrecovered write — the demonstrated data-loss window for this rehearsal), and `measuredRtoMs` (restore start → verified-ready). These are measurements from one rehearsal, not promised RPO/RTO targets. The rehearsal refuses to produce a receipt if the boundary marker was lost or the post-backup marker survived the restore.
+
+## After a restore: secret-rebind checklist
+
+Backups never contain secrets (see the exclusions above), so a restored installation is **not** ready just because its data verified. Work through this checklist before pointing traffic at it:
+
+**Recreated fresh (never restored from the backup):**
+
+- PostgreSQL password (`POSTGRES_PASSWORD`) — generated fresh for the restore environment (`restore:prepare-env`); the production password is never copied.
+- Payload secret (`PAYLOAD_SECRET`) — generated fresh for the restore environment.
+- Archive encryption keys — never in any backup; a new key is generated if encrypted archives are needed again.
+- Member/staff sessions and identity tokens — sessions do not survive; everyone signs in again (magic link / passkey).
+
+**Must be rebound by the operator (values live only in the operator's secret manager / `.env.production`):**
+
+- Provider credentials: email sending provider keys, OAuth/social app secrets, payment provider keys (e.g. Stripe), storage/provider API keys, and AI provider keys — reconnect each in Admin Studio / the environment file; encrypted credentials stored in the database cannot be decrypted without the original keys and must be re-entered.
+- Webhook signing secrets for connected integrations.
+- **Live destination credentials — see the warning below.**
+
+**Post-rebind verification:**
+
+1. `npm run status:operational` against the restored environment: database, migration ledger, and readiness all healthy.
+2. Sign in as owner (passkey on the restored origin, or identity recovery) and confirm Site Settings' canonical origin matches the restored public origin.
+3. Send a test email and confirm delivery (sign-in links depend on it).
+4. Reconnect one provider and run its health check; repeat per provider.
+5. Make a test checkout / test live destination (below) before announcing the restore.
+
+> **Warning — live destination credentials do NOT come back.** The backup's `pg_dump` runs with `--exclude-table-data=public.live_destination_credentials`, so streaming/live destination credentials are excluded from every archive by construction. After a restore, every live destination shows as disconnected: the operator must re-enter each destination's stream key/credential in the live-media settings and verify a test stream before going live. There is no way to recover the old values from a backup — that is deliberate, so a stolen backup cannot take over a live channel.
+
 ## Isolated restore rehearsal
 
 A PostgreSQL dump alone is insufficient restore acceptance. After restoring,

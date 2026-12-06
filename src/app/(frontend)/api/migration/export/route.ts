@@ -48,10 +48,28 @@ export async function POST(request: Request) {
 async function exportSite(payload: Awaited<ReturnType<typeof getPayload>>, siteId: string) {
   try {
     const manifest = await exportPortableSite(payload, siteId)
+    // This route returns a summary only. The full export carries media
+    // bytes and member records (including email addresses), and its
+    // supported form is the AES-256-GCM encrypted archive produced by
+    // the portability CLI — plaintext manifest JSON is never emitted
+    // over HTTP.
+    const recordCountsByCollection: Record<string, number> = {}
+    for (const record of manifest.records)
+      recordCountsByCollection[record.collection] =
+        (recordCountsByCollection[record.collection] ?? 0) + 1
     return NextResponse.json({
-      manifest,
-      recordCount: manifest.records.length,
       siteId,
+      format: manifest.format,
+      version: manifest.version,
+      createdAt: manifest.createdAt,
+      recordCount: manifest.records.length,
+      recordCountsByCollection,
+      mediaCount: manifest.media.length,
+      checksums: manifest.checksums,
+      exclusions: manifest.exclusions,
+      transferNotes: manifest.transferNotes,
+      encryptedExport:
+        'Run the portability CLI to produce the encrypted portable archive: npm run portability -- export --site-id <site-id> --file <archive.json> --key <64-hex-character-key>',
     })
   } catch (err) {
     return NextResponse.json(
