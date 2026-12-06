@@ -126,6 +126,27 @@ describe('backup job status transitions (deriveBackupJobStatus)', () => {
     ).toBe('refused')
     expect(deriveBackupJobStatus({ ...base, hasError: true }).state).toBe('failed')
   })
+
+  it('reads the output from the job LOG — the shape the real jobs store returns', () => {
+    // Payload persists handler output on payload_jobs_log entries,
+    // not as a top-level field on the job document (verified against
+    // the live store in RC4-15): a doc read through the local API has
+    // no `output` key, only `log[].output`.
+    expect(
+      deriveBackupJobStatus({
+        ...base,
+        completedAt: '2026-12-06T00:01:00.000Z',
+        log: [{ output: { status: 'completed', backupRoot: '/backups/two' } }],
+      }),
+    ).toMatchObject({ state: 'completed', backupRoot: '/backups/two' })
+    expect(
+      deriveBackupJobStatus({
+        ...base,
+        completedAt: '2026-12-06T00:01:00.000Z',
+        log: [{ output: { status: 'refused', message: OPERATIONAL_BACKUP_REFUSAL_MESSAGE } }],
+      }).state,
+    ).toBe('refused')
+  })
 })
 
 describe('restore-grade archive verification (upgrade parity bar)', () => {

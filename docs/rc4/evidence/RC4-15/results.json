@@ -1,0 +1,170 @@
+{
+  "area_90_starting_state": {
+    "e3_requirement": "Install->publish->audience->community->sell->deliver->analytics->backup->restore end-to-end with failure/retry.",
+    "name": "Unified CMoS coordination",
+    "rc3_exit": "E2",
+    "rc4_00_reconciliation": "single subclaim, no split",
+    "rc4_status_after": "IN PROGRESS",
+    "rc4_status_before": "NOT RUN"
+  },
+  "base": "0d387b8 (fresh GitHub main at branch cut; had not moved)",
+  "branch": "rc4-15-integrated-journeys",
+  "defects": [
+    {
+      "disposition": "FIXED in-pass (src/modules/operations/backup-job.ts + unit cases in the real store shape)",
+      "id": "D1",
+      "summary": "deriveBackupJobStatus read job.output, which the jobs store never carries (output lives on log entries) — refused backups reported as completed; backupRoot/message never reported"
+    },
+    {
+      "disposition": "recorded for RC4-16 (#83 FAIL leg)",
+      "id": "D2",
+      "summary": "concurrent queue runners deadlock (40P01) in the claim path; no single-worker enforcement"
+    },
+    {
+      "disposition": "recorded for RC4-16 (#83 FAIL leg), asserted as-is by a KNOWN GAP test",
+      "id": "D3",
+      "summary": "stranded operations/execution jobs never reclaimed; stranded claim poisons its concurrency key"
+    },
+    {
+      "disposition": "recorded for RC4-16 (#83)",
+      "id": "D4",
+      "summary": "payload.jobs.runByID bypasses the claim check"
+    },
+    {
+      "disposition": "characterized; policy decision for RC4-16 (#84)",
+      "id": "D5",
+      "summary": "webhook rotation has no grace window"
+    }
+  ],
+  "fault_injection": [
+    {
+      "note": "partial failure visible; retry completes; succeeded channels not re-executed",
+      "point": "mid-publish (distribution channel failure)",
+      "result": "PASS"
+    },
+    {
+      "note": "zero orders on abandon; exactly one paid order on retry; no double-settle",
+      "point": "mid-settlement (checkout abandon)",
+      "result": "PASS"
+    },
+    {
+      "note": "conflict reported; idempotent replay; keep-mine lands as draft, never published",
+      "point": "mid-sync (offline conflict)",
+      "result": "PASS"
+    },
+    {
+      "note": "host-blocked: no Docker on this rig; migration acceptance legs ran green instead",
+      "point": "mid-upgrade (Compose)",
+      "result": "NOT RUN"
+    },
+    {
+      "note": "exactly-once held in every run; concurrent runners can deadlock (Postgres 40P01) in Payload's per-row claim/release updates",
+      "point": "claim contention (#83)",
+      "result": "MIXED"
+    },
+    {
+      "note": "operations/execution queues have no lease/reconciler; stranded job never reclaimed and poisons its concurrency key; media-family reconciler passes by contrast",
+      "point": "mid-job kill (#83)",
+      "result": "FAIL (gap proven)"
+    },
+    {
+      "note": "non-retryable outbox error lands in dead-letter with lastError",
+      "point": "dead-letter (#83/#84)",
+      "result": "PASS"
+    },
+    {
+      "note": "rotation exists on this main (corrects RC4-13's stale record); NO grace window — old-secret deliveries fail verification immediately after rotation",
+      "point": "webhook secret rotation (#84)",
+      "result": "PASS (characterized)"
+    }
+  ],
+  "gauntlet": {
+    "baseline_unmodified_tree": {
+      "format_check": "PASS",
+      "fresh_migrations": "PASS",
+      "integration": "161 files passed / 5 skipped; 943 tests passed / 15 skipped",
+      "lint": "PASS",
+      "seed": "PASS",
+      "typecheck": "PASS",
+      "unit": "410 files / 3,502 tests PASS",
+      "upgrade_migrations": "PASS (zero data loss)"
+    },
+    "final_tree": {
+      "format_check": "PASS (repo-wide, pinned Prettier)",
+      "fresh_migrations": "PASS",
+      "integration": "full run: 173 files — 167 passed / 5 skipped / 1 failed; 986 tests — 966 passed / 20 skipped / 0 failed. The one failed file (rc415-restore-replay) failed only on a missing proof fixture in the canonical-suite context; fixed with a fixture-presence skip guard and re-verified solo both ways (skips in the canonical suite; 4/4 PASS under the restore proof). New RC4-15 files contribute 28 tests (24 journey/fault + 4 restore-replay).",
+      "ledger_check": "PASS (npm run check:rc4-ledger)",
+      "lint": "PASS",
+      "production_build_smoke_browser_gate": "CI-arbitrated (local build OOMs on this rig); the PR's CI browser gate is part of this pass's evidence",
+      "restore_proof": "PASS (RC415_JOURNEY_RESTORE_PROOF: PASS, verify 4/4) — re-run end-to-end after a mid-gauntlet VM replacement wiped Postgres; PG16 reinstalled, role/DBs recreated at stock defaults, migration stages re-proven before the final integration run",
+      "seed": "PASS",
+      "typecheck": "PASS",
+      "unit": "410 files / 3,503 tests PASS (incl. +1 backup-job log-shape case; privileged-call baseline deliberately extended for the two new rc415 scratch scripts via the sanctioned --write-baseline)",
+      "upgrade_migrations": "PASS (zero data loss)"
+    },
+    "postgres": "stock defaults throughout (max_locks_per_transaction=64, max_connections=100)"
+  },
+  "journeys": [
+    {
+      "evidence": "tests/integration/rc415-cm0s-chain.integration.test.ts",
+      "id": "J1",
+      "name": "#90 CMoS chain (install→publish→audience→community→sell abandon/retry→deliver→analytics→backup)",
+      "result": "PASS"
+    },
+    {
+      "evidence": "tests/integration/rc415-composite-creator.integration.test.ts",
+      "id": "J2",
+      "name": "Creator (author→media→publish→distribute, failing channel + retry)",
+      "result": "PASS"
+    },
+    {
+      "evidence": "tests/integration/rc415-composite-community-offline.integration.test.ts (Part A)",
+      "id": "J3",
+      "name": "Community (join→post→report→moderate, route-level)",
+      "result": "PASS"
+    },
+    {
+      "evidence": "tests/integration/rc415-composite-community-offline.integration.test.ts (Part B)",
+      "id": "J4",
+      "name": "Offline (author offline→sync conflict→resolve; clean path)",
+      "result": "PASS"
+    },
+    {
+      "evidence": "tests/integration/rc415-composite-migration-hosting.integration.test.ts (Part A)",
+      "id": "J5",
+      "name": "Migration (WordPress import over real HTTP routes, incl. rollback)",
+      "result": "PASS"
+    },
+    {
+      "evidence": "tests/integration/rc415-composite-migration-hosting.integration.test.ts (Part B)",
+      "id": "J6",
+      "name": "Hosting/operations (backup job via real route, coalescing, format-reader verification)",
+      "result": "PASS"
+    },
+    {
+      "evidence": "tests/integration/rc415-identity-chain.integration.test.ts",
+      "id": "J7",
+      "name": "Identity (magic-link→Renegade ID across two instances→revoke→R2R→federation inbox)",
+      "result": "PASS (one documented deviation: R2R transport calls the function B's route delegates to, not the literal handler — stated in the file header)"
+    },
+    {
+      "evidence": "scripts/rc415-journey-restore-proof.sh + tests/integration/rc415-restore-replay.integration.test.ts",
+      "id": "J8",
+      "name": "Restore→replay (backup→DB dropped + media deleted→restore from set alone→replay, verify 4/4)",
+      "result": "PASS"
+    }
+  ],
+  "pass": "RC4-15",
+  "pilot": {
+    "blocker": "no outside operators recruited (owner's first-ten cohort is a post-1.0 motion)",
+    "prepared": "docs/rc4/evidence/RC4-15/pilot/PILOT.md",
+    "status": "NOT RUN"
+  },
+  "replay": {
+    "FAIL": 1,
+    "IN PROGRESS": 1,
+    "NOT RUN": 29,
+    "PASS": 59,
+    "detail": "replay-table.md / replay-results.json"
+  }
+}
