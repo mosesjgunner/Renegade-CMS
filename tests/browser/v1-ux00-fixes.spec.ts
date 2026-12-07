@@ -78,8 +78,10 @@ test.describe('V1-UX-00 fix regression', () => {
   test('UXF-027 document title present on the 404 page', async ({ page }) => {
     test.setTimeout(300_000)
     await page.goto('/podcasts', { waitUntil: 'domcontentloaded', timeout: 240_000 })
-    await page.waitForTimeout(500)
-    expect((await page.title()).trim().length).toBeGreaterThan(0)
+    await expect(
+      page.getByRole('heading', { name: 'This published page was not found.' }),
+    ).toBeVisible()
+    await expect(page).toHaveTitle('Page not found')
   })
 
   test('UXF-028 guided-setup exposes exactly one h1', async ({ page }) => {

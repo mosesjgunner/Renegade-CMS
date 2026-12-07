@@ -69,36 +69,39 @@ export type RunJobByIdOnceResult =
   | { ran: true; result: Awaited<ReturnType<Payload['jobs']['runByID']>> }
   | { ran: false; reason: RunJobByIdRefusal }
 
-/**
- * Guarded single-job run. The refusal checks never call `runByID` and
- * never throw: a missing row (Payload's findByID throws NotFound) and
- * every claim-state refusal resolve to `{ ran: false, reason }`.
- */
-export async function runJobByIdOnce(
-  payload: Payload,
-  id: string | number,
-): Promise<RunJobByIdOnceResult> {
-  let job: Record<string, unknown> | null
+async function readJob(payload: Payload, id: string | number) {
   try {
-    job = (await payload.findByID({
+    return (await payload.findByID({
       collection: 'payload-jobs',
       id,
       depth: 0,
       overrideAccess: true,
     })) as unknown as Record<string, unknown> | null
   } catch {
-    return { ran: false, reason: 'not-found' }
+    return null
   }
-  if (!job) return { ran: false, reason: 'not-found' }
-  if (job.processing === true) return { ran: false, reason: 'already-claimed' }
-  if (job.completedAt) return { ran: false, reason: 'already-completed' }
-  if (job.hasError === true) return { ran: false, reason: 'terminal-error' }
-  if (job.waitUntil && new Date(String(job.waitUntil)).getTime() > Date.now())
-    return { ran: false, reason: 'not-due' }
+}
 
-  const queue = typeof job.queue === 'string' && job.queue ? job.queue : 'default'
-  const result = await withExecutionLock(payload, jobsRunLockKey(queue), () =>
-    payload.jobs.runByID({ id, silent: true }),
-  )
-  return { ran: true, result }
+/**
+ * Guarded single-job run. Resolve the queue, then decide eligibility
+ * under its lock: a runner waiting for the lock must see completion
+ * by the previous holder before invoking Payload's raw runByID.
+ */
+export async function runJobByIdOnce(
+  payload: Payload,
+  id: string | number,
+): Promise<RunJobByIdOnceResult> {
+  const initial = await readJob(payload, id)
+  if (!initial) return { ran: false, reason: 'not-found' }
+  const queue = typeof initial.queue === 'string' && initial.queue ? initial.queue : 'default'
+  return withExecutionLock(payload, jobsRunLockKey(queue), async () => {
+    const job = await readJob(payload, id)
+    if (!job) return { ran: false, reason: 'not-found' }
+    if (job.processing === true) return { ran: false, reason: 'already-claimed' }
+    if (job.completedAt) return { ran: false, reason: 'already-completed' }
+    if (job.hasError === true) return { ran: false, reason: 'terminal-error' }
+    if (job.waitUntil && new Date(String(job.waitUntil)).getTime() > Date.now())
+      return { ran: false, reason: 'not-due' }
+    return { ran: true, result: await payload.jobs.runByID({ id, silent: true }) }
+  })
 }
