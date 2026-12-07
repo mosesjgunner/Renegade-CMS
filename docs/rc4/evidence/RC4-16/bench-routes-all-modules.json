@@ -1,0 +1,530 @@
+{
+  "mode": "routes",
+  "base": "http://localhost:3120",
+  "warmSamples": 10,
+  "routes": [
+    {
+      "name": "public-home",
+      "path": "/",
+      "cold": {
+        "ms": 595,
+        "status": 200,
+        "bytes": 36680
+      },
+      "warm": {
+        "timing": {
+          "n": 10,
+          "min": 331,
+          "p50": 375.8,
+          "p95": 769.8,
+          "max": 769.8,
+          "mean": 443.5
+        },
+        "statuses": [200],
+        "bytes": 36735
+      },
+      "sql": {
+        "calls": 397,
+        "rows": 243,
+        "perRequest": 36.1
+      },
+      "topQueries": [
+        {
+          "calls": 33,
+          "rows": 0,
+          "query": "select \"id\", \"site_id\", \"from_path\", \"to_path\", \"match\", \"status_code\", \"preserve_query\", \"enabled\", \"hit_count\", \"last_hit_at\", \"updated_at"
+        },
+        {
+          "calls": 33,
+          "rows": 33,
+          "query": "select \"id\", \"theme_id\", \"site_name\", \"site_description\", \"canonical_origin\", \"canonical_origins_by_site\", \"semantic_route_templates\", \"sema"
+        },
+        {
+          "calls": 33,
+          "rows": 0,
+          "query": "select \"id\", \"site_id\", \"from_path\", \"to_path\", \"match\", \"status_code\", \"preserve_query\", \"enabled\", \"hit_count\", \"last_hit_at\", \"updated_at"
+        },
+        {
+          "calls": 22,
+          "rows": 22,
+          "query": "select \"publications\".\"id\", \"publications\".\"site_id\", \"publications\".\"owner_id\", \"publications\".\"space_id\", \"publications\".\"name\", \"publicat"
+        },
+        {
+          "calls": 22,
+          "rows": 22,
+          "query": "select \"sites\".\"id\", \"sites\".\"creator_policy\", \"sites\".\"name\", \"sites\".\"slug\", \"sites\".\"description\", \"sites\".\"lifecycle\", \"sites\".\"visibili"
+        },
+        {
+          "calls": 22,
+          "rows": 0,
+          "query": "SELECT revision, active, draft, previous FROM presentation_theme_state WHERE site_id=$1"
+        }
+      ]
+    },
+    {
+      "name": "public-articles",
+      "path": "/articles",
+      "cold": {
+        "ms": 4163.6,
+        "status": 200,
+        "bytes": 36568
+      },
+      "warm": {
+        "timing": {
+          "n": 10,
+          "min": 575.6,
+          "p50": 611.4,
+          "p95": 689.9,
+          "max": 689.9,
+          "mean": 618.5
+        },
+        "statuses": [200],
+        "bytes": 36568
+      },
+      "sql": {
+        "calls": 881,
+        "rows": 661,
+        "perRequest": 80.1
+      },
+      "topQueries": [
+        {
+          "calls": 55,
+          "rows": 55,
+          "query": "select \"sites\".\"id\", \"sites\".\"creator_policy\", \"sites\".\"name\", \"sites\".\"slug\", \"sites\".\"description\", \"sites\".\"lifecycle\", \"sites\".\"visibili"
+        },
+        {
+          "calls": 55,
+          "rows": 0,
+          "query": "select \"id\", \"site_id\", \"from_path\", \"to_path\", \"match\", \"status_code\", \"preserve_query\", \"enabled\", \"hit_count\", \"last_hit_at\", \"updated_at"
+        },
+        {
+          "calls": 44,
+          "rows": 0,
+          "query": "select \"id\", \"site_id\", \"from_path\", \"to_path\", \"match\", \"status_code\", \"preserve_query\", \"enabled\", \"hit_count\", \"last_hit_at\", \"updated_at"
+        },
+        {
+          "calls": 44,
+          "rows": 44,
+          "query": "select \"publications\".\"id\", \"publications\".\"site_id\", \"publications\".\"owner_id\", \"publications\".\"space_id\", \"publications\".\"name\", \"publicat"
+        },
+        {
+          "calls": 33,
+          "rows": 33,
+          "query": "select \"id\", \"theme_id\", \"site_name\", \"site_description\", \"canonical_origin\", \"canonical_origins_by_site\", \"semantic_route_templates\", \"sema"
+        },
+        {
+          "calls": 33,
+          "rows": 33,
+          "query": "select \"id\", \"display_name\", \"email\", \"status\", \"disabled_at\", \"archived_at\", \"restricted_at\", \"suspended_at\", \"deactivated_at\", \"deletion_p"
+        }
+      ]
+    },
+    {
+      "name": "public-article",
+      "path": "/notes/demo-field-report",
+      "cold": {
+        "ms": 19122.8,
+        "status": 200,
+        "bytes": 47212
+      },
+      "warm": {
+        "timing": {
+          "n": 10,
+          "min": 1450.3,
+          "p50": 2041.2,
+          "p95": 4504.5,
+          "max": 4504.5,
+          "mean": 2116.8
+        },
+        "statuses": [200],
+        "bytes": 47297
+      },
+      "sql": {
+        "calls": 1387,
+        "rows": 1354,
+        "perRequest": 126.1
+      },
+      "topQueries": [
+        {
+          "calls": 88,
+          "rows": 88,
+          "query": "select \"id\", \"display_name\", \"email\", \"status\", \"disabled_at\", \"archived_at\", \"restricted_at\", \"suspended_at\", \"deactivated_at\", \"deletion_p"
+        },
+        {
+          "calls": 88,
+          "rows": 88,
+          "query": "select \"sites\".\"id\", \"sites\".\"creator_policy\", \"sites\".\"name\", \"sites\".\"slug\", \"sites\".\"description\", \"sites\".\"lifecycle\", \"sites\".\"visibili"
+        },
+        {
+          "calls": 77,
+          "rows": 77,
+          "query": "select \"id\", \"site_id\", \"publication_id\", \"scope\", \"name\", \"slug\", \"description\", \"sort_order\", \"seo_title\", \"seo_description\", \"seo_canonic"
+        },
+        {
+          "calls": 77,
+          "rows": 77,
+          "query": "select \"publications\".\"id\", \"publications\".\"site_id\", \"publications\".\"owner_id\", \"publications\".\"space_id\", \"publications\".\"name\", \"publicat"
+        },
+        {
+          "calls": 77,
+          "rows": 77,
+          "query": "select \"id\", \"site_id\", \"publication_id\", \"scope\", \"name\", \"slug\", \"canonical_path\", \"description\", \"sort_order\", \"seo_title\", \"seo_descript"
+        },
+        {
+          "calls": 66,
+          "rows": 132,
+          "query": "select \"id\", \"site_id\", \"publication_id\", \"scope\", \"section_id\", \"parent_id\", \"name\", \"slug\", \"canonical_path\", \"description\", \"sort_order\","
+        }
+      ]
+    },
+    {
+      "name": "public-events",
+      "path": "/events",
+      "cold": {
+        "ms": 16457.4,
+        "status": 200,
+        "bytes": 24796
+      },
+      "warm": {
+        "timing": {
+          "n": 10,
+          "min": 219.1,
+          "p50": 257.5,
+          "p95": 652.1,
+          "max": 652.1,
+          "mean": 333.9
+        },
+        "statuses": [200],
+        "bytes": 24906
+      },
+      "sql": {
+        "calls": 243,
+        "rows": 177,
+        "perRequest": 22.1
+      },
+      "topQueries": [
+        {
+          "calls": 33,
+          "rows": 33,
+          "query": "select \"id\", \"theme_id\", \"site_name\", \"site_description\", \"canonical_origin\", \"canonical_origins_by_site\", \"semantic_route_templates\", \"sema"
+        },
+        {
+          "calls": 22,
+          "rows": 0,
+          "query": "SELECT revision, active, draft, previous FROM presentation_theme_state WHERE site_id=$1"
+        },
+        {
+          "calls": 22,
+          "rows": 22,
+          "query": "select \"sites\".\"id\", \"sites\".\"creator_policy\", \"sites\".\"name\", \"sites\".\"slug\", \"sites\".\"description\", \"sites\".\"lifecycle\", \"sites\".\"visibili"
+        },
+        {
+          "calls": 22,
+          "rows": 22,
+          "query": "select count(*) from \"sites\" where \"sites\".\"lifecycle\" = $1"
+        },
+        {
+          "calls": 11,
+          "rows": 0,
+          "query": "select \"events\".\"id\", \"events\".\"site_id\", \"events\".\"publication_id\", \"events\".\"space_id\", \"events\".\"owner_id\", \"events\".\"required_entitlemen"
+        },
+        {
+          "calls": 11,
+          "rows": 0,
+          "query": "select \"id\", \"published_presentation\", \"site_id\", \"publication_id\", \"space_id\", \"name\", \"path\", \"theme_id\", \"surface\", \"slot\", \"template_id\""
+        }
+      ]
+    },
+    {
+      "name": "public-store",
+      "path": "/store",
+      "cold": {
+        "ms": 1290.7,
+        "status": 200,
+        "bytes": 26338
+      },
+      "warm": {
+        "timing": {
+          "n": 10,
+          "min": 233.1,
+          "p50": 255.1,
+          "p95": 305.8,
+          "max": 305.8,
+          "mean": 255.3
+        },
+        "statuses": [200],
+        "bytes": 26338
+      },
+      "sql": {
+        "calls": 320,
+        "rows": 210,
+        "perRequest": 29.1
+      },
+      "topQueries": [
+        {
+          "calls": 33,
+          "rows": 33,
+          "query": "select \"id\", \"theme_id\", \"site_name\", \"site_description\", \"canonical_origin\", \"canonical_origins_by_site\", \"semantic_route_templates\", \"sema"
+        },
+        {
+          "calls": 22,
+          "rows": 0,
+          "query": "SELECT revision, active, draft, previous FROM presentation_theme_state WHERE site_id=$1"
+        },
+        {
+          "calls": 22,
+          "rows": 22,
+          "query": "select \"sites\".\"id\", \"sites\".\"creator_policy\", \"sites\".\"name\", \"sites\".\"slug\", \"sites\".\"description\", \"sites\".\"lifecycle\", \"sites\".\"visibili"
+        },
+        {
+          "calls": 22,
+          "rows": 22,
+          "query": "select count(*) from \"products\" where (\"products\".\"state\" = $1 and \"products\".\"site_id\" = $2)"
+        },
+        {
+          "calls": 22,
+          "rows": 0,
+          "query": "select \"products\".\"id\", \"products\".\"site_id\", \"products\".\"publication_id\", \"products\".\"space_id\", \"products\".\"owner_id\", \"products\".\"merchan"
+        },
+        {
+          "calls": 22,
+          "rows": 22,
+          "query": "select count(*) from \"sites\" where \"sites\".\"lifecycle\" = $1"
+        }
+      ]
+    },
+    {
+      "name": "admin-shell",
+      "path": "/admin",
+      "cold": {
+        "ms": 42316.2,
+        "status": 200,
+        "bytes": 63261
+      },
+      "warm": {
+        "timing": {
+          "n": 10,
+          "min": 1518.9,
+          "p50": 1774.3,
+          "p95": 2404.9,
+          "max": 2404.9,
+          "mean": 1825.5
+        },
+        "statuses": [200],
+        "bytes": 63139
+      },
+      "sql": {
+        "calls": 34,
+        "rows": 34,
+        "perRequest": 3.1
+      },
+      "topQueries": [
+        {
+          "calls": 11,
+          "rows": 11,
+          "query": "select \"sites\".\"id\", \"sites\".\"creator_policy\", \"sites\".\"name\", \"sites\".\"slug\", \"sites\".\"description\", \"sites\".\"lifecycle\", \"sites\".\"visibili"
+        },
+        {
+          "calls": 11,
+          "rows": 11,
+          "query": "select \"id\", \"theme_id\", \"site_name\", \"site_description\", \"canonical_origin\", \"canonical_origins_by_site\", \"semantic_route_templates\", \"sema"
+        },
+        {
+          "calls": 11,
+          "rows": 11,
+          "query": "select count(*) from \"sites\" where \"sites\".\"lifecycle\" = $1"
+        },
+        {
+          "calls": 1,
+          "rows": 1,
+          "query": "SELECT pg_stat_statements_reset()"
+        },
+        {
+          "calls": 1,
+          "rows": 1,
+          "query": "SELECT COALESCE(SUM(calls),$1) || $2 || COALESCE(SUM(rows),$3) FROM pg_stat_statements"
+        }
+      ]
+    },
+    {
+      "name": "admin-api-schedule-health",
+      "path": "/api/admin/schedule-health",
+      "cold": {
+        "ms": 11763.2,
+        "status": 200,
+        "bytes": 235
+      },
+      "warm": {
+        "timing": {
+          "n": 10,
+          "min": 145.5,
+          "p50": 208.6,
+          "p95": 253.4,
+          "max": 253.4,
+          "mean": 198.7
+        },
+        "statuses": [200],
+        "bytes": 235
+      },
+      "sql": {
+        "calls": 1354,
+        "rows": 1167,
+        "perRequest": 123.1
+      },
+      "topQueries": [
+        {
+          "calls": 209,
+          "rows": 209,
+          "query": "select count(*) from \"sites\" where \"sites\".\"lifecycle\" = $1"
+        },
+        {
+          "calls": 209,
+          "rows": 209,
+          "query": "select \"id\", \"site_id\", \"member_id\", \"role\", \"granted_by_user_id\", \"creator_capabilities\", \"creator_quota_override\", \"updated_at\", \"created_"
+        },
+        {
+          "calls": 209,
+          "rows": 209,
+          "query": "select \"sites\".\"id\", \"sites\".\"creator_policy\", \"sites\".\"name\", \"sites\".\"slug\", \"sites\".\"description\", \"sites\".\"lifecycle\", \"sites\".\"visibili"
+        },
+        {
+          "calls": 209,
+          "rows": 209,
+          "query": "select \"id\", \"theme_id\", \"site_name\", \"site_description\", \"canonical_origin\", \"canonical_origins_by_site\", \"semantic_route_templates\", \"sema"
+        },
+        {
+          "calls": 209,
+          "rows": 209,
+          "query": "select \"sites\".\"id\", \"sites\".\"creator_policy\", \"sites\".\"name\", \"sites\".\"slug\", \"sites\".\"description\", \"sites\".\"lifecycle\", \"sites\".\"visibili"
+        },
+        {
+          "calls": 55,
+          "rows": 55,
+          "query": "select \"id\", \"site_id\", \"member_id\", \"role\", \"granted_by_user_id\", \"creator_capabilities\", \"creator_quota_override\", \"updated_at\", \"created_"
+        }
+      ]
+    },
+    {
+      "name": "rest-content-read",
+      "path": "/api/content/07e06614-bbae-4415-944b-78cda0a066b9?depth=2",
+      "cold": {
+        "ms": 7797.4,
+        "status": 200,
+        "bytes": 18971
+      },
+      "warm": {
+        "timing": {
+          "n": 10,
+          "min": 79.1,
+          "p50": 132.9,
+          "p95": 266.7,
+          "max": 266.7,
+          "mean": 139.7
+        },
+        "statuses": [200],
+        "bytes": 18971
+      },
+      "sql": {
+        "calls": 441,
+        "rows": 463,
+        "perRequest": 40.1
+      },
+      "topQueries": [
+        {
+          "calls": 110,
+          "rows": 110,
+          "query": "select \"id\", \"site_id\", \"member_id\", \"role\", \"granted_by_user_id\", \"creator_capabilities\", \"creator_quota_override\", \"updated_at\", \"created_"
+        },
+        {
+          "calls": 110,
+          "rows": 110,
+          "query": "select \"sites\".\"id\", \"sites\".\"creator_policy\", \"sites\".\"name\", \"sites\".\"slug\", \"sites\".\"description\", \"sites\".\"lifecycle\", \"sites\".\"visibili"
+        },
+        {
+          "calls": 22,
+          "rows": 22,
+          "query": "select \"publications\".\"id\", \"publications\".\"site_id\", \"publications\".\"owner_id\", \"publications\".\"space_id\", \"publications\".\"name\", \"publicat"
+        },
+        {
+          "calls": 22,
+          "rows": 22,
+          "query": "select \"id\", \"display_name\", \"email\", \"status\", \"disabled_at\", \"archived_at\", \"restricted_at\", \"suspended_at\", \"deactivated_at\", \"deletion_p"
+        },
+        {
+          "calls": 22,
+          "rows": 22,
+          "query": "select \"sites\".\"id\", \"sites\".\"creator_policy\", \"sites\".\"name\", \"sites\".\"slug\", \"sites\".\"description\", \"sites\".\"lifecycle\", \"sites\".\"visibili"
+        },
+        {
+          "calls": 22,
+          "rows": 22,
+          "query": "select \"id\", \"site_id\", \"member_id\", \"role\", \"granted_by_user_id\", \"creator_capabilities\", \"creator_quota_override\", \"updated_at\", \"created_"
+        }
+      ]
+    },
+    {
+      "name": "rest-social-queue-list",
+      "path": "/api/social-queue-items?limit=5&depth=0",
+      "cold": {
+        "ms": 59.5,
+        "status": 200,
+        "bytes": 149
+      },
+      "warm": {
+        "timing": {
+          "n": 10,
+          "min": 23.3,
+          "p50": 63.7,
+          "p95": 1114.6,
+          "max": 1114.6,
+          "mean": 158.4
+        },
+        "statuses": [200],
+        "bytes": 149
+      },
+      "sql": {
+        "calls": 56,
+        "rows": 45,
+        "perRequest": 5.1
+      },
+      "topQueries": [
+        {
+          "calls": 11,
+          "rows": 11,
+          "query": "SELECT id FROM admin_sessions WHERE id = $1 AND user_id = $2"
+        },
+        {
+          "calls": null,
+          "rows": null,
+          "query": ""
+        },
+        {
+          "calls": 11,
+          "rows": 11,
+          "query": "select \"id\", \"site_id\", \"member_id\", \"role\", \"granted_by_user_id\", \"creator_capabilities\", \"creator_quota_override\", \"updated_at\", \"created_"
+        },
+        {
+          "calls": 11,
+          "rows": 11,
+          "query": "select \"sites\".\"id\", \"sites\".\"creator_policy\", \"sites\".\"name\", \"sites\".\"slug\", \"sites\".\"description\", \"sites\".\"lifecycle\", \"sites\".\"visibili"
+        },
+        {
+          "calls": 11,
+          "rows": 0,
+          "query": "select distinct \"social_queue_items\".\"id\", \"social_queue_items\".\"created_at\", \"social_queue_items\".\"created_at\" from \"social_queue_items\" le"
+        },
+        {
+          "calls": 11,
+          "rows": 11,
+          "query": "select \"id\", \"email\", \"role\", \"member_id\", \"is_global_owner\", \"updated_at\", \"created_at\" from \"users\" \"users\" where \"users\".\"id\" = $1 order "
+        },
+        {
+          "calls": 1,
+          "rows": 1,
+          "query": "SELECT COALESCE(SUM(calls),$1) || $2 || COALESCE(SUM(rows),$3) FROM pg_stat_statements"
+        }
+      ]
+    }
+  ],
+  "measuredAt": "2026-12-06T23:31:35.498Z"
+}

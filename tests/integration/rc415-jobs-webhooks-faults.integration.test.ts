@@ -26,32 +26,44 @@ import {
   verifyWebhookDeliverySignature,
 } from '../../src/modules/integrations/webhooks'
 import { recoverStaleMediaVariantJobs } from '../../src/modules/media/tasks'
-import { OPERATIONS_QUEUE } from '../../src/modules/operations/tasks'
+import { runJobByIdOnce, runQueueOnce } from '../../src/modules/operations/job-runner'
+import { OPERATIONS_QUEUE, recoverStaleOperationsJobs } from '../../src/modules/operations/tasks'
 import { createPasskeySession } from '../../src/modules/operations/passkey-auth'
 import { POST as adminIntegrationsPOST } from '../../src/app/(frontend)/api/admin/integrations/route'
 
 /**
- * RC4-15 fault-injection legs for #83 (jobs) / #84 (webhooks).
+ * RC4-15 fault-injection legs for #83 (jobs) / #84 (webhooks),
+ * extended by RC4-16, which fixes the two defects RC4-15 proved.
  *
  * Positive proofs:
  *  (a) Exactly-once execution under concurrent claimants — two
- *      concurrent in-process runners, and two concurrent OS processes
- *      (tests/helpers/rc415-claim-process.ts, adapted from the
- *      job-restart-process tsx-spawn pattern; test code only) race
- *      the same queued operations-heartbeat jobs; after a sequential
+ *      concurrent in-process runners race the same queued
+ *      operations-heartbeat jobs through runQueueOnce
+ *      (src/modules/operations/job-runner.ts), which serializes queue
+ *      drains behind the per-queue advisory lock; after a sequential
  *      drain (the production worker's polling shape), every job has
- *      completed exactly once: no duplicates, none lost. NOTE,
- *      executed and recorded in RC4-15's RESULT: the concurrent
- *      runners themselves can DEADLOCK in Postgres (40P01) inside
- *      Payload's per-row claim/release updates — one runner's run
- *      aborts and rolls back cleanly. Exactly-once survives; two
- *      worker processes on one install are nevertheless unsafe, and
- *      nothing in the worker enforces a singleton. The runs below
- *      therefore tolerate and log runner errors instead of asserting
- *      their absence — asserting it would be asserting a falsehood.
+ *      completed exactly once: no duplicates, none lost. RC4-15
+ *      recorded that the RAW concurrent runners can DEADLOCK in
+ *      Postgres (40P01) inside Payload's per-row claim/release
+ *      updates; after RC4-16 both runners must FULFILL — any deadlock
+ *      rejection fails the leg. The whole leg repeats 3× with fresh
+ *      batches.
+ *  (a2) The same contention across two concurrent OS processes
+ *      (tests/helpers/rc415-claim-process.ts, adapted from the
+ *      job-restart-process tsx-spawn pattern; test code only): BOTH
+ *      children must print CLAIM_RUN_DONE — a CLAIM_RUN_ERROR from
+ *      either fails the leg — and exactly-once holds after the drain.
  *  (b) Media-variant stale-claim recovery: a killed worker's claimed
  *      job is reset with a consumed attempt + backoff, and past the
  *      4-attempt budget it terminates with StaleClaimRecoveryExhausted.
+ *  (c) Operations stale-claim recovery (the RC4-16 fix for RC4-15's
+ *      'KNOWN GAP'): an operations job stranded by a mid-job kill IS
+ *      reclaimed by recoverStaleOperationsJobs, composed into the
+ *      drain exactly as the production worker composes it (the
+ *      reconciler as runQueueOnce's beforeRun hook), and its
+ *      concurrency key is un-poisoned — the live heartbeat behind the
+ *      corpse's key completes too. A corpse already at the recovery
+ *      budget terminates with StaleClaimRecoveryExhausted instead.
  *  (d) Execution outbox: a non-retryable ExecutionError lands the
  *      event in the literal 'dead-letter' state with lastError kept.
  *  (e) Webhook secret rotation (first test of the feature): the real
@@ -60,15 +72,11 @@ import { POST as adminIntegrationsPOST } from '../../src/app/(frontend)/api/admi
  *      deliveries resolve the CURRENT secretRef at delivery time, so a
  *      delivery enqueued before rotation verifies under the NEW secret
  *      after rotation — there is no grace window for the old secret.
- *
- * Characterization (NOT a proof):
- *  (c) 'KNOWN GAP (for RC4-16)' — an operations job stranded by a
- *      mid-job kill is never reclaimed. Payload core has no
- *      lease/heartbeat/expiry and no stale-claim reconciler exists for
- *      the operations/execution queues (reconcilers exist only
- *      per-family: media variants, video, captions, commerce). The
- *      assertion in (c) encodes the CURRENT DEFECTIVE behavior as
- *      evidence for RC4-16; it is not a pass claim for the leg.
+ *  (f) The runByID guard (runJobByIdOnce): raw payload.jobs.runByID
+ *      bypasses every claim check and will re-execute claimed,
+ *      completed and terminal jobs; the guarded entry point refuses a
+ *      claimed job untouched, runs an unclaimed due job exactly once,
+ *      and refuses the same job again once completed.
  */
 
 const runProcess = promisify(execFile)
@@ -243,48 +251,60 @@ afterAll(async () => {
 
 describe('RC4-15 fault injection: jobs (#83)', () => {
   it('(a) exactly-once under contention: two concurrent in-process runners, then a sequential drain', async () => {
-    const ids = await queueHeartbeats(6)
-    // The run is scoped to THIS test's jobs (where id-in): the shared
-    // acceptance database carries other suites' pending operations
-    // jobs, and an unscoped queue run drains all of them (the
-    // production worker does exactly that, continuously, by design —
-    // it is not what this leg measures).
-    // The heartbeat task's concurrency key is a constant
-    // ('operations.heartbeat'), so at most one heartbeat executes per
-    // run — the drain cycles below are the production polling shape.
-    // Concurrent runners may deadlock (40P01, see header): errors are
-    // recorded as evidence, not asserted away.
-    const runScoped = () =>
-      payload.jobs.run({ queue: OPERATIONS_QUEUE, limit: 10, where: { id: { in: ids } } })
-    const settled = await Promise.allSettled([runScoped(), runScoped()])
-    for (const outcome of settled) {
-      if (outcome.status === 'rejected') {
-        const message = String((outcome.reason as Error)?.message ?? outcome.reason)
-        console.log(`RC415 contention runner outcome: rejected: ${message.slice(0, 200)}`)
+    // The whole leg repeats 3× with fresh batches: the RC4-15 deadlock
+    // was probabilistic, so one clean round is not the proof.
+    for (let round = 0; round < 3; round++) {
+      const ids = await queueHeartbeats(6)
+      // The run is scoped to THIS test's jobs (where id-in): the shared
+      // acceptance database carries other suites' pending operations
+      // jobs, and an unscoped queue run drains all of them (the
+      // production worker does exactly that, continuously, by design —
+      // it is not what this leg measures).
+      // The heartbeat task's concurrency key is a constant
+      // ('operations.heartbeat'), so at most one heartbeat executes per
+      // run — the drain cycles below are the production polling shape.
+      // Both runners go through runQueueOnce: the per-queue advisory
+      // lock serializes them, so BOTH must fulfill — any rejection
+      // (e.g. a 40P01 deadlock, the RC4-15 defect) fails the leg.
+      const runScoped = () =>
+        runQueueOnce(payload, {
+          queue: OPERATIONS_QUEUE,
+          limit: 10,
+          where: { id: { in: ids } },
+        })
+      const settled = await Promise.allSettled([runScoped(), runScoped()])
+      for (const outcome of settled) {
+        expect(
+          outcome.status,
+          outcome.status === 'rejected'
+            ? `round ${round} runner rejected: ${String((outcome.reason as Error)?.message ?? outcome.reason).slice(0, 300)}`
+            : `round ${round} runner fulfilled`,
+        ).toBe('fulfilled')
       }
+      // Sequential drain, mirroring the worker's polling cycles.
+      for (let cycle = 0; cycle < 8; cycle++) {
+        const rows = await Promise.all(ids.map((id) => jobRow(id)))
+        if (rows.every((row) => row.completedAt)) break
+        await runQueueOnce(payload, {
+          queue: OPERATIONS_QUEUE,
+          limit: 10,
+          sequential: true,
+          where: { id: { in: ids } },
+        })
+      }
+      await expectExactlyOnce(ids)
     }
-    // Sequential drain, mirroring the worker's polling cycles.
-    for (let cycle = 0; cycle < 8; cycle++) {
-      const rows = await Promise.all(ids.map((id) => jobRow(id)))
-      if (rows.every((row) => row.completedAt)) break
-      await payload.jobs.run({
-        queue: OPERATIONS_QUEUE,
-        limit: 10,
-        sequential: true,
-        where: { id: { in: ids } },
-      })
-    }
-    await expectExactlyOnce(ids)
-  }, 120_000)
+  }, 300_000)
 
   it('(a2) exactly-once under contention: two concurrent OS processes, then a sequential drain', async () => {
     const ids = await queueHeartbeats(6)
     const tsxCLI = path.resolve('node_modules/tsx/dist/cli.mjs')
     const helper = path.resolve('tests/helpers/rc415-claim-process.ts')
     const childOptions = { encoding: 'utf8' as const, env: process.env, timeout: 300_000 }
-    // The helper exits 0 on both success and a recorded claim error
-    // (e.g. a 40P01 deadlock — see the file header): the outcome lines
-    // are evidence; the invariant asserted here is exactly-once.
+    // The helper drains through runQueueOnce, so the per-queue advisory
+    // lock serializes the two processes: BOTH must report
+    // CLAIM_RUN_DONE. A CLAIM_RUN_ERROR from either (the RC4-15
+    // deadlock outcome) fails the leg.
     const [first, second] = await Promise.all([
       runProcess(process.execPath, [tsxCLI, helper, ids.join(',')], childOptions),
       runProcess(process.execPath, [tsxCLI, helper, ids.join(',')], childOptions),
@@ -292,12 +312,14 @@ describe('RC4-15 fault injection: jobs (#83)', () => {
     console.log(
       `RC415 cross-process claimant outcomes: [${first.stdout.trim().split('\n').pop()}] [${second.stdout.trim().split('\n').pop()}]`,
     )
-    expect(first.stdout).toMatch(/CLAIM_RUN_(DONE|ERROR)/)
-    expect(second.stdout).toMatch(/CLAIM_RUN_(DONE|ERROR)/)
+    expect(first.stdout).toContain('CLAIM_RUN_DONE')
+    expect(first.stdout).not.toContain('CLAIM_RUN_ERROR')
+    expect(second.stdout).toContain('CLAIM_RUN_DONE')
+    expect(second.stdout).not.toContain('CLAIM_RUN_ERROR')
     for (let cycle = 0; cycle < 8; cycle++) {
       const rows = await Promise.all(ids.map((id) => jobRow(id)))
       if (rows.every((row) => row.completedAt)) break
-      await payload.jobs.run({
+      await runQueueOnce(payload, {
         queue: OPERATIONS_QUEUE,
         limit: 10,
         sequential: true,
@@ -359,7 +381,7 @@ describe('RC4-15 fault injection: jobs (#83)', () => {
     expect((terminal.error as any)?.name).toBe('StaleClaimRecoveryExhausted')
   }, 120_000)
 
-  it('KNOWN GAP (for RC4-16): operations job stranded by a mid-job kill is never reclaimed', async () => {
+  it('(c) operations job stranded by a mid-job kill is reclaimed, and its concurrency key is un-poisoned', async () => {
     // Corpse: an operations-heartbeat job claimed (processing:true) by
     // a worker that was then killed mid-job; updatedAt is an hour old.
     const queued = await payload.jobs.queue({
@@ -379,15 +401,10 @@ describe('RC4-15 fault injection: jobs (#83)', () => {
 
     // Witnesses alongside the corpse:
     // - one LIVE heartbeat job (same task, same constant concurrency
-    //   key 'operations.heartbeat');
+    //   key 'operations.heartbeat') — under RC4-15's defective behavior
+    //   the corpse poisoned this key and the live job could never run;
     // - one execution-outbox-handle job (per-event concurrency key)
     //   for a real recorded event with a succeeding handler.
-    // The cycles below must complete the witness — proof the claim
-    // step genuinely ran on this queue — while the corpse stays
-    // claimed forever. Executed finding (stronger than the original
-    // sketch): the live heartbeat ALSO never runs, because the
-    // claim's concurrency-key exclusion treats the corpse's key as
-    // "already running" — the corpse poisons its whole key.
     const liveIds = await queueHeartbeats(1)
     const witnessType = `rc415.witness${RUN.replace(/-/g, '')}` as const
     registerExecutionHandler(witnessType, async () => undefined)
@@ -410,41 +427,72 @@ describe('RC4-15 fault injection: jobs (#83)', () => {
     const witnessJobId = String(witnessJob.id)
     createdJobIds.push(witnessJobId)
 
-    // One default-profile worker cycle for the operations queue,
-    // replicated from src/scripts/run-jobs-worker.ts: handleSchedules,
-    // then jobs.run restricted to registered tasks/workflows. The
-    // default profile calls NO stale-claim reconciler for this queue
-    // (its reconcilers are media/commerce/caption/email/social only).
-    // The run's where is additionally id-scoped to this test's jobs:
-    // the shared acceptance database carries other suites' pending
+    // The production composition, replicated from
+    // src/scripts/run-jobs-worker.ts's default profile: the drain goes
+    // through runQueueOnce with recoverStaleOperationsJobs as its
+    // beforeRun hook, restricted to registered tasks/workflows. The
+    // run's where is additionally id-scoped to this test's jobs: the
+    // shared acceptance database carries other suites' pending
     // operations jobs, which the production worker would drain by
-    // design; the leg measures the claim step's treatment of the
-    // corpse, not a full drain.
+    // design; the leg measures the reconciler + claim step's treatment
+    // of the corpse, not a full drain. (The reconciler itself is NOT
+    // id-scoped — exactly as in production.)
     const registeredTasks = (payload.config.jobs.tasks ?? []).map(({ slug }) => slug)
     const registeredWorkflows = (payload.config.jobs.workflows ?? []).map(({ slug }) => slug)
     const registrations: any[] = []
     if (registeredTasks.length) registrations.push({ taskSlug: { in: registeredTasks } })
     if (registeredWorkflows.length)
       registrations.push({ workflowSlug: { in: registeredWorkflows } })
-    // The worker polls: cycles repeat. Three full cycles give the
-    // claim step every chance to reclaim or route around the corpse.
-    for (let cycle = 0; cycle < 3; cycle++) {
-      await payload.jobs.handleSchedules({ queue: OPERATIONS_QUEUE })
-      await payload.jobs.run({
+    const scopedIds = [corpseId, witnessJobId, ...liveIds]
+    let firstSweepRecovered: number | undefined
+    const drainOnce = () =>
+      runQueueOnce(payload, {
         queue: OPERATIONS_QUEUE,
         limit: 10,
         sequential: true,
         where: {
           and: [
             registrations.length ? { or: registrations } : { id: { exists: false } },
-            { id: { in: [corpseId, witnessJobId, ...liveIds] } },
+            { id: { in: scopedIds } },
           ],
+        } as never,
+        beforeRun: async () => {
+          const recovered = await recoverStaleOperationsJobs(payload as never, 60_000)
+          if (firstSweepRecovered === undefined) firstSweepRecovered = recovered
         },
       })
+    // The worker polls: cycles repeat. The reset corpse carries a ~1s
+    // waitUntil backoff (2^0), so cycles poll with a short sleep until
+    // it becomes due and runs — waitUntil is never edited directly.
+    for (let cycle = 0; cycle < 8; cycle++) {
+      await drainOnce()
+      const rows = await Promise.all(scopedIds.map((id) => jobRow(id)))
+      if (rows.every((row) => row.completedAt)) break
+      await new Promise((resolve) => setTimeout(resolve, 400))
     }
 
-    // The cycles genuinely ran: the witness job completed and its
-    // event was processed.
+    // The first reconciler sweep reclaimed at least the corpse.
+    expect(firstSweepRecovered).toBeGreaterThanOrEqual(1)
+
+    // The corpse was reclaimed and then ran to completion: one
+    // recovery attempt consumed (totalTried 1) plus one successful
+    // run (totalTried 2), with exactly one succeeded log entry.
+    const corpse = await jobRow(corpseId)
+    expect(corpse.processing).toBe(false)
+    expect(corpse.completedAt).toBeTruthy()
+    expect(corpse.hasError).toBe(false)
+    expect(Number(corpse.totalTried ?? 0)).toBe(2)
+    const corpseSucceeded = (corpse.log ?? []).filter((entry: any) => entry.state === 'succeeded')
+    expect(corpseSucceeded).toHaveLength(1)
+
+    // The key is un-poisoned: the LIVE heartbeat behind the corpse's
+    // concurrency key completed too, on its first try.
+    const live = await jobRow(liveIds[0])
+    expect(live.completedAt).toBeTruthy()
+    expect(live.hasError).toBe(false)
+    expect(Number(live.totalTried ?? 0)).toBe(1)
+
+    // The witness is unchanged: it completed and its event processed.
     const witness = await jobRow(witnessJobId)
     expect(witness.completedAt).toBeTruthy()
     expect(witness.hasError).toBe(false)
@@ -456,21 +504,90 @@ describe('RC4-15 fault injection: jobs (#83)', () => {
     } as never)) as any
     expect(witnessEvent.state).toBe('processed')
 
-    // The key-poisoning consequence: the LIVE heartbeat never ran
-    // either — the corpse's claimed concurrency key excludes it from
-    // every claim, indefinitely.
-    const live = await jobRow(liveIds[0])
-    expect(live.completedAt).toBeFalsy()
-    expect(live.processing).toBe(false)
-    expect(Number(live.totalTried ?? 0)).toBe(0)
+    // Terminal sub-case: a second corpse already at the 4-attempt
+    // recovery budget is terminated by a single reconciler call
+    // instead of being reset forever — and a fresh live heartbeat
+    // behind the same key still completes in the drain.
+    const doomed = await payload.jobs.queue({
+      task: 'operations-heartbeat',
+      input: {},
+      queue: OPERATIONS_QUEUE,
+    })
+    const doomedId = String(doomed.id)
+    createdJobIds.push(doomedId)
+    await payload.update({
+      collection: 'payload-jobs',
+      id: doomedId,
+      data: { processing: true, totalTried: 4 } as never,
+      overrideAccess: true,
+    })
+    await ageJobRow(doomedId)
 
-    // The gap, asserted as-is: the corpse is still claimed, never
-    // completed, never retried — stranded forever.
-    const corpse = await jobRow(corpseId)
-    expect(corpse.processing).toBe(true)
-    expect(corpse.completedAt).toBeFalsy()
-    expect(Number(corpse.totalTried ?? 0)).toBe(0)
-    expect(corpse.hasError).toBe(false)
+    const terminalSweep = await recoverStaleOperationsJobs(payload as never, 60_000)
+    expect(terminalSweep).toBeGreaterThanOrEqual(1)
+    const terminal = await jobRow(doomedId)
+    expect(terminal.processing).toBe(false)
+    expect(terminal.hasError).toBe(true)
+    expect((terminal.error as any)?.name).toBe('StaleClaimRecoveryExhausted')
+
+    const afterTerminalIds = await queueHeartbeats(1)
+    for (let cycle = 0; cycle < 8; cycle++) {
+      await runQueueOnce(payload, {
+        queue: OPERATIONS_QUEUE,
+        limit: 10,
+        sequential: true,
+        where: { id: { in: afterTerminalIds } },
+      })
+      const row = await jobRow(afterTerminalIds[0])
+      if (row.completedAt) break
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    }
+    const afterTerminal = await jobRow(afterTerminalIds[0])
+    expect(afterTerminal.completedAt).toBeTruthy()
+    expect(afterTerminal.hasError).toBe(false)
+    expect(Number(afterTerminal.totalTried ?? 0)).toBe(1)
+  }, 180_000)
+
+  it('(f) runByID guard: a claimed job is refused untouched, an unclaimed job runs once, a completed job is refused', async () => {
+    const ids = await queueHeartbeats(1)
+    const jobId = ids[0]
+
+    // Claimed (processing:true, fresh claim): the guard must refuse
+    // WITHOUT calling runByID — the row stays exactly as claimed.
+    await payload.update({
+      collection: 'payload-jobs',
+      id: jobId,
+      data: { processing: true } as never,
+      overrideAccess: true,
+    })
+    const refused = await runJobByIdOnce(payload, jobId)
+    expect(refused).toEqual({ ran: false, reason: 'already-claimed' })
+    const claimed = await jobRow(jobId)
+    expect(claimed.processing).toBe(true)
+    expect(Number(claimed.totalTried ?? 0)).toBe(0)
+    expect(claimed.completedAt).toBeFalsy()
+    expect(claimed.log ?? []).toHaveLength(0)
+
+    // Released: the same job now runs through the guard, once.
+    await payload.update({
+      collection: 'payload-jobs',
+      id: jobId,
+      data: { processing: false } as never,
+      overrideAccess: true,
+    })
+    const ran = await runJobByIdOnce(payload, jobId)
+    expect(ran.ran).toBe(true)
+    const completed = await jobRow(jobId)
+    expect(completed.completedAt).toBeTruthy()
+    expect(completed.hasError).toBe(false)
+    expect(Number(completed.totalTried ?? 0)).toBe(1)
+
+    // Completed: a second guarded call refuses instead of re-executing
+    // (raw runByID would have run it again).
+    const refusedAgain = await runJobByIdOnce(payload, jobId)
+    expect(refusedAgain).toEqual({ ran: false, reason: 'already-completed' })
+    const stillCompleted = await jobRow(jobId)
+    expect(Number(stillCompleted.totalTried ?? 0)).toBe(1)
   }, 120_000)
 
   it('(d) execution outbox: a non-retryable handler error lands the event in dead-letter with lastError', async () => {

@@ -20,7 +20,7 @@
     },
     {
       "area": 27,
-      "evidence": "tests/unit/dist-06-distribution.test.ts (queue lifecycle, retries, dedupe, reconciliation, approval gates); tests/integration/audience-dispatch-concurrency.integration.test.ts; tests/unit/rc3-16-social-outcome.test.ts (RC4-07: in-memory queue unknown branch now persists the adapter remoteId for reconciliation); evergreen recurrence in social tasks (idempotency-keyed next occurrence, variant approval hash)",
+      "evidence": "tests/unit/dist-07-queue-worker.test.ts (queue lifecycle, retries, dedupe, reconciliation, approval gates); tests/integration/audience-dispatch-concurrency.integration.test.ts; tests/unit/rc3-16-social-outcome.test.ts (RC4-07: in-memory queue unknown branch now persists the adapter remoteId for reconciliation); evergreen recurrence in social tasks (idempotency-keyed next occurrence, variant approval hash)",
       "journey": "passed",
       "name": "Social queue & evergreen publishing",
       "productChange": true,

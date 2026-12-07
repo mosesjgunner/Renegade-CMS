@@ -255,6 +255,118 @@ export const operationalBackupTask: TaskConfig<OperationalBackupTask> = {
   },
 }
 
+/**
+ * RC4-16 (area #83): recover operations-queue jobs whose worker died
+ * after claiming them. Payload's runner only claims rows with
+ * processing=false and has no stale-claim timeout, so a worker killed
+ * mid-run leaves the job claimed forever — and because Payload builds
+ * its claim-time concurrency exclusion set from processing=true rows,
+ * the stranded row permanently poisons its concurrencyKey: no later
+ * job with the same key can ever run (RC4-15 leg (c) proved this for
+ * the operations heartbeat). Media variants and commerce already reset
+ * stale claims for their own families; this is the operations-queue
+ * reconciler, run by the jobs worker before every operations drain
+ * (see runQueueOnce's beforeRun hook in the worker).
+ *
+ * `updatedAt` is a claim-age proxy, not a heartbeat: Payload does not
+ * touch the row while a handler runs, so a job whose handler
+ * legitimately runs longer than the stale threshold would look exactly
+ * like a corpse. Any future operations-queue task with handler runtime
+ * above the threshold needs a threshold entry here (as
+ * operations-backup has, at 6h) or its own queue.
+ *
+ * The recovery budget is a uniform 4 attempts across operations tasks:
+ * unlike media (whose tasks all declare retries attempts: 4), the
+ * heartbeat and backup tasks declare retries: 0, so mirroring each
+ * task's own retry config would give exactly the tasks with the
+ * longest-lived side effects no recovery budget at all. Each reset
+ * consumes one attempt with exponential backoff as waitUntil; a job
+ * that exhausts the budget is marked hasError — terminal in Payload's
+ * claim query — instead of looping forever.
+ */
+const STALE_CLAIM_RECOVERY_MAX_ATTEMPTS = 4
+const OPERATIONS_BACKUP_STALE_MS = 6 * 60 * 60_000
+
+export async function recoverStaleOperationsJobs(
+  payload: {
+    find: (...args: never[]) => Promise<{ docs: Record<string, unknown>[] }>
+    update: (...args: never[]) => Promise<unknown>
+    collections?: Record<string, unknown>
+  },
+  staleMs = 15 * 60_000,
+): Promise<number> {
+  if (!payload.collections?.['payload-jobs']) return 0
+  const now = Date.now()
+  const threshold = new Date(now - staleMs).toISOString()
+  const backupThreshold = new Date(now - OPERATIONS_BACKUP_STALE_MS).toISOString()
+
+  const findStale = (where: Record<string, unknown>) =>
+    payload
+      .find({
+        collection: 'payload-jobs',
+        where,
+        limit: 100,
+        depth: 0,
+        overrideAccess: true,
+      } as never)
+      .catch(() => null)
+
+  const stale = await findStale({
+    and: [
+      { queue: { equals: OPERATIONS_QUEUE } },
+      { processing: { equals: true } },
+      { updatedAt: { less_than_equal: threshold } },
+      { completedAt: { exists: false } },
+      { taskSlug: { not_equals: 'operations-backup' } },
+    ],
+  })
+  if (!stale) return 0
+  const staleBackups = await findStale({
+    and: [
+      { queue: { equals: OPERATIONS_QUEUE } },
+      { processing: { equals: true } },
+      { updatedAt: { less_than_equal: backupThreshold } },
+      { completedAt: { exists: false } },
+      { taskSlug: { equals: 'operations-backup' } },
+    ],
+  })
+
+  let recovered = 0
+  for (const job of [...stale.docs, ...(staleBackups?.docs ?? [])]) {
+    const totalTried = Number(job.totalTried ?? 0)
+    // Payload stores job errors as a JSON object ({ name, message, ... });
+    // a plain string fails the field's validation and the update is lost.
+    const updated = await payload
+      .update({
+        collection: 'payload-jobs',
+        id: job.id,
+        data:
+          totalTried >= STALE_CLAIM_RECOVERY_MAX_ATTEMPTS
+            ? {
+                processing: false,
+                hasError: true,
+                error: {
+                  name: 'StaleClaimRecoveryExhausted',
+                  message:
+                    'Operations job abandoned: the worker died mid-run and the stale-claim recovery budget is exhausted.',
+                },
+              }
+            : {
+                processing: false,
+                totalTried: totalTried + 1,
+                waitUntil: new Date(now + 1_000 * 2 ** totalTried),
+              },
+        overrideAccess: true,
+      } as never)
+      .then(() => true)
+      .catch(() => false)
+    // Only count recoveries that actually landed — a swallowed update
+    // failure would otherwise masquerade as a working reconciler.
+    if (updated) recovered++
+  }
+  return recovered
+}
+
 export const operationsTasks = [
   operationalHeartbeatTask,
   forcedFailureTask,

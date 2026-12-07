@@ -65,7 +65,7 @@
     },
     {
       "area": 38,
-      "evidence": "tests/integration/comm-02-profile-editor.integration.test.ts; profile page renders XP summary + member post stream",
+      "evidence": "tests/browser/comm-02-profile-editor.spec.ts; tests/integration/rc405-community-overhaul.integration.test.ts; profile page renders XP summary + member post stream",
       "journey": "passed",
       "name": "Member profiles",
       "productChange": true,
