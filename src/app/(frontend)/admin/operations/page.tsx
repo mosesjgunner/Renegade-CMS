@@ -7,7 +7,10 @@ import GuidedOperationsPanel from '@/modules/admin/GuidedOperationsPanel'
 import TaskReadinessPanel from '@/modules/admin/TaskReadinessPanel'
 import { isOperator } from '@/modules/operations/diagnostics'
 
-export const metadata: Metadata = { robots: { index: false, follow: false } }
+export const metadata: Metadata = {
+  title: 'Operations',
+  robots: { index: false, follow: false },
+}
 
 export const dynamic = 'force-dynamic'
 

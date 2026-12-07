@@ -1,0 +1,56 @@
+{
+  "path": "/social-studio",
+  "auth": "owner",
+  "finalUrl": "http://localhost:3110/social-studio",
+  "status": 200,
+  "title": "",
+  "h1Count": 1,
+  "hasMain": true,
+  "lang": "en",
+  "axe": {
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": 4,
+        "sample": ".px-2"
+      },
+      {
+        "id": "document-title",
+        "impact": "serious",
+        "help": "Documents must have <title> element to aid in navigation",
+        "nodes": 1,
+        "sample": "html"
+      },
+      {
+        "id": "label",
+        "impact": "critical",
+        "help": "Form elements must have labels",
+        "nodes": 1,
+        "sample": "input[type=\"datetime-local\"]"
+      }
+    ],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "nodes": 1
+      }
+    ],
+    "passes": 25
+  },
+  "reflow": {
+    "320": {
+      "scrollWidth": 320,
+      "clientWidth": 320,
+      "overflow": false
+    },
+    "640": {
+      "scrollWidth": 640,
+      "clientWidth": 640,
+      "overflow": false
+    }
+  },
+  "focusIndicatorMissing": 0,
+  "tabStopsSampled": 15
+}

@@ -1,0 +1,37 @@
+{
+  "path": "/moderation",
+  "auth": "owner",
+  "finalUrl": "http://localhost:3110/moderation",
+  "status": 200,
+  "title": "Community Moderation Center",
+  "h1Count": 1,
+  "hasMain": true,
+  "lang": "en",
+  "axe": {
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": 2,
+        "sample": ".gap-3.items-center.flex > .font-medium"
+      }
+    ],
+    "incomplete": [],
+    "passes": 26
+  },
+  "reflow": {
+    "320": {
+      "scrollWidth": 367,
+      "clientWidth": 320,
+      "overflow": true
+    },
+    "640": {
+      "scrollWidth": 640,
+      "clientWidth": 640,
+      "overflow": false
+    }
+  },
+  "focusIndicatorMissing": 0,
+  "tabStopsSampled": 15
+}

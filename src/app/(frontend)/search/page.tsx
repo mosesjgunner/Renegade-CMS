@@ -104,7 +104,7 @@ export default async function SearchPage({
           <h1 className="text-3xl font-black tracking-tight text-stone-950 dark:text-white">
             Search {settings.siteName}
           </h1>
-          <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
+          <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
             Search published articles, pages, and dispatches across the site.
           </p>
 
@@ -173,7 +173,7 @@ export default async function SearchPage({
 
         {!q.trim() ? (
           <div className="rounded-lg border border-dashed border-stone-300 p-12 text-center dark:border-stone-700">
-            <p className="text-sm text-stone-500 dark:text-stone-400">
+            <p className="text-sm text-stone-600 dark:text-stone-400">
               Enter a keyword or phrase above to search published bodies and dispatches.
             </p>
           </div>
@@ -182,13 +182,13 @@ export default async function SearchPage({
             <p className="text-base font-medium text-stone-800 dark:text-stone-200">
               No public results found for &ldquo;{q}&rdquo;.
             </p>
-            <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+            <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
               Check your spelling or try broader keywords.
             </p>
           </div>
         ) : (
           <div className="space-y-6">
-            <p className="text-xs font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            <p className="text-xs font-medium uppercase tracking-wider text-stone-600 dark:text-stone-400">
               Found {search.total} public result{search.total === 1 ? '' : 's'}
             </p>
 
@@ -203,7 +203,7 @@ export default async function SearchPage({
                       {hit.title}
                     </Link>
                   </h2>
-                  <div className="mt-1 flex items-center gap-3 text-xs text-stone-400 dark:text-stone-500">
+                  <div className="mt-1 flex items-center gap-3 text-xs text-stone-600 dark:text-stone-400">
                     <span>{hit.path}</span>
                   </div>
                   {hit.excerpt ? (

@@ -1,0 +1,34 @@
+{
+  "path": "/admin/commerce",
+  "auth": "owner",
+  "finalUrl": "http://localhost:3110/admin/commerce",
+  "status": 200,
+  "title": "Commerce",
+  "h1Count": 1,
+  "hasMain": true,
+  "lang": "en",
+  "axe": {
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "nodes": 1
+      }
+    ],
+    "passes": 26
+  },
+  "reflow": {
+    "320": {
+      "scrollWidth": 320,
+      "clientWidth": 320,
+      "overflow": false
+    },
+    "640": {
+      "scrollWidth": 640,
+      "clientWidth": 640,
+      "overflow": false
+    }
+  },
+  "focusIndicatorMissing": 0,
+  "tabStopsSampled": 15
+}

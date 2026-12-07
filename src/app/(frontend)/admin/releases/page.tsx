@@ -1,5 +1,8 @@
 import ReleaseCenter from '@/modules/admin/ReleaseCenter'
 import TaskReadinessPanel from '@/modules/admin/TaskReadinessPanel'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = { title: 'Releases' }
 
 export default function ReleasesAdminPage() {
   return (

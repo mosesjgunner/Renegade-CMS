@@ -1,0 +1,49 @@
+{
+  "path": "/admin/audience",
+  "auth": "owner",
+  "finalUrl": "http://localhost:3110/admin/audience",
+  "status": 200,
+  "title": "",
+  "h1Count": 1,
+  "hasMain": false,
+  "lang": "en",
+  "axe": {
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": 1,
+        "sample": "div:nth-child(3) > div > p:nth-child(2)"
+      },
+      {
+        "id": "document-title",
+        "impact": "serious",
+        "help": "Documents must have <title> element to aid in navigation",
+        "nodes": 1,
+        "sample": "html"
+      }
+    ],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "nodes": 1
+      }
+    ],
+    "passes": 26
+  },
+  "reflow": {
+    "320": {
+      "scrollWidth": 697,
+      "clientWidth": 320,
+      "overflow": true
+    },
+    "640": {
+      "scrollWidth": 697,
+      "clientWidth": 640,
+      "overflow": true
+    }
+  },
+  "focusIndicatorMissing": 0,
+  "tabStopsSampled": 15
+}

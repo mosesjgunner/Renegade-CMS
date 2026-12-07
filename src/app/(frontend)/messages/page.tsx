@@ -376,7 +376,7 @@ function MessagesContent() {
         </>
       )}
       <section
-        className="mt-12 pt-6 border-t text-xs text-stone-500"
+        className="mt-12 pt-6 border-t text-xs text-stone-600 dark:text-stone-400"
         aria-label="Conversation security"
       >
         <h2>Conversation security</h2>

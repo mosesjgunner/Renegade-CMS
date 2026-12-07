@@ -4,6 +4,9 @@ import { getPayload } from 'payload'
 
 import { loadConfig } from '@/modules/core/config'
 import { isRegisteredCollection } from '@/modules/public/registered-collections'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = { title: 'Network' }
 
 /** Optional, read-only network surface. Remote material stays attributed and is never local content. */
 export default async function NetworkPage() {

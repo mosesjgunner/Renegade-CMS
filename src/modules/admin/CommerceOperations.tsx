@@ -74,8 +74,20 @@ export function CommerceOperations() {
   useEffect(() => {
     void load()
   }, [])
-  if (error) return <p role="alert">{error}</p>
-  if (!data) return <p role="status">Loading payment operations…</p>
+  if (error)
+    return (
+      <main>
+        <h1>Commerce operations</h1>
+        <p role="alert">{error}</p>
+      </main>
+    )
+  if (!data)
+    return (
+      <main>
+        <h1>Commerce operations</h1>
+        <p role="status">Loading payment operations…</p>
+      </main>
+    )
   const states = Object.keys(data.summary.counts).sort()
   const recordUrl = (collection: string, id: string) =>
     `/admin/collections/${collection}/${encodeURIComponent(id)}`

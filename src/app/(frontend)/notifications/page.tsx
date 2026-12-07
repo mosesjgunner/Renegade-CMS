@@ -139,9 +139,11 @@ export default function NotificationsPage() {
       ) : null}
 
       {loading ? (
-        <div className="py-12 text-center text-stone-500">Loading notifications…</div>
+        <div className="py-12 text-center text-stone-600 dark:text-stone-400">
+          Loading notifications…
+        </div>
       ) : notifications.length === 0 && !statusMessage ? (
-        <div className="mt-8 p-8 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900/50 text-center text-stone-500">
+        <div className="mt-8 p-8 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900/50 text-center text-stone-600 dark:text-stone-400">
           You are all caught up! No notifications yet.
         </div>
       ) : (

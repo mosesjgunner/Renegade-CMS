@@ -1,0 +1,63 @@
+{
+  "path": "/admin/social",
+  "auth": "owner",
+  "finalUrl": "http://localhost:3110/admin/social",
+  "status": 200,
+  "title": "",
+  "h1Count": 1,
+  "hasMain": false,
+  "lang": "en",
+  "axe": {
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": 13,
+        "sample": "div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > p"
+      },
+      {
+        "id": "document-title",
+        "impact": "serious",
+        "help": "Documents must have <title> element to aid in navigation",
+        "nodes": 1,
+        "sample": "html"
+      },
+      {
+        "id": "label",
+        "impact": "critical",
+        "help": "Form elements must have labels",
+        "nodes": 3,
+        "sample": "input[maxlength=\"100\"]"
+      },
+      {
+        "id": "select-name",
+        "impact": "critical",
+        "help": "Select element must have an accessible name",
+        "nodes": 4,
+        "sample": "span:nth-child(3) > select"
+      }
+    ],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "nodes": 3
+      }
+    ],
+    "passes": 25
+  },
+  "reflow": {
+    "320": {
+      "scrollWidth": 409,
+      "clientWidth": 320,
+      "overflow": true
+    },
+    "640": {
+      "scrollWidth": 640,
+      "clientWidth": 640,
+      "overflow": false
+    }
+  },
+  "focusIndicatorMissing": 0,
+  "tabStopsSampled": 15
+}

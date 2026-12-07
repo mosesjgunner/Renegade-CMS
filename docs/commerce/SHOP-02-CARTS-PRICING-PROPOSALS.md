@@ -125,7 +125,7 @@ Before initiating payment, the system creates a cryptographic `CheckoutProposal`
 
 ## 10. Accessible Storefront UX & Privacy
 
-- **WCAG 2.1 AA Compliance**:
+- **Accessibility (targets WCAG 2.1 AA; criterion-level conformance has not been audited)**:
   - `CartView` and `AddToCartControl` provide accessible table structures, ARIA live regions for price/quantity updates and errors, and high-contrast badges.
   - Full keyboard accessibility with logical focus movement.
   - Transparent itemized breakdowns with no hidden fees.

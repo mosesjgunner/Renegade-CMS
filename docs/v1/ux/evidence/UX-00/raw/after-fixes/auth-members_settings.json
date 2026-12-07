@@ -1,0 +1,29 @@
+{
+  "path": "/members/settings",
+  "auth": "owner",
+  "finalUrl": "http://localhost:3110/members/settings",
+  "status": 200,
+  "title": "Member Settings",
+  "h1Count": 1,
+  "hasMain": true,
+  "lang": "en",
+  "axe": {
+    "violations": [],
+    "incomplete": [],
+    "passes": 26
+  },
+  "reflow": {
+    "320": {
+      "scrollWidth": 320,
+      "clientWidth": 320,
+      "overflow": false
+    },
+    "640": {
+      "scrollWidth": 640,
+      "clientWidth": 640,
+      "overflow": false
+    }
+  },
+  "focusIndicatorMissing": 1,
+  "tabStopsSampled": 15
+}

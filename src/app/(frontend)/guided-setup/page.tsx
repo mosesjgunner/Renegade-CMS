@@ -284,7 +284,8 @@ export default function GuidedSetupPage() {
   if (sites === null) {
     return (
       <main className="max-w-3xl mx-auto px-4 py-16">
-        <p role="status" className="text-sm text-stone-600 dark:text-stone-300">
+        <h1 className="text-3xl font-extrabold tracking-tight font-display">Guided setup</h1>
+        <p role="status" className="mt-4 text-sm text-stone-600 dark:text-stone-300">
           Loading your sites…
         </p>
       </main>

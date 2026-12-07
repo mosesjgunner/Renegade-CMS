@@ -1,0 +1,55 @@
+route,auth_state,http_status,final_url,document_title,h1_count,violations,incomplete_rules,reflow_320,reflow_640,focus_indicator_misses_sample,tab_stops_sampled,evidence_file,verdict
+/articles,public,200,/articles,Articles — Demo Publication,1,none,none,ok,ok,0,15,raw/measurements/page-articles.json,PASS-AUTOMATED
+/browse,public,200,/browse,,1,"document-title(serious,1n)",none,ok,ok,1,14,raw/measurements/page-browse.json,FAIL
+/calendar,public,200,/calendar,,1,"document-title(serious,1n)",none,ok,ok,1,15,raw/measurements/page-calendar.json,FAIL
+/cart,public,200,/cart,Cart,1,none,none,ok,ok,1,14,raw/measurements/page-cart.json,PASS-AUTOMATED
+/checkout,public,200,/checkout,,1,"document-title(serious,1n)",none,ok,ok,0,15,raw/measurements/page-checkout.json,FAIL
+/community,public,200,/community,Community,1,"color-contrast(serious,2n)",none,overflow,ok,0,15,raw/measurements/page-community.json,FAIL
+/connections,public,200,/login,Sign In,1,none,none,ok,ok,0,15,raw/measurements/page-connections.json,PASS-AUTOMATED
+/donate,public,200,/donate,Donate,1,none,none,ok,ok,1,14,raw/measurements/page-donate.json,PASS-AUTOMATED
+/enroll,public,200,/enroll,Enroll Passkey,1,none,none,ok,ok,1,15,raw/measurements/page-enroll.json,PASS-AUTOMATED
+/events,public,200,/events,Events,1,none,none,ok,ok,2,15,raw/measurements/page-events.json,PASS-AUTOMATED
+/forums,public,200,/forums,Community Forums,1,none,none,ok,ok,1,14,raw/measurements/page-forums.json,PASS-AUTOMATED
+/graphics-studio,public,200,/graphics-studio,,1,"document-title(serious,1n)",none,ok,ok,0,15,raw/measurements/page-graphics-studio.json,FAIL
+/guided-setup,public,200,/guided-setup,,0,"document-title(serious,1n)",none,ok,ok,1,14,raw/measurements/page-guided-setup.json,FAIL
+/,public,200,/,Demo Publication,1,none,none,ok,ok,1,11,raw/measurements/page-home.json,PASS-AUTOMATED
+/login,public,200,/login,Sign In,1,none,none,ok,ok,0,15,raw/measurements/page-login.json,PASS-AUTOMATED
+/market,public,200,/market,Market,1,none,none,ok,ok,1,14,raw/measurements/page-market.json,PASS-AUTOMATED
+/member-auth,public,200,/member-auth,Member Authentication,1,none,none,ok,ok,0,15,raw/measurements/page-member-auth.json,PASS-AUTOMATED
+/members,public,200,/members,Community members,1,none,none,ok,ok,0,15,raw/measurements/page-members.json,PASS-AUTOMATED
+/messages,public,200,/messages,Messages,1,"color-contrast(serious,2n)",none,ok,ok,1,14,raw/measurements/page-messages.json,FAIL
+/moderation,public,200,/login,Sign In,1,none,none,ok,ok,0,15,raw/measurements/page-moderation.json,PASS-AUTOMATED
+/network,public,200,/network,,1,"document-title(serious,1n)",none,ok,ok,1,14,raw/measurements/page-network.json,FAIL
+/notifications,public,200,/notifications,Notifications,1,"color-contrast(serious,1n)",none,ok,ok,1,14,raw/measurements/page-notifications.json,FAIL
+/podcasts,public,404,/podcasts,,1,"color-contrast(serious,1n); document-title(serious,1n)",none,ok,ok,1,15,raw/measurements/page-podcasts.json,FAIL
+/pos,public,200,/login,Sign In,1,none,none,ok,ok,0,15,raw/measurements/page-pos.json,PASS-AUTOMATED
+/preferences,public,200,/subscribe/preferences,,1,"document-title(serious,1n)",none,ok,ok,0,15,raw/measurements/page-preferences.json,FAIL
+/rooms,public,200,/rooms,,1,"document-title(serious,1n)",none,ok,ok,1,14,raw/measurements/page-rooms.json,FAIL
+/search,public,200,/search,Search — Demo Publication,1,"color-contrast(serious,2n)",none,ok,ok,0,15,raw/measurements/page-search.json,FAIL
+/setup,public,200,/setup,Set up your site,1,none,none,ok,ok,0,15,raw/measurements/page-setup.json,PASS-AUTOMATED
+/social-studio,public,200,/social-studio,,1,"color-contrast(serious,4n); document-title(serious,1n); label(critical,1n)",color-contrast(1n),ok,ok,0,15,raw/measurements/page-social-studio.json,FAIL-CRITICAL
+/store,public,200,/store,Store,1,none,none,ok,ok,0,15,raw/measurements/page-store.json,PASS-AUTOMATED
+/studio,public,200,/studio,,1,"document-title(serious,1n)",none,ok,ok,0,15,raw/measurements/page-studio.json,FAIL
+/subscribe,public,200,/subscribe,,1,"document-title(serious,1n)",none,ok,ok,0,15,raw/measurements/page-subscribe.json,FAIL
+/unsubscribe,public,200,/unsubscribe,,1,"document-title(serious,1n)",none,ok,ok,1,15,raw/measurements/page-unsubscribe.json,FAIL
+/videos,public,200,/videos,Videos,1,none,none,ok,ok,1,15,raw/measurements/page-videos.json,PASS-AUTOMATED
+/admin,owner,200,/admin,Dashboard - Payload,1,"target-size(serious,8n)",none,ok,ok,0,15,raw/measurements/auth-summary.json,FAIL
+/studio,owner,200,/studio,,1,"document-title(serious,1n)",none,ok,ok,0,15,raw/measurements/auth-summary.json,FAIL
+/graphics-studio,owner,200,/graphics-studio,,1,"document-title(serious,1n)",none,ok,ok,0,15,raw/measurements/auth-summary.json,FAIL
+/social-studio,owner,200,/social-studio,,1,"color-contrast(serious,4n); document-title(serious,1n); label(critical,1n)",color-contrast(1n),ok,ok,0,15,raw/measurements/auth-summary.json,FAIL-CRITICAL
+/moderation,owner,200,/moderation,Community Moderation Center,1,"color-contrast(serious,2n)",none,overflow,ok,0,15,raw/measurements/auth-summary.json,FAIL
+/messages,owner,200,/messages,Messages,1,"color-contrast(serious,2n)",none,ok,ok,1,14,raw/measurements/auth-summary.json,FAIL
+/notifications,owner,200,/notifications,Notifications,1,none,none,ok,ok,1,15,raw/measurements/auth-summary.json,PASS-AUTOMATED
+/preferences,owner,200,/subscribe/preferences,,1,"document-title(serious,1n)",none,ok,ok,0,15,raw/measurements/auth-summary.json,FAIL
+/members/settings,owner,200,/members/settings,Member Settings,1,none,none,ok,ok,1,15,raw/measurements/auth-summary.json,PASS-AUTOMATED
+/calendar,owner,200,/calendar,,1,"document-title(serious,1n)",none,ok,ok,1,15,raw/measurements/auth-summary.json,FAIL
+/admin/calendar,owner,200,/admin/calendar,,1,"color-contrast(serious,27n); document-title(serious,1n)",color-contrast(19n),ok,ok,0,15,raw/measurements/auth-summary.json,FAIL
+/admin/operations,owner,200,/admin/operations,,1,"document-title(serious,1n)",color-contrast(1n),ok,ok,0,15,raw/measurements/auth-summary.json,FAIL
+/admin/audience,owner,200,/admin/audience,,1,"color-contrast(serious,1n); document-title(serious,1n)",color-contrast(1n),overflow,overflow,0,15,raw/measurements/auth-summary.json,FAIL
+/admin/commerce,owner,200,/admin/commerce,,0,"document-title(serious,1n)",color-contrast(1n),ok,ok,0,15,raw/measurements/auth-summary.json,FAIL
+/admin/ai,owner,200,/admin/ai,,1,"document-title(serious,1n)",color-contrast(1n),overflow,ok,0,15,raw/measurements/auth-summary.json,FAIL
+/admin/catalog,owner,200,/admin/catalog,,1,"color-contrast(serious,2n); document-title(serious,1n)",color-contrast(1n),overflow,ok,0,15,raw/measurements/auth-summary.json,FAIL
+/admin/email-composer,owner,200,/admin/email-composer,,1,"color-contrast(serious,4n); document-title(serious,1n); label(critical,10n); link-in-text-block(serious,1n)",color-contrast(1n),overflow,overflow,0,15,raw/measurements/auth-summary.json,FAIL-CRITICAL
+/admin/social,owner,200,/admin/social,,1,"color-contrast(serious,13n); document-title(serious,1n); label(critical,3n); select-name(critical,4n)",color-contrast(3n),overflow,ok,0,15,raw/measurements/auth-summary.json,FAIL-CRITICAL
+/admin/workflow,owner,200,/admin/workflow,,0,"color-contrast(serious,1n); document-title(serious,1n)",color-contrast(1n),ok,ok,0,15,raw/measurements/auth-summary.json,FAIL
+/admin/migration,owner,200,/admin/migration,,1,"color-contrast(serious,1n); document-title(serious,1n)",color-contrast(1n),overflow,ok,0,15,raw/measurements/auth-summary.json,FAIL

@@ -1,0 +1,29 @@
+journey_id,role,journey,mode,surfaces,high_risk_operations,max_risk_tier,baseline_evidence,ux00_status,owning_ux_lane
+J-01,self-hosting operator,Install and enroll as owner,first-time,/setup; installation CLI; recovery codes,Passkey enrollment; recovery-code generation,R4,RC4-13/16 install proofs; UX-00 first-run walk (tests/browser/v1-ux00-first-run.spec.ts),BASELINED,UX-02
+J-02,self-hosting operator,Configure an optional provider (email/social/AI),first-time,Capability Center; Connections Center,Credential entry; credential revocation,R4,Static evaluation (worker B §2.9); RC4 provider register,BASELINED-STATIC,UX-12
+J-03,self-hosting operator,Import existing content,recurring,/admin/migration; LegacyMigrationReview,Overwrite import; collision resolution,R4,RC4-13/15 migration journeys; static evaluation §2.7,BASELINED-STATIC,UX-13
+J-04,self-hosting operator,Back up and restore elsewhere,recurring,GuidedOperationsPanel; operations CLI,Restore over live data,R4,RC4-13 restore rehearsal (RPO 644 ms / RTO 3760 ms); static evaluation §2.8,BASELINED-STATIC,UX-13
+J-05,self-hosting operator,Upgrade the installation,recurring,operations CLI; upgrade runbook,Interrupted migration,R4,RC4-16 predecessor upgrade proof,BASELINED-STATIC,UX-13
+J-06,first-time creator,Choose a starter and publish a first page,first-time,/setup completion; /guided-setup; editor; public page,First publish (externally visible),R3,UX-00 first-run walk; RC4 product-publishing-ui journey,BASELINED,UX-02
+J-07,creator,Create and publish an article,recurring,/admin/posts; Lexical editor; Publishing Center,Publish/unpublish,R2,RC4-04 deciding journeys; RC4-15 composite journey,BASELINED-STATIC,UX-07
+J-08,editor,Find and edit an existing article,recurring,/admin/posts; editor; RevisionHistory,Revision restore; concurrent-edit conflict,R2,RC4-15 journeys; product-publishing-ui spec (history/restore),BASELINED-STATIC,UX-07
+J-09,creator,Change theme / navigation and revert,recurring,Theme Center; builder; public rendering,Public appearance change,R2,RC4-04/RC4-14 evidence,BASELINED-STATIC,UX-07
+J-10,creator,Upload and use a photo,recurring,Media Library; MediaPicker; editor,Original overwrite risk,R2,RC4-06 media journeys,BASELINED-STATIC,UX-08
+J-11,creator,Produce an episode / media output,recurring,Podcast Studio; MediaEditWorkspace; render jobs,Processing failure retry,R2,RC4-06 evidence (listen-check still owner-held),BASELINED-STATIC,UX-08
+J-12,audience manager,Configure and test a newsletter,first-time,EmailComposer; Audience Command Center,Broadcast send; consent handling,R3,Static evaluation §2.1; RC4-07 comms evidence (live send HELD by owner),BASELINED-STATIC,UX-09
+J-13,creator,Schedule a social / campaign item,recurring,SocialCommandCenter; scheduling calendar,Public posting; quota; timezone,R3,Static evaluation §2.2; RC4-07 evidence,BASELINED-STATIC,UX-09
+J-14,shop owner,Create a product and complete a sandbox purchase,first-time,/store; /cart; /checkout; CommerceOperations,Payment submission (duplicate risk),R3,RC4-09 money-integrity proofs; static evaluation §2.11,BASELINED-STATIC,UX-10
+J-15,shop owner,Refund a supported order,recurring,CommerceOperations (read-only list); refunds API,Refund (financial; irreversible),R3,Static evaluation §2.3 — NO operator UI exists (UXF-001 UX-P1),BASELINED-STATIC,UX-10
+J-16,customer,Browse shop and check out,first-time,/store; /cart; /checkout; CheckoutStatus,Payment submission,R3,UX-00 axe/screenshot baseline on /store /cart /checkout,BASELINED,UX-10
+J-17,customer,Make a donation,first-time,/donate; DonationForm,Payment submission,R3,UX-00 axe baseline on /donate; RC4-09 donation evidence,BASELINED,UX-10
+J-18,member,Join a space and post,first-time,/members/[handle]; community feed; composer,Public vs private visibility confusion,R2,RC4-05 community journeys,BASELINED-STATIC,UX-11
+J-19,community moderator,Report and moderate content,recurring,CommunityModerationCenter; forums; comments,Ban/remove incl. bulk; wrong-site action,R3,Static evaluation §2.13 + UXF-013; RC4-05 evidence,BASELINED-STATIC,UX-11
+J-20,member,Recover account access with a recovery code,first-time,/login; /member-auth; Security Center,Account recovery,R4,RC4-12 identity proofs (automated); human recovery NOT RUN,BASELINED-STATIC,UX-03
+J-21,member,Deactivate own account,recurring,/members/settings,Session revocation; profile hiding,R4,Static evaluation §2.6 — no confirmation (UXF-002),BASELINED-STATIC,UX-03
+J-22,owner,Export own content,recurring,portability surfaces; operations CLI,Partial failure handling,R2,RC4-13 export evidence,BASELINED-STATIC,UX-13
+J-23,creator,Use a supported AI tool,recurring,/admin/ai (AiStudio),Quota/timeout; proposed mutation,R2,RC4-08 RAI enforcement evidence; live legs owner-key-blocked,BASELINED-STATIC,UX-12
+J-24,creator,Find and fix a SEO / discovery issue,recurring,Indexing Center; Site Quality Center,Indexing change,R1,RC4 discovery evidence,BASELINED-STATIC,UX-12
+J-25,visitor,Read public content and use public search,first-time,/; /articles; /search; public templates,None (read),R0,UX-00 axe/screenshot baseline (34 public surfaces),BASELINED,UX-14
+J-26,visitor/member,Complete public auth / checkout by keyboard at 200% zoom on a phone-width viewport,first-time,/login; /member-auth; /checkout,Auth; payment,R3,UX-00 automated proxies (axe/reflow/tab-walk); human + screen-reader NOT RUN,BASELINED-PROXY,UX-14
+J-27,publisher,Review and approve a submission for publication,recurring,EditorialWorkflowCenter; Publishing Center,Publish decision (externally visible),R3,RC4-04 workflow journeys,BASELINED-STATIC,UX-07
+J-28,creator,Resume interrupted work after connection loss,recurring,editor; media upload; setup forms,Draft loss risk,R2,beforeunload guards on editor/builder/recorder (static §2.12); offline NOT RUN live,BASELINED-STATIC,UX-15

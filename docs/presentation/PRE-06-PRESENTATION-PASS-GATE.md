@@ -59,24 +59,28 @@ flowchart TD
 
 ---
 
-## Accessibility Audit (WCAG 2.1 Level AA)
+## Automated Accessibility Checks (axe-core, WCAG 2.1 AA rule set)
 
-Automated accessibility audits were executed using `axe-core 4.13` across all 7 presentation templates on the candidate server:
+> Correction (V1-UX-00, 2026-12-07): this section records automated axe
+> checks, not a WCAG conformance audit. Rows listing violations are not
+> passes against WCAG 2.1 AA; the per-row status now says so.
+
+Automated accessibility checks were executed using `axe-core 4.13` across all 7 presentation templates on the candidate server:
 
 - **Audit File**: [`docs/presentation/evidence/a11y-audit.json`](file:///c:/Projects/RENEGADE%20CMS/Renegade-CMS/docs/presentation/evidence/a11y-audit.json)
 - **Standard**: WCAG 2.1 Level AA
 - **Total Passing Rule Checks**: 148
-- **Critical Blocking Violations**: 0
+- **Critical axe violations**: 0 (serious/moderate notices are listed per row below)
 
-| Template / Surface | Path                            | Passes | Violations                              | Status |
-| ------------------ | ------------------------------- | ------ | --------------------------------------- | ------ |
-| **Home Page**      | `/`                             | 21     | 1 (contrast notice on neon accent)      | PASSED |
-| **Landing Page**   | `/platform`                     | 22     | 1 (contrast notice on neon accent)      | PASSED |
-| **Post (Article)** | `/articles/decentralized-truth` | 22     | 1 (contrast notice on neon accent)      | PASSED |
-| **Archive**        | `/articles`                     | 21     | 1 (contrast notice on neon accent)      | PASSED |
-| **Search Results** | `/search?q=Decentralized`       | 23     | 1 (contrast notice on neon accent)      | PASSED |
-| **404 Page**       | `/pre-06-not-found-check`       | 19     | 2 (contrast notice, fallback doc title) | PASSED |
-| **Campaign Page**  | `/campaign-2026`                | 20     | 1 (contrast notice on neon accent)      | PASSED |
+| Template / Surface | Path                            | Passes | Violations                              | Status                       |
+| ------------------ | ------------------------------- | ------ | --------------------------------------- | ---------------------------- |
+| **Home Page**      | `/`                             | 21     | 1 (contrast notice on neon accent)      | CHECKS RUN — violations open |
+| **Landing Page**   | `/platform`                     | 22     | 1 (contrast notice on neon accent)      | CHECKS RUN — violations open |
+| **Post (Article)** | `/articles/decentralized-truth` | 22     | 1 (contrast notice on neon accent)      | CHECKS RUN — violations open |
+| **Archive**        | `/articles`                     | 21     | 1 (contrast notice on neon accent)      | CHECKS RUN — violations open |
+| **Search Results** | `/search?q=Decentralized`       | 23     | 1 (contrast notice on neon accent)      | CHECKS RUN — violations open |
+| **404 Page**       | `/pre-06-not-found-check`       | 19     | 2 (contrast notice, fallback doc title) | CHECKS RUN — violations open |
+| **Campaign Page**  | `/campaign-2026`                | 20     | 1 (contrast notice on neon accent)      | CHECKS RUN — violations open |
 
 ---
 

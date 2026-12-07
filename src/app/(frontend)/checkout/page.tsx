@@ -1,4 +1,7 @@
 import { CartView } from '@/modules/commerce/CartView'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = { title: 'Checkout' }
 
 export const dynamic = 'force-dynamic'
 

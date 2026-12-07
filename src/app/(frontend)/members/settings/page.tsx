@@ -25,6 +25,7 @@ export default function MemberSettingsPage() {
   const [profileLoaded, setProfileLoaded] = useState(false)
   const [profileLoadFailed, setProfileLoadFailed] = useState(false)
   const [message, setMessage] = useState('')
+  const [confirmingDeactivate, setConfirmingDeactivate] = useState(false)
   const [imageMessage, setImageMessage] = useState('')
   const [history, setHistory] = useState<
     Array<{ id: string; event: string; at: string; details?: { fields?: string[] } }>
@@ -630,9 +631,24 @@ export default function MemberSettingsPage() {
           <button className="btn" type="button" onClick={() => void signOut()}>
             Sign out
           </button>
-          <button className="btn" type="button" onClick={() => void deactivate()}>
-            Deactivate account
-          </button>
+          {confirmingDeactivate ? (
+            <>
+              <p role="alert" className="text-sm font-medium">
+                Deactivate your account? This revokes all sessions and hides your profile right
+                away. The site operator can reinstate it.
+              </p>
+              <button className="btn" type="button" onClick={() => void deactivate()}>
+                Yes, deactivate my account
+              </button>
+              <button className="btn" type="button" onClick={() => setConfirmingDeactivate(false)}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button className="btn" type="button" onClick={() => setConfirmingDeactivate(true)}>
+              Deactivate account
+            </button>
+          )}
         </div>
       </section>
       {message ? (

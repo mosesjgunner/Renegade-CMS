@@ -5,6 +5,9 @@ import { roomRequest } from '@/modules/community/room-http'
 import { listSiteRooms } from '@/modules/community/room-participation'
 import { CommunityError } from '@/modules/community/service'
 import { CreateRoomForm } from '@/modules/community/RoomView'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = { title: 'Rooms' }
 
 export default async function RoomsPage() {
   const directory = await (async () => {

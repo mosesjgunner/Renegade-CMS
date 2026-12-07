@@ -1,0 +1,253 @@
+[
+  {
+    "step": "01-setup-secure-owner",
+    "route": "http://localhost:3110/setup",
+    "headings": [
+      "Make this site yours.",
+      "1. Secure owner & admin creation"
+    ],
+    "buttons": [
+      "Continue"
+    ],
+    "statusTexts": [],
+    "note": "First screen a new operator sees: bootstrap token + owner email."
+  },
+  {
+    "step": "02-setup-identity",
+    "route": "http://localhost:3110/setup",
+    "headings": [
+      "Make this site yours.",
+      "2. Site identity, domain & locale"
+    ],
+    "buttons": [
+      "Back",
+      "Continue",
+      "Compiling..."
+    ],
+    "statusTexts": [],
+    "note": "Site name, slug, primary URL step."
+  },
+  {
+    "step": "03-setup-starter",
+    "route": "http://localhost:3110/setup",
+    "headings": [
+      "Make this site yours.",
+      "3. Starter, theme & content"
+    ],
+    "buttons": [
+      "Back",
+      "Continue",
+      "Compiling..."
+    ],
+    "statusTexts": [],
+    "note": "Brand & starter (theme) selection step, defaults."
+  },
+  {
+    "step": "04-setup-features",
+    "route": "http://localhost:3110/setup",
+    "headings": [
+      "Make this site yours.",
+      "4. Profile, providers & publishing defaults"
+    ],
+    "buttons": [
+      "Back",
+      "Continue",
+      "Reject non-essential",
+      "Save choices",
+      "Accept all",
+      "Compiling..."
+    ],
+    "statusTexts": [
+      "Checking the database and storage now…",
+      "This setup was changed in another tab. Reload the page to pick up the latest answers before continuing."
+    ],
+    "note": "Feature selection step, defaults."
+  },
+  {
+    "step": "05-setup-finish",
+    "route": "http://localhost:3110/setup",
+    "headings": [
+      "Make this site yours.",
+      "5. Review & passkey enrollment"
+    ],
+    "buttons": [
+      "Back",
+      "Enroll passkey & create site",
+      "Reject non-essential",
+      "Save choices",
+      "Accept all",
+      "Compiling..."
+    ],
+    "statusTexts": [
+      "This setup was changed in another tab. Reload the page to pick up the latest answers before continuing."
+    ],
+    "note": "Final step before passkey enrollment."
+  },
+  {
+    "step": "06-setup-complete-recovery",
+    "route": "http://localhost:3110/setup",
+    "headings": [
+      "Your site is ready to shape.",
+      "System health",
+      "Enabled capabilities",
+      "Connections that need configuration",
+      "Available whenever you are ready",
+      "Save emergency recovery codes"
+    ],
+    "buttons": [
+      "Copy all codes",
+      "Download as file",
+      "Reject non-essential",
+      "Save choices",
+      "Accept all"
+    ],
+    "statusTexts": [],
+    "note": "Completion screen: emergency recovery codes shown once."
+  },
+  {
+    "step": "07-guided-setup",
+    "route": "http://localhost:3110/guided-setup",
+    "headings": [],
+    "buttons": [
+      "Reject non-essential",
+      "Save choices",
+      "Accept all",
+      "Compiling..."
+    ],
+    "statusTexts": [
+      "Loading your sites…"
+    ],
+    "note": "Guided setup as the new owner sees it."
+  },
+  {
+    "step": "08-posts-list",
+    "route": "http://localhost:3110/admin/posts",
+    "headings": [
+      "Posts",
+      "All posts"
+    ],
+    "buttons": [
+      "Apply filters",
+      "Move to trash",
+      "Move to trash",
+      "Move to trash",
+      "Move to trash",
+      "Move to trash",
+      "Compiling..."
+    ],
+    "statusTexts": [],
+    "note": "Posts list with the starter draft, as the owner finds it."
+  },
+  {
+    "step": "09-editor-draft",
+    "route": "http://localhost:3110/admin/collections/content/ac890c2b-3f2f-4d8e-8611-0efb6509d650",
+    "headings": [
+      "Your first draft"
+    ],
+    "buttons": [
+      "Collections",
+      "Settings",
+      "Publishing",
+      "Community",
+      "Media",
+      "Taxonomy",
+      "Social Studio",
+      "Calendar",
+      "Audience",
+      "CRM",
+      "Quality Center",
+      "Commerce",
+      "Focus mode",
+      "Skip to Save",
+      "Save",
+      "+",
+      "Toggle block",
+      "Toggle block",
+      "Toggle block",
+      "Toggle block"
+    ],
+    "statusTexts": [
+      "Draft autosave is ready."
+    ],
+    "note": "The starter draft open in the editor, before editing."
+  },
+  {
+    "step": "10-editor-saved",
+    "route": "http://localhost:3110/admin/collections/content/ac890c2b-3f2f-4d8e-8611-0efb6509d650",
+    "headings": [
+      "Your first draft"
+    ],
+    "buttons": [
+      "Collections",
+      "Settings",
+      "Publishing",
+      "Community",
+      "Media",
+      "Taxonomy",
+      "Social Studio",
+      "Calendar",
+      "Audience",
+      "CRM",
+      "Quality Center",
+      "Commerce",
+      "Focus mode",
+      "Skip to Save",
+      "Save",
+      "Normal Text",
+      "+",
+      "Toggle block",
+      "Toggle block",
+      "Toggle block"
+    ],
+    "statusTexts": [
+      "Unsaved draft changes...",
+      "Submitting..."
+    ],
+    "note": "Editor immediately after Save: what confirms the save?"
+  },
+  {
+    "step": "11-publish-control",
+    "route": "http://localhost:3110/admin/collections/content/ac890c2b-3f2f-4d8e-8611-0efb6509d650",
+    "headings": [],
+    "buttons": [],
+    "statusTexts": [],
+    "note": "Could not drive the Status select in the walk — recorded as a friction point; publish state read back below."
+  },
+  {
+    "step": "11b-publish-state",
+    "route": "http://localhost:3110/admin/collections/content/ac890c2b-3f2f-4d8e-8611-0efb6509d650",
+    "headings": [],
+    "buttons": [],
+    "statusTexts": [
+      "status after publish attempt: draft"
+    ],
+    "note": "Persisted status read back through Payload after the UI publish attempt."
+  },
+  {
+    "step": "12-public-home",
+    "route": "http://localhost:3110/",
+    "headings": [
+      "Make this space yours",
+      "Article list"
+    ],
+    "buttons": [
+      "Compiling..."
+    ],
+    "statusTexts": [],
+    "note": "The public home page of the just-created site."
+  },
+  {
+    "step": "13-public-article",
+    "route": "http://localhost:3110/articles/welcome-draft",
+    "headings": [
+      "This published page was not found."
+    ],
+    "buttons": [
+      "Reject non-essential",
+      "Save choices",
+      "Accept all"
+    ],
+    "statusTexts": [],
+    "note": "The published piece at /articles/welcome-draft."
+  }
+]

@@ -11,6 +11,9 @@ import {
 } from '@/modules/commerce/manual-fulfillment'
 import type { PODJob } from '@/modules/commerce/fulfillment-plan'
 import type { PublicPodConnectionProjection } from '@/modules/commerce/pod-connection'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = { title: 'Fulfillment' }
 
 export const dynamic = 'force-dynamic'
 
