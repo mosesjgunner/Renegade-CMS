@@ -5,8 +5,11 @@ import { randomUUID } from 'node:crypto'
 import config from '../payload.config'
 import { getPayload, type Where } from 'payload'
 
+import { runQueueOnce } from '../modules/operations/job-runner'
+
 const pollInterval = Number(process.env.WORKER_POLL_INTERVAL_MS ?? 10_000)
 const mediaStaleClaimMs = Number(process.env.MEDIA_STALE_CLAIM_MS ?? 15 * 60_000)
+const operationsStaleClaimMs = Number(process.env.OPERATIONS_STALE_CLAIM_MS ?? 15 * 60_000)
 const heartbeatFile = process.env.WORKER_HEARTBEAT_FILE ?? '/tmp/renegade-worker/heartbeat.json'
 const workerProfile = process.env.WORKER_PROFILE ?? 'default'
 const videoJobConcurrency = Number(process.env.VIDEO_JOB_CONCURRENCY ?? 1)
@@ -21,6 +24,13 @@ if (
   mediaStaleClaimMs > 24 * 60 * 60_000
 ) {
   throw new Error('MEDIA_STALE_CLAIM_MS must be an integer between 1000 and 86400000')
+}
+if (
+  !Number.isInteger(operationsStaleClaimMs) ||
+  operationsStaleClaimMs < 1_000 ||
+  operationsStaleClaimMs > 24 * 60 * 60_000
+) {
+  throw new Error('OPERATIONS_STALE_CLAIM_MS must be an integer between 1000 and 86400000')
 }
 
 if (
@@ -51,6 +61,10 @@ function logMediaFailure(error: unknown) {
   payload.logger.error({ err: error, event: 'media.worker.batch_failed', workerProfile })
 }
 
+function logOperationsFailure(error: unknown) {
+  payload.logger.error({ err: error, event: 'operations.worker.batch_failed', workerProfile })
+}
+
 async function reportHeartbeat() {
   await mkdir(path.dirname(heartbeatFile), { recursive: true })
   await writeFile(
@@ -60,26 +74,38 @@ async function reportHeartbeat() {
 }
 
 async function runMediaQueue() {
-  await payload.jobs.handleSchedules({ queue: 'media' })
-  if (
-    workerProfile !== 'audience' &&
-    payload.collections['external-video-sources'] &&
-    Date.now() >= nextExternalVideoSweep
-  ) {
-    nextExternalVideoSweep = Date.now() + 15 * 60 * 1000
-    const { purgeExpiredVideoSnapshots, recheckYouTubeAuthorizations } = await import(
-      '../modules/creator-studio/external-video'
-    )
-    await purgeExpiredVideoSnapshots(payload).catch(logMediaFailure)
-    await recheckYouTubeAuthorizations(payload).catch(logMediaFailure)
-  }
-  if (payload.collections['media-assets']) {
-    const { recoverStaleMediaVariantJobs } = await import('../modules/media/tasks')
-    await recoverStaleMediaVariantJobs(payload as never, mediaStaleClaimMs).catch(logMediaFailure)
-  }
-  await payload.jobs
-    .run({ queue: 'media', limit: 2, sequential: true, where: registeredJobs })
-    .catch(logMediaFailure)
+  // RC4-16: every queue drain goes through runQueueOnce, which serializes
+  // drains of the same queue across worker processes/profiles behind the
+  // per-queue advisory lock — the media profile and the default profile
+  // both drain 'media', and that overlap is exactly what the lock is for.
+  // The sweeps below keep their order relative to the drain itself: they
+  // run as the beforeRun hook, inside the lock, before the run.
+  await runQueueOnce(payload, {
+    queue: 'media',
+    limit: 2,
+    sequential: true,
+    where: registeredJobs,
+    beforeRun: async () => {
+      if (
+        workerProfile !== 'audience' &&
+        payload.collections['external-video-sources'] &&
+        Date.now() >= nextExternalVideoSweep
+      ) {
+        nextExternalVideoSweep = Date.now() + 15 * 60 * 1000
+        const { purgeExpiredVideoSnapshots, recheckYouTubeAuthorizations } = await import(
+          '../modules/creator-studio/external-video'
+        )
+        await purgeExpiredVideoSnapshots(payload).catch(logMediaFailure)
+        await recheckYouTubeAuthorizations(payload).catch(logMediaFailure)
+      }
+      if (payload.collections['media-assets']) {
+        const { recoverStaleMediaVariantJobs } = await import('../modules/media/tasks')
+        await recoverStaleMediaVariantJobs(payload as never, mediaStaleClaimMs).catch(
+          logMediaFailure,
+        )
+      }
+    },
+  }).catch(logMediaFailure)
 }
 
 async function cycle(): Promise<void> {
@@ -116,25 +142,35 @@ async function cycle(): Promise<void> {
       })
       const { recoverStaleVideoJobs } = await import('../modules/media/video-workflow')
       await recoverStaleVideoJobs(payload).catch(logMediaFailure)
-      await payload.jobs
-        .run({
-          queue: 'media-heavy',
-          limit: videoJobConcurrency,
-          where: registeredJobs,
-        })
-        .catch(logMediaFailure)
+      // This profile never handled schedules for media-heavy; schedules:
+      // false preserves that behavior under runQueueOnce.
+      await runQueueOnce(payload, {
+        queue: 'media-heavy',
+        limit: videoJobConcurrency,
+        where: registeredJobs,
+        schedules: false,
+      }).catch(logMediaFailure)
       await reportHeartbeat()
       return
     }
     if (workerProfile !== 'commerce-only') {
-      await payload.jobs.handleSchedules({ queue: 'operations' })
+      const { recoverStaleOperationsJobs } = await import('../modules/operations/tasks')
       // Execute a bounded batch serially: side-effect tasks retain spare database
       // connections, and all-enabled housekeeping does not starve ordinary intake.
-      await payload.jobs.run({
+      // The stale-claim reconciler runs as the drain's beforeRun hook so the
+      // recovery and the drain it unblocks are one locked composition; the
+      // reconciler never throws by design, and the defensive catch keeps a
+      // recovery failure from ever becoming a drain failure.
+      await runQueueOnce(payload, {
         queue: 'operations',
         limit: 10,
         sequential: true,
         where: registeredJobs,
+        beforeRun: async () => {
+          await recoverStaleOperationsJobs(payload as never, operationsStaleClaimMs).catch(
+            logOperationsFailure,
+          )
+        },
       })
       if (payload.collections['scheduled-publish-jobs']) {
         const { reconcileScheduleWorkerJobs } = await import('../modules/editorial/scheduler')
@@ -160,10 +196,8 @@ async function cycle(): Promise<void> {
       const { recoverStaleCommerceJobs } = await import('../modules/commerce/tasks')
       await recoverStaleCommerceJobs(payload).catch(() => undefined)
     }
-    await payload.jobs.handleSchedules({ queue: 'commerce' })
-    await payload.jobs.run({ queue: 'commerce', limit: 1, where: registeredJobs })
-    await payload.jobs.handleSchedules({ queue: 'analytics' })
-    await payload.jobs.run({ queue: 'analytics', limit: 1, where: registeredJobs })
+    await runQueueOnce(payload, { queue: 'commerce', limit: 1, where: registeredJobs })
+    await runQueueOnce(payload, { queue: 'analytics', limit: 1, where: registeredJobs })
     // Presence is intentionally short-lived operational state, never an analytics log.
     const stalePresence = await payload
       .find({

@@ -1,0 +1,102 @@
+{
+  "base": "9f336ca42c8bb8b55490ca2980c1593b1021ffe8 (fresh GitHub main at branch cut; merge of PR #195)",
+  "branch": "rc4-16-freeze-audit",
+  "candidate_fingerprint": "da1a38e7acf633827109f52c233feb21c1b31562776a08658927f7364573bd21",
+  "findings": [
+    {
+      "disposition": "freeze-noted follow-up #1: in-lock re-check; do not wire into production before it lands",
+      "id": "F1",
+      "severity": "medium, latent — no production caller (grep-verified by security review and exit auditor)",
+      "summary": "runJobByIdOnce check-then-act race (claim checks outside the advisory lock)"
+    },
+    {
+      "disposition": "follow-up #2",
+      "id": "F2",
+      "severity": "medium, pre-existing",
+      "summary": "member recovery-code consumption lacks a DB compare-and-set (cross-process replay window)"
+    },
+    {
+      "disposition": "follow-up #3",
+      "id": "F3",
+      "severity": "medium, pre-existing",
+      "summary": "member-auth rate limiter is process-local (last Y-1 remainder)"
+    },
+    {
+      "disposition": "V1-HARD-01 HARD-03; req 8 belongs to #78 managed surface",
+      "id": "F4",
+      "severity": "pre-existing",
+      "summary": "comms-security requirements 1, 2, 3, 8 remain PARTIAL (RC4-07 record, unchanged)"
+    },
+    {
+      "disposition": "follow-up #7",
+      "id": "F5",
+      "severity": "low",
+      "summary": "dist-01 tamper test + pre-04/page-builder-acceptance fixture coupling — test defects, not product defects"
+    }
+  ],
+  "gate": {
+    "blocked": 26,
+    "e3_pass": 63,
+    "headline": "GATE FAIL — OPEN",
+    "in_progress": 1,
+    "source": "docs/rc4/evidence/RC4-16/exit-audit.md (independent auditor, verbatim)",
+    "total": 90
+  },
+  "ledger": {
+    "blocked_areas": [
+      15, 16, 26, 27, 29, 31, 45, 46, 47, 48, 49, 50, 51, 53, 54, 56, 57, 58, 59, 61, 63, 64, 69,
+      70, 77, 78
+    ],
+    "checker": "PASS (check:rc4-ledger, exit 0)",
+    "in_progress_areas": [88],
+    "md_csv_status_agreement": "90/90",
+    "pass_areas": 63
+  },
+  "owner_calls_carried": [
+    "standing-enforcement flip (stays OFF)",
+    "guestConsentPolicy warn->block",
+    "federation public-leg labeling (call #5)",
+    "Neo4j keep/cut/halfway",
+    "import-collision default (call #3)",
+    "#84 webhook rotation grace window",
+    "branch protection (A09)",
+    "PeerTube adoption"
+  ],
+  "pass": "RC4-16",
+  "phase_a": {
+    "area_35": {
+      "proof": "tests/integration/rc416-personalization-privacy.integration.test.ts 5/5 on the candidate incl. personalization-off purge leg; auditor solo re-run 5/5",
+      "verdict": "NOT RUN -> PASS"
+    },
+    "area_67": {
+      "proof": "tests/integration/rc416-privacy-governance.integration.test.ts 5/5 on the candidate; auditor solo re-run 5/5",
+      "verdict": "NOT RUN -> PASS"
+    },
+    "area_83": {
+      "fix": "runQueueOnce per-queue advisory-lock drain serialization; recoverStaleOperationsJobs reconciler; runJobByIdOnce claim-state guard; worker rewired",
+      "proof": "rc415 fault file flipped to positive proof 7/7 (contention x3 lead runs + cross-process + reclaim/key-unpoisoning + guard legs); unit 15/15; operations-jobs regression 3/3; re-proven in full gauntlet and by the independent auditor solo (7/7)",
+      "verdict": "FAIL (RC4-15) -> PASS"
+    },
+    "area_84": "grace window characterized (hard cutover); owner call carried undecided",
+    "fabricated_audit_quarantine": "first delegated #67/#35 audit invented a product map; caught by seam verification, discarded in full, suites rebuilt against the real surface",
+    "hygiene": "RC4-05 + RC4-07 dangling results.json references corrected; full evidence sweep clean; #67 ledger evidence_path corrected (again, per auditor, to docs/rc3/evidence/RC3-21/RESULT.md)"
+  },
+  "phase_c": {
+    "attestation": "NOT RUN (no workflow permissions/step; owner web-UI item since RC4-03)",
+    "backup_restore": "PASS (RC415_JOURNEY_RESTORE_PROOF: PASS on the candidate)",
+    "bench_88": "re-executed: route SQL calls/rows byte-identical to RC4-14 (all-modules); soak 100 req, 0 errors, 51.9 calls/req; memory envelope NOT RE-PROVEN -> PERF-00",
+    "build_smoke_browser": "NOT RUN locally (production build OOMs on this rig); CI arbitrates on the delivery PR",
+    "docker_leg": "NOT RUN (no Docker binary/daemon on this rig)",
+    "format": "PASS (final tree)",
+    "fresh_install": "PASS (twice: pre- and post-VM-replacement)",
+    "integration": "976 passed / 1 failed / 20 skipped (pre-04 leg 5 cross-file fixture coupling; clean-database re-run 5/5; auditor solo re-run 5/5)",
+    "lint": "PASS",
+    "predecessor_upgrade": "PASS (frozen rc3 + RC4-01 states -> candidate, zero data loss)",
+    "provider_receipts": "26 legs, all BLOCKED (docs/rc4/evidence/RC4-16/provider-receipts.md)",
+    "rig_incident": "VM replacement ~23:57 UTC killed the first gauntlet chain and PostgreSQL; two integration runs from that window invalid and discarded; full gauntlet re-run on the restored rig (PG 16.15)",
+    "sbom": "fce7db5c18009715ed89bf49f32c0eefd185d15402230ce763852959a94dd77f (CycloneDX, 1015 components; byte-identical to RC4-14)",
+    "security_review": "executed; no critical/high findings; no freeze blocker (docs/rc4/evidence/RC4-16/security-review.md)",
+    "typecheck": "PASS",
+    "unit": "3517 passed / 1 failed (dist-01 tamper test-construction flake; empirical no-op rate 22/4000 = 0.55%; auditor simulation 14/4000, solo re-run 19/19)"
+  }
+}

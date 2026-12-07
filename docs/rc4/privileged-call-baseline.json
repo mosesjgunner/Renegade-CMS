@@ -2211,6 +2211,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/operations/job-runner.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "RC4-16 (#83): the guarded jobs entry point (runJobByIdOnce) reads the payload-jobs row server-side with overrideAccess to enforce claim state (processing/completedAt/hasError/waitUntil) before delegating to payload.jobs.runByID; machine-data access with no request user — the claim-state guard is itself the control being enforced."
+    },
+    {
       "file": "src/modules/operations/onboarding.ts",
       "class": "overrideAccess",
       "count": 22,
@@ -2243,8 +2249,8 @@
     {
       "file": "src/modules/operations/tasks.ts",
       "class": "overrideAccess",
-      "count": 6,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 8,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). RC4-16: +2 for recoverStaleOperationsJobs (#83 stale-claim reconciler: queue-scoped find + per-row reset/terminate updates on payload-jobs, mirroring the media-family reconciler)."
     },
     {
       "file": "src/modules/podcast-studio/edit/projects-service.ts",
@@ -3497,8 +3503,8 @@
     {
       "file": "src/scripts/run-jobs-worker.ts",
       "class": "processEnv",
-      "count": 6,
-      "justification": "CLI script entrypoint (operator-invoked): reads MEDIA_STALE_CLAIM_MS, VIDEO_JOB_CONCURRENCY, WORKER_DELEGATE_MEDIA, WORKER_HEARTBEAT_FILE, WORKER_POLL_INTERVAL_MS, WORKER_PROFILE directly from process.env; standalone tooling has no config-module consumer layer."
+      "count": 7,
+      "justification": "CLI script entrypoint (operator-invoked): reads MEDIA_STALE_CLAIM_MS, OPERATIONS_STALE_CLAIM_MS (RC4-16 #83 stale-claim threshold), VIDEO_JOB_CONCURRENCY, WORKER_DELEGATE_MEDIA, WORKER_HEARTBEAT_FILE, WORKER_POLL_INTERVAL_MS, WORKER_PROFILE directly from process.env; standalone tooling has no config-module consumer layer."
     },
     {
       "file": "src/scripts/seed.ts",
