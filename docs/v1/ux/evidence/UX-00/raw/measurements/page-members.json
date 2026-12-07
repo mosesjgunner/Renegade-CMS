@@ -1,0 +1,29 @@
+{
+  "path": "/members",
+  "auth": "public",
+  "finalUrl": "http://localhost:3110/members",
+  "status": 200,
+  "title": "Community members",
+  "h1Count": 1,
+  "hasMain": true,
+  "lang": "en",
+  "axe": {
+    "violations": [],
+    "incomplete": [],
+    "passes": 26
+  },
+  "reflow": {
+    "320": {
+      "scrollWidth": 320,
+      "clientWidth": 320,
+      "overflow": false
+    },
+    "640": {
+      "scrollWidth": 640,
+      "clientWidth": 640,
+      "overflow": false
+    }
+  },
+  "focusIndicatorMissing": 0,
+  "tabStopsSampled": 15
+}

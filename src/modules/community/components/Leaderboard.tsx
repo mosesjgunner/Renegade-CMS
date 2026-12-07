@@ -44,7 +44,7 @@ export function Leaderboard({ siteId }: { siteId: string }) {
 
   return (
     <section aria-label="Leaderboard" data-testid="leaderboard">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-base font-semibold">Leaderboard</h2>
         <div className="ml-auto flex gap-1">
           {WINDOWS.map((w) => (
@@ -65,7 +65,9 @@ export function Leaderboard({ siteId }: { siteId: string }) {
         </div>
       </div>
       {entries.length === 0 ? (
-        <p className="mt-2 text-sm text-stone-500">No points yet in this window.</p>
+        <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
+          No points yet in this window.
+        </p>
       ) : (
         <ol className="mt-2 space-y-1">
           {entries.map((entry) => (

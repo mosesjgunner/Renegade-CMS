@@ -48,3 +48,8 @@ tests/fixtures/podcast-studio/drift-pt-f.json
 # bytes — they are the conversion journeys' real inputs.
 tests/fixtures/twentytwentyfive-1.5/
 tests/fixtures/cassiopeia-5.4.12/
+
+# V1-UX-00 measurement receipts (axe/structure/reflow JSON, the first-run
+# walk journal, worker raw outputs) are immutable evidence; preserve the
+# raw bytes exactly as the harnesses produced them.
+docs/v1/ux/evidence/

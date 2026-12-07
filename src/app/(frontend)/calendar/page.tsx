@@ -5,6 +5,9 @@ import { getPayload } from 'payload'
 import { findPublicEvents } from '@/modules/events/public'
 import type { EventOccurrence } from '@/modules/events/contracts'
 import { isRegisteredCollection } from '@/modules/public/registered-collections'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = { title: 'Calendar' }
 
 export const dynamic = 'force-dynamic'
 export default async function CalendarPage({

@@ -135,6 +135,7 @@ export default function YouTubePublishPanel() {
         <span style={label}>Site ID for a new connection</span>
         <input
           style={input}
+          aria-label="Site ID for a new connection"
           value={siteId}
           onChange={(event) => setSiteId(event.target.value)}
           placeholder="Site ID"
@@ -190,7 +191,7 @@ export default function YouTubePublishPanel() {
           Creates a draft for a finished Studio video. Nothing is uploaded until the draft is
           reviewed, approved and scheduled like any other post — posting is never automatic.
         </p>
-        <span style={label}>
+        <label style={label}>
           Connected channel
           <select
             style={input}
@@ -204,8 +205,8 @@ export default function YouTubePublishPanel() {
               </option>
             ))}
           </select>
-        </span>
-        <span style={label}>
+        </label>
+        <label style={label}>
           Finished video (media asset ID)
           <input
             style={input}
@@ -213,8 +214,8 @@ export default function YouTubePublishPanel() {
             onChange={(event) => setMediaAssetId(event.target.value)}
             placeholder="Media asset ID"
           />
-        </span>
-        <span style={label}>
+        </label>
+        <label style={label}>
           Title
           <input
             style={input}
@@ -222,8 +223,8 @@ export default function YouTubePublishPanel() {
             maxLength={100}
             onChange={(event) => setTitle(event.target.value)}
           />
-        </span>
-        <span style={label}>
+        </label>
+        <label style={label}>
           Description
           <textarea
             style={input}
@@ -231,8 +232,8 @@ export default function YouTubePublishPanel() {
             rows={3}
             onChange={(event) => setDescription(event.target.value)}
           />
-        </span>
-        <span style={label}>
+        </label>
+        <label style={label}>
           Privacy
           <select
             style={input}
@@ -243,8 +244,8 @@ export default function YouTubePublishPanel() {
             <option value="unlisted">Unlisted</option>
             <option value="public">Public</option>
           </select>
-        </span>
-        <span style={label}>
+        </label>
+        <label style={label}>
           Made for kids
           <select
             style={input}
@@ -254,7 +255,7 @@ export default function YouTubePublishPanel() {
             <option value="no">No</option>
             <option value="yes">Yes</option>
           </select>
-        </span>
+        </label>
         <label style={{ display: 'block', marginBottom: '10px' }}>
           <input
             type="checkbox"

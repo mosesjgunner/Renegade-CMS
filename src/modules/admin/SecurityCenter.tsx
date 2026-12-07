@@ -126,8 +126,11 @@ export default function SecurityCenter() {
       setBusy(false)
     }
   }
-  async function remove(credentialId: string) {
-    if (!window.confirm('Remove this passkey? You cannot sign in with it again.')) return
+  async function remove(credentialId: string, name: string) {
+    if (
+      !window.confirm(`Remove the passkey \u201c${name}\u201d? You cannot sign in with it again.`)
+    )
+      return
     try {
       const response = await fetch('/api/auth/passkeys', {
         method: 'DELETE',
@@ -245,7 +248,10 @@ export default function SecurityCenter() {
                 {passkey.last_used_at
                   ? `— last used ${new Date(passkey.last_used_at).toLocaleDateString()}`
                   : ''}{' '}
-                <button type="button" onClick={() => void remove(passkey.credential_id)}>
+                <button
+                  type="button"
+                  onClick={() => void remove(passkey.credential_id, passkey.name)}
+                >
                   Remove
                 </button>
               </li>

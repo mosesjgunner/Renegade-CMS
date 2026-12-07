@@ -1,0 +1,37 @@
+{
+  "path": "/community",
+  "auth": "public",
+  "finalUrl": "http://localhost:3110/community",
+  "status": 200,
+  "title": "Community",
+  "h1Count": 1,
+  "hasMain": true,
+  "lang": "en",
+  "axe": {
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": 2,
+        "sample": ".space-y-8:nth-child(1) > .text-stone-500"
+      }
+    ],
+    "incomplete": [],
+    "passes": 26
+  },
+  "reflow": {
+    "320": {
+      "scrollWidth": 341,
+      "clientWidth": 320,
+      "overflow": true
+    },
+    "640": {
+      "scrollWidth": 640,
+      "clientWidth": 640,
+      "overflow": false
+    }
+  },
+  "focusIndicatorMissing": 0,
+  "tabStopsSampled": 15
+}

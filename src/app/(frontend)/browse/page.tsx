@@ -5,6 +5,9 @@ import { notFound } from 'next/navigation'
 import { publicSiteForHost } from '@/modules/public/site-scope'
 import { loadPublicHierarchy } from '@/modules/public/hierarchy'
 import { HierarchyView } from '@/modules/public/HierarchyView'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = { title: 'Browse' }
 
 export const dynamic = 'force-dynamic'
 export default async function BrowsePage({

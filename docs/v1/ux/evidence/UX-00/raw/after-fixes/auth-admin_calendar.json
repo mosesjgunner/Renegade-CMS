@@ -1,0 +1,42 @@
+{
+  "path": "/admin/calendar",
+  "auth": "owner",
+  "finalUrl": "http://localhost:3110/admin/calendar",
+  "status": 200,
+  "title": "Calendar",
+  "h1Count": 1,
+  "hasMain": false,
+  "lang": "en",
+  "axe": {
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": 5,
+        "sample": ".mb-4"
+      }
+    ],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "nodes": 10
+      }
+    ],
+    "passes": 27
+  },
+  "reflow": {
+    "320": {
+      "scrollWidth": 320,
+      "clientWidth": 320,
+      "overflow": false
+    },
+    "640": {
+      "scrollWidth": 640,
+      "clientWidth": 640,
+      "overflow": false
+    }
+  },
+  "focusIndicatorMissing": 0,
+  "tabStopsSampled": 15
+}

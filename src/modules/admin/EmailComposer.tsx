@@ -765,6 +765,7 @@ export default function EmailComposer() {
                     {...ariaProps}
                     type="text"
                     data-testid="campaign-subject-input"
+                    aria-label="Campaign subject"
                     value={subject}
                     onChange={(e) => {
                       setSubject(e.target.value)
@@ -789,6 +790,7 @@ export default function EmailComposer() {
                 <input
                   type="text"
                   data-testid="campaign-preheader-input"
+                  aria-label="Preheader text"
                   value={preheader}
                   onChange={(e) => setPreheader(e.target.value)}
                   placeholder="Brief preview line appearing in recipient inboxes"
@@ -809,6 +811,7 @@ export default function EmailComposer() {
                 <input
                   type="text"
                   data-testid="block-heading-input"
+                  aria-label="Heading block"
                   value={headingText}
                   onChange={(e) => setHeadingText(e.target.value)}
                   style={{
@@ -827,6 +830,7 @@ export default function EmailComposer() {
                 </label>
                 <textarea
                   data-testid="block-text-input"
+                  aria-label="Body text"
                   rows={3}
                   value={bodyText}
                   onChange={(e) => setBodyText(e.target.value)}
@@ -880,6 +884,7 @@ export default function EmailComposer() {
                   <input
                     type="text"
                     data-testid="block-button-label"
+                    aria-label="Button label"
                     value={buttonLabel}
                     onChange={(e) => setButtonLabel(e.target.value)}
                     style={{
@@ -900,6 +905,7 @@ export default function EmailComposer() {
                   <input
                     type="url"
                     data-testid="block-button-href"
+                    aria-label="Button link (absolute URL)"
                     value={buttonHref}
                     onChange={(e) => setButtonHref(e.target.value)}
                     style={{
@@ -932,6 +938,7 @@ export default function EmailComposer() {
                   <input
                     type="color"
                     data-testid="token-bg"
+                    aria-label="Background color"
                     value={bgColor}
                     onChange={(e) => setBgColor(e.target.value)}
                     style={{
@@ -952,6 +959,7 @@ export default function EmailComposer() {
                   <input
                     type="color"
                     data-testid="token-fg"
+                    aria-label="Foreground color"
                     value={fgColor}
                     onChange={(e) => setFgColor(e.target.value)}
                     style={{
@@ -972,6 +980,7 @@ export default function EmailComposer() {
                   <input
                     type="color"
                     data-testid="token-accent"
+                    aria-label="Accent color"
                     value={accentColor}
                     onChange={(e) => setAccentColor(e.target.value)}
                     style={{
@@ -1012,6 +1021,7 @@ export default function EmailComposer() {
                   <input
                     type="text"
                     data-testid="block-legal-address"
+                    aria-label="Physical mailing address"
                     placeholder="Your organisation's postal address"
                     {...fieldAriaProps('legal-address', {
                       error: problemFor('legal-address'),
@@ -1052,6 +1062,7 @@ export default function EmailComposer() {
                     <input
                       type="url"
                       data-testid="block-legal-pref"
+                      aria-label="Preferences URL"
                       value={preferenceUrl}
                       onChange={(e) => setPreferenceUrl(e.target.value)}
                       style={{
@@ -1070,6 +1081,7 @@ export default function EmailComposer() {
                     <input
                       type="url"
                       data-testid="block-legal-unsub"
+                      aria-label="Unsubscribe URL"
                       value={unsubscribeUrl}
                       onChange={(e) => setUnsubscribeUrl(e.target.value)}
                       style={{
@@ -1345,11 +1357,12 @@ export default function EmailComposer() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                  Scheduled Delivery Date & Time (UTC)
+                  Scheduled Delivery Date & Time (your local time zone)
                 </label>
                 <input
                   type="datetime-local"
                   data-testid="schedule-time-input"
+                  aria-label="Scheduled delivery date and time (your local time zone)"
                   value={scheduledFor}
                   onChange={(e) => setScheduledFor(e.target.value)}
                   style={{
@@ -1653,13 +1666,15 @@ export default function EmailComposer() {
               Send Operator Test Email
             </h3>
             <p style={{ margin: '0 0 10px', fontSize: 12, color: '#64748b' }}>
-              Sends a live test message through the configured local mail sink.
+              Sends a test message through the configured transport. Until a live provider is
+              connected, that is the local mail sink — not real delivery.
             </p>
             <div style={{ display: 'flex', gap: 8 }}>
               <input
                 {...fieldAriaProps('test-send-email', { error: problemFor('test-send-email') })}
                 type="email"
                 data-testid="test-send-email"
+                aria-label="Test recipient email"
                 value={testEmail}
                 onChange={(e) => {
                   setTestEmail(e.target.value)

@@ -976,6 +976,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: '1 1 auto' }}>
             <div>
               <label
+                htmlFor="social-draft-select"
                 style={{
                   display: 'block',
                   fontSize: '11px',
@@ -988,6 +989,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                 Saved Drafts
               </label>
               <select
+                id="social-draft-select"
                 data-testid="draft-select"
                 value={selectedDraftId}
                 onChange={(e) => void loadDraft(e.target.value)}
@@ -1010,6 +1012,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
 
             <div style={{ flex: '1 1 300px' }}>
               <label
+                htmlFor="social-draft-title"
                 style={{
                   display: 'block',
                   fontSize: '11px',
@@ -1022,6 +1025,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                 Draft Title
               </label>
               <input
+                id="social-draft-title"
                 data-testid="draft-title-input"
                 type="text"
                 value={draftTitle}
@@ -1190,6 +1194,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
           {selectedDraftId && draftStatus === 'approved' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <input
+                aria-label="Schedule date and time"
                 data-testid="schedule-time-input"
                 type="datetime-local"
                 value={scheduledDateTime}
@@ -1882,6 +1887,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                       Destination Board ID (Required)
                     </label>
                     <select
+                      aria-label="Destination Board ID"
                       value={pinterestBoardId}
                       onChange={(e) => setPinterestBoardId(e.target.value)}
                       style={{

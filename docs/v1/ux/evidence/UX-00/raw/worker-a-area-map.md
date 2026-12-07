@@ -1,0 +1,96 @@
+# Worker A — RC4 90-Area Reverse Mapping (V1-UX-00)
+
+Source: docs/rc4/RC4-90-AREA-LEDGER.csv (90 areas) mapped against worker-a-surfaces.csv. A surface may map to multiple areas; an area listed with surfaces means at least one inventoried surface primarily serves it. 'No user-facing surface' means no route, Payload view, interactive component, or operator CLI/runbook in the inventory serves it directly (backend/API/contract only, or its UX is entirely inside another area's surface).
+
+- **1. Core CMS**: S002, S019, S020, S058, S064, S093, S098, S099, S100, S101, S113, S115, S137
+- **2. Advanced publishing**: S019, S064, S098
+- **3. Taxonomy & relationships**: S021
+- **4. Search & discovery**: S020, S021, S068, S103
+- **5. Complete SEO**: S019, S103, S104, S152
+- **6. Unified Site Quality Center**: S105
+- **7. Grammar & editorial intelligence**: S115
+- **8. Theme engine**: S002, S022, S023, S058, S095, S101, S134
+- **9. Visual page builder**: S002, S022, S023, S099, S116
+- **10. Adaptive template conversion**: S078, S091, S116, S123
+- **11. Starter-site generator**: S044
+- **12. Media Studio**: S043, S076, S077, S080, S081, S102, S118, S119, S122, S127
+- **13. DAM**: S102, S127
+- **14. Graphics Studio**: S043, S117, S118
+- **15. Podcast Studio & Production Management**: S001, S034, S050, S059, S060, S073, S076, S081, S085, S086, S120, S121, S126
+- **16. Video & livestreaming**: S034, S050, S075, S076, S077, S078, S080, S081, S085, S091, S092, S119, S120, S123, S126
+- **17. Interviews**: S073, S079, S085, S120, S121
+- **18. Events & timelines**: S005, S024, S038
+- **19. Editorial workflow**: S017, S106, S137
+- **20. Git-like content collaboration**: S100
+- **21. Realtime collaboration**: no user-facing surface (backend only)
+- **22. Offline/local-first authoring**: no user-facing surface (backend only)
+- **23. Coordinated releases**: S014, S107
+- **24. Unified scheduling calendar**: S005, S024, S137, S139
+- **25. Campaign orchestration**: no user-facing surface (backend only)
+- **26. Social Media Studio**: S015, S070, S133
+- **27. Social queue & evergreen publishing**: S015, S070, S133
+- **28. Content repurposing engine**: S070, S133
+- **29. Newsletter publishing**: S004, S010, S087, S088, S089, S090, S108, S109, S132
+- **30. Marketing automation**: S004, S010, S108, S109, S132
+- **31. SMS/RCS**: S015
+- **32. Forms & lead capture**: S004, S039, S088, S109, S130
+- **33. Landing pages & funnels**: S002
+- **34. Unified analytics**: S004, S016, S094, S111, S139
+- **35. Privacy-conscious personalization**: S063
+- **36. Experimentation / A-B testing**: no user-facing surface (backend only)
+- **37. Public member accounts**: S032, S037, S047, S051
+- **38. Member profiles**: S049, S051, S053
+- **39. Member Spaces**: S031, S032, S049, S050, S083, S084, S124
+- **40. Comments**: S031, S032, S040, S131
+- **41. Forums**: S040, S041, S042, S066, S067, S131
+- **42. Moderation & trust**: S055, S110
+- **43. Social relationships**: S031, S032, S049, S131
+- **44. Private messaging**: S054, S066, S067, S131
+- **45. Notification Center**: S053, S057, S063, S089
+- **46. E-commerce engine**: S006, S007, S008, S011, S025, S027, S052, S061, S062, S071, S072, S074, S128, S139
+- **47. Payment gateway system**: S008, S025, S026, S027, S028, S029, S062, S128
+- **48. Subscriptions & memberships**: S052
+- **49. Donations & crowdfunding**: S035, S036, S129
+- **50. Affiliate marketing**: S009, S018, S030, S065
+- **51. Print-on-demand**: S011
+- **52. Marketplace / P2P commerce**: S006, S046, S071, S072
+- **53. Simple Crypto Pay**: S008, S027, S029, S128
+- **54. Web3 gateway**: S027, S053
+- **55. Content provenance**: no user-facing surface (backend only)
+- **56. Optional IPFS**: no user-facing surface (backend only)
+- **57. AI provider gateway**: S003, S033, S135, S138
+- **58. AI writing tools**: S003
+- **59. AI content intelligence**: S003
+- **60. AI agent system**: S003
+- **61. Translation & localization**: no user-facing surface (backend only)
+- **62. Authentication infrastructure**: S037, S045, S047, S048, S143, S144
+- **63. Renegade ID**: S045, S047, S048, S053
+- **64. Enterprise identity**: S097
+- **65. Roles & permissions**: S037, S045, S093
+- **66. Security Center**: S097, S152
+- **67. Privacy & data governance**: S061, S063, S090, S097
+- **68. Retention & ephemeral content**: no user-facing surface (backend only)
+- **69. Open social federation**: S056
+- **70. Renegade-to-Renegade networking**: S056
+- **71. Multi-tenancy**: S056
+- **72. Plugin/module system**: S096, S113, S135, S136
+- **73. Provider adapter architecture**: S033, S096, S135, S138
+- **74. Headless CMS & API**: S151
+- **75. Developer & agent SDKs**: no user-facing surface (backend only)
+- **76. Guided installation**: S044, S069, S142, S144
+- **77. One-click-style provisioning**: S069, S154, S155
+- **78. Managed hosting capabilities**: S154
+- **79. Backup & restore**: S013, S143, S145, S146, S147
+- **80. Export & portability**: S012, S082, S148
+- **81. Import & migration**: S012, S148, S149
+- **82. Updates & version management**: S013, S140, S141, S147, S155
+- **83. Background job engine**: S013, S150
+- **84. Webhooks & events**: S033, S138
+- **85. System health & diagnostics**: S013, S016, S111, S139, S143, S147, S155
+- **86. Unified admin Command Center**: S093, S094
+- **87. Accessibility infrastructure**: S095, S112, S114, S134, S153
+- **88. Performance optimization**: S114, S153
+- **89. Development & maintainability**: S140, S141, S142, S151, S153
+- **90. Unified CMoS coordination**: S009, S034, S044, S050, S058, S074, S081, S083, S086, S096, S122, S125, S136
+
+Summary: 81 of 90 areas have at least one mapped user-facing/operator surface; 9 have no user-facing surface (backend only) by this mapping.

@@ -324,7 +324,7 @@ export function CalendarCenter({
             Scheduled Items Agenda
           </h2>
           {filteredEntries.length === 0 ? (
-            <div className="p-8 text-center text-sm text-stone-400 border border-dashed rounded-lg">
+            <div className="p-8 text-center text-sm text-stone-500 border border-dashed rounded-lg">
               No items match current calendar filters.
             </div>
           ) : (
@@ -443,7 +443,7 @@ export function CalendarCenter({
                 >
                   <div
                     className={`font-bold text-[11px] ${
-                      outsideMonth ? 'text-stone-300' : 'text-stone-400'
+                      outsideMonth ? 'text-stone-400' : 'text-stone-600'
                     }`}
                   >
                     {date.getDate()}
@@ -479,7 +479,7 @@ export function CalendarCenter({
                           <Link href={item.editHref}>{item.title}</Link>
                         )}
                       </div>
-                      <div className="text-[10px] text-stone-400 truncate">
+                      <div className="text-[10px] text-stone-600 truncate">
                         {item.sourceType} • {item.status}
                       </div>
                     </div>

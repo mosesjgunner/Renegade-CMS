@@ -45,7 +45,8 @@ export function CommunityFeed({ siteId, mode, emptyMessage }: CommunityFeedProps
     void load()
   }, [load])
 
-  if (loading) return <p className="text-sm text-stone-500">Loading the newest posts…</p>
+  if (loading)
+    return <p className="text-sm text-stone-600 dark:text-stone-400">Loading the newest posts…</p>
   if (error) return <p className="text-sm text-red-600">{error}</p>
   if (entries.length === 0) {
     return (

@@ -1,0 +1,872 @@
+[
+  {
+    "path": "/admin",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/admin",
+    "status": 200,
+    "title": "Dashboard - Payload",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "target-size",
+          "impact": "serious",
+          "help": "All touch targets must be 24px large, or leave sufficient space",
+          "nodes": 8,
+          "sample": "section:nth-child(5) > ul > li:nth-child(2) > a"
+        }
+      ],
+      "incomplete": [],
+      "passes": 24
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/studio",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/studio",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        }
+      ],
+      "incomplete": [],
+      "passes": 25
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/graphics-studio",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/graphics-studio",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        }
+      ],
+      "incomplete": [],
+      "passes": 26
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/social-studio",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/social-studio",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 4,
+          "sample": ".px-2"
+        },
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        },
+        {
+          "id": "label",
+          "impact": "critical",
+          "help": "Form elements must have labels",
+          "nodes": 1,
+          "sample": "input[type=\"datetime-local\"]"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 1
+        }
+      ],
+      "passes": 25
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/moderation",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/moderation",
+    "status": 200,
+    "title": "Community Moderation Center",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2,
+          "sample": ".gap-3.items-center.flex > .font-medium"
+        }
+      ],
+      "incomplete": [],
+      "passes": 26
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 367,
+        "clientWidth": 320,
+        "overflow": true
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/messages",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/messages",
+    "status": 200,
+    "title": "Messages",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2,
+          "sample": "h2"
+        }
+      ],
+      "incomplete": [],
+      "passes": 26
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 1,
+    "tabStopsSampled": 14
+  },
+  {
+    "path": "/notifications",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/notifications",
+    "status": 200,
+    "title": "Notifications",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [],
+      "incomplete": [],
+      "passes": 26
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 1,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/preferences",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/subscribe/preferences",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        }
+      ],
+      "incomplete": [],
+      "passes": 25
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/members/settings",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/members/settings",
+    "status": 200,
+    "title": "Member Settings",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [],
+      "incomplete": [],
+      "passes": 26
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 1,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/calendar",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/calendar",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        }
+      ],
+      "incomplete": [],
+      "passes": 25
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 1,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/admin/calendar",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/admin/calendar",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": false,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 27,
+          "sample": ".mb-4"
+        },
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 19
+        }
+      ],
+      "passes": 25
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/admin/operations",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/admin/operations",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 1
+        }
+      ],
+      "passes": 25
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/admin/audience",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/admin/audience",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": false,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 1,
+          "sample": "div:nth-child(3) > div > p:nth-child(2)"
+        },
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 1
+        }
+      ],
+      "passes": 26
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 697,
+        "clientWidth": 320,
+        "overflow": true
+      },
+      "640": {
+        "scrollWidth": 697,
+        "clientWidth": 640,
+        "overflow": true
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/admin/commerce",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/admin/commerce",
+    "status": 200,
+    "title": "",
+    "h1Count": 0,
+    "hasMain": false,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 1
+        }
+      ],
+      "passes": 25
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/admin/ai",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/admin/ai",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 1
+        }
+      ],
+      "passes": 26
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 479,
+        "clientWidth": 320,
+        "overflow": true
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/admin/catalog",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/admin/catalog",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2,
+          "sample": "#disabled-reason-_R_1lpbn5rl5rb9etb_"
+        },
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 1
+        }
+      ],
+      "passes": 27
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 339,
+        "clientWidth": 320,
+        "overflow": true
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/admin/email-composer",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/admin/email-composer",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": true,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 4,
+          "sample": "main > div:nth-child(1) > div:nth-child(1) > p"
+        },
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        },
+        {
+          "id": "label",
+          "impact": "critical",
+          "help": "Form elements must have labels",
+          "nodes": 10,
+          "sample": "input[data-testid=\"block-heading-input\"]"
+        },
+        {
+          "id": "link-in-text-block",
+          "impact": "serious",
+          "help": "Links must be distinguishable without relying on color",
+          "nodes": 1,
+          "sample": "p > a"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 1
+        }
+      ],
+      "passes": 28
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 804,
+        "clientWidth": 320,
+        "overflow": true
+      },
+      "640": {
+        "scrollWidth": 804,
+        "clientWidth": 640,
+        "overflow": true
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/admin/social",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/admin/social",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": false,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 13,
+          "sample": "div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > p"
+        },
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        },
+        {
+          "id": "label",
+          "impact": "critical",
+          "help": "Form elements must have labels",
+          "nodes": 3,
+          "sample": "input[maxlength=\"100\"]"
+        },
+        {
+          "id": "select-name",
+          "impact": "critical",
+          "help": "Select element must have an accessible name",
+          "nodes": 4,
+          "sample": "span:nth-child(3) > select"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 3
+        }
+      ],
+      "passes": 25
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 409,
+        "clientWidth": 320,
+        "overflow": true
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/admin/workflow",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/admin/workflow",
+    "status": 200,
+    "title": "",
+    "h1Count": 0,
+    "hasMain": false,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 1,
+          "sample": ".text-stone-500"
+        },
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 1
+        }
+      ],
+      "passes": 25
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  },
+  {
+    "path": "/admin/migration",
+    "auth": "owner",
+    "finalUrl": "http://localhost:3110/admin/migration",
+    "status": 200,
+    "title": "",
+    "h1Count": 1,
+    "hasMain": false,
+    "lang": "en",
+    "axe": {
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 1,
+          "sample": "header > div > div > p"
+        },
+        {
+          "id": "document-title",
+          "impact": "serious",
+          "help": "Documents must have <title> element to aid in navigation",
+          "nodes": 1,
+          "sample": "html"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 1
+        }
+      ],
+      "passes": 25
+    },
+    "reflow": {
+      "320": {
+        "scrollWidth": 352,
+        "clientWidth": 320,
+        "overflow": true
+      },
+      "640": {
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": false
+      }
+    },
+    "focusIndicatorMissing": 0,
+    "tabStopsSampled": 15
+  }
+]

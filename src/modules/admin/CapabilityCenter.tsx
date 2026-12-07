@@ -205,11 +205,11 @@ export default async function CapabilityCenter({ initPageResult }: AdminViewServ
         </p>
         <p>
           <Link href="/admin/collections/content-releases">Coordinated releases</Link> ·{' '}
-          <span aria-disabled="true">Interactive calendar (deferred for RC)</span> ·{' '}
-          <Link href="/admin/collections/members">
+          <Link href="/admin/calendar">Interactive calendar</Link> ·{' '}
+          <span aria-disabled="true">
             Enterprise identity (federation requires configured signing; remote interoperability
             unverified)
-          </Link>{' '}
+          </span>{' '}
           · <Link href="/connections">Connections, AI & providers</Link>
         </p>
       </section>

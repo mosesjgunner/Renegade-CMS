@@ -355,6 +355,9 @@ export default function EditorialWorkflowCenter() {
     return (
       <div className="p-8 max-w-7xl mx-auto flex items-center justify-center min-h-[400px]">
         <div className="text-center space-y-3">
+          <h1 className="text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100">
+            Editorial Workflow Command Center
+          </h1>
           <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600" />
           <p className="text-stone-500 font-medium">Loading Workflow Command Center...</p>
         </div>

@@ -1,0 +1,37 @@
+{
+  "path": "/admin",
+  "auth": "owner",
+  "finalUrl": "http://localhost:3110/admin",
+  "status": 200,
+  "title": "Dashboard - Payload",
+  "h1Count": 1,
+  "hasMain": true,
+  "lang": "en",
+  "axe": {
+    "violations": [
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "nodes": 3,
+        "sample": "li:nth-child(2) > a"
+      }
+    ],
+    "incomplete": [],
+    "passes": 24
+  },
+  "reflow": {
+    "320": {
+      "scrollWidth": 320,
+      "clientWidth": 320,
+      "overflow": false
+    },
+    "640": {
+      "scrollWidth": 640,
+      "clientWidth": 640,
+      "overflow": false
+    }
+  },
+  "focusIndicatorMissing": 0,
+  "tabStopsSampled": 15
+}

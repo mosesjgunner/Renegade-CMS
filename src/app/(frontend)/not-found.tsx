@@ -2,13 +2,16 @@ import { PresentationSurface } from '@/modules/presentation/Surface'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 
-export const metadata: Metadata = { robots: { index: false, follow: false } }
+export const metadata: Metadata = {
+  title: 'Page not found',
+  robots: { index: false, follow: false },
+}
 
 export default function PublicNotFound() {
   return (
     <PresentationSurface surface="404">
       <main className="mx-auto max-w-2xl px-6 py-24 text-center">
-        <p className="text-sm font-semibold text-stone-500">404</p>
+        <p className="text-sm font-semibold text-stone-600 dark:text-stone-400">404</p>
         <h1 className="mt-2 text-3xl font-bold">This published page was not found.</h1>
         <p className="mt-4 text-stone-600 dark:text-stone-300">
           It may be unpublished, scheduled, or no longer available.

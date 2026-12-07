@@ -198,7 +198,7 @@ export default function CommunityModerationCenter() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <label className="text-xs font-medium text-stone-500">
+          <label className="text-xs font-medium text-stone-600 dark:text-stone-400">
             Site ID:
             <input
               className="ml-2 px-2.5 py-1 text-xs border rounded bg-white dark:bg-stone-900"

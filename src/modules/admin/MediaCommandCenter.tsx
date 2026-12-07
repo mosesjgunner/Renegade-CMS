@@ -1033,7 +1033,7 @@ export function MediaCommandCenter({ siteId }: { siteId: string }) {
                       onClick={() => {
                         if (
                           window.confirm(
-                            `Attempt deletion of ${selectedAsset.title}? Referenced media is blocked.`,
+                            `Attempt deletion of ${selectedAsset.title}? This permanently deletes the file and cannot be undone. Referenced media is blocked.`,
                           )
                         ) {
                           void executeAction('delete-orphan', { mediaId: selectedAsset.id }).then(

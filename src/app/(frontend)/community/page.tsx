@@ -67,10 +67,12 @@ export default async function CommunityHomePage() {
       </header>
 
       <div className="grid gap-10 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-8">
+        <div className="min-w-0 space-y-8">
           <CommunitySearch siteId={siteId} />
           {features?.feed === false ? (
-            <p className="text-sm text-stone-500">The feed is switched off on this site.</p>
+            <p className="text-sm text-stone-600 dark:text-stone-400">
+              The feed is switched off on this site.
+            </p>
           ) : viewerId ? (
             <CommunityFeed siteId={siteId} mode="member" />
           ) : (
@@ -81,7 +83,7 @@ export default async function CommunityHomePage() {
             />
           )}
         </div>
-        <aside className="space-y-8">
+        <aside className="min-w-0 space-y-8">
           {features?.xp === false ? null : <Leaderboard siteId={siteId} />}
         </aside>
       </div>

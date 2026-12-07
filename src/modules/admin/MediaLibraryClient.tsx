@@ -193,7 +193,12 @@ export function MediaLibraryClient({ siteId }: { siteId: string }) {
   }
 
   const remove = async () => {
-    if (!selected || !window.confirm(`Delete ${selected.title}? Referenced media is protected.`))
+    if (
+      !selected ||
+      !window.confirm(
+        `Delete ${selected.title} permanently? This cannot be undone. Referenced media is protected.`,
+      )
+    )
       return
     const response = await fetch(`/api/media/${selected.id}?siteId=${encodeURIComponent(siteId)}`, {
       method: 'DELETE',

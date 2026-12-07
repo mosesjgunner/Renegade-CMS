@@ -1,0 +1,49 @@
+{
+  "path": "/admin/migration",
+  "auth": "owner",
+  "finalUrl": "http://localhost:3110/admin/migration",
+  "status": 500,
+  "title": "",
+  "h1Count": 0,
+  "hasMain": false,
+  "lang": null,
+  "axe": {
+    "violations": [
+      {
+        "id": "document-title",
+        "impact": "serious",
+        "help": "Documents must have <title> element to aid in navigation",
+        "nodes": 1,
+        "sample": "html"
+      },
+      {
+        "id": "html-has-lang",
+        "impact": "serious",
+        "help": "<html> element must have a lang attribute",
+        "nodes": 1,
+        "sample": "html"
+      }
+    ],
+    "incomplete": [
+      {
+        "id": "aria-valid-attr-value",
+        "nodes": 1
+      }
+    ],
+    "passes": 16
+  },
+  "reflow": {
+    "320": {
+      "scrollWidth": 320,
+      "clientWidth": 320,
+      "overflow": false
+    },
+    "640": {
+      "scrollWidth": 640,
+      "clientWidth": 640,
+      "overflow": false
+    }
+  },
+  "focusIndicatorMissing": 15,
+  "tabStopsSampled": 15
+}

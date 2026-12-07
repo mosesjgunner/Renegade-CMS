@@ -20,7 +20,8 @@ const networks: NetworkConfig[] = [
     icon: '🦋',
     limit: 300,
     badge: 'Native API',
-    color: 'text-sky-500 bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800',
+    color:
+      'text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800',
   },
   {
     name: 'Mastodon / ActivityPub',
@@ -28,14 +29,15 @@ const networks: NetworkConfig[] = [
     limit: 500,
     badge: 'Native API',
     color:
-      'text-purple-500 bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800',
+      'text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800',
   },
   {
     name: 'Threads',
     icon: '🧵',
     limit: 500,
     badge: 'Direct Scope',
-    color: 'text-pink-500 bg-pink-50 dark:bg-pink-950/40 border-pink-200 dark:border-pink-800',
+    color:
+      'text-pink-700 dark:text-pink-300 bg-pink-50 dark:bg-pink-950/40 border-pink-200 dark:border-pink-800',
   },
   {
     name: 'X',
@@ -50,21 +52,24 @@ const networks: NetworkConfig[] = [
     icon: '💼',
     limit: 3000,
     badge: 'Professional',
-    color: 'text-blue-600 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800',
+    color:
+      'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800',
   },
   {
     name: 'Facebook',
     icon: '📘',
     limit: 2000,
     badge: 'Manual Handoff',
-    color: 'text-blue-500 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800',
+    color:
+      'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800',
   },
   {
     name: 'Instagram',
     icon: '📷',
     limit: 2200,
     badge: 'Manual Handoff',
-    color: 'text-rose-500 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800',
+    color:
+      'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800',
   },
 ]
 
@@ -224,13 +229,19 @@ export default function SocialStudioPage() {
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="form-label">Schedule Date & Time</label>
+                <label className="form-label" htmlFor="social-studio-schedule">
+                  Schedule Date & Time
+                </label>
                 <input
+                  id="social-studio-schedule"
                   type="datetime-local"
                   value={scheduledFor}
                   onChange={(e) => setScheduledFor(e.target.value)}
                   className="form-input text-xs"
                 />
+                <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
+                  Times are read in your local time zone.
+                </p>
               </div>
               <div>
                 <label className="form-label">Idempotency Model</label>
@@ -299,10 +310,14 @@ export default function SocialStudioPage() {
               </div>
 
               <div className="text-sm sm:text-base leading-relaxed text-stone-800 dark:text-stone-200 whitespace-pre-wrap font-sans">
-                {text || <span className="text-stone-400 italic">No content typed yet...</span>}
+                {text || (
+                  <span className="text-stone-600 dark:text-stone-400 italic">
+                    No content typed yet...
+                  </span>
+                )}
               </div>
 
-              <div className="pt-2 text-[11px] text-stone-400 border-t border-stone-200/50 dark:border-stone-800/50 flex items-center justify-between font-mono">
+              <div className="pt-2 text-[11px] text-stone-600 dark:text-stone-400 border-t border-stone-200/50 dark:border-stone-800/50 flex items-center justify-between font-mono">
                 <span>
                   {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>

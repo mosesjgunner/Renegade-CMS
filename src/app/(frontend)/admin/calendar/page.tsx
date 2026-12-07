@@ -6,6 +6,9 @@ import { CalendarCenter } from '@/modules/admin/CalendarCenter'
 import type { CalendarProjection } from '@/modules/calendar/contracts'
 import { listUnifiedCalendar } from '@/modules/calendar/service'
 import { resolveOperatorGrantContext } from '@/modules/operations/operator-grants'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = { title: 'Calendar' }
 
 export default async function AdminCalendarPage() {
   // The operator layout above this page has already gated the route to
