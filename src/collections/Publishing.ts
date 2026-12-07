@@ -253,7 +253,9 @@ const publisherFieldLayout = (fields: Field[]): Field[] => {
       const siteField = take('site')
       return siteField ? [withSiteHidden(withSiteDefault(siteField))] : []
     })(),
-    ...takeAll(['contentType', 'status', 'visibility', 'publishedAt']).map(sidebar),
+    ...takeAll(['contentType', 'status', 'publishAction', 'visibility', 'publishedAt']).map(
+      sidebar,
+    ),
     // The writing canvas: entry note, headline, subtitle, body, save state.
     ...takeAll(['contentTypeEntry', 'title', 'subtitle', 'body', 'draftAutosave']),
     // Placement (GUI-04H): where this post lives beyond the website
@@ -1455,6 +1457,17 @@ export const Content: CollectionConfig = {
         'archived',
         'rejected',
       ],
+    },
+    {
+      // UXF-032: one-click Publish in the sidebar, adjacent to Status.
+      // A ui field only — it writes the same `status` field through the
+      // native form (see PublishAction); the select above is untouched.
+      name: 'publishAction',
+      type: 'ui',
+      admin: {
+        position: 'sidebar',
+        components: { Field: '@/modules/admin/PublishAction#PublishAction' },
+      },
     },
     { name: 'publishedAt', type: 'date' },
     { name: 'updatedAtEditorial', type: 'date' },

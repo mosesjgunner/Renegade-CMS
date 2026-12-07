@@ -1,0 +1,137 @@
+[
+  {
+    "step": "01-setup-owner",
+    "note": "Setup step 1 on the fixed tree; no consent banner.",
+    "axe": {
+      "violations": [],
+      "incomplete": [],
+      "passes": 26
+    }
+  },
+  {
+    "step": "02-setup-brand",
+    "note": "Brand & starter step."
+  },
+  {
+    "step": "03-setup-features",
+    "note": "Features step; still no consent banner."
+  },
+  {
+    "step": "04-setup-finish",
+    "note": "Review step before enrollment."
+  },
+  {
+    "step": "05-setup-complete",
+    "note": "Completion screen with recovery codes."
+  },
+  {
+    "step": "06-guided-setup",
+    "note": "Guided setup as the new owner; no consent banner.",
+    "axe": {
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 10
+        }
+      ],
+      "passes": 28
+    }
+  },
+  {
+    "step": "07-editor-with-publish-button",
+    "note": "Editor now carries a real Publish button.",
+    "axe": {
+      "violations": [
+        {
+          "id": "aria-hidden-focus",
+          "impact": "serious",
+          "help": "ARIA hidden element must not be focusable or contain focusable elements",
+          "nodes": 6,
+          "sample": "#field-contentType > .field-type__wrap > .react-select.css-b62m3t-container > .rs__control.css-cp01gg-control > .rs__indicators.css-1wy0on6 > .clear-indicator[role=\"button\"][aria-hidden=\"true\"]"
+        },
+        {
+          "id": "aria-input-field-name",
+          "impact": "serious",
+          "help": "ARIA input fields must have an accessible name",
+          "nodes": 1,
+          "sample": ".ContentEditable__root"
+        },
+        {
+          "id": "button-name",
+          "impact": "critical",
+          "help": "Buttons must have discernible text",
+          "nodes": 11,
+          "sample": ".popup-button"
+        },
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2,
+          "sample": ".field-description-body"
+        },
+        {
+          "id": "label",
+          "impact": "critical",
+          "help": "Form elements must have labels",
+          "nodes": 6,
+          "sample": "#field-title"
+        },
+        {
+          "id": "list",
+          "impact": "serious",
+          "help": "<ul> and <ol> must only directly contain <li>, <script> or <template> elements",
+          "nodes": 1,
+          "sample": ".doc-tabs__tabs"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "aria-prohibited-attr",
+          "nodes": 1
+        },
+        {
+          "id": "color-contrast",
+          "nodes": 9
+        }
+      ],
+      "passes": 31
+    }
+  },
+  {
+    "step": "08-editor-published",
+    "note": "Immediately after publishing via the button.",
+    "extra": {
+      "persistedStatus": "published"
+    }
+  },
+  {
+    "step": "08b-status-select-agreement",
+    "note": "Button published through the shared status field; persisted read-back is published (see 08).",
+    "extra": {
+      "persistedStatus": "published"
+    }
+  },
+  {
+    "step": "09-public-article",
+    "note": "The published piece at /articles/welcome-draft.",
+    "axe": {
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 3,
+          "sample": ".font-code > span"
+        }
+      ],
+      "incomplete": [],
+      "passes": 26
+    }
+  },
+  {
+    "step": "10-visitor-consent",
+    "note": "Fresh public visitor still gets the consent banner on the public site."
+  }
+]

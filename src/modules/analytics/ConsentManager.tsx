@@ -1,5 +1,6 @@
 'use client'
 
+import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
 type Choices = { necessary: true; analytics: boolean; personalization: boolean; marketing: boolean }
@@ -28,6 +29,7 @@ const cookie = (name: string, value: string, maxAge?: number) => {
 type Signals = { globalPrivacyControl?: boolean; doNotTrack?: boolean }
 
 export function ConsentManager({ siteId }: { siteId?: string }) {
+  const pathname = usePathname()
   const [policy, setPolicy] = useState<Policy | null>(null)
   const [choices, setChoices] = useState<Choices | null | undefined>(undefined)
   const [draft, setDraft] = useState<Choices | null>(null)
@@ -152,6 +154,22 @@ export function ConsentManager({ siteId }: { siteId?: string }) {
     }
   }, [siteId, policy, choices, isGpc, isDnt])
   if (!policy || choices === undefined) return null
+  // UXF-036: the unrecorded-choice banner must not cover the owner's
+  // first-run operator surfaces (/setup, /guided-setup and sub-paths) —
+  // a first-run owner has never recorded a choice, so the fixed banner
+  // would block the very screens they need to work through. Suppressing
+  // the prompt here records, implies, or skips nothing: with no recorded
+  // choice the analytics effect above already stays off (it requires
+  // choices.analytics). The editing state cannot resurrect the form on
+  // these paths either: editing is only reachable via the "Privacy
+  // choices" mini-button below, which renders only when choices exist —
+  // and when choices exist this suppression does not apply.
+  const isFirstRunSurface =
+    pathname === '/setup' ||
+    pathname?.startsWith('/setup/') ||
+    pathname === '/guided-setup' ||
+    pathname?.startsWith('/guided-setup/')
+  if (choices === null && isFirstRunSurface) return null
   if (choices && !editing)
     return (
       <button

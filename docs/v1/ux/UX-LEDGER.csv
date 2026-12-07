@@ -74,7 +74,7 @@ area,name,family,rc4_status,provider_mode,surface_count,surface_ids,primary_ux_l
 73,Provider adapter architecture,Platform,PASS,local,4,S033;S096;S135;S138,UX-12,,STATIC-ONLY,,
 74,Headless CMS & API,Platform,PASS,local,1,S151,UX-12,,STATIC-ONLY,,
 75,Developer & agent SDKs,Platform,PASS,local,0,,UX-12,,NOT-MEASURED,,
-76,Guided installation,Platform,PASS,local,4,S044;S069;S142;S144,UX-02,,BASELINED-WITH-FINDINGS,UXF-027 admin titles (fixed); UXF-034 admin reflow,
+76,Guided installation,Platform,PASS,local,4,S044;S069;S142;S144,UX-02,,BASELINED-WITH-FINDINGS,UXF-027 admin titles (fixed); UXF-034 admin reflow; UXF-033 + UXF-036 fixed in UX-02,
 77,One-click-style provisioning,Platform,BLOCKED,local,3,S069;S154;S155,UX-02,UX-13,BASELINED-WITH-FINDINGS,UXF-027 titles (fixed),
 78,Managed hosting capabilities,Platform,BLOCKED,local,1,S154,UX-13,,BASELINED-WITH-FINDINGS,UXF-029/UXF-034 admin-center contrast + reflow cluster,
 79,Backup & restore,Platform,PASS,local,5,S013;S143;S145;S146;S147,UX-13,,STATIC-ONLY,,
