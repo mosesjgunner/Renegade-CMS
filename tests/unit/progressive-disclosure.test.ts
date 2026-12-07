@@ -61,17 +61,19 @@ describe('progressive disclosure admin presentation', () => {
       list.flatMap((field) => [field, ...flatten(field.fields ?? [])])
     const all = flatten(fields)
     const named = all.filter((field) => field.name)
-    // Every persisted schema field survives the layout: 76 top-level named
+    // Every persisted schema field survives the layout: 77 top-level named
     // fields plus 8 named array subfields (arrays carry named children, e.g.
-    // correctionNotices.label) = 84 named entries at all depths. Verified
-    // identical, path by path, against the pre-GUI-01B schema at fcf046a.
-    expect(named).toHaveLength(84)
+    // correctionNotices.label) = 85 named entries at all depths. Verified
+    // identical, path by path, against the pre-GUI-01B schema at fcf046a;
+    // the +1 over that baseline is publishAction (UXF-032), a ui field
+    // that persists nothing.
+    expect(named).toHaveLength(85)
     // The headline and body lead the main column, outside any settings group.
     const topLevelNames = fields.map((field) => field.name)
     expect(topLevelNames.indexOf('title')).toBeLessThan(topLevelNames.indexOf('body'))
     expect(topLevelNames).toContain('draftAutosave')
     // Publishing essentials are pinned to the sidebar (GUI-04A, kept by 04H).
-    for (const name of ['contentType', 'status', 'visibility', 'publishedAt']) {
+    for (const name of ['contentType', 'status', 'publishAction', 'visibility', 'publishedAt']) {
       expect(all.find((field) => field.name === name)?.admin?.position).toBe('sidebar')
     }
     // Site is website-level context, never a per-post field (GUI-04H,

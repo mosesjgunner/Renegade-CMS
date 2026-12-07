@@ -1,9 +1,15 @@
 'use client'
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 
 import { consumeClaimFragment } from '@/modules/operations/claim-handoff'
+import {
+  createSetupDraftSaver,
+  type SetupDraftSaver,
+  type SetupDraftSnapshot,
+  type SetupDraftTransport,
+} from '@/modules/operations/setup-draft-client'
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard'
 import { themes } from '@/modules/presentation/registry'
 import type { OnboardingInput } from '@/modules/operations/onboarding'
@@ -86,6 +92,30 @@ function deriveSlug(name: string): string {
     .replace(/-+$/g, '')
 }
 
+/**
+ * Fetch transport for the draft saver (UXF-033). The saver owns the
+ * version threading and conflict resync; this only moves bytes.
+ */
+const setupDraftTransport: SetupDraftTransport = {
+  async get() {
+    const response = await fetch('/api/setup/draft', { credentials: 'same-origin' })
+    if (!response.ok) return { draft: null }
+    const body = (await response.json()) as { draft?: SetupDraftSnapshot | null }
+    return { draft: body.draft ?? null }
+  },
+  async put(input) {
+    const response = await fetch('/api/setup/draft', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(input),
+    })
+    const body = (await response.json().catch(() => ({}))) as { draft?: SetupDraftSnapshot }
+    if (response.ok && body.draft) return { ok: true, draft: body.draft }
+    return { ok: false, status: response.status }
+  },
+}
+
 const steps = ['Secure owner', 'Site identity', 'Brand & starter', 'Features', 'Finish']
 const optionalConnections = [
   ['email', 'Email'],
@@ -145,11 +175,23 @@ export function SetupForm({
   // Server-side setup draft (UXI-02): non-secret answers persist server-side
   // so a refresh/reopen resumes at the last safe checkpoint. The bootstrap
   // token is NEVER part of the draft — it stays only in this tab's state.
-  const draftVersionRef = useRef(0)
   const [operationId] = useState<string>(() =>
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID()
       : `setup-${Date.now()}`,
+  )
+  // Draft-conflict banner (UXF-033): its own state, NOT the shared
+  // `error` state (which belongs to final-submit errors), so a later
+  // successful checkpoint save can clear it.
+  const [draftConflict, setDraftConflict] = useState(false)
+  // Serialized draft saver: one request in flight, version threaded
+  // internally, 409s resynced before they are believed (UXF-033).
+  const [draftSaver] = useState<SetupDraftSaver>(() =>
+    createSetupDraftSaver({
+      operationId,
+      transport: setupDraftTransport,
+      onConflict: () => setDraftConflict(true),
+    }),
   )
   const [draftRestored, setDraftRestored] = useState(false)
   const [claimReceived, setClaimReceived] = useState(false)
@@ -184,37 +226,23 @@ export function SetupForm({
   // reads as no draft, and the form starts fresh.
   useEffect(() => {
     let cancelled = false
-    fetch('/api/setup/draft', { credentials: 'same-origin' })
-      .then(async (response) => (response.ok ? response.json() : { draft: null }))
-      .then(
-        (body: {
-          draft?: {
-            answers?: Partial<OnboardingInput>
-            ownerEmail?: string
-            currentStep?: number
-            version?: number
-          } | null
-        }) => {
-          if (cancelled || !body.draft) return
-          const draft = body.draft
-          draftVersionRef.current = draft.version ?? 0
-          if (draft.answers) {
-            setForm((current) => ({ ...current, ...draft.answers }))
-            if (
-              draft.answers.slug &&
-              draft.answers.name &&
-              draft.answers.slug !== deriveSlug(draft.answers.name)
-            ) {
-              setSlugTouched(true)
-            }
+    draftSaver
+      .restore()
+      .then((draft) => {
+        if (cancelled || !draft) return
+        const answers = draft.answers as Partial<OnboardingInput> | undefined
+        if (answers) {
+          setForm((current) => ({ ...current, ...answers }))
+          if (answers.slug && answers.name && answers.slug !== deriveSlug(answers.name)) {
+            setSlugTouched(true)
           }
-          if (draft.ownerEmail) setEmail(draft.ownerEmail)
-          if (typeof draft.currentStep === 'number') {
-            setStep(Math.min(Math.max(draft.currentStep, 0), steps.length - 1))
-          }
-          setDraftRestored(true)
-        },
-      )
+        }
+        if (draft.ownerEmail) setEmail(draft.ownerEmail)
+        if (typeof draft.currentStep === 'number') {
+          setStep(Math.min(Math.max(draft.currentStep, 0), steps.length - 1))
+        }
+        setDraftRestored(true)
+      })
       .catch(() => undefined)
     return () => {
       cancelled = true
@@ -222,37 +250,16 @@ export function SetupForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  async function saveDraft(nextStep: number, answers: OnboardingInput, ownerEmail: string) {
-    try {
-      const response = await fetch('/api/setup/draft', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          ownerEmail: ownerEmail || undefined,
-          answers,
-          currentStep: nextStep,
-          operationId,
-          version: draftVersionRef.current,
-        }),
+  // Checkpoint the current answers at a step transition. The saver
+  // serializes saves and threads the version itself, so firing without
+  // awaiting is safe; a genuine another-tab conflict surfaces through
+  // the saver's onConflict, and a successful save clears the banner.
+  function saveCheckpoint(nextStep: number) {
+    void draftSaver
+      .save({ ownerEmail: email || undefined, answers: form, currentStep: nextStep })
+      .then((result) => {
+        if (result === 'saved') setDraftConflict(false)
       })
-      const body = (await response.json().catch(() => ({}))) as {
-        draft?: { version?: number }
-        error?: string
-      }
-      if (response.status === 409) {
-        // A second tab saved first: surface it, never silently overwrite.
-        setError(
-          'This setup was changed in another tab. Reload the page to pick up the latest answers before continuing.',
-        )
-        return
-      }
-      if (response.ok && body.draft)
-        draftVersionRef.current = body.draft.version ?? draftVersionRef.current
-    } catch {
-      // Draft persistence is a checkpoint, not a gate: setup continues
-      // in-page when the server cannot be reached.
-    }
   }
 
   useEffect(() => {
@@ -317,7 +324,7 @@ export function SetupForm({
     if (step < steps.length - 1) {
       const nextStep = step + 1
       setStep(nextStep)
-      void saveDraft(nextStep, form, email)
+      saveCheckpoint(nextStep)
       return
     }
     setBusy(true)
@@ -452,6 +459,15 @@ export function SetupForm({
               {error}
             </div>
           ) : null}
+          {draftConflict ? (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300"
+            >
+              This setup was changed in another tab. Reload the page to pick up the latest answers
+              before continuing.
+            </div>
+          ) : null}
           <div className="flex gap-3 pt-2">
             {step > 0 ? (
               <button
@@ -460,7 +476,7 @@ export function SetupForm({
                 onClick={() => {
                   const previousStep = step - 1
                   setStep(previousStep)
-                  void saveDraft(previousStep, form, email)
+                  saveCheckpoint(previousStep)
                 }}
                 disabled={busy}
               >
