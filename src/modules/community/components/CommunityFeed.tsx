@@ -50,7 +50,7 @@ export function CommunityFeed({ siteId, mode, emptyMessage }: CommunityFeedProps
   if (error) return <p className="text-sm text-red-600">{error}</p>
   if (entries.length === 0) {
     return (
-      <p className="text-sm text-stone-500" data-testid="feed-empty">
+      <p className="text-sm text-stone-600 dark:text-stone-400" data-testid="feed-empty">
         {emptyMessage ??
           'Nothing new yet. When people you follow post, it shows up here — newest first.'}
       </p>

@@ -27,7 +27,10 @@ async function axeViolations(page: Page, ids: string[]) {
             context: Document,
             options: { runOnly: { type: string; values: string[] } },
           ) => Promise<{
-            violations: Array<{ id: string; nodes: Array<unknown> }>
+            violations: Array<{
+              id: string
+              nodes: Array<{ target: unknown; failureSummary?: string }>
+            }>
           }>
         }
       }
@@ -40,7 +43,10 @@ async function axeViolations(page: Page, ids: string[]) {
     })
     return results.violations
       .filter((v) => wanted.includes(v.id))
-      .map((v) => ({ id: v.id, nodes: v.nodes.length }))
+      .map((v) => ({
+        id: v.id,
+        nodes: v.nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
+      }))
   }, ids)
 }
 
@@ -97,7 +103,15 @@ test.describe('V1-UX-00 fix regression', () => {
     test(`UXF-029 no color-contrast violations on ${route}`, async ({ page }) => {
       test.setTimeout(300_000)
       await page.goto(route, { waitUntil: 'domcontentloaded', timeout: 240_000 })
-      await page.waitForTimeout(500)
+      if (route === '/community') {
+        await expect(page.getByRole('heading', { name: 'Community', exact: true })).toBeVisible()
+        // Audit the rendered feed, not the loading placeholder.
+        await expect(
+          page.getByTestId('feed-empty').or(page.getByTestId('community-feed')),
+        ).toBeVisible({ timeout: 30_000 })
+      } else {
+        await page.waitForTimeout(500)
+      }
       const violations = await axeViolations(page, ['color-contrast'])
       expect(violations).toEqual([])
     })
