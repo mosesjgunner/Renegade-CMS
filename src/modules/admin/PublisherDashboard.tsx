@@ -1,137 +1,133 @@
 import Link from 'next/link'
+import { cookies } from 'next/headers'
+import type { ReactNode } from 'react'
 import type { AdminViewServerProps } from 'payload'
 
-import {
-  ActionLink,
-  EmptyState,
-  ErrorState,
-  SectionHeader,
-  StatusPill,
-  WorkspaceHeader,
-} from './primitives'
+import { ActionLink, EmptyState, SectionHeader, StatusPill, WorkspaceHeader } from './primitives'
+import { loadPublisherWorkspace, type Read, type WorkspaceContent } from './publisher-workspace'
 
-type ContentRow = {
-  id: string
-  title?: string
-  status?: string
-  canonicalPath?: string
-  updatedAt?: string
-  publishedAt?: string
+const label = (row: WorkspaceContent) => row.title?.trim() || 'Untitled'
+const editor = (row: WorkspaceContent) => `/admin/collections/content/${encodeURIComponent(row.id)}`
+const format = new Intl.DateTimeFormat('en', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'UTC',
+})
+function timestamp(value?: string | null) {
+  return value && Number.isFinite(Date.parse(value)) ? (
+    <time dateTime={value}>{format.format(new Date(value))} UTC</time>
+  ) : null
 }
 
-const label = (row: ContentRow) => row.title?.trim() || 'Untitled draft'
-const date = (value?: string) =>
-  value ? new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(value)) : 'No date'
+function Block({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-label`} style={{ marginTop: 28 }}>
+      <div id={`${id}-label`}>
+        <SectionHeader>{title}</SectionHeader>
+      </div>
+      {children}
+    </section>
+  )
+}
 
-/** A deliberately small work queue: publishing tasks, not a database console. */
+function ContentList({
+  rows,
+  empty,
+  published = false,
+}: {
+  rows: Read<WorkspaceContent[]>
+  empty: string
+  published?: boolean
+}) {
+  if (rows.kind === 'unavailable')
+    return <p role="status">Could not load this list. Reload to try again.</p>
+  if (!rows.value.length) return <EmptyState>{empty}</EmptyState>
+  return (
+    <ul>
+      {rows.value.map((row) => (
+        <li key={row.id}>
+          <Link href={editor(row)}>{label(row)}</Link>{' '}
+          <StatusPill tone={published ? 'success' : 'neutral'}>
+            {row.status === 'review'
+              ? 'In review'
+              : row.status === 'rejected'
+                ? 'Changes requested'
+                : (row.status ?? 'Draft')}
+          </StatusPill>{' '}
+          {timestamp(published ? row.publishedAt : row.updatedAt)}
+          {row.publicUrl ? (
+            <>
+              {' '}
+              ·{' '}
+              <a href={row.publicUrl} target="_blank" rel="noreferrer">
+                View public page: {label(row)}
+              </a>
+            </>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export default async function PublisherDashboard({ initPageResult }: AdminViewServerProps) {
-  const payload = initPageResult.req.payload
-  const [drafts, reviews, scheduled, published, redirects] = await Promise.all([
-    payload.find({
-      collection: 'content',
-      where: { status: { in: ['draft', 'review', 'approved'] } },
-      sort: '-updatedAt',
-      limit: 5,
-      depth: 0,
-      req: initPageResult.req,
-      overrideAccess: false,
-    } as never),
-    payload.find({
-      collection: 'content',
-      where: { status: { equals: 'review' } },
-      sort: '-updatedAt',
-      limit: 5,
-      depth: 0,
-      req: initPageResult.req,
-      overrideAccess: false,
-    } as never),
-    payload.find({
-      collection: 'content',
-      where: { status: { equals: 'scheduled' } },
-      sort: 'publishedAt',
-      limit: 5,
-      depth: 0,
-      req: initPageResult.req,
-      overrideAccess: false,
-    } as never),
-    payload.find({
-      collection: 'content',
-      where: { status: { in: ['published', 'updated'] } },
-      sort: '-publishedAt',
-      limit: 5,
-      depth: 0,
-      req: initPageResult.req,
-      overrideAccess: false,
-    } as never),
-    payload.find({
-      collection: 'public-redirects',
-      where: { enabled: { equals: true } },
-      limit: 1,
-      depth: 0,
-      req: initPageResult.req,
-      overrideAccess: false,
-    } as never),
-  ])
-  // The Studio door: only the shows this user may operate (the
-  // collection's site-scoped access decides, via overrideAccess:false).
-  // A failed shows query must never break the dashboard — no section.
-  let podcastShows: { id: string; title?: string }[] = []
-  try {
-    const showsResult = await payload.find({
-      collection: 'podcast-shows',
-      sort: 'title',
-      limit: 50,
-      depth: 0,
-      req: initPageResult.req,
-      overrideAccess: false,
-    } as never)
-    podcastShows = (showsResult as { docs: { id: string; title?: string }[] }).docs
-  } catch {
-    podcastShows = []
+  const selectedSite = (await cookies()).get('renegade-active-site')?.value
+  const workspace = await loadPublisherWorkspace(initPageResult.req, selectedSite)
+  if (workspace.kind !== 'ready') {
+    return (
+      <main className="gutter--left gutter--right">
+        <WorkspaceHeader title="Dashboard" purpose="Your publishing workspace." />
+        <p role="status">
+          {workspace.kind === 'no-site'
+            ? 'No active site is available to your account. Ask your site owner about access.'
+            : 'The workspace could not load. Reload to try again.'}
+        </p>
+      </main>
+    )
   }
-  // Designed next steps (UXI-06): link to the actual homepage layout
-  // and the actual first draft when they exist — never placeholders.
-  let homeLayoutId: string | null = null
-  let firstDraftId: string | null = null
-  try {
-    const homeLayouts = await payload.find({
-      collection: 'page-layouts',
-      where: { path: { equals: '/' } },
-      sort: '-updatedAt',
-      limit: 1,
-      depth: 0,
-      req: initPageResult.req,
-      overrideAccess: false,
-    } as never)
-    homeLayoutId = homeLayouts.docs[0] ? String(homeLayouts.docs[0].id) : null
-    const firstDraft = drafts.docs.find((row) => (row as ContentRow).status === 'draft') as
-      | ContentRow
-      | undefined
-    firstDraftId = firstDraft?.id ?? null
-  } catch {
-    homeLayoutId = null
-    firstDraftId = null
-  }
-  const groups = [
+
+  const {
+    site,
+    staffCanConfigure,
+    drafts,
+    mine,
+    reviews,
+    upcoming,
+    failed,
+    recent,
+    sales,
+    audience,
+    community,
+    merchant,
+    merchantAll,
+    home,
+    podcastShows,
+  } = workspace
+  const latest =
+    (mine.kind === 'ok' ? mine.value[0] : undefined) ??
+    (drafts.kind === 'ok' ? drafts.value.find((r) => r.status === 'draft') : undefined)
+  const personal = mine.kind === 'ok' && mine.value.length > 0
+  const issues = [
     {
-      title: `Waiting for review${reviews.totalDocs ? ` (${reviews.totalDocs})` : ''}`,
-      rows: reviews.docs as ContentRow[],
-      empty: 'Nothing is waiting for review.',
+      label: 'Orders needing attention',
+      result: sales,
+      href: '/admin/commerce',
+      action: 'Open commerce operations',
+      empty: 'No order exceptions recorded.',
     },
     {
-      title: `Recent drafts${drafts.totalDocs ? ` (${drafts.totalDocs})` : ''}`,
-      rows: drafts.docs as ContentRow[],
-      empty: 'Start a post or page when you are ready.',
+      label: 'Audience confirmations',
+      result: audience,
+      href: '/admin/audience',
+      action: 'Review audience',
+      empty: 'No pending confirmations.',
     },
     {
-      title: `Scheduled${scheduled.totalDocs ? ` (${scheduled.totalDocs})` : ''}`,
-      rows: scheduled.docs as ContentRow[],
-      empty: 'Nothing is scheduled. Choose a publish date to plan ahead.',
-    },
-    {
-      title: `Recently published${published.totalDocs ? ` (${published.totalDocs})` : ''}`,
-      rows: published.docs as ContentRow[],
-      empty: 'Published work will appear here with a direct public link.',
+      label: 'Community review',
+      result: community,
+      href: '/admin/collections/discussions',
+      action: 'Review discussions',
+      empty: 'No discussions awaiting review.',
     },
   ]
 
@@ -139,7 +135,7 @@ export default async function PublisherDashboard({ initPageResult }: AdminViewSe
     <main className="gutter--left gutter--right" style={{ maxWidth: 1120, margin: '0 auto' }}>
       <WorkspaceHeader
         title="Dashboard"
-        purpose="Your publishing work, in one calm place."
+        purpose={`Workspace for ${site.name}`}
         actions={
           <>
             <ActionLink
@@ -155,113 +151,162 @@ export default async function PublisherDashboard({ initPageResult }: AdminViewSe
           </>
         }
       />
-      {published.docs.length ? (
-        <details style={{ marginTop: 28 }}>
-          <summary>Site setup and details</summary>
-          <p>
-            Your site has published content.{' '}
-            <Link href="/admin/globals/site-settings">Review Site Settings</Link> and{' '}
-            <Link href="/admin/navigation">edit menus</Link> when you need them.
-          </p>
-        </details>
-      ) : (
-        <section aria-label="Setup progress" style={{ marginTop: 28 }}>
-          <SectionHeader>Setup progress</SectionHeader>
-          <p>
-            Publish your first item to make the site feel lived in.{' '}
-            <Link href="/admin/globals/site-settings">Review Site Settings</Link> and{' '}
-            <Link href="/admin/navigation">add a menu</Link> before sharing the site.
-          </p>
-        </section>
-      )}
-      {homeLayoutId || firstDraftId ? (
-        <section aria-label="Next steps" style={{ marginTop: 28 }}>
-          <SectionHeader>Next steps</SectionHeader>
-          <p>
-            {homeLayoutId ? (
-              <>
-                <ActionLink href={`/builder/${homeLayoutId}`} intent="primary">
-                  Edit your homepage
-                </ActionLink>{' '}
-              </>
-            ) : null}
-            {firstDraftId ? (
-              <ActionLink href={`/admin/collections/content/${firstDraftId}`}>
-                Write your first post
-              </ActionLink>
-            ) : (
-              <ActionLink href="/admin/collections/content/create?contentType=article">
-                Write your first post
-              </ActionLink>
-            )}
-          </p>
-        </section>
-      ) : null}
-      {podcastShows.length ? (
-        <section aria-label="Podcast studio" style={{ marginTop: 28 }}>
-          <SectionHeader>Podcast studio</SectionHeader>
-          <ul>
-            {podcastShows.map((show) => (
-              <li key={show.id}>
-                {show.title?.trim() || 'Untitled show'}{' '}
-                <ActionLink href={`/studio/${show.id}`}>Open Studio</ActionLink>
-              </li>
-            ))}
-          </ul>
-          <p>
-            <Link href="/admin/collections/podcast-shows">Manage podcast shows</Link>
-          </p>
-        </section>
-      ) : null}
-      {groups.map((group) => (
-        <section key={group.title} style={{ marginTop: 28 }}>
-          <SectionHeader>{group.title}</SectionHeader>
-          {group.rows.length ? (
+      <nav
+        aria-label="Workspace sections"
+        style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}
+      >
+        <a href="#attention">Needs attention</a>
+        <a href="#continue">Continue work</a>
+        <a href="#upcoming">Upcoming</a>
+        <a href="#drafts">Drafts</a>
+      </nav>
+      <Block id="attention" title="Needs attention">
+        {failed.kind === 'unavailable' ? (
+          <p role="status">Could not check publication failures.</p>
+        ) : failed.value.length ? (
+          <>
+            <p>
+              <StatusPill tone="warning">Scheduled work needs attention</StatusPill>
+            </p>
             <ul>
-              {group.rows.map((row) => (
-                <li key={row.id}>
-                  <Link href={`/admin/collections/content/${row.id}`}>{label(row)}</Link>{' '}
-                  <StatusPill
-                    tone={
-                      ['published', 'updated'].includes(row.status ?? '')
-                        ? 'success'
-                        : (row.status ?? 'draft') === 'scheduled'
-                          ? 'warning'
-                          : 'neutral'
-                    }
-                  >
-                    {row.status ?? 'draft'}
-                  </StatusPill>{' '}
-                  · {date(row.publishedAt ?? row.updatedAt)}
-                  {row.canonicalPath && ['published', 'updated'].includes(row.status ?? '') ? (
-                    <>
-                      {' '}
-                      ·{' '}
-                      <Link href={row.canonicalPath} target="_blank" rel="noreferrer">
-                        View
-                      </Link>
-                    </>
-                  ) : null}
+              {failed.value.map((job) => (
+                <li key={job.id}>
+                  <Link href={job.contentId ? editor({ id: job.contentId }) : '/admin/calendar'}>
+                    {job.title || 'Scheduled publication'}
+                  </Link>{' '}
+                  · {job.status === 'failed' ? 'Failed' : 'Past the planned time'} ·{' '}
+                  {timestamp(job.scheduledFor)}
                 </li>
               ))}
             </ul>
-          ) : (
-            <EmptyState>{group.empty}</EmptyState>
-          )}
-        </section>
-      ))}
-      <section style={{ marginTop: 28 }}>
-        <SectionHeader>Needs attention</SectionHeader>
-        <p>
-          {redirects.docs.length
-            ? 'Redirects are active. Review them after moving or renaming content.'
-            : 'No active redirects. Renaming a published URL creates a safe redirect automatically.'}
-        </p>
-        <p>
-          Operational and optional capability failures are available to authorized owners in the{' '}
-          <Link href="/admin/capabilities">Capability Center</Link>.
-        </p>
-      </section>
+          </>
+        ) : null}
+        <ContentList rows={reviews} empty="Nothing is waiting for review on this site." />
+        {sales?.kind === 'ok' && sales.value > 0 ? (
+          <p>
+            <Link href="/admin/commerce">Review orders needing attention</Link>
+          </p>
+        ) : null}
+      </Block>
+      <Block id="continue" title="Continue work">
+        {latest ? (
+          <p>
+            <Link href={editor(latest)}>
+              {personal ? 'Resume your last saved draft: ' : 'Open the latest site draft: '}
+              {label(latest)}
+            </Link>{' '}
+            {timestamp(latest.updatedAt)}
+          </p>
+        ) : drafts.kind === 'unavailable' ? (
+          <p role="status">Could not check saved drafts.</p>
+        ) : (
+          <p>
+            No saved draft to resume. <Link href="/admin/posts">Open Posts</Link> to start or find
+            existing work.
+          </p>
+        )}
+        <p>Only saved work can be resumed on another device.</p>
+      </Block>
+      <Block id="upcoming" title="Upcoming publishing">
+        {upcoming.kind === 'unavailable' ? (
+          <p role="status">The publishing schedule is unavailable.</p>
+        ) : upcoming.value.length ? (
+          <ul>
+            {upcoming.value.map((job) => (
+              <li key={job.id}>
+                <Link href={job.contentId ? editor({ id: job.contentId }) : '/admin/calendar'}>
+                  {job.title || 'Scheduled publication'}
+                </Link>{' '}
+                · {timestamp(job.scheduledFor)} ·{' '}
+                {job.status === 'processing' ? 'Publishing' : 'Queued'}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState>No upcoming publications are queued on this site.</EmptyState>
+        )}
+        <Link href="/admin/calendar">Open the full calendar</Link>
+      </Block>
+      <Block id="drafts" title="Recent drafts">
+        <ContentList rows={drafts} empty="No drafts on this site yet." />
+        <Link href="/admin/posts">Browse posts</Link>
+        {' · '}
+        <Link href="/admin/pages">Browse pages</Link>
+      </Block>
+      <Block id="recent" title="Recently published">
+        <ContentList rows={recent} published empty="This site has no published work yet." />
+      </Block>
+      {podcastShows?.kind === 'ok' && podcastShows.value.length ? (
+        <details style={{ marginTop: 28 }}>
+          <summary>Podcast Studio</summary>
+          <ul>
+            {podcastShows.value.map((show) => (
+              <li key={show.id}>
+                <Link href={`/studio/${encodeURIComponent(show.id)}`}>
+                  Open Studio: {show.title || 'Untitled show'}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Link href="/admin/collections/podcast-shows">Manage podcast shows</Link>
+        </details>
+      ) : null}
+      {staffCanConfigure ? (
+        <Block id="operations" title="Sales, audience and community">
+          <ul>
+            {issues.map(({ label, result, href, action, empty }) =>
+              result ? (
+                <li key={label}>
+                  <strong>{label}:</strong>{' '}
+                  {result.kind === 'disabled'
+                    ? 'Not enabled on this installation.'
+                    : result.kind === 'unavailable'
+                      ? 'Status unavailable.'
+                      : result.value
+                        ? `${result.value} to review.`
+                        : empty}{' '}
+                  {result.kind !== 'disabled' ? <Link href={href}>{action}</Link> : null}
+                </li>
+              ) : null,
+            )}
+          </ul>
+          {merchantAll?.kind === 'ok' && merchantAll.value === 0 ? (
+            <p>
+              Payments are not configured for this site.{' '}
+              <Link href="/admin/commerce">Review payment setup</Link>.
+            </p>
+          ) : merchant?.kind === 'ok' && merchant.value > 0 ? (
+            <p>An active payment connection is configured. Live processing is not checked here.</p>
+          ) : merchant?.kind === 'ok' && merchantAll?.kind === 'ok' ? (
+            <p>
+              No payment connection is active.{' '}
+              <Link href="/admin/commerce">Review payment status</Link>.
+            </p>
+          ) : merchant?.kind === 'unavailable' || merchantAll?.kind === 'unavailable' ? (
+            <p>Payment configuration could not be checked.</p>
+          ) : null}
+          <details>
+            <summary>Site setup progress</summary>
+            <p>
+              {recent.kind === 'unavailable'
+                ? 'Could not check publishing progress.'
+                : recent.value.length
+                  ? 'Your site has published content.'
+                  : 'Your first publication is still to do.'}
+            </p>
+            <Link href="/guided-setup">Open guided setup</Link>
+            {' · '}
+            <Link href="/admin/navigation">Review navigation</Link>
+            {home?.kind === 'ok' && home.value ? (
+              <>
+                {' '}
+                ·{' '}
+                <Link href={`/builder/${encodeURIComponent(home.value)}`}>Edit your homepage</Link>
+              </>
+            ) : null}
+          </details>
+        </Block>
+      ) : null}
     </main>
   )
 }
