@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 
@@ -15,6 +15,7 @@ type EnrollmentDetails = {
 function EnrollContent() {
   const router = useRouter()
   const [token, setToken] = useState<string | null>(null)
+  const capturedLink = useRef(false)
 
   const [loading, setLoading] = useState(true)
   const [details, setDetails] = useState<EnrollmentDetails | null>(null)
@@ -25,6 +26,8 @@ function EnrollContent() {
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([])
 
   useEffect(() => {
+    if (capturedLink.current) return
+    capturedLink.current = true
     const url = new URL(window.location.href)
     const fragment = new URLSearchParams(url.hash.slice(1))
     const incoming =
