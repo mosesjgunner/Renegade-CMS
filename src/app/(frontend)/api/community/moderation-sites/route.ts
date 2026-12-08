@@ -12,9 +12,12 @@ export async function GET(request: Request) {
   const actor = await resolveCommunityActor(payload, request.headers, siteId)
   if (!actor.isModerator && !actor.isStaff)
     return Response.json({ error: 'Site moderation grant required.' }, { status: 403 })
-  const site = await payload
-    .findByID({ collection: 'sites', id: siteId, depth: 0, overrideAccess: true })
-    .catch(() => null)
+  const staff = (await payload.auth({ headers: request.headers }).catch(() => null))?.user
+  const site = staff
+    ? await payload
+        .findByID({ collection: 'sites', id: siteId, depth: 0, overrideAccess: false, user: staff })
+        .catch(() => null)
+    : null
   const headers = new Headers({ 'cache-control': 'private, no-store' })
   const existingCsrf = request.headers
     .get('cookie')
