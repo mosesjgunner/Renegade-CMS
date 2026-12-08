@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PayloadRequest } from 'payload'
 
-import { loadPublisherWorkspace, workspacePublicUrl } from '@/modules/admin/publisher-workspace'
+import {
+  loadPublisherWorkspace,
+  workspacePublicUrl,
+  type WorkspaceContent,
+} from '@/modules/admin/publisher-workspace'
 
 const controls = vi.hoisted(() => ({ grant: vi.fn(), settings: vi.fn() }))
 vi.mock('@/modules/operations/operator-grants', () => ({
@@ -136,14 +140,20 @@ describe('publisher workspace', () => {
 
   it('never advertises private, gated, future or off-site URLs as public', () => {
     const origin = 'https://a.example.test'
-    const row = { id: 'p', canonicalPath: '/p', visibility: 'public', status: 'published' }
-    for (const change of [
+    const row: WorkspaceContent = {
+      id: 'p',
+      canonicalPath: '/p',
+      visibility: 'public',
+      status: 'published',
+    }
+    const restricted: Partial<WorkspaceContent>[] = [
       { visibility: 'members' },
       { status: 'draft' },
       { requiredEntitlement: { resource: 'x' } },
       { publishedAt: '2026-01-02T00:00:00Z' },
       { canonicalPath: '//other.example.test/p' },
-    ]) {
+    ]
+    for (const change of restricted) {
       expect(workspacePublicUrl({ ...row, ...change }, origin, now)).toBeUndefined()
     }
     expect(workspacePublicUrl(row, undefined, now)).toBeUndefined()
