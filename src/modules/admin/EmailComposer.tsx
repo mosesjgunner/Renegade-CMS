@@ -1,5 +1,6 @@
 'use client'
 
+import { operatorPalette } from './operator-palette'
 import Link from 'next/link'
 import React, { useEffect, useState } from 'react'
 import type { MessageDesign } from '../audience/email-composer'
@@ -571,7 +572,7 @@ export default function EmailComposer() {
           <h1 style={{ margin: '0 0 6px', fontSize: 26, fontWeight: 700, color: '#0f172a' }}>
             Newsletter & Campaign Composer
           </h1>
-          <p style={{ margin: 0, fontSize: 14, color: '#64748b' }}>
+          <p style={{ margin: 0, fontSize: 14, color: operatorPalette.light.muted }}>
             Site: <strong>{site?.name || 'Loading...'}</strong> ({site?.slug || '...'}) · AUD-03
             deterministic MIME projection
           </p>
@@ -684,7 +685,7 @@ export default function EmailComposer() {
             <h2 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 600, color: '#1e293b' }}>
               1. Article Source & Derivation
             </h2>
-            <p style={{ margin: '0 0 14px', fontSize: 13, color: '#64748b' }}>
+            <p style={{ margin: '0 0 14px', fontSize: 13, color: operatorPalette.light.muted }}>
               Select a published canonical article to populate newsletter title, summary, and pinned
               content card.
             </p>
@@ -867,7 +868,9 @@ export default function EmailComposer() {
                   <p style={{ margin: '4px 0 2px', fontWeight: 600, fontSize: 14 }}>
                     {pinnedCard.title}
                   </p>
-                  <p style={{ margin: '0 0 6px', fontSize: 12, color: '#64748b' }}>
+                  <p
+                    style={{ margin: '0 0 6px', fontSize: 12, color: operatorPalette.light.muted }}
+                  >
                     {pinnedCard.summary}
                   </p>
                   <span style={{ fontSize: 12, color: '#2563eb' }}>{pinnedCard.url}</span>
@@ -931,7 +934,12 @@ export default function EmailComposer() {
               >
                 <div>
                   <label
-                    style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748b' }}
+                    style={{
+                      display: 'block',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: operatorPalette.light.muted,
+                    }}
                   >
                     Background
                   </label>
@@ -952,7 +960,12 @@ export default function EmailComposer() {
                 </div>
                 <div>
                   <label
-                    style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748b' }}
+                    style={{
+                      display: 'block',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: operatorPalette.light.muted,
+                    }}
                   >
                     Foreground
                   </label>
@@ -973,7 +986,12 @@ export default function EmailComposer() {
                 </div>
                 <div>
                   <label
-                    style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748b' }}
+                    style={{
+                      display: 'block',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: operatorPalette.light.muted,
+                    }}
                   >
                     Accent
                   </label>
@@ -1015,7 +1033,9 @@ export default function EmailComposer() {
                   </span>
                 </div>
                 <div style={{ marginTop: 8 }}>
-                  <label style={{ display: 'block', fontSize: 11, color: '#64748b' }}>
+                  <label
+                    style={{ display: 'block', fontSize: 11, color: operatorPalette.light.muted }}
+                  >
                     Physical Mailing Address
                   </label>
                   <input
@@ -1056,7 +1076,9 @@ export default function EmailComposer() {
                   style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 6 }}
                 >
                   <div>
-                    <label style={{ display: 'block', fontSize: 11, color: '#64748b' }}>
+                    <label
+                      style={{ display: 'block', fontSize: 11, color: operatorPalette.light.muted }}
+                    >
                       Preferences URL
                     </label>
                     <input
@@ -1075,7 +1097,9 @@ export default function EmailComposer() {
                     />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: 11, color: '#64748b' }}>
+                    <label
+                      style={{ display: 'block', fontSize: 11, color: operatorPalette.light.muted }}
+                    >
                       Unsubscribe URL
                     </label>
                     <input
@@ -1132,7 +1156,7 @@ export default function EmailComposer() {
             <h2 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 600, color: '#1e293b' }}>
               3. Target Audience Segment
             </h2>
-            <p style={{ margin: '0 0 12px', fontSize: 13, color: '#64748b' }}>
+            <p style={{ margin: '0 0 12px', fontSize: 13, color: operatorPalette.light.muted }}>
               Choose an approved segment. The system evaluates active consent, excludes
               suppressions, and deduplicates recipients.
             </p>
@@ -1249,7 +1273,7 @@ export default function EmailComposer() {
                       border: '1px solid #e2e8f0',
                     }}
                   >
-                    <div style={{ color: '#64748b' }}>Total</div>
+                    <div style={{ color: operatorPalette.light.muted }}>Total</div>
                     <strong
                       data-testid="count-total-matched"
                       style={{ fontSize: 16, color: '#0f172a' }}
@@ -1265,7 +1289,7 @@ export default function EmailComposer() {
                       border: '1px solid #e2e8f0',
                     }}
                   >
-                    <div style={{ color: '#64748b' }}>Matched</div>
+                    <div style={{ color: operatorPalette.light.muted }}>Matched</div>
                     <strong style={{ fontSize: 16, color: '#0f172a' }}>
                       {evaluationCounts.matchedSubscribers}
                     </strong>
@@ -1278,7 +1302,7 @@ export default function EmailComposer() {
                       border: '1px solid #e2e8f0',
                     }}
                   >
-                    <div style={{ color: '#64748b' }}>Pending</div>
+                    <div style={{ color: operatorPalette.light.muted }}>Pending</div>
                     <strong
                       data-testid="count-unconsented"
                       style={{ fontSize: 16, color: '#d97706' }}
@@ -1294,7 +1318,7 @@ export default function EmailComposer() {
                       border: '1px solid #e2e8f0',
                     }}
                   >
-                    <div style={{ color: '#64748b' }}>Suppressed</div>
+                    <div style={{ color: operatorPalette.light.muted }}>Suppressed</div>
                     <strong
                       data-testid="count-suppressed"
                       style={{ fontSize: 16, color: '#ef4444' }}
@@ -1310,7 +1334,7 @@ export default function EmailComposer() {
                       border: '1px solid #e2e8f0',
                     }}
                   >
-                    <div style={{ color: '#64748b' }}>Deduplicated</div>
+                    <div style={{ color: operatorPalette.light.muted }}>Deduplicated</div>
                     <strong
                       data-testid="count-duplicates"
                       style={{ fontSize: 16, color: '#2563eb' }}
@@ -1588,7 +1612,7 @@ export default function EmailComposer() {
               data-testid="preview-warning"
               style={{
                 fontSize: 11,
-                color: '#64748b',
+                color: operatorPalette.light.muted,
                 background: '#f8fafc',
                 padding: '6px 10px',
                 borderRadius: 4,
@@ -1646,7 +1670,14 @@ export default function EmailComposer() {
             )}
 
             {previewHash && (
-              <div style={{ marginTop: 8, fontSize: 11, color: '#94a3b8', wordBreak: 'break-all' }}>
+              <div
+                style={{
+                  marginTop: 8,
+                  fontSize: 11,
+                  color: operatorPalette.light.muted,
+                  wordBreak: 'break-all',
+                }}
+              >
                 Render Hash: {previewHash}
               </div>
             )}
@@ -1665,7 +1696,7 @@ export default function EmailComposer() {
             <h3 style={{ margin: '0 0 8px', fontSize: 14, fontWeight: 600 }}>
               Send Operator Test Email
             </h3>
-            <p style={{ margin: '0 0 10px', fontSize: 12, color: '#64748b' }}>
+            <p style={{ margin: '0 0 10px', fontSize: 12, color: operatorPalette.light.muted }}>
               Sends a test message through the configured transport. Until a live provider is
               connected, that is the local mail sink — not real delivery.
             </p>
@@ -1741,7 +1772,9 @@ export default function EmailComposer() {
           Recent Campaigns & Deliveries
         </h2>
         {campaigns.length === 0 ? (
-          <p style={{ fontSize: 14, color: '#64748b' }}>No campaigns found for this site yet.</p>
+          <p style={{ fontSize: 14, color: operatorPalette.light.muted }}>
+            No campaigns found for this site yet.
+          </p>
         ) : (
           <table
             data-testid="recent-campaigns-table"
@@ -1749,7 +1782,11 @@ export default function EmailComposer() {
           >
             <thead>
               <tr
-                style={{ borderBottom: '2px solid #f1f5f9', textAlign: 'left', color: '#64748b' }}
+                style={{
+                  borderBottom: '2px solid #f1f5f9',
+                  textAlign: 'left',
+                  color: operatorPalette.light.muted,
+                }}
               >
                 <th style={{ padding: '8px 10px' }}>Subject</th>
                 <th style={{ padding: '8px 10px' }}>Status</th>
@@ -1789,11 +1826,13 @@ export default function EmailComposer() {
                       {c.status}
                     </span>
                   </td>
-                  <td style={{ padding: '10px 10px', color: '#64748b' }}>{c.kind}</td>
-                  <td style={{ padding: '10px 10px', color: '#64748b' }}>
+                  <td style={{ padding: '10px 10px', color: operatorPalette.light.muted }}>
+                    {c.kind}
+                  </td>
+                  <td style={{ padding: '10px 10px', color: operatorPalette.light.muted }}>
                     {c.scheduledFor ? new Date(c.scheduledFor).toLocaleString() : '—'}
                   </td>
-                  <td style={{ padding: '10px 10px', color: '#94a3b8' }}>
+                  <td style={{ padding: '10px 10px', color: operatorPalette.light.muted }}>
                     {new Date(c.createdAt).toLocaleDateString()}
                   </td>
                 </tr>
@@ -1806,7 +1845,7 @@ export default function EmailComposer() {
           <h3 style={{ margin: '0 0 8px', fontSize: 14, fontWeight: 600 }}>
             Delivery Recovery / Retry
           </h3>
-          <p style={{ margin: '0 0 10px', fontSize: 13, color: '#64748b' }}>
+          <p style={{ margin: '0 0 10px', fontSize: 13, color: operatorPalette.light.muted }}>
             Inspect deliveries in{' '}
             <Link href="/admin/collections/email-deliveries" style={{ color: '#2563eb' }}>
               Email deliveries

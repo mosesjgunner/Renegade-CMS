@@ -3,6 +3,8 @@
 import {
   cloneElement,
   useId,
+  useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type ReactElement,
@@ -113,7 +115,10 @@ export function FormField({
       </label>
       {typeof children === 'function' ? children(ariaProps) : children}
       {hint ? (
-        <p id={fieldHintId(fieldId)} style={{ margin: '4px 0 0', fontSize: 12, color: '#64748b' }}>
+        <p
+          id={fieldHintId(fieldId)}
+          style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--admin-text-muted, #475569)' }}
+        >
           {hint}
         </p>
       ) : null}
@@ -241,7 +246,7 @@ export function SaveStateIndicator({
         role="status"
         aria-live="polite"
         data-save-state="idle"
-        style={{ fontSize: 12, color: '#64748b' }}
+        style={{ fontSize: 12, color: 'var(--admin-text-muted, #475569)' }}
       >
         {SAVE_STATE_TEXT.idle}
       </p>
@@ -335,7 +340,7 @@ export function DisabledWithReason({
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
       {control}
       {showReason ? (
-        <span id={reasonId} style={{ fontSize: 12, color: '#64748b' }}>
+        <span id={reasonId} style={{ fontSize: 12, color: 'var(--admin-text-muted, #475569)' }}>
           {reason}
           {repair ? <> {repair}</> : null}
         </span>
@@ -384,10 +389,32 @@ export function ConfirmDestructive({
     defaultOpen ? 'confirming' : 'idle',
   )
   const [error, setError] = useState('')
+  const trigger = useRef<HTMLButtonElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
+  const result = useRef<HTMLSpanElement>(null)
+  const restoreTrigger = useRef(false)
+  const inFlight = useRef(false)
+  const descriptionId = useId()
+
+  useEffect(() => {
+    if (phase === 'confirming') cancel.current?.focus()
+    if (phase === 'done') result.current?.focus()
+    if (phase === 'idle' && restoreTrigger.current) {
+      restoreTrigger.current = false
+      trigger.current?.focus()
+    }
+  }, [phase])
+
+  function dismiss() {
+    if (inFlight.current) return
+    restoreTrigger.current = true
+    setError('')
+    setPhase('idle')
+  }
 
   if (phase === 'done') {
     return (
-      <span role="status" style={{ fontSize: 13 }}>
+      <span ref={result} tabIndex={-1} role="status" style={{ fontSize: 13 }}>
         Done — {scope} affected.{' '}
         {undo ? (
           <button
@@ -411,6 +438,7 @@ export function ConfirmDestructive({
   if (phase === 'idle') {
     return (
       <button
+        ref={trigger}
         type="button"
         disabled={disabled}
         aria-describedby={ariaDescribedBy}
@@ -425,6 +453,15 @@ export function ConfirmDestructive({
     <span
       role="alertdialog"
       aria-label={scope}
+      aria-describedby={descriptionId}
+      aria-busy={phase === 'busy'}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !inFlight.current) {
+          event.preventDefault()
+          event.stopPropagation()
+          dismiss()
+        }
+      }}
       style={{
         display: 'inline-flex',
         gap: 8,
@@ -433,14 +470,16 @@ export function ConfirmDestructive({
         fontSize: 13,
       }}
     >
-      <span>
+      <span id={descriptionId}>
         <strong>{scope}.</strong> {consequence}
       </span>
       <button
         type="button"
-        disabled={phase === 'busy'}
+        disabled={disabled || phase === 'busy'}
         onClick={() => {
           void (async () => {
+            if (inFlight.current || disabled) return
+            inFlight.current = true
             setPhase('busy')
             setError('')
             try {
@@ -450,16 +489,18 @@ export function ConfirmDestructive({
               setError(
                 cause instanceof Error
                   ? cause.message
-                  : 'That did not complete. Nothing was changed — try again.',
+                  : 'Could not confirm the change. Check the current state before trying again.',
               )
               setPhase('error')
+            } finally {
+              inFlight.current = false
             }
           })()
         }}
       >
         {phase === 'busy' ? 'Working…' : confirmLabel}
       </button>
-      <button type="button" disabled={phase === 'busy'} onClick={() => setPhase('idle')}>
+      <button ref={cancel} type="button" disabled={phase === 'busy'} onClick={dismiss}>
         {cancelLabel}
       </button>
       {phase === 'error' && error ? (

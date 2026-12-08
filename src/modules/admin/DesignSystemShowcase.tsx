@@ -1,4 +1,5 @@
 import type { AdminViewServerProps } from 'payload'
+import { DesignSystemDemos } from './DesignSystemDemos'
 
 import {
   ActionLink,
@@ -16,15 +17,14 @@ import {
 /**
  * GUI-02D — internal design-system showcase (route: /admin/design-system).
  * Renders every approved primitive and token-driven state in one place so
- * later passes can compare against a concrete reference. Static examples
- * only: no data, no actions, nothing here mutates anything.
+ * later passes can compare against a concrete reference. Local examples only: no requests or server mutations.
  */
 export default function DesignSystemShowcase(_props: AdminViewServerProps) {
   return (
     <main className="gutter--left gutter--right" style={{ margin: '0 auto', maxWidth: 1120 }}>
       <WorkspaceHeader
         title="Design system"
-        purpose="Internal reference for the approved operator primitives (GUI-02A–02D). Examples are static."
+        purpose="Internal reference for the approved operator primitives (GUI-02A–02D). Examples do not change site data."
         crumbs={[{ label: 'Dashboard', href: '/admin' }, { label: 'Design system' }]}
         actions={
           <>
@@ -78,6 +78,8 @@ export default function DesignSystemShowcase(_props: AdminViewServerProps) {
         />
         <LoadingSkeleton rows={3} />
       </section>
+
+      <DesignSystemDemos />
 
       <section style={{ marginTop: 28 }}>
         <SectionHeader>Selected-item detail</SectionHeader>
