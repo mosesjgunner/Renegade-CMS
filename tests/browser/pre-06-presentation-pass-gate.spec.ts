@@ -537,7 +537,16 @@ test.describe('PRE-06 Presentation Pass Gate — Complete Browser & E2E Validati
       await migrationPage.getByRole('button', { name: /presentation/i }).click()
       await migrationPage.getByRole('button', { name: /^Quarantined\s*\(/ }).click()
 
-      await migrationPage.getByRole('button', { name: 'Verify Reconciliation' }).click()
+      const [verification] = await Promise.all([
+        migrationPage.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname ===
+              `/api/migration/legacy/verify/${encodeURIComponent(migrationRunId)}`,
+        ),
+        migrationPage.getByRole('button', { name: 'Verify Reconciliation' }).click(),
+      ])
+      expect(verification.ok()).toBe(true)
       await expect(migrationPage.getByText('Stage: verified', { exact: false })).toBeVisible()
       const activateBtn = migrationPage.getByRole('button', { name: /activate migration/i })
       await expect(activateBtn).toBeVisible()
