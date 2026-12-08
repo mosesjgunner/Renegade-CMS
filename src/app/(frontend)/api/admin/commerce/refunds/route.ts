@@ -117,10 +117,17 @@ export async function POST(request: Request) {
     if (['request', 'check'].includes(String(input.action)) && reviewKey) {
       const existing = await db.find({
         collection: 'commerce-refunds',
-        where: { idempotencyKey: { equals: reviewKey } },
+        where: {
+          and: [
+            { idempotencyKey: { equals: reviewKey } },
+            { site: { equals: orderSite } },
+            { order: { equals: order.id } },
+          ],
+        },
         limit: 1,
         depth: 0,
-        overrideAccess: true,
+        overrideAccess: false,
+        user: auth.user,
       })
       if (
         input.action === 'request' &&

@@ -5,7 +5,8 @@ import { MediaCommandCenter } from './MediaCommandCenter'
 import { MediaLibraryClient } from './MediaLibraryClient'
 
 export default async function MediaLibrary({ initPageResult, searchParams }: AdminViewServerProps) {
-  const user = initPageResult.req.user as { site?: { id?: string } } | undefined
+  const { payload, user: operator } = initPageResult.req
+  const user = operator as { site?: { id?: string } } | undefined
   // Site selection is deliberately explicit; a staff user without a scoped site cannot upload into an accidental tenant.
   let siteId = String(user?.site?.id ?? '')
 
@@ -19,12 +20,13 @@ export default async function MediaLibrary({ initPageResult, searchParams }: Adm
 
   if (!siteId) {
     try {
-      const activeSites = await initPageResult.req.payload.find({
+      const activeSites = await payload.find({
         collection: 'sites',
         where: { lifecycle: { equals: 'active' } },
         limit: 1,
         depth: 0,
-        overrideAccess: true,
+        overrideAccess: false,
+        user: operator,
       })
       if (activeSites.docs[0]) {
         siteId = String(activeSites.docs[0].id)
@@ -34,11 +36,16 @@ export default async function MediaLibrary({ initPageResult, searchParams }: Adm
     }
   }
 
-  const { payload, user: operator } = initPageResult.req
   const site =
     siteId && (await checkOperatorSiteAccess(payload, operator, siteId))
       ? await payload
-          .findByID({ collection: 'sites', id: siteId, depth: 0, overrideAccess: true })
+          .findByID({
+            collection: 'sites',
+            id: siteId,
+            depth: 0,
+            overrideAccess: false,
+            user: operator,
+          })
           .catch(() => null)
       : null
 

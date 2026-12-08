@@ -1,3 +1,4 @@
+import { parseXml } from './feed-validate'
 import type { resolveSiteSettings } from '../core/site-settings'
 
 type ResolvedSettings = Awaited<ReturnType<typeof resolveSiteSettings>>
@@ -38,4 +39,24 @@ export function podcastFeedOrigin(
     return settings.canonicalOrigin.replace(/\/$/, '')
   }
   return appUrl.replace(/\/$/, '')
+}
+
+/** Check identity before exposing diagnostics from an installation-level feed response. */
+export function matchesPodcastFeedIdentity(
+  xml: string,
+  expectedSelf: string,
+  expectedGuid: string,
+) {
+  try {
+    const root = parseXml(xml)
+    const channel =
+      root.name === 'rss' ? root.children.find((child) => child.name === 'channel') : undefined
+    const identity = channel?.children.find((child) => child.name === 'podcast:guid')?.text
+    const self = channel?.children.find(
+      (child) => child.name === 'atom:link' && child.attrs.rel === 'self',
+    )?.attrs.href
+    return identity === expectedGuid && self === expectedSelf
+  } catch {
+    return false
+  }
 }

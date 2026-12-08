@@ -163,30 +163,18 @@ export const emailDeliveryTask = {
       // A campaign reviewed for the local sink must never start sending live
       // after a provider change. Preserve reconciliation for an earlier attempt.
       const expectedTransport = message?.audience?.reviewedTransport
-      if (
+      const transportChanged =
         expectedTransport &&
         expectedTransport !== audienceTransportKey(reviewAudienceTransport(loadConfig()))
-      ) {
-        await req.payload.update({
-          collection: 'email-deliveries',
-          id: delivery.id,
-          data: {
-            status: 'queued',
-            leaseUntil: null,
-            nextAttemptAt: new Date(Date.now() + 60_000).toISOString(),
-            outcome: { ...(delivery.outcome ?? {}), code: 'reviewed-transport-changed' },
-          },
-          overrideAccess: true,
-        })
-        return { output: {} }
-      }
-      const pause = await matchingEmailPause(req.payload, {
-        siteId,
-        trafficClass: category === 'marketing' ? 'audience' : 'audience_confirmation',
-        boundary: 'audience',
-        campaignId: message?.id ? String(message.id) : undefined,
-      })
-      if (pause) {
+      const pause = transportChanged
+        ? null
+        : await matchingEmailPause(req.payload, {
+            siteId,
+            trafficClass: category === 'marketing' ? 'audience' : 'audience_confirmation',
+            boundary: 'audience',
+            campaignId: message?.id ? String(message.id) : undefined,
+          })
+      if (pause || transportChanged) {
         await req.payload.update({
           collection: 'email-deliveries',
           id: delivery.id,
@@ -196,9 +184,13 @@ export const emailDeliveryTask = {
             nextAttemptAt: new Date(Date.now() + 60_000).toISOString(),
             outcome: {
               ...(delivery.outcome ?? {}),
-              code: 'dispatch-paused',
-              pauseId: String(pause.id),
-              pauseScope: String(pause.scope),
+              ...(transportChanged
+                ? { code: 'reviewed-transport-changed' }
+                : {
+                    code: 'dispatch-paused',
+                    pauseId: String(pause?.id),
+                    pauseScope: String(pause?.scope),
+                  }),
             },
           },
           overrideAccess: true,
