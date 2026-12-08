@@ -173,6 +173,9 @@ test('public route sample stays reachable and reflows at 320 CSS pixels', async 
         root: {
           type: 'root',
           version: 1,
+          direction: null,
+          format: '',
+          indent: 0,
           children: [
             {
               type: 'paragraph',
