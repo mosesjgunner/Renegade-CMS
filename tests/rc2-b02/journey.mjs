@@ -186,6 +186,7 @@ stage(
 
 // --- publish + anonymous desktop/mobile ------------------------------------
 await page.getByRole('button', { name: 'Publish Live' }).click()
+await page.getByRole('button', { name: 'Confirm publish', exact: true }).click()
 await sleep(8000)
 await page.screenshot({ path: SHOTS + '/02-builder-published.png' })
 
@@ -285,6 +286,7 @@ await sleep(2000)
 await page.getByRole('button', { name: 'Save Draft' }).click()
 await sleep(6000)
 await page.getByRole('button', { name: 'Publish Live' }).click()
+await page.getByRole('button', { name: 'Confirm publish', exact: true }).click()
 await sleep(8000)
 const layoutDoc = await page.evaluate(`(async () => {
   const r = await fetch('/api/page-layouts/${LAYOUT.layoutId}?depth=0', { headers: { accept: 'application/json' } })
@@ -330,6 +332,7 @@ if (fbCreate.id) {
   })
   await sleep(20000)
   await page.getByRole('button', { name: 'Publish Live' }).click()
+  await page.getByRole('button', { name: 'Confirm publish', exact: true }).click()
   await sleep(8000)
   const respF = await anonPage
     .goto(`http://${WORLD.siteA.host}:39071${fallbackPath}`, {

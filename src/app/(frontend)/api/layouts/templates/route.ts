@@ -77,7 +77,14 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json()) as {
-    action: 'create' | 'duplicate' | 'retire' | 'reactivate' | 'create-page' | 'sync-page'
+    action:
+      | 'create'
+      | 'duplicate'
+      | 'retire'
+      | 'reactivate'
+      | 'create-page'
+      | 'create-blank-page'
+      | 'sync-page'
     siteId: string
     templateId?: string
     name?: string
@@ -147,6 +154,39 @@ export async function POST(request: Request) {
         }
         const reactivated = await reactivateTemplate(payload, body.templateId)
         return NextResponse.json({ template: reactivated })
+      }
+      case 'create-blank-page': {
+        if (
+          !auth.user ||
+          typeof body.name !== 'string' ||
+          !body.name.trim() ||
+          typeof body.path !== 'string' ||
+          !body.path.trim()
+        ) {
+          return NextResponse.json({ error: 'Enter a page name and path.' }, { status: 400 })
+        }
+        const page = await payload.create({
+          collection: 'page-layouts',
+          data: {
+            site: siteId,
+            name: body.name.trim(),
+            path: body.path.trim(),
+            themeId: body.themeId || 'neutral-starter',
+            surface: 'page',
+            slot: 'main',
+            layoutVersion: 1,
+            status: 'draft',
+            visibility: 'public',
+            revision: 1,
+            blocks: [],
+            unknownBlocks: [],
+            revisionHistory: [],
+          },
+          user: auth.user,
+          overrideAccess: false,
+          depth: 0,
+        } as never)
+        return NextResponse.json({ page: { id: page.id } }, { status: 201 })
       }
       case 'create-page': {
         if (!body.siteId || !body.path || !body.name || !body.templateId) {

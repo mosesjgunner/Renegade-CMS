@@ -19,6 +19,7 @@ await page.goto(BASE + '/builder/' + layout.layoutId, {
 })
 await new Promise((r) => setTimeout(r, 20000))
 await page.getByRole('button', { name: 'Publish Live' }).click()
+await page.getByRole('button', { name: 'Confirm publish', exact: true }).click()
 await new Promise((r) => setTimeout(r, 6000))
 result.afterPublish = await page.evaluate(`document.body.innerText.slice(0, 420)`)
 await page.screenshot({ path: '/home/hatch/workspace/gui01b-logs/builder-published.png' })

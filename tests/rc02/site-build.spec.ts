@@ -522,6 +522,7 @@ test('RC-02: ordinary operator builds Renegade Party Dispatch from an empty inst
           'Every investigation has a source trail. Send corrections to the Dispatch editorial board; we publish material changes openly.',
         )
       await page.getByRole('button', { name: 'Publish Live', exact: true }).click()
+      await page.getByRole('button', { name: 'Confirm publish', exact: true }).click()
       await expect(page.getByText(/Published successfully/)).toBeVisible()
       await page.goto('/')
       await expect(

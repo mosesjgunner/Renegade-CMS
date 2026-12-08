@@ -14,7 +14,7 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
   playwright,
   baseURL,
 }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(240_000)
   if (!baseURL) throw new Error('Presentation test requires the Playwright base URL.')
   const payload = await getPayload({ config })
   const suffix = randomUUID().slice(0, 8)
@@ -132,10 +132,25 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     await page.goto(`/builder/${created.id}/preview`)
     await expect(page.locator('[data-authenticated-draft-preview]')).toContainText('Welcome')
 
-    const publish = await page.request.patch(`/api/layouts/${created.id}`, {
-      data: { layout: layout(1), publish: true, expectedRevision: 1 },
+    await page.goto(`/builder/${created.id}`)
+    await page.getByRole('button', { name: 'Publish Live', exact: true }).click()
+    const review = page.getByRole('region', { name: 'Review publication' })
+    await expect(review).toContainText(`Site: PRE-03 ${suffix}`)
+    await expect(review).toContainText(`Path: ${path}`)
+    await expect(review).toContainText('Page visibility: public')
+    const beforeConfirmation = await payload.findByID({
+      collection: 'page-layouts',
+      id: created.id,
+      overrideAccess: true,
     })
-    expect(publish.status()).toBe(200)
+    expect(beforeConfirmation.status).toBe('draft')
+    await review.getByRole('button', { name: 'Cancel publication', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Publish Live', exact: true })).toBeFocused()
+    await page.getByRole('button', { name: 'Publish Live', exact: true }).click()
+    await review.getByRole('button', { name: 'Confirm publish', exact: true }).click()
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Published successfully' }),
+    ).toBeVisible({ timeout: 30_000 })
     const anonymous = await playwright.request.newContext({ baseURL })
     await expect((await anonymous.get(path)).text()).resolves.toContain('Welcome')
 
@@ -162,6 +177,69 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     })
     expect(stale.status()).toBe(409)
     expect((await stale.json()).current.revision).toBe(4)
+    const remote = await page.request.patch(`/api/layouts/${created.id}`, {
+      data: {
+        layout: layout(4, 'REMOTE UNSAVED DRAFT', 'renegade-party'),
+        publish: false,
+        expectedRevision: 4,
+      },
+    })
+    expect(remote.status()).toBe(200)
+    await page.getByLabel('Search blocks').fill('no-such-block')
+    await expect(page.getByRole('button', { name: 'Add block', exact: true })).toBeDisabled()
+    await page.getByLabel('Search blocks').clear()
+    await page.getByLabel('Selected block').selectOption('0')
+    await page.locator('input[id$="_text_title"]:visible').fill('MY RECOVERED DRAFT')
+    await expect(page.getByRole('alert').filter({ hasText: 'Save conflict' })).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(page.locator('input[id$="_text_title"]:visible')).toHaveValue('MY RECOVERED DRAFT')
+    expect(
+      await page.evaluate(
+        (id) => sessionStorage.getItem(`renegade-layout-recovery:${id}`),
+        created.id,
+      ),
+    ).toBeNull()
+    await page.getByRole('button', { name: 'Keep my edits for an explicit save' }).click()
+    await expect(page.getByRole('button', { name: 'Publish Live', exact: true })).toBeDisabled()
+    await page.getByRole('button', { name: 'Save Draft', exact: true }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Draft saved.' })).toBeVisible({
+      timeout: 30_000,
+    })
+    const recovered = await payload.findByID({
+      collection: 'page-layouts',
+      id: created.id,
+      overrideAccess: true,
+    })
+    expect(JSON.stringify(recovered.blocks)).toContain('MY RECOVERED DRAFT')
+    await expect((await anonymous.get(path)).text()).resolves.not.toContain('MY RECOVERED DRAFT')
+    await page.getByText('Revision history and rollback', { exact: true }).click()
+    await page.getByLabel('Target revision number').fill('2')
+    await page.getByRole('button', { name: 'Rollback Revision', exact: true }).click()
+    await page.getByRole('button', { name: 'Confirm draft restore', exact: true }).click()
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Rolled back to revision 2' }),
+    ).toBeVisible({ timeout: 30_000 })
+    await expect((await anonymous.get(path)).text()).resolves.toContain('Welcome')
+
+    await page.getByRole('button', { name: /^Templates/ }).click()
+    const blankPath = `${path}-blank`
+    await page.getByLabel('New page title').fill('A new blank draft')
+    await page.getByLabel('New page path').fill(blankPath)
+    await expect(page.getByLabel('Starting point for new page')).toHaveValue('')
+    await page.getByRole('button', { name: 'Create Page', exact: true }).click()
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Draft page "A new blank draft" created' }),
+    ).toBeVisible({ timeout: 30_000 })
+    const blank = await payload.find({
+      collection: 'page-layouts',
+      where: { and: [{ site: { equals: site.id } }, { path: { equals: blankPath } }] },
+      limit: 1,
+      overrideAccess: true,
+    })
+    expect(blank.docs[0]).toMatchObject({ status: 'draft', blocks: [] })
+    expect((await anonymous.get(blankPath)).status()).toBe(404)
+    await payload.delete({ collection: 'page-layouts', id: blank.docs[0].id, overrideAccess: true })
     await anonymous.dispose()
   } finally {
     await restoreOrigin()

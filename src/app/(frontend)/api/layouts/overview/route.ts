@@ -19,6 +19,16 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Site access denied.' }, { status: 403 })
   }
 
+  const site = await payload
+    .findByID({
+      collection: 'sites',
+      id: siteId,
+      depth: 0,
+      overrideAccess: false,
+      user: auth.user,
+    })
+    .catch(() => null)
+
   const result = await payload.find({
     collection: 'page-layouts',
     where: { site: { equals: siteId } },
@@ -90,6 +100,7 @@ export async function GET(request: Request) {
   const theme = resolveTheme(themeId)
 
   return NextResponse.json({
+    site: site ? { id: String(site.id), name: site.name, visibility: site.visibility } : null,
     pages,
     templates,
     globals,
