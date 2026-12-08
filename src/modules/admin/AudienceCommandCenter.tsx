@@ -1,5 +1,6 @@
 'use client'
 
+import { operatorPalette } from './operator-palette'
 import React, { useEffect, useState, useMemo, useCallback } from 'react'
 import Link from 'next/link'
 import EmailComposer from './EmailComposer'
@@ -1114,7 +1115,7 @@ export default function AudienceCommandCenter() {
               <div
                 style={{
                   fontSize: '11px',
-                  color: '#64748b',
+                  color: operatorPalette.dark.muted,
                   marginTop: '6px',
                   fontStyle: 'italic',
                 }}
@@ -1197,7 +1198,13 @@ export default function AudienceCommandCenter() {
                 <p style={{ margin: 0, fontSize: '14px' }}>
                   No contacts found matching the selected criteria.
                 </p>
-                <p style={{ margin: '6px 0 0 0', fontSize: '12px', color: '#64748b' }}>
+                <p
+                  style={{
+                    margin: '6px 0 0 0',
+                    fontSize: '12px',
+                    color: operatorPalette.dark.muted,
+                  }}
+                >
                   Click &ldquo;+ New Contact&rdquo; to add your first directory entry.
                 </p>
               </div>
@@ -1397,7 +1404,14 @@ export default function AudienceCommandCenter() {
                 No recorded email delivery outcomes for this site.
               </p>
             )}
-            <p style={{ fontSize: '11px', color: '#64748b', marginTop: '10px', marginBottom: 0 }}>
+            <p
+              style={{
+                fontSize: '11px',
+                color: operatorPalette.dark.muted,
+                marginTop: '10px',
+                marginBottom: 0,
+              }}
+            >
               Provider configuration does not prove connection health, domain authentication,
               delivery, opens or conversions.
             </p>
@@ -1736,7 +1750,14 @@ export default function AudienceCommandCenter() {
                     : 'Disabled (Emulator Safe)'}
                 </strong>
               </div>
-              <p style={{ fontSize: '11px', color: '#64748b', marginTop: '10px', margin: 0 }}>
+              <p
+                style={{
+                  fontSize: '11px',
+                  color: operatorPalette.dark.muted,
+                  marginTop: '10px',
+                  margin: 0,
+                }}
+              >
                 SMS and RCS gateway acceptance does not establish end-user handset delivery without
                 verified carrier DLR.
               </p>
@@ -2134,7 +2155,14 @@ export default function AudienceCommandCenter() {
                 variant allocation.
               </p>
             )}
-            <p style={{ fontSize: '11px', color: '#64748b', marginTop: '12px', margin: 0 }}>
+            <p
+              style={{
+                fontSize: '11px',
+                color: operatorPalette.dark.muted,
+                marginTop: '12px',
+                margin: 0,
+              }}
+            >
               Saved status does not establish allocation, statistical significance or a deployed
               winner.
             </p>
@@ -2489,7 +2517,13 @@ export default function AudienceCommandCenter() {
                           <li key={cIdx}>{c}</li>
                         ))}
                       </ul>
-                      <div style={{ fontSize: '10px', color: '#64748b', marginTop: '4px' }}>
+                      <div
+                        style={{
+                          fontSize: '10px',
+                          color: operatorPalette.dark.muted,
+                          marginTop: '4px',
+                        }}
+                      >
                         Source: {entry.source}
                       </div>
                     </td>

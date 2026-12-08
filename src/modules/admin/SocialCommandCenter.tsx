@@ -1,5 +1,6 @@
 'use client'
 
+import { operatorPalette } from './operator-palette'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
@@ -764,7 +765,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
               backgroundColor: '#f8fafc',
               border: '1px dashed #cbd5e1',
               borderRadius: '8px',
-              color: '#64748b',
+              color: operatorPalette.light.muted,
               fontSize: '13px',
             }}
           >
@@ -858,7 +859,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
 
       <YouTubePublishPanel />
 
-      <p style={{ fontSize: '13px', color: '#64748b', marginBottom: '16px' }}>
+      <p style={{ fontSize: '13px', color: operatorPalette.light.muted, marginBottom: '16px' }}>
         <Link href="/admin/collections/social-queue-items">Delivery queue and recovery state</Link>{' '}
         • <Link href="/admin/collections/social-publish-attempts">Provider attempt failures</Link> •{' '}
         <Link href="/admin/collections/social-accounts">Provider configuration</Link>
@@ -981,7 +982,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                   display: 'block',
                   fontSize: '11px',
                   fontWeight: 600,
-                  color: '#64748b',
+                  color: operatorPalette.light.muted,
                   textTransform: 'uppercase',
                   marginBottom: '4px',
                 }}
@@ -1017,7 +1018,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                   display: 'block',
                   fontSize: '11px',
                   fontWeight: 600,
-                  color: '#64748b',
+                  color: operatorPalette.light.muted,
                   textTransform: 'uppercase',
                   marginBottom: '4px',
                 }}
@@ -1045,7 +1046,10 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             {selectedDraftId && (
-              <span data-testid="current-draft-id" style={{ fontSize: '12px', color: '#64748b' }}>
+              <span
+                data-testid="current-draft-id"
+                style={{ fontSize: '12px', color: operatorPalette.light.muted }}
+              >
                 {savedDrafts.find((d) => String(d.id) === selectedDraftId)?.title ||
                   draftTitle ||
                   'Untitled draft'}
@@ -1384,7 +1388,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
               }}
             >
               <thead>
-                <tr style={{ backgroundColor: '#f8fafc', color: '#64748b' }}>
+                <tr style={{ backgroundColor: '#f8fafc', color: operatorPalette.light.muted }}>
                   <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>Target</th>
                   <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>Status</th>
                   <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>
@@ -1491,7 +1495,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                           {item.attemptCount || 0} / 3
                         </span>
                       </td>
-                      <td style={{ padding: '6px 10px', color: '#64748b' }}>
+                      <td style={{ padding: '6px 10px', color: operatorPalette.light.muted }}>
                         {item.scheduledFor
                           ? new Date(item.scheduledFor).toLocaleString()
                           : 'Immediate'}
@@ -1547,7 +1551,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                           <div>Retry after {new Date(item.nextAttemptAt).toLocaleString()}</div>
                         )}
                         {!isPublished && !isFailed && !isUnknown && (
-                          <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>
+                          <span style={{ color: operatorPalette.light.muted, fontStyle: 'italic' }}>
                             Awaiting delivery dispatch
                           </span>
                         )}
@@ -2156,7 +2160,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                   paddingTop: '8px',
                   borderTop: '1px solid #f1f5f9',
                   fontSize: '12px',
-                  color: '#94a3b8',
+                  color: operatorPalette.light.muted,
                 }}
               >
                 <span>💬 Reply</span>

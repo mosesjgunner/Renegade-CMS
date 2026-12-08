@@ -2,7 +2,17 @@
 
 import { useEffect, useState } from 'react'
 
-import { EmptyState, ErrorState, SectionHeader, StatusPill, WorkspaceHeader } from './primitives'
+import { ConfirmDestructive, SaveStateIndicator } from './forms'
+import { saveHttpError, useSaveState } from './forms/useSaveState'
+import { operatorPalette } from './operator-palette'
+import {
+  EmptyState,
+  ErrorState,
+  SaveStateNote,
+  SectionHeader,
+  StatusPill,
+  WorkspaceHeader,
+} from './primitives'
 
 type PublicRedirectItem = {
   id: string
@@ -27,8 +37,9 @@ export default function RedirectManager() {
   const [toPath, setToPath] = useState('')
   const [statusCode, setStatusCode] = useState('301')
   const [match, setMatch] = useState('exact')
-  const [formError, setFormError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
+  const [deleteStatus, setDeleteStatus] = useState('')
+  const [dirty, setDirty] = useState(false)
+  const { state: saveState, save, reset: resetSave, isSaving: saving } = useSaveState()
 
   // Import State
   const [importText, setImportText] = useState('')
@@ -82,54 +93,38 @@ export default function RedirectManager() {
     }
   }, [])
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setFormError(null)
-    setSaving(true)
-
-    try {
-      const res = await fetch('/api/admin/redirects', {
+  const handleSave = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const outcome = await save(async () => {
+      const response = await fetch('/api/admin/redirects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: editingId || undefined,
-          fromPath,
-          toPath,
-          statusCode,
-          match,
-        }),
+        body: JSON.stringify({ id: editingId || undefined, fromPath, toPath, statusCode, match }),
       })
-      const data = await res.json()
-      if (res.ok) {
-        setFromPath('')
-        setToPath('')
-        setEditingId(null)
-        void loadRules()
-      } else {
-        setFormError(data.error || 'Failed to save redirect.')
-      }
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Save request failed.')
-    } finally {
-      setSaving(false)
-    }
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok)
+        throw saveHttpError(response.status, data.error || 'Could not save this redirect.')
+    })
+    if (!outcome.ok) return
+    setDirty(false)
+    setFromPath('')
+    setToPath('')
+    setEditingId(null)
+    void loadRules()
   }
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this redirect rule?')) return
-    try {
-      const res = await fetch(`/api/admin/redirects?id=${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-      })
-      if (res.ok) {
-        void loadRules()
-      } else {
-        const data = await res.json()
-        alert(data.error || 'Delete failed.')
-      }
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Delete failed.')
+  const handleDelete = async (rule: PublicRedirectItem) => {
+    setDeleteStatus('')
+    const response = await fetch(`/api/admin/redirects?id=${encodeURIComponent(rule.id)}`, {
+      method: 'DELETE',
+    })
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}))
+      throw new Error(data.error || 'Could not delete this redirect.')
     }
+    setDeleteStatus(`Redirect from ${rule.fromPath} deleted.`)
+    setRules((previous) => previous.filter((item) => item.id !== rule.id))
+    document.getElementById('redirect-list-heading')?.focus()
   }
 
   const handleEdit = (rule: PublicRedirectItem) => {
@@ -138,7 +133,8 @@ export default function RedirectManager() {
     setToPath(rule.toPath)
     setStatusCode(rule.statusCode)
     setMatch(rule.match)
-    setFormError(null)
+    setDirty(false)
+    resetSave()
   }
 
   const handleImportSubmit = async (e: React.FormEvent) => {
@@ -201,26 +197,18 @@ export default function RedirectManager() {
         <SectionHeader>
           {editingId ? 'Edit Redirect Rule' : 'Create New Redirect Rule'}
         </SectionHeader>
-        {formError && (
-          <div
-            style={{
-              padding: '8px 12px',
-              background: '#fef2f2',
-              color: '#991b1b',
-              borderRadius: '4px',
-              marginBottom: '12px',
-              fontSize: '14px',
-            }}
-          >
-            {formError}
-          </div>
-        )}
+        {saveState.status !== 'idle' ? (
+          <SaveStateIndicator state={saveState} />
+        ) : dirty ? (
+          <SaveStateNote state="dirty">Unsaved changes</SaveStateNote>
+        ) : null}
         <form
           onSubmit={handleSave}
           style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end' }}
         >
           <div style={{ flex: '1 1 200px' }}>
             <label
+              htmlFor="redirect-fromPath"
               style={{
                 display: 'block',
                 fontSize: '12px',
@@ -235,8 +223,13 @@ export default function RedirectManager() {
               type="text"
               disabled={loading || saving}
               placeholder="/old-path"
+              id="redirect-fromPath"
               value={fromPath}
-              onChange={(e) => setFromPath(e.target.value)}
+              onChange={(e) => {
+                setFromPath(e.target.value)
+                setDirty(true)
+                resetSave()
+              }}
               required
               style={{
                 width: '100%',
@@ -248,6 +241,7 @@ export default function RedirectManager() {
           </div>
           <div style={{ flex: '1 1 200px' }}>
             <label
+              htmlFor="redirect-toPath"
               style={{
                 display: 'block',
                 fontSize: '12px',
@@ -262,8 +256,13 @@ export default function RedirectManager() {
               type="text"
               disabled={loading || saving}
               placeholder="/new-path"
+              id="redirect-toPath"
               value={toPath}
-              onChange={(e) => setToPath(e.target.value)}
+              onChange={(e) => {
+                setToPath(e.target.value)
+                setDirty(true)
+                resetSave()
+              }}
               required
               style={{
                 width: '100%',
@@ -275,6 +274,7 @@ export default function RedirectManager() {
           </div>
           <div style={{ width: '110px' }}>
             <label
+              htmlFor="redirect-statusCode"
               style={{
                 display: 'block',
                 fontSize: '12px',
@@ -287,8 +287,13 @@ export default function RedirectManager() {
             </label>
             <select
               disabled={loading || saving}
+              id="redirect-statusCode"
               value={statusCode}
-              onChange={(e) => setStatusCode(e.target.value)}
+              onChange={(e) => {
+                setStatusCode(e.target.value)
+                setDirty(true)
+                resetSave()
+              }}
               style={{
                 width: '100%',
                 padding: '8px',
@@ -304,6 +309,7 @@ export default function RedirectManager() {
           </div>
           <div style={{ width: '110px' }}>
             <label
+              htmlFor="redirect-match"
               style={{
                 display: 'block',
                 fontSize: '12px',
@@ -316,8 +322,13 @@ export default function RedirectManager() {
             </label>
             <select
               disabled={loading || saving}
+              id="redirect-match"
               value={match}
-              onChange={(e) => setMatch(e.target.value)}
+              onChange={(e) => {
+                setMatch(e.target.value)
+                setDirty(true)
+                resetSave()
+              }}
               style={{
                 width: '100%',
                 padding: '8px',
@@ -353,7 +364,8 @@ export default function RedirectManager() {
                   setEditingId(null)
                   setFromPath('')
                   setToPath('')
-                  setFormError(null)
+                  setDirty(false)
+                  resetSave()
                 }}
                 style={{
                   marginLeft: '8px',
@@ -485,11 +497,16 @@ export default function RedirectManager() {
             marginBottom: '12px',
           }}
         >
-          <h2 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>
+          <h2
+            id="redirect-list-heading"
+            tabIndex={-1}
+            style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}
+          >
             Active Redirect Rules ({filteredRules.length})
           </h2>
           <input
             type="text"
+            aria-label="Search redirect paths"
             placeholder="Search from or to path..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -502,8 +519,9 @@ export default function RedirectManager() {
           />
         </div>
 
+        <p role="status">{deleteStatus}</p>
         {loading ? (
-          <p>Loading rules...</p>
+          <p role="status">Loading rules...</p>
         ) : error ? (
           <ErrorState message={error} onRetry={() => void loadRules()} />
         ) : filteredRules.length === 0 ? (
@@ -571,14 +589,27 @@ export default function RedirectManager() {
                         {rule.enabled === false ? ' · off' : ''}
                       </StatusPill>
                     </td>
-                    <td style={{ padding: '10px 12px', fontSize: '13px', color: '#64748b' }}>
+                    <td
+                      style={{
+                        padding: '10px 12px',
+                        fontSize: '13px',
+                        color: operatorPalette.light.muted,
+                      }}
+                    >
                       {rule.match}
                     </td>
-                    <td style={{ padding: '10px 12px', fontSize: '13px', color: '#64748b' }}>
+                    <td
+                      style={{
+                        padding: '10px 12px',
+                        fontSize: '13px',
+                        color: operatorPalette.light.muted,
+                      }}
+                    >
                       {rule.hitCount || 0}
                     </td>
                     <td style={{ padding: '10px 12px', textAlign: 'right' }}>
                       <button
+                        disabled={saving}
                         onClick={() => handleEdit(rule)}
                         style={{
                           padding: '4px 8px',
@@ -592,20 +623,14 @@ export default function RedirectManager() {
                       >
                         Edit
                       </button>
-                      <button
-                        onClick={() => void handleDelete(rule.id)}
-                        style={{
-                          padding: '4px 8px',
-                          background: '#fee2e2',
-                          color: '#991b1b',
-                          border: 'none',
-                          borderRadius: '4px',
-                          cursor: 'pointer',
-                          fontSize: '12px',
-                        }}
-                      >
-                        Delete
-                      </button>
+                      <ConfirmDestructive
+                        triggerLabel="Delete"
+                        disabled={saving}
+                        scope={`Redirect from ${rule.fromPath}`}
+                        consequence={`Visitors to this path will no longer be sent to ${rule.toPath} by this rule.`}
+                        confirmLabel="Delete redirect"
+                        onConfirm={() => handleDelete(rule)}
+                      />
                     </td>
                   </tr>
                 ))}

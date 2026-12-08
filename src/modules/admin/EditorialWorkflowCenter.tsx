@@ -359,7 +359,9 @@ export default function EditorialWorkflowCenter() {
             Editorial Workflow Command Center
           </h1>
           <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600" />
-          <p className="text-stone-500 font-medium">Loading Workflow Command Center...</p>
+          <p className="text-stone-600 dark:text-stone-300 font-medium">
+            Loading Workflow Command Center...
+          </p>
         </div>
       </div>
     )
@@ -402,7 +404,9 @@ export default function EditorialWorkflowCenter() {
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300 capitalize">
                 Role: {role}
               </span>
-              <span className="text-xs text-stone-500">Renegade CMoS FLOW-06</span>
+              <span className="text-xs text-stone-600 dark:text-stone-300">
+                Renegade CMoS FLOW-06
+              </span>
             </div>
             <p className="text-sm text-stone-600 dark:text-stone-400 mt-1">
               Unified operational control: personal work queues, peer reviews, unresolved comments,
@@ -428,21 +432,21 @@ export default function EditorialWorkflowCenter() {
         {/* Quick KPI Metric Pills */}
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 mt-6 pt-6 border-t border-stone-200 dark:border-stone-800 text-center">
           <div className="p-2 bg-stone-50 dark:bg-stone-800/40 rounded-lg">
-            <span className="text-xs text-stone-500 block">My Work</span>
+            <span className="text-xs text-stone-600 dark:text-stone-300 block">My Work</span>
             <span className="text-lg font-bold text-stone-900 dark:text-stone-100">
               {totalMyWork}
             </span>
           </div>
           <div className="p-2 bg-stone-50 dark:bg-stone-800/40 rounded-lg">
-            <span className="text-xs text-stone-500 block">In Review</span>
+            <span className="text-xs text-stone-600 dark:text-stone-300 block">In Review</span>
             <span className="text-lg font-bold text-amber-600">{totalAwaitingReview}</span>
           </div>
           <div className="p-2 bg-stone-50 dark:bg-stone-800/40 rounded-lg">
-            <span className="text-xs text-stone-500 block">Comments</span>
+            <span className="text-xs text-stone-600 dark:text-stone-300 block">Comments</span>
             <span className="text-lg font-bold text-blue-600">{totalComments}</span>
           </div>
           <div className="p-2 bg-stone-50 dark:bg-stone-800/40 rounded-lg">
-            <span className="text-xs text-stone-500 block">Overdue</span>
+            <span className="text-xs text-stone-600 dark:text-stone-300 block">Overdue</span>
             <span
               className={`text-lg font-bold ${totalOverdue > 0 ? 'text-red-600' : 'text-stone-600'}`}
             >
@@ -450,7 +454,7 @@ export default function EditorialWorkflowCenter() {
             </span>
           </div>
           <div className="p-2 bg-stone-50 dark:bg-stone-800/40 rounded-lg">
-            <span className="text-xs text-stone-500 block">Blockers</span>
+            <span className="text-xs text-stone-600 dark:text-stone-300 block">Blockers</span>
             <span
               className={`text-lg font-bold ${totalBlockers > 0 ? 'text-red-600' : 'text-stone-600'}`}
             >
@@ -458,7 +462,7 @@ export default function EditorialWorkflowCenter() {
             </span>
           </div>
           <div className="p-2 bg-stone-50 dark:bg-stone-800/40 rounded-lg">
-            <span className="text-xs text-stone-500 block">Stale Locales</span>
+            <span className="text-xs text-stone-600 dark:text-stone-300 block">Stale Locales</span>
             <span
               className={`text-lg font-bold ${totalStaleTranslations > 0 ? 'text-amber-600' : 'text-stone-600'}`}
             >
@@ -466,11 +470,11 @@ export default function EditorialWorkflowCenter() {
             </span>
           </div>
           <div className="p-2 bg-stone-50 dark:bg-stone-800/40 rounded-lg">
-            <span className="text-xs text-stone-500 block">Releases</span>
+            <span className="text-xs text-stone-600 dark:text-stone-300 block">Releases</span>
             <span className="text-lg font-bold text-indigo-600">{totalReleases}</span>
           </div>
           <div className="p-2 bg-stone-50 dark:bg-stone-800/40 rounded-lg">
-            <span className="text-xs text-stone-500 block">Worker</span>
+            <span className="text-xs text-stone-600 dark:text-stone-300 block">Worker</span>
             <span
               className={`text-xs font-bold inline-block px-2 py-0.5 rounded mt-1 ${isHealthy ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}
             >
@@ -575,7 +579,7 @@ export default function EditorialWorkflowCenter() {
                           </div>
                         )}
                         <div className="flex items-center justify-between pt-2 border-t border-stone-200/60 dark:border-stone-800/60">
-                          <span className="text-stone-500">
+                          <span className="text-stone-600 dark:text-stone-300">
                             Priority: {item.assignment.priority}
                           </span>
                           <div className="flex gap-2">
@@ -613,7 +617,9 @@ export default function EditorialWorkflowCenter() {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-stone-900 p-4 rounded-xl border border-stone-200 dark:border-stone-800">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-stone-500">Category:</span>
+                <span className="text-xs font-semibold text-stone-600 dark:text-stone-300">
+                  Category:
+                </span>
                 {[
                   'awaitingApproval',
                   'requestedChanges',
@@ -638,7 +644,9 @@ export default function EditorialWorkflowCenter() {
 
               {permissions.canApprove && selectedItemIds.length > 0 && (
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-stone-500">{selectedItemIds.length} selected</span>
+                  <span className="text-xs text-stone-600 dark:text-stone-300">
+                    {selectedItemIds.length} selected
+                  </span>
                   <button
                     onClick={() => handleBulkAction('approve')}
                     className="px-3 py-1 bg-emerald-600 text-white text-xs font-medium rounded-lg hover:bg-emerald-700"
@@ -657,7 +665,7 @@ export default function EditorialWorkflowCenter() {
 
             <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl overflow-hidden shadow-sm">
               <table className="min-w-full divide-y divide-stone-200 dark:divide-stone-800 text-left text-xs">
-                <thead className="bg-stone-50 dark:bg-stone-800/50 text-stone-500">
+                <thead className="bg-stone-50 dark:bg-stone-800/50 text-stone-600 dark:text-stone-300">
                   <tr>
                     <th className="px-4 py-3 w-8">
                       <input
@@ -708,7 +716,7 @@ export default function EditorialWorkflowCenter() {
                             <span>
                               {item.contentType} #{item.id}
                             </span>
-                            <span className="block text-[11px] text-stone-500 font-normal">
+                            <span className="block text-[11px] text-stone-600 dark:text-stone-300 font-normal">
                               Site: {item.siteId || 'default'}
                             </span>
                           </div>
@@ -739,7 +747,7 @@ export default function EditorialWorkflowCenter() {
                             {item.assignment.priority}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-stone-500">
+                        <td className="px-4 py-3 text-stone-600 dark:text-stone-300">
                           {item.assignment.dueDate
                             ? new Date(item.assignment.dueDate).toLocaleDateString()
                             : '—'}
@@ -794,7 +802,7 @@ export default function EditorialWorkflowCenter() {
                 <h3 className="text-lg font-bold text-stone-900 dark:text-stone-100">
                   Built-in Simple Editorial Workflow
                 </h3>
-                <p className="text-xs text-stone-500 mt-1">
+                <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">
                   Immutable built-in DAG template enforcing peer review and non-self-approval.
                 </p>
               </div>
@@ -818,7 +826,7 @@ export default function EditorialWorkflowCenter() {
                 <h3 className="text-base font-bold text-stone-900 dark:text-stone-100">
                   Unresolved Review Comments ({data?.unresolvedComments?.length || 0})
                 </h3>
-                <p className="text-xs text-stone-500">
+                <p className="text-xs text-stone-600 dark:text-stone-300">
                   Targeted editorial feedback across body text, media rights/metadata, SEO
                   configuration, and presentation layout.
                 </p>
@@ -857,7 +865,7 @@ export default function EditorialWorkflowCenter() {
                     </p>
 
                     <div className="flex items-center justify-between text-xs pt-1">
-                      <span className="text-stone-500">
+                      <span className="text-stone-600 dark:text-stone-300">
                         By <strong>{comment.authorName}</strong> ({comment.authorRole})
                       </span>
                       <div className="flex gap-3">
@@ -917,11 +925,11 @@ export default function EditorialWorkflowCenter() {
                             Due in {item.diffHours}h
                           </span>
                         )}
-                        <span className="text-xs text-stone-500 uppercase font-semibold">
+                        <span className="text-xs text-stone-600 dark:text-stone-300 uppercase font-semibold">
                           [{item.priority}]
                         </span>
                       </div>
-                      <span className="text-xs text-stone-500 mt-1 block">
+                      <span className="text-xs text-stone-600 dark:text-stone-300 mt-1 block">
                         Assigned Editor: {item.editorId || 'Unassigned'} • Status: {item.status}
                       </span>
                     </div>
@@ -945,7 +953,7 @@ export default function EditorialWorkflowCenter() {
               <h3 className="text-base font-bold text-stone-900 dark:text-stone-100">
                 Editorial & Release Calendar
               </h3>
-              <span className="text-xs text-stone-500">
+              <span className="text-xs text-stone-600 dark:text-stone-300">
                 Full interactive calendar deferred for RC
               </span>
             </div>
@@ -964,7 +972,7 @@ export default function EditorialWorkflowCenter() {
                       <span className="font-semibold text-sm text-stone-900 dark:text-stone-100 block">
                         {entry.title}
                       </span>
-                      <span className="text-xs text-stone-500 mt-0.5 block">
+                      <span className="text-xs text-stone-600 dark:text-stone-300 mt-0.5 block">
                         Scheduled Instant: {new Date(entry.startsAt).toLocaleString()} (
                         {entry.timeZone}) • Type: {entry.sourceType}
                       </span>
@@ -987,7 +995,7 @@ export default function EditorialWorkflowCenter() {
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div className="bg-white dark:bg-stone-900 p-4 rounded-xl border border-stone-200 dark:border-stone-800 shadow-sm">
-                <span className="text-xs text-stone-500">Worker Status</span>
+                <span className="text-xs text-stone-600 dark:text-stone-300">Worker Status</span>
                 <span
                   className={`text-lg font-bold block mt-1 ${isHealthy ? 'text-emerald-600' : 'text-red-600'}`}
                 >
@@ -999,19 +1007,25 @@ export default function EditorialWorkflowCenter() {
                 </span>
               </div>
               <div className="bg-white dark:bg-stone-900 p-4 rounded-xl border border-stone-200 dark:border-stone-800 shadow-sm">
-                <span className="text-xs text-stone-500">Active Lease Locks</span>
+                <span className="text-xs text-stone-600 dark:text-stone-300">
+                  Active Lease Locks
+                </span>
                 <span className="text-lg font-bold text-stone-900 dark:text-stone-100 block mt-1">
                   {data?.scheduledJobs?.health?.activeLocks || 0}
                 </span>
               </div>
               <div className="bg-white dark:bg-stone-900 p-4 rounded-xl border border-stone-200 dark:border-stone-800 shadow-sm">
-                <span className="text-xs text-stone-500">Clock Skew Buffer</span>
+                <span className="text-xs text-stone-600 dark:text-stone-300">
+                  Clock Skew Buffer
+                </span>
                 <span className="text-lg font-bold text-stone-900 dark:text-stone-100 block mt-1">
                   ±{data?.scheduledJobs?.health?.clockSkewSeconds || 30}s
                 </span>
               </div>
               <div className="bg-white dark:bg-stone-900 p-4 rounded-xl border border-stone-200 dark:border-stone-800 shadow-sm">
-                <span className="text-xs text-stone-500">Catch-Up Recovery</span>
+                <span className="text-xs text-stone-600 dark:text-stone-300">
+                  Catch-Up Recovery
+                </span>
                 <span className="text-lg font-bold text-stone-900 dark:text-stone-100 block mt-1 uppercase text-sm">
                   {data?.scheduledJobs?.health?.catchUpMode || 'publish-immediately'}
                 </span>
@@ -1034,7 +1048,9 @@ export default function EditorialWorkflowCenter() {
                   >
                     <div>
                       <span className="font-mono font-bold">Job #{j.jobId}</span>
-                      <span className="text-stone-500 ml-2">Target: {j.targetRevisionId}</span>
+                      <span className="text-stone-600 dark:text-stone-300 ml-2">
+                        Target: {j.targetRevisionId}
+                      </span>
                     </div>
                     <span className="px-2 py-0.5 rounded bg-stone-100 text-stone-700 font-semibold uppercase">
                       {j.status}
@@ -1053,7 +1069,7 @@ export default function EditorialWorkflowCenter() {
               <h3 className="text-base font-bold text-stone-900 dark:text-stone-100">
                 Translation Groups & Quality Gates
               </h3>
-              <p className="text-xs text-stone-500">
+              <p className="text-xs text-stone-600 dark:text-stone-300">
                 Multi-locale synchronization, stale-source detection, provider attribution, and
                 human approval verification.
               </p>
@@ -1081,9 +1097,11 @@ export default function EditorialWorkflowCenter() {
                             {req.targetLocale}
                           </span>
                           <span className="font-semibold text-sm">Request #{req.id}</span>
-                          <span className="text-xs text-stone-500">(Group: {req.groupId})</span>
+                          <span className="text-xs text-stone-600 dark:text-stone-300">
+                            (Group: {req.groupId})
+                          </span>
                         </div>
-                        <span className="text-xs text-stone-500 mt-1 block">
+                        <span className="text-xs text-stone-600 dark:text-stone-300 mt-1 block">
                           Pinned Source Rev: #{req.pinnedSourceRevision} • Completeness:{' '}
                           {req.completenessScore ?? '100'}%
                         </span>
@@ -1101,7 +1119,7 @@ export default function EditorialWorkflowCenter() {
                     )}
 
                     <div className="flex justify-between items-center text-xs pt-2 border-t border-stone-200 dark:border-stone-800">
-                      <span className="text-stone-500">
+                      <span className="text-stone-600 dark:text-stone-300">
                         Human Review:{' '}
                         {req.humanReviewed ? '✅ Approved by staff' : '⏳ Pending review'}
                       </span>
@@ -1149,14 +1167,14 @@ export default function EditorialWorkflowCenter() {
                         <span className="font-bold text-sm text-stone-900 dark:text-stone-100">
                           {rel.title || rel.name}
                         </span>
-                        <span className="font-mono text-xs text-stone-500">
+                        <span className="font-mono text-xs text-stone-600 dark:text-stone-300">
                           Rev #{rel.releaseRevision}
                         </span>
                         <span className="text-xs px-2 py-0.5 rounded bg-stone-100 text-stone-700 uppercase font-semibold">
                           {rel.status}
                         </span>
                       </div>
-                      <span className="text-xs text-stone-500 mt-1 block">
+                      <span className="text-xs text-stone-600 dark:text-stone-300 mt-1 block">
                         Artifacts: {rel.artifactCount} pinned • Preflight Gates:{' '}
                         {rel.gatePassed ? 'Passed' : 'Pending/Blocked'}
                       </span>
@@ -1227,7 +1245,7 @@ export default function EditorialWorkflowCenter() {
             <h3 className="text-base font-bold text-stone-900 dark:text-stone-100">
               Durable Notification Outbox Failures
             </h3>
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-stone-600 dark:text-stone-300">
               External provider failures (email, webhooks) isolated in durable outbox. Workflow
               state remains strictly decoupled.
             </p>
@@ -1245,7 +1263,7 @@ export default function EditorialWorkflowCenter() {
                     <span className="font-bold text-red-700">
                       {nf.eventType} to {nf.recipientId}
                     </span>
-                    <span className="text-stone-500 ml-2">
+                    <span className="text-stone-600 dark:text-stone-300 ml-2">
                       Channel: {nf.channel} • Attempts: {nf.attempts}
                     </span>
                     <span className="block text-stone-600 mt-1">
@@ -1283,7 +1301,7 @@ export default function EditorialWorkflowCenter() {
                         <span className="font-mono font-bold text-indigo-600">{ev.action}</span>
                         <span className="text-stone-600 font-medium">on {ev.target}</span>
                       </div>
-                      <span className="text-stone-500 mt-0.5 block">
+                      <span className="text-stone-600 dark:text-stone-300 mt-0.5 block">
                         By actor #{ev.actorId} ({ev.actorRole}) • {new Date(ev.at).toLocaleString()}
                         {ev.detail ? ` — ${ev.detail}` : ''}
                       </span>
@@ -1307,7 +1325,7 @@ export default function EditorialWorkflowCenter() {
         <div className="fixed bottom-4 right-4 max-w-lg w-full bg-white dark:bg-stone-900 border-2 border-indigo-500 shadow-2xl rounded-2xl p-5 space-y-4 z-40">
           <div className="flex justify-between items-center pb-2 border-b border-stone-200 dark:border-stone-800">
             <div>
-              <span className="text-xs text-stone-500 uppercase font-semibold">
+              <span className="text-xs text-stone-600 dark:text-stone-300 uppercase font-semibold">
                 Selected Target
               </span>
               <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100">
@@ -1324,7 +1342,7 @@ export default function EditorialWorkflowCenter() {
 
           {auditHistory.length > 0 && (
             <div className="space-y-1 max-h-32 overflow-y-auto border border-stone-200 dark:border-stone-800 rounded-lg p-2 bg-stone-50 dark:bg-stone-800/50">
-              <span className="text-[10px] font-bold uppercase text-stone-500">
+              <span className="text-[10px] font-bold uppercase text-stone-600 dark:text-stone-300">
                 Item Audit History ({auditHistory.length})
               </span>
               {auditHistory.map((a) => (
@@ -1414,7 +1432,7 @@ export default function EditorialWorkflowCenter() {
                 <h3 className="text-lg font-bold text-stone-900 dark:text-stone-100">
                   Saved revision body comparison
                 </h3>
-                <span className="text-xs text-stone-500">
+                <span className="text-xs text-stone-600 dark:text-stone-300">
                   Comparing Revision #{diffData.fromRevision} → Revision #{diffData.toRevision} for
                   Article #{diffData.articleId}
                 </span>

@@ -141,7 +141,7 @@ export default function CatalogCommandCenter() {
             <tbody>
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-stone-500">
+                  <td colSpan={5} className="py-8 text-center text-stone-600 dark:text-stone-300">
                     No catalog products found. Create a product in Collections &rarr; Products to
                     begin.
                   </td>

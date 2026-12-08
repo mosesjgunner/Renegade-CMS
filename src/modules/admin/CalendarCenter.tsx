@@ -218,13 +218,13 @@ export function CalendarCenter({
           <h1 className="text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100">
             Calendar Center
           </h1>
-          <p className="text-sm text-stone-500">
+          <p className="text-sm text-stone-600 dark:text-stone-300">
             Multi-tenant editorial calendar, DST-aware scheduling, drag-drop validation, and release
             dependencies.
           </p>
         </div>
         <div className="flex gap-2 items-center">
-          <label className="text-xs text-stone-500 flex items-center gap-1">
+          <label className="text-xs text-stone-600 dark:text-stone-300 flex items-center gap-1">
             Zone:
             <select
               value={filter.timeZone}
@@ -324,7 +324,7 @@ export function CalendarCenter({
             Scheduled Items Agenda
           </h2>
           {filteredEntries.length === 0 ? (
-            <div className="p-8 text-center text-sm text-stone-500 border border-dashed rounded-lg">
+            <div className="p-8 text-center text-sm text-stone-600 dark:text-stone-300 border border-dashed rounded-lg">
               No items match current calendar filters.
             </div>
           ) : (
@@ -345,7 +345,7 @@ export function CalendarCenter({
                         {item.title}
                       </h3>
                     </div>
-                    <div className="text-xs text-stone-500 font-mono">
+                    <div className="text-xs text-stone-600 dark:text-stone-300 font-mono">
                       Scheduled:{' '}
                       {item.startsAt ? new Date(item.startsAt).toLocaleString() : 'Unscheduled'} (
                       {item.timeZone})
@@ -443,7 +443,9 @@ export function CalendarCenter({
                 >
                   <div
                     className={`font-bold text-[11px] ${
-                      outsideMonth ? 'text-stone-400' : 'text-stone-600'
+                      outsideMonth
+                        ? 'text-stone-600 dark:text-stone-400'
+                        : 'text-stone-700 dark:text-stone-300'
                     }`}
                   >
                     {date.getDate()}
