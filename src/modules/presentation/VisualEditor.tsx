@@ -175,16 +175,33 @@ function KeyboardBlockControls() {
   const dispatch = useEditor((store) => store.dispatch)
   const config = useEditor((store) => store.config)
   const [insertType, setInsertType] = useState('publisher.hero')
+  const [blockSearch, setBlockSearch] = useState('')
+  const search = blockSearch.trim().toLowerCase()
+  const available = Object.entries(config.components).filter(([type, definition]) =>
+    `${definition.label ?? type} ${type}`.toLowerCase().includes(search),
+  )
+  const selectedType = available.some(([type]) => type === insertType)
+    ? insertType
+    : available[0]?.[0] || ''
   const index = state.ui.itemSelector?.index
   const selected = typeof index === 'number' && state.data.content[index]
   return (
     <div aria-label="Keyboard block controls" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      <input
+        type="search"
+        aria-label="Search blocks"
+        value={blockSearch}
+        onChange={(event) => setBlockSearch(event.target.value)}
+        placeholder="Search blocks"
+      />
       <select
         aria-label="Block to add"
-        value={insertType}
+        value={selectedType}
+        disabled={!selectedType}
         onChange={(event) => setInsertType(event.target.value)}
       >
-        {Object.entries(config.components).map(([type, definition]) => (
+        {!available.length ? <option value="">No matching blocks</option> : null}
+        {available.map(([type, definition]) => (
           <option key={type} value={type}>
             {definition.label}
           </option>
@@ -192,10 +209,11 @@ function KeyboardBlockControls() {
       </select>
       <button
         type="button"
+        disabled={!selectedType}
         onClick={() =>
           dispatch({
             type: 'insert',
-            componentType: insertType,
+            componentType: selectedType,
             destinationIndex: state.data.content.length,
             destinationZone: 'root:default-zone',
           })

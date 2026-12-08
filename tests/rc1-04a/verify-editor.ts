@@ -287,6 +287,7 @@ try {
       (r) => r.url().endsWith(`/api/layouts/${fixture.id}`) && r.request().method() === 'PATCH',
     )
     await page.getByRole('button', { name: 'Publish Live', exact: true }).click()
+    await page.getByRole('button', { name: 'Confirm publish', exact: true }).click()
     assert.equal((await published).status(), 200)
     const anon = await browser.newContext({ baseURL: base, ignoreHTTPSErrors: true })
     const publicPage = await anon.newPage()
@@ -326,6 +327,7 @@ try {
     await page.getByText('Revision history and rollback', { exact: true }).click()
     await page.getByPlaceholder('Target Revision Number').fill(String(firstRevision))
     await page.getByRole('button', { name: 'Rollback Revision' }).click()
+    await page.getByRole('button', { name: 'Confirm draft restore', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Rolled back' })).toBeVisible({
       timeout: 180000,
     })
@@ -475,12 +477,8 @@ try {
     )
     check(
       'conflict preserves local work for recovery',
-      (
-        await page.evaluate(
-          (id) => sessionStorage.getItem(`renegade-layout-recovery:${id}`),
-          fixture.id,
-        )
-      )?.includes('04A Local conflicting work'),
+      (await page.locator('input[id$="_text_title"]:visible').inputValue()) ===
+        '04A Local conflicting work',
     )
     await page.getByRole('button', { name: 'Reload server version' }).click()
     await page.getByLabel('Selected block').selectOption('0')

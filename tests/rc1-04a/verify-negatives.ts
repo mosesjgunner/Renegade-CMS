@@ -198,12 +198,8 @@ try {
   )
   check(
     'conflict preserves local work for recovery',
-    (
-      await page.evaluate(
-        (id) => sessionStorage.getItem(`renegade-layout-recovery:${id}`),
-        fixture.id,
-      )
-    )?.includes('04A Local conflicting work'),
+    (await page.locator('input[id$="_text_title"]:visible').inputValue()) ===
+      '04A Local conflicting work',
   )
   await page.getByRole('button', { name: 'Reload server version' }).click()
   await page.getByLabel('Selected block').selectOption('0')

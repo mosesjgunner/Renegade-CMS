@@ -1,6 +1,7 @@
 'use client'
 
 import { resolveTheme } from './contracts'
+import { compareBuilderDrafts } from './builder-draft-state'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -10,6 +11,7 @@ import { ConversionReviewPanel } from '../presentation/ConversionReviewPanel'
 import { type LayoutBlock, type PageLayout, type TemplateInheritanceMode } from './page-builder'
 
 type StudioOverview = {
+  site?: { id: string; name: string; visibility?: string } | null
   pages: Array<{
     id: string
     name?: string
@@ -96,10 +98,24 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
   const edits = useRef(0)
   const saving = useRef(false)
   const failedSave = useRef<PageLayout | null>(null)
+  const accountAtOpen = useRef<string | null>(null)
+  const [requiresSignIn, setRequiresSignIn] = useState(false)
+  const [manualSaveOnly, setManualSaveOnly] = useState(false)
+  const [lastSaved, setLastSaved] = useState<string>()
+  const [visibility, setVisibility] = useState<string>()
+  const [publishReview, setPublishReview] = useState<{
+    layout: PageLayout
+    revision: number
+    edits: number
+  } | null>(null)
+  const [restoreReview, setRestoreReview] = useState(false)
+  const publishTrigger = useRef<HTMLButtonElement>(null)
+  const publishHeading = useRef<HTMLHeadingElement>(null)
   const [editorEpoch, setEditorEpoch] = useState(0)
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [conflict, setConflict] = useState<PageLayout | null>(null)
+  const [conflictVisibility, setConflictVisibility] = useState<string>()
   const [serverRevision, setServerRevision] = useState(0)
 
   // Studio navigation & presets state
@@ -128,18 +144,46 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
   }, [])
 
   useEffect(() => {
+    let active = true
+    accountAtOpen.current = null
+    void fetch('/api/users/me', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (active && data?.user?.id) accountAtOpen.current = String(data.user.id)
+      })
+      .catch(() => undefined)
     void fetch(`/api/page-layouts/${layoutId}`)
       .then((response) => (response.ok ? response.json() : Promise.reject()))
-      .then(toLayout)
-      .then((loaded) => {
+      .then((row: Record<string, unknown>) => {
+        if (!active) return
+        const loaded = toLayout(row)
+        setVisibility(typeof row.visibility === 'string' ? row.visibility : undefined)
+        setLastSaved(typeof row.updatedAt === 'string' ? row.updatedAt : undefined)
         setLayout(loaded)
         setServerRevision(loaded.revision)
         setDirty(false)
         setMessage('Draft changes stay private until explicitly published.')
         if (loaded.siteId) refreshOverview(loaded.siteId)
       })
-      .catch(() => setMessage('You do not have access to this layout or it is unavailable.'))
+      .catch(() => {
+        if (active) setMessage('You do not have access to this layout or it is unavailable.')
+      })
+    return () => {
+      active = false
+    }
   }, [layoutId, refreshOverview])
+
+  useEffect(() => {
+    if (publishReview) publishHeading.current?.focus()
+  }, [publishReview])
+
+  const applyDraft = useCallback((next: PageLayout) => {
+    edits.current += 1
+    setLayout(next)
+    setDirty(true)
+    setPublishReview(null)
+    setMessage('Unsaved draft changes.')
+  }, [])
 
   const save = useCallback(
     async (next: PageLayout, publish = false) => {
@@ -148,10 +192,19 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
       const savedEdits = edits.current
       setBusy(true)
       try {
+        if (requiresSignIn && (publish || !accountAtOpen.current)) {
+          setMessage('The original account could not be verified. This draft has not been saved.')
+          return
+        }
         const response = await fetch(`/api/layouts/${next.id}`, {
           method: 'PATCH',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ layout: next, publish, expectedRevision: serverRevision }),
+          body: JSON.stringify({
+            layout: next,
+            publish,
+            expectedRevision: serverRevision,
+            expectedEditorId: requiresSignIn ? accountAtOpen.current : undefined,
+          }),
         })
         const body = (await response.json()) as {
           layout?: Record<string, unknown>
@@ -159,14 +212,39 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
           error?: string
           details?: string[]
         }
-        if (response.status === 409 && body.current) {
-          window.sessionStorage.setItem(`renegade-layout-recovery:${next.id}`, JSON.stringify(next))
-          setConflict(toLayout(body.current))
-          setMessage('A newer server draft exists. Your local work is preserved for recovery.')
+        if (response.status === 401 || response.status === 403) {
+          if (response.status === 401) setRequiresSignIn(true)
+          setManualSaveOnly(true)
+          failedSave.current = next
+          setMessage(
+            response.status === 401
+              ? 'Session ended. Sign in as the original account in another tab, then choose Save Draft here.'
+              : 'Your account cannot save this draft. No changes were saved.',
+          )
           return
         }
-        if (!response.ok) failedSave.current = next
+        if (response.status === 409 && body.current) {
+          setConflictVisibility(
+            typeof body.current.visibility === 'string' ? body.current.visibility : undefined,
+          )
+          setConflict(toLayout(body.current))
+          setManualSaveOnly(true)
+          setMessage('A newer server draft exists. Your edits are still in this tab.')
+          return
+        }
+        if (!response.ok || !body.layout) {
+          setManualSaveOnly(true)
+          failedSave.current = next
+        }
         if (response.ok && body.layout) {
+          setRequiresSignIn(false)
+          setManualSaveOnly(false)
+          setLastSaved(
+            typeof body.layout.updatedAt === 'string' ? body.layout.updatedAt : undefined,
+          )
+          setVisibility(
+            typeof body.layout.visibility === 'string' ? body.layout.visibility : undefined,
+          )
           failedSave.current = null
           const saved = toLayout(body.layout)
           if (edits.current === savedEdits) {
@@ -177,28 +255,38 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
           if (saved.siteId) refreshOverview(saved.siteId)
         }
         setMessage(
-          response.ok
+          response.ok && body.layout
             ? publish
-              ? '🎉 Published successfully! Live for all visitors.'
-              : '💾 Draft saved locally to database.'
+              ? 'Published successfully. Your site and page visibility settings still apply.'
+              : 'Draft saved. The published version did not change.'
             : [body.error ?? 'Could not save this layout.', ...(body.details ?? [])].join(' '),
         )
       } catch {
         failedSave.current = next
+        setManualSaveOnly(true)
         setMessage('Network error while saving layout. Your changes are unsaved; retry Save Draft.')
       } finally {
         saving.current = false
         setBusy(false)
       }
     },
-    [serverRevision, refreshOverview],
+    [serverRevision, refreshOverview, requiresSignIn],
   )
 
   useEffect(() => {
-    if (!layout || !dirty || busy || conflict || failedSave.current === layout) return
+    if (
+      !layout ||
+      !dirty ||
+      busy ||
+      conflict ||
+      manualSaveOnly ||
+      publishReview ||
+      failedSave.current === layout
+    )
+      return
     const timer = window.setTimeout(() => void save(layout, false), 1200)
     return () => window.clearTimeout(timer)
-  }, [layout, dirty, busy, conflict, save])
+  }, [layout, dirty, busy, conflict, manualSaveOnly, publishReview, save])
 
   useEffect(() => {
     if (!dirty) return
@@ -275,8 +363,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
       if (res.ok && Array.isArray(data.blocks)) {
         const nextBlocks = [...layout.blocks, ...data.blocks]
         const updated = { ...layout, blocks: nextBlocks, revision: layout.revision + 1 }
-        setLayout(updated)
-        setDirty(true)
+        applyDraft(updated)
         setActiveTab('canvas')
         setMessage(`Pattern inserted as ${mode}.`)
       }
@@ -289,13 +376,18 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
 
   // Rollback layout to target revision
   const handleRollback = async () => {
-    if (!layout || typeof rollbackRev !== 'number') return
+    if (!layout || dirty || busy || conflict || typeof rollbackRev !== 'number') return
+    setRestoreReview(false)
     setBusy(true)
     try {
       const res = await fetch(`/api/layouts/${layout.id}/rollback`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ targetRevision: rollbackRev, expectedRevision: serverRevision }),
+        body: JSON.stringify({
+          targetRevision: rollbackRev,
+          expectedRevision: serverRevision,
+          publish: false,
+        }),
       })
       const data = (await res.json()) as { layout?: Record<string, unknown>; error?: string }
       if (res.ok && data.layout) {
@@ -304,7 +396,10 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
         setLayout(rolledBack)
         setServerRevision(rolledBack.revision)
         setDirty(false)
-        setMessage(`Rolled back to revision ${rollbackRev}.`)
+        setLastSaved(typeof data.layout.updatedAt === 'string' ? data.layout.updatedAt : undefined)
+        setMessage(
+          `Rolled back to revision ${rollbackRev} as a draft. The published version did not change.`,
+        )
         setRollbackRev('')
         setActiveTab('canvas')
       } else {
@@ -319,24 +414,27 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
 
   // Create page from template
   const handleCreatePageFromTemplate = async () => {
-    if (!layout || !newPagePath || !newPageName || !selectedTemplateId) return
+    if (!layout || !newPagePath.trim() || !newPageName.trim()) return
     setBusy(true)
     try {
       const res = await fetch('/api/layouts/templates', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          action: 'create-page',
+          action: selectedTemplateId ? 'create-page' : 'create-blank-page',
           siteId: layout.siteId,
           path: newPagePath.startsWith('/') ? newPagePath : `/${newPagePath}`,
-          name: newPageName,
-          templateId: selectedTemplateId,
+          name: newPageName.trim(),
+          themeId: layout.themeId,
+          templateId: selectedTemplateId || undefined,
           templateMode: selectedInheritanceMode,
         }),
       })
       const data = (await res.json()) as { page?: Record<string, unknown>; error?: string }
       if (res.ok && data.page) {
-        setMessage(`Page "${newPageName}" created from template!`)
+        setMessage(
+          `Draft page "${newPageName}" created. Open it from Site Pages to edit or preview.`,
+        )
         setNewPagePath('')
         setNewPageName('')
         refreshOverview(layout.siteId)
@@ -490,12 +588,11 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
               aria-label="Compatible theme"
               value={layout.themeId}
               onChange={(event) => {
-                setLayout({
+                applyDraft({
                   ...layout,
                   themeId: resolveTheme(event.target.value).id,
                   revision: layout.revision + 1,
                 })
-                setDirty(true)
               }}
               className="text-xs bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 rounded px-2 py-1"
             >
@@ -509,6 +606,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
             <button
               type="button"
               aria-label="Desktop preview"
+              aria-pressed={previewViewport === 'desktop'}
               onClick={() => setPreviewViewport('desktop')}
               className={`px-2 py-0.5 text-[10px] rounded ${previewViewport === 'desktop' ? 'bg-stone-200 dark:bg-stone-800 font-bold' : ''}`}
             >
@@ -517,6 +615,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
             <button
               type="button"
               aria-label="Tablet preview"
+              aria-pressed={previewViewport === 'tablet'}
               onClick={() => setPreviewViewport('tablet')}
               className={`px-2 py-0.5 text-[10px] rounded ${previewViewport === 'tablet' ? 'bg-stone-200 dark:bg-stone-800 font-bold' : ''}`}
             >
@@ -525,6 +624,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
             <button
               type="button"
               aria-label="Mobile preview"
+              aria-pressed={previewViewport === 'mobile'}
               onClick={() => setPreviewViewport('mobile')}
               className={`px-2 py-0.5 text-[10px] rounded ${previewViewport === 'mobile' ? 'bg-stone-200 dark:bg-stone-800 font-bold' : ''}`}
             >
@@ -554,6 +654,17 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
           >
             {message}
           </span>
+          {dirty ? <span className="text-xs font-medium">Unsaved changes</span> : null}
+          {lastSaved && Number.isFinite(Date.parse(lastSaved)) ? (
+            <span className="text-xs">
+              Last saved: <time dateTime={lastSaved}>{new Date(lastSaved).toLocaleString()}</time>
+            </span>
+          ) : null}
+          {requiresSignIn ? (
+            <Link href="/login" target="_blank" rel="noreferrer">
+              Sign in in a new tab
+            </Link>
+          ) : null}
           <button
             type="button"
             disabled={busy || !!conflict}
@@ -564,8 +675,11 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
           </button>
           <button
             type="button"
-            disabled={busy || !!conflict}
-            onClick={() => void save(layout, true)}
+            ref={publishTrigger}
+            disabled={busy || !!conflict || requiresSignIn || manualSaveOnly || !!publishReview}
+            onClick={() =>
+              setPublishReview({ layout, revision: serverRevision, edits: edits.current })
+            }
             className="btn btn-primary text-xs px-4 py-1.5"
           >
             {busy ? 'Publishing...' : 'Publish Live'}
@@ -573,27 +687,133 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
         </div>
       </div>
 
+      {publishReview ? (
+        <section
+          aria-labelledby="review-publication-title"
+          className="border-b px-6 py-4 space-y-2"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              setPublishReview(null)
+              window.requestAnimationFrame(() => publishTrigger.current?.focus())
+            }
+          }}
+        >
+          <h2 ref={publishHeading} tabIndex={-1} id="review-publication-title">
+            Review publication
+          </h2>
+          <p>
+            Site:{' '}
+            {overview?.site?.id === layout.siteId ? overview.site.name : 'Site details unavailable'}
+          </p>
+          <p>
+            Path: {publishReview.layout.path} · Page visibility: {visibility ?? 'Not verified'}
+          </p>
+          <p>
+            Site visibility:{' '}
+            {overview?.site?.id === layout.siteId
+              ? (overview.site.visibility ?? 'Not verified')
+              : 'Not verified'}
+          </p>
+          <p>
+            Applies now, not on a schedule. This replaces the published version of this layout; it
+            does not change who can view the site. The server still checks publication blockers.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy || !!conflict || !visibility || overview?.site?.id !== layout.siteId}
+            onClick={() => {
+              if (
+                publishReview.revision !== serverRevision ||
+                publishReview.edits !== edits.current
+              ) {
+                setPublishReview(null)
+                setMessage('The draft changed. Review publication again.')
+                return
+              }
+              setPublishReview(null)
+              void save(publishReview.layout, true)
+            }}
+          >
+            Confirm publish
+          </button>{' '}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setPublishReview(null)
+              window.requestAnimationFrame(() => publishTrigger.current?.focus())
+            }}
+          >
+            Cancel publication
+          </button>
+          {!visibility || overview?.site?.id !== layout.siteId ? (
+            <p role="status">
+              Publication is unavailable until this site and page visibility can be checked.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
       {conflict ? (
         <div
           role="alert"
           className="border-b border-amber-300 bg-amber-50 px-6 py-3 text-sm text-amber-950 flex items-center justify-between"
         >
           <span>
-            Save conflict: server revision {conflict.revision} is newer. Your draft is stored in
-            this browser session.
+            Save conflict: server revision {conflict.revision} is newer. Your edits remain in this
+            tab only. Your draft has {layout.blocks.length} blocks; the server draft has{' '}
+            {conflict.blocks.length}. Reloading uses the server draft and discards this tab’s
+            changes.
           </span>
+          <details>
+            <summary>Compare draft blocks</summary>
+            {Object.entries(compareBuilderDrafts(layout.blocks, conflict.blocks)).map(
+              ([group, names]) => (
+                <p key={group}>
+                  {group === 'localOnly'
+                    ? 'Only in this tab'
+                    : group === 'serverOnly'
+                      ? 'Only in server draft'
+                      : 'Changed or reordered'}
+                  : {names.length ? names.slice(0, 10).join(', ') : 'None'}
+                  {names.length > 10 ? ` and ${names.length - 10} more` : ''}
+                </p>
+              ),
+            )}
+          </details>
           <button
             type="button"
             className="underline font-medium"
             onClick={() => {
               setEditorEpoch((value) => value + 1)
               setLayout(conflict)
+              setVisibility(conflictVisibility)
               setServerRevision(conflict.revision)
               setConflict(null)
               setDirty(false)
+              setManualSaveOnly(false)
+              setLastSaved(undefined)
             }}
           >
             Reload server version
+          </button>
+          <button
+            type="button"
+            className="underline font-medium"
+            onClick={() => {
+              setServerRevision(conflict.revision)
+              setLayout({ ...layout, unknownBlocks: conflict.unknownBlocks })
+              setVisibility(conflictVisibility)
+              setConflict(null)
+              setDirty(true)
+              setManualSaveOnly(true)
+              setMessage(
+                'Your edits are still unsaved. Save Draft will replace the working server draft, not the published version.',
+              )
+            }}
+          >
+            Keep my edits for an explicit save
           </button>
         </div>
       ) : null}
@@ -637,6 +857,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
               type="number"
               min={1}
               max={layout.revision - 1}
+              aria-label="Target revision number"
               placeholder="Target Revision Number"
               value={rollbackRev}
               onChange={(e) => setRollbackRev(e.target.value ? Number(e.target.value) : '')}
@@ -644,12 +865,38 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
             />
             <button
               type="button"
-              disabled={busy || typeof rollbackRev !== 'number'}
-              onClick={() => void handleRollback()}
+              disabled={
+                busy ||
+                dirty ||
+                !!conflict ||
+                typeof rollbackRev !== 'number' ||
+                rollbackRev < 1 ||
+                rollbackRev >= serverRevision
+              }
+              onClick={() => setRestoreReview(true)}
               className="btn btn-secondary text-xs"
             >
               Rollback Revision
             </button>
+            {dirty ? <p>Save or resolve the working draft before restoring a revision.</p> : null}
+            {restoreReview ? (
+              <div role="group" aria-label="Review revision restore">
+                <p>
+                  Restore revision {rollbackRev} as a new working draft? The published version will
+                  remain unchanged.
+                </p>
+                <button
+                  type="button"
+                  disabled={busy || dirty || !!conflict}
+                  onClick={() => void handleRollback()}
+                >
+                  Confirm draft restore
+                </button>{' '}
+                <button type="button" onClick={() => setRestoreReview(false)}>
+                  Cancel restore
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>{' '}
       </details>
@@ -745,11 +992,12 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
           {/* New Page from Template Form */}
           <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-6 space-y-4">
             <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
-              Create New Page From Template
+              Create a draft page
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <input
                 type="text"
+                aria-label="New page title"
                 placeholder="Page Title (e.g. Schedule)"
                 value={newPageName}
                 onChange={(e) => setNewPageName(e.target.value)}
@@ -757,17 +1005,19 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
               />
               <input
                 type="text"
+                aria-label="New page path"
                 placeholder="Path (e.g. /schedule)"
                 value={newPagePath}
                 onChange={(e) => setNewPagePath(e.target.value)}
                 className="text-xs border border-stone-300 dark:border-stone-700 rounded-lg p-2 bg-transparent"
               />
               <select
+                aria-label="Starting point for new page"
                 value={selectedTemplateId}
                 onChange={(e) => setSelectedTemplateId(e.target.value)}
                 className="text-xs border border-stone-300 dark:border-stone-700 rounded-lg p-2 bg-transparent"
               >
-                <option value="">Select Template…</option>
+                <option value="">Blank page</option>
                 {overview?.templates
                   .filter((t) => !t.isRetired)
                   .map((t) => (
@@ -777,6 +1027,8 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
                   ))}
               </select>
               <select
+                aria-label="Template inheritance"
+                disabled={!selectedTemplateId}
                 value={selectedInheritanceMode}
                 onChange={(e) =>
                   setSelectedInheritanceMode(e.target.value as TemplateInheritanceMode)
@@ -790,7 +1042,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
             </div>
             <button
               type="button"
-              disabled={busy || !newPageName || !newPagePath || !selectedTemplateId}
+              disabled={busy || !newPageName.trim() || !newPagePath.trim()}
               onClick={() => void handleCreatePageFromTemplate()}
               className="btn btn-primary text-xs"
             >
@@ -1005,13 +1257,11 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
           <VisualEditor
             key={editorEpoch}
             layout={layout}
-            onChange={(next) => {
-              edits.current += 1
-              setLayout(next)
-              setDirty(true)
-              setMessage('Unsaved changes — autosaving…')
+            onChange={applyDraft}
+            onPublish={(next) => {
+              if (busy || conflict || requiresSignIn || manualSaveOnly) return
+              setPublishReview({ layout: next, revision: serverRevision, edits: edits.current })
             }}
-            onPublish={(next) => void save(next, true)}
           />
         </div>
       ) : null}
