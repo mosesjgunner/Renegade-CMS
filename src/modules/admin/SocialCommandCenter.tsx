@@ -390,7 +390,13 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
       if (!response.ok) throw new Error(data.error || 'Could not load the saved draft.')
       if (data.draft.status !== (action === 'schedule' ? 'approved' : 'review'))
         throw new Error('This draft’s status changed. Reload the draft to see available actions.')
-      const variants = Array.isArray(data.variants) ? data.variants : []
+      const variants: Array<{
+        id: string
+        status?: string
+        network?: string
+        account?: { displayName?: string; externalAccountId?: string } | null
+        text?: string
+      }> = Array.isArray(data.variants) ? data.variants : []
       setDeclineReason('')
       setReview({
         action,
