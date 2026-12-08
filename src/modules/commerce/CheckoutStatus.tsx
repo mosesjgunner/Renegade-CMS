@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { formatMinorMoney } from './catalog'
+import { formatMinorMoney } from './money'
 
 /** Buyer-readable money: never show raw minor units to a customer. */
 function money(amountMinor: string | undefined, currency: string | undefined): string {
