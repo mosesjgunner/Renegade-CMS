@@ -1066,11 +1066,14 @@ export async function evaluateSegmentRecipients(
 export async function createRecipientSnapshot(
   payload: Store,
   input: { siteId: string; messageId: string; segmentId: string; actorUserId: string },
+  reviewedEvaluation?: Awaited<ReturnType<typeof evaluateSegmentRecipients>>,
 ) {
-  const evaluation = await evaluateSegmentRecipients(payload, {
-    siteId: input.siteId,
-    segmentId: input.segmentId,
-  })
+  const evaluation =
+    reviewedEvaluation ??
+    (await evaluateSegmentRecipients(payload, {
+      siteId: input.siteId,
+      segmentId: input.segmentId,
+    }))
 
   const hashInput = {
     siteId: input.siteId,

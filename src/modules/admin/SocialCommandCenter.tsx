@@ -4,7 +4,7 @@ import { operatorPalette } from './operator-palette'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { type SocialNetwork } from '../social/contracts'
 import {
   createCanonicalSocialPost,
@@ -14,6 +14,8 @@ import {
   updateCanonicalCopy,
   type CanonicalSocialPost,
 } from '../social/models'
+import { CommunicationsReviewDialog } from './CommunicationsReviewDialog'
+import { formatUtcSchedule, parseUtcSchedule, socialDispatchReceipt } from './communications-review'
 import YouTubePublishPanel from './YouTubePublishPanel'
 
 interface ConnectedAccountUI {
@@ -41,6 +43,16 @@ const DEFAULT_ACCOUNTS: ConnectedAccountUI[] = []
 
 export interface SocialCommandCenterProps {
   initialAccounts?: ConnectedAccountUI[]
+}
+
+type SocialReview = {
+  action: 'approve' | 'decline' | 'schedule'
+  id: string
+  title: string
+  site: string
+  version: string
+  scheduledFor?: string
+  destinations: { id: string; label: string; text: string }[]
 }
 
 export default function SocialCommandCenter({ initialAccounts }: SocialCommandCenterProps = {}) {
@@ -96,6 +108,10 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
     text: string
   } | null>(null)
   const [isSubmittingWorkflow, setIsSubmittingWorkflow] = useState<boolean>(false)
+
+  const [review, setReview] = useState<SocialReview | null>(null)
+  const [declineReason, setDeclineReason] = useState('')
+  const reviewBusy = useRef(false)
 
   const refreshDrafts = useCallback(async () => {
     try {
@@ -302,7 +318,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
         setDraftStatus(draft.status || 'draft')
         setWorkflowMessage({
           type: 'success',
-          text: `Draft successfully saved (ID: ${draft.id}, Status: ${draft.status || 'draft'})`,
+          text: `Draft “${draft.title || draftTitle}” saved.`,
         })
         await refreshDrafts()
       } else {
@@ -357,112 +373,102 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
     }
   }
 
-  const handleApprove = async () => {
-    if (!selectedDraftId) return
-    setIsSubmittingWorkflow(true)
-    setWorkflowMessage(null)
+  const openWorkflowReview = async (action: SocialReview['action']) => {
+    if (!selectedDraftId || reviewBusy.current) return
+    const scheduledFor = action === 'schedule' ? parseUtcSchedule(scheduledDateTime) : null
+    if (action === 'schedule' && (!scheduledFor || Date.parse(scheduledFor) <= Date.now())) {
+      setWorkflowMessage({ type: 'error', text: 'Choose a future date and time in UTC.' })
+      return
+    }
+    reviewBusy.current = true
     try {
-      const res = await fetch('/api/admin/social/drafts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'approve',
-          draftId: selectedDraftId,
-        }),
+      const response = await fetch(
+        `/api/admin/social/drafts?draftId=${encodeURIComponent(selectedDraftId)}`,
+        { cache: 'no-store' },
+      )
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Could not load the saved draft.')
+      if (data.draft.status !== (action === 'schedule' ? 'approved' : 'review'))
+        throw new Error('This draft’s status changed. Reload the draft to see available actions.')
+      const variants = Array.isArray(data.variants) ? data.variants : []
+      setDeclineReason('')
+      setReview({
+        action,
+        id: String(data.draft.id),
+        title: data.draft.title,
+        site: data.draft.site?.name ?? 'Selected site',
+        version: data.draft.updatedAt,
+        scheduledFor: scheduledFor ?? undefined,
+        destinations: variants
+          .filter((variant) => action !== 'schedule' || variant.status === 'approved')
+          .map((variant) => ({
+            id: String(variant.id),
+            label: `${variant.network}: ${variant.account?.displayName || variant.account?.externalAccountId || 'Account name unavailable'}`,
+            text: String(variant.text || ''),
+          })),
       })
-      const data = await res.json()
-      if (res.ok) {
-        setDraftStatus('approved')
-        setWorkflowMessage({
-          type: 'success',
-          text: 'Draft approved! Platform variants hashed with operator attribution.',
-        })
-        await refreshDrafts()
-      } else {
-        setWorkflowMessage({
-          type: 'error',
-          text: data.error || 'Approval rejected by authorization policy.',
-        })
-      }
-    } catch (err: unknown) {
+    } catch (error) {
       setWorkflowMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : String(err),
+        text: error instanceof Error ? error.message : 'Could not prepare review.',
       })
     } finally {
-      setIsSubmittingWorkflow(false)
+      reviewBusy.current = false
     }
   }
 
-  const handleDecline = async () => {
-    if (!selectedDraftId) return
+  const confirmWorkflow = async (confirmed: SocialReview) => {
+    if (reviewBusy.current) return
+    const reason = declineReason.trim()
+    if (confirmed.action === 'decline' && !reason) return
+    reviewBusy.current = true
+    setReview(null)
     setIsSubmittingWorkflow(true)
     setWorkflowMessage(null)
     try {
-      const res = await fetch('/api/admin/social/drafts', {
+      const response = await fetch('/api/admin/social/drafts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'decline',
-          draftId: selectedDraftId,
-          reason: 'Declined during editorial review',
+          action: confirmed.action,
+          draftId: confirmed.id,
+          reviewedVersion: confirmed.version,
+          ...(confirmed.action === 'schedule'
+            ? { scheduledFor: confirmed.scheduledFor, timeZone: 'UTC' }
+            : {}),
+          ...(confirmed.action === 'decline' ? { reason } : {}),
         }),
       })
-      const data = await res.json()
-      if (res.ok) {
-        setDraftStatus('cancelled')
-        setWorkflowMessage({
-          type: 'info',
-          text: 'Draft declined and cancelled. It will not be sent.',
-        })
-        await refreshDrafts()
-      } else {
-        setWorkflowMessage({ type: 'error', text: data.error || 'Decline failed.' })
-      }
-    } catch (err: unknown) {
-      setWorkflowMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : String(err),
-      })
-    } finally {
-      setIsSubmittingWorkflow(false)
-    }
-  }
-
-  const handleSchedule = async () => {
-    if (!selectedDraftId) return
-    setIsSubmittingWorkflow(true)
-    setWorkflowMessage(null)
-    try {
-      const targetIso = new Date(scheduledDateTime).toISOString()
-      const res = await fetch('/api/admin/social/drafts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'schedule',
-          draftId: selectedDraftId,
-          scheduledFor: targetIso,
-          timeZone: 'UTC',
-        }),
-      })
-      const data = await res.json()
-      if (res.ok) {
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'The action was not confirmed.')
+      if (confirmed.action === 'schedule') {
         setDraftStatus('scheduled')
         setPersistedQueueItems(data.queueItems || [])
         setWorkflowMessage({
           type: 'success',
-          text: `Draft scheduled successfully! ${data.queueCount || 0} scheduled posts created.`,
+          text: `${data.queueCount ?? 0} queue items scheduled for ${formatUtcSchedule(data.scheduledFor)}. Nothing has been confirmed published.`,
         })
-        await refreshDrafts()
+      } else if (confirmed.action === 'decline') {
+        setDraftStatus('cancelled')
+        setWorkflowMessage({
+          type: 'info',
+          text: 'Draft declined and unsent work cancelled. Anything already published is not recalled.',
+        })
       } else {
-        setWorkflowMessage({ type: 'error', text: data.error || 'Failed to schedule draft.' })
+        setDraftStatus('approved')
+        setWorkflowMessage({
+          type: 'success',
+          text: 'Saved destinations approved. Nothing has been sent.',
+        })
       }
-    } catch (err: unknown) {
+      await refreshDrafts()
+    } catch (error) {
       setWorkflowMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : String(err),
+        text: error instanceof Error ? error.message : 'The action was not confirmed.',
       })
     } finally {
+      reviewBusy.current = false
       setIsSubmittingWorkflow(false)
     }
   }
@@ -574,7 +580,13 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
       })
       const data = await res.json()
       if (res.ok) {
-        setWorkerResult(`Dispatched queue item ${itemId}: ${data.item?.status}`)
+        setWorkerResult(
+          socialDispatchReceipt(
+            data.results?.find(
+              (result: { queueItemId: unknown }) => String(result.queueItemId) === itemId,
+            ),
+          ),
+        )
         if (selectedDraftId) {
           await loadDraft(selectedDraftId)
         }
@@ -1158,7 +1170,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
               <button
                 data-testid="approve-draft-btn"
                 disabled={isSubmittingWorkflow}
-                onClick={() => void handleApprove()}
+                onClick={() => void openWorkflowReview('approve')}
                 style={{
                   padding: '8px 14px',
                   backgroundColor: '#16a34a',
@@ -1171,12 +1183,12 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                   opacity: isSubmittingWorkflow ? 0.7 : 1,
                 }}
               >
-                ✅ Approve Draft (Owner/Admin)
+                Review Approval
               </button>
               <button
                 data-testid="decline-draft-btn"
                 disabled={isSubmittingWorkflow}
-                onClick={() => void handleDecline()}
+                onClick={() => void openWorkflowReview('decline')}
                 style={{
                   padding: '8px 14px',
                   backgroundColor: '#dc2626',
@@ -1189,30 +1201,32 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                   opacity: isSubmittingWorkflow ? 0.7 : 1,
                 }}
               >
-                ❌ Decline Draft
+                Review Decline
               </button>
             </>
           )}
 
           {selectedDraftId && draftStatus === 'approved' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <input
-                aria-label="Schedule date and time"
-                data-testid="schedule-time-input"
-                type="datetime-local"
-                value={scheduledDateTime}
-                onChange={(e) => setScheduledDateTime(e.target.value)}
-                style={{
-                  padding: '6px 10px',
-                  borderRadius: '6px',
-                  border: '1px solid #cbd5e1',
-                  fontSize: '13px',
-                }}
-              />
+              <label>
+                Publish time (UTC){' '}
+                <input
+                  data-testid="schedule-time-input"
+                  type="datetime-local"
+                  value={scheduledDateTime}
+                  onChange={(e) => setScheduledDateTime(e.target.value)}
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '6px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '13px',
+                  }}
+                />
+              </label>
               <button
                 data-testid="schedule-draft-btn"
                 disabled={isSubmittingWorkflow}
-                onClick={() => void handleSchedule()}
+                onClick={() => void openWorkflowReview('schedule')}
                 style={{
                   padding: '8px 14px',
                   backgroundColor: '#7c3aed',
@@ -1225,9 +1239,69 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                   opacity: isSubmittingWorkflow ? 0.7 : 1,
                 }}
               >
-                📅 Schedule Queue Items
+                Review Schedule
               </button>
             </div>
+          )}
+
+          {review && (
+            <CommunicationsReviewDialog
+              title={
+                review.action === 'schedule'
+                  ? 'Review social schedule'
+                  : review.action === 'approve'
+                    ? 'Review social approval'
+                    : 'Decline social draft'
+              }
+              confirmLabel={
+                review.action === 'schedule'
+                  ? 'Confirm schedule'
+                  : review.action === 'approve'
+                    ? 'Confirm approval'
+                    : 'Confirm decline'
+              }
+              canConfirm={
+                review.action === 'decline'
+                  ? Boolean(declineReason.trim())
+                  : review.destinations.length > 0
+              }
+              onCancel={() => setReview(null)}
+              onConfirm={() => void confirmWorkflow(review)}
+            >
+              <p>
+                {review.title} · {review.site}
+              </p>
+              {review.scheduledFor && <p>Publish time: {formatUtcSchedule(review.scheduledFor)}</p>}
+              <p>
+                {review.action === 'schedule'
+                  ? 'This queues the saved destinations below. The worker still checks readiness; publication is not confirmed.'
+                  : review.action === 'approve'
+                    ? 'Approves these saved posts without sending or scheduling them.'
+                    : 'Only unsent work is cancelled. Previously published posts cannot be recalled here.'}
+              </p>
+              {review.action === 'decline' ? (
+                <label>
+                  Reason for declining{' '}
+                  <textarea
+                    value={declineReason}
+                    maxLength={500}
+                    onChange={(event) => setDeclineReason(event.target.value)}
+                  />
+                </label>
+              ) : (
+                <ul aria-label="Saved destinations">
+                  {review.destinations.map((destination) => (
+                    <li key={destination.id}>
+                      <strong>{destination.label}</strong>
+                      <details>
+                        <summary>Saved post</summary>
+                        <p>{destination.text}</p>
+                      </details>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CommunicationsReviewDialog>
           )}
 
           {draftStatus === 'scheduled' && (
@@ -1496,9 +1570,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                         </span>
                       </td>
                       <td style={{ padding: '6px 10px', color: operatorPalette.light.muted }}>
-                        {item.scheduledFor
-                          ? new Date(item.scheduledFor).toLocaleString()
-                          : 'Immediate'}
+                        {item.scheduledFor ? formatUtcSchedule(item.scheduledFor) : 'Immediate'}
                       </td>
                       <td style={{ padding: '6px 10px' }}>
                         {isPublished && (
@@ -1696,6 +1768,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
               </label>
               <input
                 data-testid="image-url-input"
+                aria-label="Attached media URL"
                 type="text"
                 value={imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}

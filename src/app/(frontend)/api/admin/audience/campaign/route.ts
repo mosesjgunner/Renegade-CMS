@@ -2,6 +2,13 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { resolveOperatorGrantContext } from '@/modules/operations/operator-grants'
 import { publicSiteForHost } from '@/modules/public/site-scope'
+import { loadConfig } from '@/modules/core/config'
+import { matchingEmailPause } from '@/modules/email/outbox'
+import {
+  audienceTransportKey,
+  campaignReviewKey,
+  reviewAudienceTransport,
+} from '@/modules/audience/campaign-review'
 import { resolveSiteSettings } from '@/modules/core/site-settings'
 import {
   evaluateSegmentRecipients,
@@ -122,6 +129,7 @@ export async function GET(request: Request) {
           slug: siteDoc?.slug ?? 'site',
           canonicalOrigin,
         },
+        transport: reviewAudienceTransport(loadConfig()),
         articles: articlesRes.docs.map((doc) => ({
           id: doc.id,
           title: doc.title,
@@ -180,6 +188,27 @@ export async function POST(request: Request) {
   }
 
   const action = String(body.action ?? '')
+  const runtimeConfig = loadConfig()
+  const transport = reviewAudienceTransport(runtimeConfig)
+  const transportKey = audienceTransportKey(transport)
+  const reviewContext = async () => {
+    const paused = Boolean(
+      await matchingEmailPause(payload, {
+        siteId,
+        trafficClass: 'audience',
+        boundary: 'audience',
+      }),
+    )
+    return { paused, siteId, userId: String(user.id), transportKey }
+  }
+  const changed = () =>
+    Response.json(
+      {
+        error:
+          'The reviewed content, audience or delivery settings changed. Open a new review before confirming.',
+      },
+      { status: 409 },
+    )
 
   // 1. Evaluate segment recipients (consent, suppression, deduplication, site scoping)
   if (action === 'evaluate-segment') {
@@ -270,17 +299,47 @@ export async function POST(request: Request) {
     }
 
     try {
+      const subject = String(body.subject ?? 'Newsletter Preview Test Send')
+      const context = await reviewContext()
+      const reviewKey = campaignReviewKey(runtimeConfig.payloadSecret, {
+        ...context,
+        message: { kind: 'test', subject, recipientEmail, messageDesign },
+      })
+      if (body.prepare === true)
+        return Response.json(
+          { reviewKey, transport, paused: context.paused },
+          { headers: { 'cache-control': 'private, no-store' } },
+        )
+      if ((body.reviewKey || transport.mode === 'live') && body.reviewKey !== reviewKey)
+        return changed()
+      if (body.reviewKey && (transport.mode === 'disabled' || context.paused))
+        return Response.json(
+          { error: 'Test mail is disabled or paused for this site.' },
+          { status: 409 },
+        )
+
+      if (
+        body.reviewKey &&
+        (typeof body.requestId !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.requestId))
+      )
+        return Response.json({ error: 'Open a new test review before queuing.' }, { status: 400 })
+
       // Create or use draft message for test send
       const draftMessage = await payload.create({
         collection: 'email-messages',
         data: {
           site: siteId,
-          subject: String(body.subject ?? 'Newsletter Preview Test Send'),
+          subject,
           kind: 'bulk',
           status: 'draft',
           blocks: messageDesign.blocks,
           messageDesign,
-          audience: { test: true },
+          ...(body.reviewKey
+            ? {
+                idempotencyKey: `test-review:${siteId}:${String(user.id)}:${String(body.requestId)}`,
+              }
+            : {}),
+          audience: { test: true, reviewedTransport: transportKey },
         },
         overrideAccess: true,
       })
@@ -295,6 +354,7 @@ export async function POST(request: Request) {
         deliveryId: delivery.id,
         recipientEmail,
         status: delivery.status,
+        transport,
       })
     } catch (err: unknown) {
       return Response.json({ error: `Test send failed: ${String(err)}` }, { status: 400 })
@@ -321,8 +381,13 @@ export async function POST(request: Request) {
       return Response.json({ error: designErrors.join(' ') }, { status: 400 })
     }
 
-    const targetAction = String(body.targetStatus ?? 'schedule') // 'draft' | 'review' | 'schedule'
+    const targetAction = String(body.targetStatus ?? 'schedule')
+    if (!['draft', 'review', 'schedule'].includes(targetAction))
+      return Response.json({ error: 'Choose draft, review or schedule.' }, { status: 400 })
     const scheduledFor = String(body.scheduledFor ?? new Date(Date.now() + 3600000).toISOString())
+
+    if (targetAction === 'schedule' && !(Date.parse(scheduledFor) > Date.now()))
+      return Response.json({ error: 'Choose a future delivery time.' }, { status: 400 })
 
     try {
       // Evaluate segment to verify site scoping & consent
@@ -338,6 +403,53 @@ export async function POST(request: Request) {
         )
       }
 
+      if (targetAction === 'schedule') {
+        const context = await reviewContext()
+        const reviewKey = campaignReviewKey(runtimeConfig.payloadSecret, {
+          ...context,
+          message: {
+            kind: 'campaign',
+            subject,
+            preheader: String(body.preheader ?? ''),
+            segmentId,
+            scheduledFor,
+            messageDesign,
+          },
+          audience: {
+            version: String(evaluation.segment.version),
+            counts: evaluation.counts,
+            recipients: evaluation.eligibleRecipients,
+          },
+        })
+        if (body.prepare === true)
+          return Response.json(
+            {
+              reviewKey,
+              transport,
+              paused: context.paused,
+              segmentName: evaluation.segment.name,
+              counts: evaluation.counts,
+              scheduledFor,
+            },
+            { headers: { 'cache-control': 'private, no-store' } },
+          )
+        if ((body.reviewKey || transport.mode === 'live') && body.reviewKey !== reviewKey)
+          return changed()
+        if (body.reviewKey && (transport.mode === 'disabled' || context.paused))
+          return Response.json(
+            { error: 'Campaign delivery is disabled or paused for this site.' },
+            { status: 409 },
+          )
+        if (
+          body.reviewKey &&
+          (typeof body.requestId !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.requestId))
+        )
+          return Response.json(
+            { error: 'Open a new campaign review before scheduling.' },
+            { status: 400 },
+          )
+      }
+
       // Step A: Create message in 'draft' status
       const message = await payload.create({
         collection: 'email-messages',
@@ -347,9 +459,15 @@ export async function POST(request: Request) {
           preheader: String(body.preheader ?? ''),
           kind: 'bulk',
           status: 'draft',
+          ...(targetAction === 'schedule' && body.reviewKey
+            ? {
+                idempotencyKey: `campaign-review:${siteId}:${String(user.id)}:${String(body.requestId)}`,
+              }
+            : {}),
           blocks: messageDesign.blocks,
           messageDesign,
           audience: {
+            ...(targetAction === 'schedule' ? { reviewedTransport: transportKey } : {}),
             segmentId,
             segmentVersion: evaluation.segment.version,
           },
@@ -384,12 +502,16 @@ export async function POST(request: Request) {
       }
 
       // Step C: Generate immutable recipient snapshot
-      const snapshot = await createRecipientSnapshot(payload, {
-        siteId,
-        messageId: message.id,
-        segmentId,
-        actorUserId: String(user.id),
-      })
+      const snapshot = await createRecipientSnapshot(
+        payload,
+        {
+          siteId,
+          messageId: message.id,
+          segmentId,
+          actorUserId: String(user.id),
+        },
+        evaluation,
+      )
 
       // Step D: Transition to 'scheduled' status with snapshot attached
       const scheduledMessage = await payload.update({

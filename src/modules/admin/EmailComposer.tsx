@@ -2,7 +2,14 @@
 
 import { operatorPalette } from './operator-palette'
 import Link from 'next/link'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
+import { CommunicationsReviewDialog } from './CommunicationsReviewDialog'
+import {
+  audienceTransportLabel,
+  formatUtcSchedule,
+  parseUtcSchedule,
+  type AudienceTransport,
+} from './communications-review'
 import type { MessageDesign } from '../audience/email-composer'
 import {
   DisabledWithReason,
@@ -56,6 +63,18 @@ type EvaluationCounts = {
   suppressed: number
   duplicates: number
   isEmpty: boolean
+}
+
+type Review = {
+  kind: 'test' | 'campaign'
+  endpoint: string
+  frozen: Record<string, unknown>
+  reviewKey: string
+  transport: AudienceTransport
+  paused: boolean
+  counts?: EvaluationCounts
+  segmentName?: string
+  scheduledFor?: string
 }
 
 export default function EmailComposer() {
@@ -113,7 +132,12 @@ export default function EmailComposer() {
 
   // Step 3: Audience Segment & Targeting
   const [selectedSegmentId, setSelectedSegmentId] = useState<string>('')
-  const [evaluationCounts, setEvaluationCounts] = useState<EvaluationCounts | null>(null)
+  const [evaluation, setEvaluation] = useState<{
+    segmentId: string
+    counts: EvaluationCounts
+  } | null>(null)
+  const evaluationCounts = evaluation?.segmentId === selectedSegmentId ? evaluation.counts : null
+  const evaluationRequest = useRef(0)
   const [evaluatingSegment, setEvaluatingSegment] = useState(false)
 
   // Step 4: Preview & Test Send
@@ -123,12 +147,15 @@ export default function EmailComposer() {
   const [previewText, setPreviewText] = useState<string>('')
   const [previewHash, setPreviewHash] = useState<string>('')
   const [previewWarnings, setPreviewWarnings] = useState<string[]>([])
-  const [testEmail, setTestEmail] = useState<string>('operator@renegadeparty.org')
+  const [testEmail, setTestEmail] = useState('')
   const [testSendStatus, setTestSendStatus] = useState<string>('')
   const [isTestSending, setIsTestSending] = useState(false)
 
   // Step 5: Scheduling & Status
-  const [scheduledFor, setScheduledFor] = useState<string>('2026-10-21T14:00')
+  const [scheduledFor, setScheduledFor] = useState('')
+  const [transport, setTransport] = useState<AudienceTransport | null>(null)
+  const [review, setReview] = useState<Review | null>(null)
+  const reviewBusy = useRef(false)
   const [campaignStatus, setCampaignStatus] = useState<'draft' | 'review' | 'scheduled'>('draft')
   const [createdMessageId, setCreatedMessageId] = useState<string | null>(null)
   const [snapshotHash, setSnapshotHash] = useState<string | null>(null)
@@ -166,6 +193,7 @@ export default function EmailComposer() {
         const data = await res.json()
         if (active) {
           setSite(data.site)
+          setTransport(data.transport ?? null)
           // UXI-D12: point the legal footer at this site's real
           // preference/unsubscribe routes on its own canonical origin.
           if (data.site?.canonicalOrigin) {
@@ -324,6 +352,7 @@ export default function EmailComposer() {
   const handleEvaluateSegment = async (segId?: string) => {
     const idToEvaluate = segId || selectedSegmentId
     if (!idToEvaluate) return
+    const request = ++evaluationRequest.current
 
     try {
       setEvaluatingSegment(true)
@@ -337,11 +366,12 @@ export default function EmailComposer() {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Failed to evaluate segment.')
-      setEvaluationCounts(data.counts)
+      if (request === evaluationRequest.current)
+        setEvaluation({ segmentId: idToEvaluate, counts: data.counts })
     } catch (err: unknown) {
-      setError(String(err))
+      if (request === evaluationRequest.current) setError(String(err))
     } finally {
-      setEvaluatingSegment(false)
+      if (request === evaluationRequest.current) setEvaluatingSegment(false)
     }
   }
 
@@ -393,43 +423,100 @@ export default function EmailComposer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading])
 
-  // Test send to operator
-  const handleTestSend = async () => {
-    if (!testEmail) {
+  const campaignEndpoint = (siteId: string) =>
+    `/api/admin/audience/campaign?siteId=${encodeURIComponent(siteId)}`
+
+  const requestReview = async (kind: Review['kind'], data: Record<string, unknown>) => {
+    if (!site || reviewBusy.current) return
+    reviewBusy.current = true
+    const endpoint = campaignEndpoint(site.id)
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...data, prepare: true }),
+      })
+      const result = await res.json()
+      if (!res.ok) throw new Error(result.error || 'Could not prepare a review.')
+      setTransport(result.transport)
+      setReview({ ...result, kind, endpoint, frozen: { ...data, requestId: crypto.randomUUID() } })
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not prepare a review.')
+    } finally {
+      reviewBusy.current = false
+    }
+  }
+
+  const handleTestSend = () => {
+    setError(null)
+    setTestSendStatus('')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(testEmail.trim())) {
       setInputProblems([
         {
           kind: 'input',
           fieldId: 'test-send-email',
           label: 'Test recipient email',
-          message: 'Add the email address to send the test to, then send again.',
+          message: 'Enter a valid email address before reviewing the test.',
         },
       ])
       return
     }
     clearProblem('test-send-email')
-    try {
-      setIsTestSending(true)
-      setTestSendStatus('Sending test email...')
-      const design = buildDesign()
-      const res = await fetch('/api/admin/audience/campaign', {
+    void requestReview('test', {
+      action: 'test-send',
+      subject: `[TEST] ${subject}`,
+      recipientEmail: testEmail.trim(),
+      messageDesign: buildDesign(),
+    })
+  }
+
+  const confirmReview = async (confirmed: Review) => {
+    if (reviewBusy.current) return
+    reviewBusy.current = true
+    setReview(null)
+    setError(null)
+    const submit = async () => {
+      const response = await fetch(confirmed.endpoint, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          action: 'test-send',
-          subject: `[TEST] ${subject}`,
-          recipientEmail: testEmail,
-          messageDesign: design,
-        }),
+        body: JSON.stringify({ ...confirmed.frozen, reviewKey: confirmed.reviewKey }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Test send failed.')
-      setTestSendStatus(
-        `Test send queued successfully (Delivery ID: ${data.deliveryId}). Captured in local mail sink.`,
+      const receipt = await response.json()
+      if (!response.ok)
+        throw saveHttpError(response.status, receipt.error || 'Could not confirm the request.')
+      return receipt
+    }
+    try {
+      if (confirmed.kind === 'test') {
+        setIsTestSending(true)
+        setTestSendStatus('Queuing test email…')
+        await submit()
+        setTestSendStatus(
+          confirmed.transport.mode === 'sink'
+            ? 'Test queued for the local sink. Capture is not confirmed yet.'
+            : 'Test queued for the live provider. Provider acceptance and delivery are not confirmed.',
+        )
+        return
+      }
+      const outcome = await runSave(submit)
+      if (!outcome.ok) return
+      const receipt = outcome.value
+      setCampaignStatus('scheduled')
+      setCreatedMessageId(receipt.messageId)
+      setSnapshotHash(receipt.snapshotHash)
+      setFrozenRecipients(receipt.recipientCount)
+      setSuccess(
+        `Campaign scheduled for ${formatUtcSchedule(receipt.scheduledFor)}. ${receipt.recipientCount} consented recipients in the snapshot; no delivery confirmed.`,
       )
-    } catch (err: unknown) {
-      setTestSendStatus(`Test send failed: ${String(err)}`)
+      const refresh = await fetch(confirmed.endpoint).catch(() => null)
+      if (refresh?.ok) setCampaigns((await refresh.json()).campaigns || [])
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not confirm the request.'
+      if (confirmed.kind === 'test') setTestSendStatus(`Test not confirmed: ${message}`)
+      else setError(message)
     } finally {
       setIsTestSending(false)
+      reviewBusy.current = false
     }
   }
 
@@ -466,12 +553,32 @@ export default function EmailComposer() {
           'No postal address is set — add your own postal address in the legal footer (step 2), then save again. Campaigns are never sent with a placeholder address.',
       })
     }
+    const deliveryTime = parseUtcSchedule(scheduledFor)
+    if (targetStatus === 'schedule' && (!deliveryTime || Date.parse(deliveryTime) <= Date.now())) {
+      problems.push({
+        kind: 'input',
+        fieldId: 'campaign-schedule-time',
+        label: 'Delivery date and time (UTC)',
+        message: 'Choose a future date and time in UTC.',
+      })
+    }
     setInputProblems(problems)
-    if (problems.length) return
+    if (problems.length || !site) return
+    if (targetStatus === 'schedule') {
+      return requestReview('campaign', {
+        action: 'save-and-schedule',
+        targetStatus,
+        subject,
+        preheader,
+        messageDesign: buildDesign(),
+        segmentId: selectedSegmentId,
+        scheduledFor: deliveryTime,
+      })
+    }
 
     const outcome = await runSave(async () => {
       const design = buildDesign()
-      const res = await fetch('/api/admin/audience/campaign', {
+      const res = await fetch(campaignEndpoint(site.id), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -481,7 +588,6 @@ export default function EmailComposer() {
           preheader,
           messageDesign: design,
           segmentId: selectedSegmentId,
-          scheduledFor: new Date(scheduledFor).toISOString(),
           allowEmptyAudience: false,
         }),
       })
@@ -507,11 +613,7 @@ export default function EmailComposer() {
     if (data.snapshotHash) setSnapshotHash(data.snapshotHash)
     if (data.recipientCount !== undefined) setFrozenRecipients(data.recipientCount)
 
-    if (targetStatus === 'schedule') {
-      setSuccess(
-        `Campaign scheduled successfully for ${new Date(scheduledFor).toLocaleString()} targeting ${data.recipientCount} consented recipients!`,
-      )
-    } else if (targetStatus === 'review') {
+    if (targetStatus === 'review') {
       setSuccess('Campaign saved and submitted for review.')
     } else {
       setSuccess('Draft campaign saved.')
@@ -1172,7 +1274,6 @@ export default function EmailComposer() {
                 onChange={(e) => {
                   setSelectedSegmentId(e.target.value)
                   clearProblem('campaign-segment')
-                  handleEvaluateSegment(e.target.value)
                 }}
                 style={{
                   flex: 1,
@@ -1380,15 +1481,23 @@ export default function EmailComposer() {
             </h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                  Scheduled Delivery Date & Time (your local time zone)
+                <label
+                  htmlFor="campaign-schedule-time"
+                  style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}
+                >
+                  Scheduled delivery date and time (UTC)
                 </label>
                 <input
                   type="datetime-local"
                   data-testid="schedule-time-input"
-                  aria-label="Scheduled delivery date and time (your local time zone)"
+                  {...fieldAriaProps('campaign-schedule-time', {
+                    error: problemFor('campaign-schedule-time'),
+                  })}
                   value={scheduledFor}
-                  onChange={(e) => setScheduledFor(e.target.value)}
+                  onChange={(e) => {
+                    setScheduledFor(e.target.value)
+                    clearProblem('campaign-schedule-time')
+                  }}
                   style={{
                     padding: '8px 12px',
                     borderRadius: 6,
@@ -1400,6 +1509,16 @@ export default function EmailComposer() {
                 />
               </div>
 
+              {problemFor('campaign-schedule-time') && (
+                <FieldError
+                  fieldId="campaign-schedule-time"
+                  message={problemFor('campaign-schedule-time')!}
+                />
+              )}
+              <p>
+                {audienceTransportLabel(transport)}. This is campaign email, not sign-in or account
+                mail.
+              </p>
               {snapshotHash && (
                 <div
                   style={{
@@ -1494,7 +1613,7 @@ export default function EmailComposer() {
                       boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
                     }}
                   >
-                    {isPending ? 'Scheduling...' : 'Schedule Campaign'}
+                    {isPending ? 'Saving…' : 'Review Schedule'}
                   </button>
                 </DisabledWithReason>
               </div>
@@ -1697,8 +1816,8 @@ export default function EmailComposer() {
               Send Operator Test Email
             </h3>
             <p style={{ margin: '0 0 10px', fontSize: 12, color: operatorPalette.light.muted }}>
-              Sends a test message through the configured transport. Until a live provider is
-              connected, that is the local mail sink — not real delivery.
+              {audienceTransportLabel(transport)}. Only the test address is queued; normal consent
+              checks still apply.
             </p>
             <div style={{ display: 'flex', gap: 8 }}>
               <input
@@ -1711,7 +1830,7 @@ export default function EmailComposer() {
                   setTestEmail(e.target.value)
                   clearProblem('test-send-email')
                 }}
-                placeholder="operator@renegadeparty.org"
+                placeholder="operator@example.test"
                 style={{
                   flex: 1,
                   padding: '7px 10px',
@@ -1736,7 +1855,7 @@ export default function EmailComposer() {
                   cursor: 'pointer',
                 }}
               >
-                {isTestSending ? 'Sending...' : 'Send Test'}
+                {isTestSending ? 'Queuing…' : 'Review Test Email'}
               </button>
             </div>
             {problemFor('test-send-email') ? (
@@ -1745,10 +1864,11 @@ export default function EmailComposer() {
             {testSendStatus && (
               <p
                 data-testid="test-send-status"
+                role="status"
                 style={{
                   margin: '8px 0 0',
                   fontSize: 12,
-                  color: testSendStatus.includes('failed') ? '#dc2626' : '#16a34a',
+                  color: testSendStatus.startsWith('Test not confirmed:') ? '#b91c1c' : '#334155',
                 }}
               >
                 {testSendStatus}
@@ -1771,6 +1891,63 @@ export default function EmailComposer() {
         <h2 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 600, color: '#1e293b' }}>
           Recent Campaigns & Deliveries
         </h2>
+        {review && (
+          <CommunicationsReviewDialog
+            title={review.kind === 'campaign' ? 'Review campaign schedule' : 'Review test email'}
+            confirmLabel={review.kind === 'campaign' ? 'Confirm schedule' : 'Confirm test email'}
+            onCancel={() => setReview(null)}
+            onConfirm={() => void confirmReview(review)}
+            canConfirm={!review.paused && review.transport.mode !== 'disabled'}
+          >
+            <dl>
+              <dt>Site</dt>
+              <dd>{site?.name}</dd>
+              <dt>Subject</dt>
+              <dd>{String(review.frozen.subject)}</dd>
+              <dt>From</dt>
+              <dd>{review.transport.from || 'Not configured'}</dd>
+              <dt>Delivery</dt>
+              <dd>{audienceTransportLabel(review.transport)}</dd>
+              {review.kind === 'test' ? (
+                <>
+                  <dt>Test recipient</dt>
+                  <dd>{String(review.frozen.recipientEmail)}</dd>
+                </>
+              ) : (
+                <>
+                  <dt>Time</dt>
+                  <dd>{review.scheduledFor && formatUtcSchedule(review.scheduledFor)}</dd>
+                  <dt>Audience</dt>
+                  <dd>
+                    {review.segmentName}: {review.counts?.eligibleConsented} eligible
+                  </dd>
+                  <dt>Excluded</dt>
+                  <dd>
+                    {review.counts?.unconsentedOrPending} without consent,{' '}
+                    {review.counts?.suppressed} suppressed, {review.counts?.duplicates} duplicates
+                  </dd>
+                </>
+              )}
+              <dt>Provider cost</dt>
+              <dd>
+                {review.transport.mode === 'live'
+                  ? 'Unknown; check your provider plan'
+                  : 'No external provider submission'}
+              </dd>
+            </dl>
+            {review.paused && (
+              <p role="status">
+                Audience delivery is paused. Resume it in email operations before confirming.
+              </p>
+            )}
+            {review.kind === 'campaign' && (
+              <p>
+                Confirming freezes the reviewed audience. Later opt-outs still block delivery.
+                Scheduling is not delivery.
+              </p>
+            )}
+          </CommunicationsReviewDialog>
+        )}
         {campaigns.length === 0 ? (
           <p style={{ fontSize: 14, color: operatorPalette.light.muted }}>
             No campaigns found for this site yet.
@@ -1830,7 +2007,7 @@ export default function EmailComposer() {
                     {c.kind}
                   </td>
                   <td style={{ padding: '10px 10px', color: operatorPalette.light.muted }}>
-                    {c.scheduledFor ? new Date(c.scheduledFor).toLocaleString() : '—'}
+                    {c.scheduledFor ? formatUtcSchedule(c.scheduledFor) : '—'}
                   </td>
                   <td style={{ padding: '10px 10px', color: operatorPalette.light.muted }}>
                     {new Date(c.createdAt).toLocaleDateString()}
