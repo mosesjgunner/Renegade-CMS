@@ -422,6 +422,7 @@ export function ConfirmDestructive({
             onClick={() => {
               void (async () => {
                 await undo.onUndo()
+                restoreTrigger.current = true
                 setPhase('idle')
               })()
             }}
