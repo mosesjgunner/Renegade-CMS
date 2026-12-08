@@ -1809,7 +1809,7 @@ export default function EmailComposer() {
           <p style={{ margin: '0 0 10px', fontSize: 13, color: '#64748b' }}>
             Inspect deliveries in{' '}
             <Link href="/admin/collections/email-deliveries" style={{ color: '#2563eb' }}>
-              email-deliveries
+              Email deliveries
             </Link>{' '}
             or retry a failed delivery ID directly:
           </p>

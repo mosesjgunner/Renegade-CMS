@@ -39,7 +39,7 @@ describe('Part 3 (Pass DIST-03): Social Command Center UI & Meta/Visual Architec
       // Provider Truth Matrix
       expect(html).toContain('Distribution Provider Truth')
       expect(html).toContain('Bluesky')
-      expect(html).toContain('Native adapter')
+      expect(html).toContain('Built-in adapter')
       expect(html).toContain('live remote')
       expect(html).toContain('Manual Handoff')
       expect(html).toContain('Remote interoperability deferred')

@@ -77,8 +77,7 @@ export default function PublishingLinks({ payload }: { payload: Payload }) {
       </details>
       <details>
         <summary>Platform</summary>
-        <Link href="/admin/capabilities">Capability Center</Link>
-        <Link href="/admin/security">Security</Link>
+        <Link href="/admin/operations">Operations</Link>
         <Link href="/admin/design-system">Design System</Link>
         <Link href="/admin/migration">Migration</Link>
       </details>
