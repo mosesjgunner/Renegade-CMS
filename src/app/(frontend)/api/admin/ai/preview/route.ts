@@ -1,5 +1,7 @@
 import config from '@payload-config'
 import { getPayload } from 'payload'
+import { loadConfig } from '@/modules/core/config'
+import { aiContextReviewKey, workflowContextControls } from '@/modules/ai/context-review'
 import { NextResponse } from 'next/server'
 import { AI_TASKS } from '@/modules/ai/contracts'
 import { buildInspectableContext } from '@/modules/ai/gateway'
@@ -38,18 +40,24 @@ export async function POST(request: Request) {
     )
     if (target.siteId !== body.siteId)
       return NextResponse.json({ error: 'Target belongs to another site.' }, { status: 403 })
-    const context = buildInspectableContext(AI_TASKS[task], target.context, {
-      includeArticle: true,
-      includeBrandVoice: false,
-      // RC4-08 (#59): mirror the proposal route — taxonomy and related-links
-      // previews must show the allowed-set sources the model would receive.
-      includeSources: task === 'intelligence.taxonomy' || task === 'intelligence.related-links',
+    const context = buildInspectableContext(
+      AI_TASKS[task],
+      target.context,
+      workflowContextControls(task),
+    )
+    const reviewKey = aiContextReviewKey(loadConfig().payloadSecret, {
+      siteId: target.siteId,
+      task,
+      targetId: String(target.doc.id),
+      updatedAt: target.updatedAt,
+      contextText: context.prompt,
     })
     return NextResponse.json({
       task,
       target: { collection: target.collection, id: target.doc.id, updatedAt: target.updatedAt },
       original: target.original,
       contextPreview: context.preview,
+      reviewKey,
       contextText: context.prompt,
     })
   } catch (error) {

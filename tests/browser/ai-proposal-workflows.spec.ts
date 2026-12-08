@@ -179,14 +179,21 @@ test('AI: operator connects a tested local adapter and editors review four workf
         await page.getByLabel('Complete draft text node to revise').fill(selection)
       await page.getByRole('button', { name: 'Preview source context' }).click()
       await expect(page.getByText('Exact context to be supplied')).toBeVisible()
-      await page.getByRole('button', { name: 'Request proposal' }).click()
-      await expect(page.getByRole('status')).toContainText('Proposal ready')
+      await page.getByRole('button', { name: 'Review proposal request' }).click()
+      const confirmation = page.getByRole('dialog', { name: 'Confirm AI proposal request' })
+      await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeFocused()
+      await confirmation.getByRole('button', { name: 'Send context and request proposal' }).click()
+      await expect(page.getByRole('status')).toContainText('Suggestion ready for review')
       const row = page.locator('section[aria-label="Proposal audit"] article').first()
       await expect(row).toContainText(task)
       return row
     }
     let row = await request('editor.improve-selection', String(article.id), 'Original passage.')
     await row.getByRole('button', { name: 'Apply proposal' }).click()
+    await page
+      .getByRole('dialog', { name: 'Apply reviewed proposal?' })
+      .getByRole('button', { name: 'Apply changes to target' })
+      .click()
     await expect(page.getByRole('status')).toContainText('Proposal applied')
     const revised = await payload.findByID({
       collection: 'content',
@@ -216,6 +223,10 @@ test('AI: operator connects a tested local adapter and editors review four workf
     ).toBeFalsy()
     row = await request('intelligence.metadata-seo', String(article.id))
     await row.getByRole('button', { name: 'Apply proposal' }).click()
+    await page
+      .getByRole('dialog', { name: 'Apply reviewed proposal?' })
+      .getByRole('button', { name: 'Apply changes to target' })
+      .click()
     await expect(page.getByRole('status')).toContainText('Proposal applied')
     expect(
       (await payload.findByID({ collection: 'content', id: article.id, overrideAccess: true }))
@@ -224,6 +235,10 @@ test('AI: operator connects a tested local adapter and editors review four workf
 
     row = await request('media.alt-text', String(media.id))
     await row.getByRole('button', { name: 'Apply proposal' }).click()
+    await page
+      .getByRole('dialog', { name: 'Apply reviewed proposal?' })
+      .getByRole('button', { name: 'Apply changes to target' })
+      .click()
     await expect(page.getByRole('status')).toContainText('Proposal applied')
     expect(
       (await payload.findByID({ collection: 'media-assets', id: media.id, overrideAccess: true }))
@@ -232,6 +247,10 @@ test('AI: operator connects a tested local adapter and editors review four workf
 
     row = await request('distribution.copy-variants', String(variant.id))
     await row.getByRole('button', { name: 'Apply variant 2' }).click()
+    await page
+      .getByRole('dialog', { name: 'Apply reviewed proposal?' })
+      .getByRole('button', { name: 'Apply changes to target' })
+      .click()
     await expect(page.getByRole('status')).toContainText('Proposal applied')
     expect(
       (
@@ -323,8 +342,13 @@ test('AI: operator connects a tested local adapter and editors review four workf
     await page.getByLabel('Workflow').selectOption('media.alt-text')
     await page.locator('section[aria-label="Request proposal"] input').fill(String(media.id))
     await page.getByRole('button', { name: 'Preview source context' }).click()
-    await page.getByRole('button', { name: 'Request proposal' }).click()
-    await expect(page.getByRole('status')).toContainText('Proposal no-provider')
+    await page.getByRole('button', { name: 'Review proposal request' }).click()
+    const localConfirmation = page.getByRole('dialog', { name: 'Confirm AI proposal request' })
+    await expect(
+      localConfirmation.getByText('No context will leave Renegade', { exact: false }),
+    ).toBeVisible()
+    await localConfirmation.getByRole('button', { name: 'Record without a provider' }).click()
+    await expect(page.getByRole('status')).toContainText('No provider available')
     await payload.update({
       collection: 'users',
       id: user.id,

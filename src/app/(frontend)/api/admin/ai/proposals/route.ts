@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import config from '@payload-config'
 import { getPayload } from 'payload'
+import { loadConfig } from '@/modules/core/config'
+import { aiContextReviewKey, workflowContextControls } from '@/modules/ai/context-review'
 import { NextResponse } from 'next/server'
 import {
   AiGateway,
@@ -42,6 +44,8 @@ export async function POST(request: Request) {
     connectionId?: string
     siteId?: string
     selection?: string
+    contextReviewKey?: string
+    reviewedProvider?: { endpoint?: string; model?: string }
   }
   try {
     body = await request.json()
@@ -55,6 +59,23 @@ export async function POST(request: Request) {
     return fail(error instanceof Error ? error.message : 'Target could not be loaded.')
   }
   if (target.siteId !== body.siteId) return fail('Target belongs to another site.', 403)
+  const controls = workflowContextControls(task)
+  const { prompt } = buildInspectableContext(AI_TASKS[task], target.context, controls)
+  if (
+    body.contextReviewKey !== undefined &&
+    body.contextReviewKey !==
+      aiContextReviewKey(loadConfig().payloadSecret, {
+        siteId: target.siteId,
+        task,
+        targetId: String(target.doc.id),
+        updatedAt: target.updatedAt,
+        contextText: prompt,
+      })
+  )
+    return fail(
+      'The source changed since preview. Preview the current context before sending it.',
+      409,
+    )
   let connection: Doc | null = null
   if (body.connectionId) {
     try {
@@ -72,6 +93,15 @@ export async function POST(request: Request) {
       (connection.publication && relationId(connection.publication) !== target.publicationId)
     )
       return fail('Connection belongs to another site or publication.', 403)
+    if (
+      body.contextReviewKey &&
+      (body.reviewedProvider?.endpoint !== String(connection.endpoint) ||
+        body.reviewedProvider?.model !== String(connection.model))
+    )
+      return fail(
+        'The provider settings changed since review. Refresh and review the destination again.',
+        409,
+      )
     if (!(connection.allowedTasks as string[]).includes(task))
       return fail('Task is disabled on this connection.', 403)
   }
@@ -111,16 +141,7 @@ export async function POST(request: Request) {
   }
   let lease: AiBudgetLease | null = null
   let budgetStatus: 'busy' | 'no-budget' | null = null
-  // RC4-08 (#59): taxonomy and related-links proposals are grounded in the
-  // target's allowed sets, which travel as context sources; the older
-  // workflows keep sources off, exactly as before.
-  const controls = {
-    includeArticle: true,
-    includeBrandVoice: false,
-    includeSources: task === 'intelligence.taxonomy' || task === 'intelligence.related-links',
-  }
   if (adapter && connection) {
-    const { prompt } = buildInspectableContext(AI_TASKS[task], target.context, controls)
     const reserveUsd =
       (Math.ceil(prompt.length / 4) * Number(connection.inputUsdPer1k) +
         Number(connection.maxOutputTokens) * Number(connection.outputUsdPer1k)) /

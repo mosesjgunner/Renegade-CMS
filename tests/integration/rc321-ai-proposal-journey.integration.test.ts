@@ -10,6 +10,7 @@ import { createPasskeySession } from '../../src/modules/operations/passkey-auth'
 import { loadConfig } from '../../src/modules/core/config'
 import { credentialCipher } from '../../src/modules/ai/connections'
 import { importMarkdownToRichText } from '../../src/modules/editorial/markdown'
+import { POST as previewProposal } from '../../src/app/(frontend)/api/admin/ai/preview/route'
 import { POST as createProposal } from '../../src/app/(frontend)/api/admin/ai/proposals/route'
 import { PATCH as decideProposal } from '../../src/app/(frontend)/api/admin/ai/proposals/[id]/route'
 
@@ -273,6 +274,41 @@ afterAll(async () => {
 })
 
 describe('RC3-21 AI proposal journey (route level)', () => {
+  it('rejects a changed destination and stale reviewed source before calling a provider', async () => {
+    const article = await makeArticle(randomUUID().slice(0, 8))
+    const input = { task: 'intelligence.metadata-seo', targetId: article.id, siteId: siteA.id }
+    const rendered = await previewProposal(
+      new Request('http://localhost:3000/api/admin/ai/preview', {
+        method: 'POST',
+        headers: staffHeaders,
+        body: JSON.stringify(input),
+      }),
+    )
+    const reviewed = await rendered.json()
+    expect(rendered.status, JSON.stringify(reviewed)).toBe(200)
+    expect(reviewed.reviewKey).toMatch(/^[a-f0-9]{64}$/)
+    const wrongProvider = await postProposal(staffHeaders, {
+      ...input,
+      contextReviewKey: reviewed.reviewKey,
+      connectionId,
+      reviewedProvider: { endpoint: 'http://localhost:1', model: 'different model' },
+    })
+    expect(wrongProvider.status).toBe(409)
+    expect(wrongProvider.json.error).toMatch(/provider settings changed/i)
+    await payload.update({
+      collection: 'content',
+      id: article.id,
+      data: { title: 'Changed after review' },
+      overrideAccess: true,
+    })
+    const stale = await postProposal(staffHeaders, {
+      ...input,
+      contextReviewKey: reviewed.reviewKey,
+    })
+    expect(stale.status).toBe(409)
+    expect(stale.json.error).toMatch(/source changed since preview/i)
+  })
+
   it('leaves the target byte-identical while a metadata-seo proposal is undecided, then decline changes nothing', async () => {
     const article = await makeArticle(randomUUID().slice(0, 8))
     const before = JSON.stringify(await readContent(article.id))

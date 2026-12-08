@@ -198,6 +198,35 @@ export default async function CapabilityCenter({ initPageResult }: AdminViewServ
         </div>
       </section>
       <section style={{ marginTop: 32 }}>
+        <h2>Discovery and optional connections</h2>
+        <p>
+          <strong>Local publishing:</strong> No external AI provider, graph database, or remote
+          federation is required to publish.
+        </p>
+        <ul>
+          <li>
+            <Link href="/admin/indexing">Indexing Center</Link>: inspect indexing status and the
+            next correction for affected content. Indexing is not a ranking guarantee.
+          </li>
+          <li>
+            <Link href="/admin/ai">AI proposals</Link>: preview what a selected provider receives,
+            then review its suggestion separately from applying it.
+          </li>
+          <li>
+            <Link href="/connections">Connections</Link>: see required setup and recorded
+            verification. A saved connection is not proof of live behavior.
+          </li>
+          <li>
+            <Link href="/api/graphql-playground">GraphQL playground (developer tool)</Link>: explore
+            the API when the playground is enabled. It does not change API permissions.
+          </li>
+        </ul>
+        <p>
+          Graph connections such as Neo4j are optional. Federation signing and outbox diagnostics
+          are local; remote interoperability is not verified here.
+        </p>
+      </section>
+      <section style={{ marginTop: 32 }}>
         <h2>Further optional tools</h2>
         <p>
           These remain available to authorized operators and are intentionally outside everyday
