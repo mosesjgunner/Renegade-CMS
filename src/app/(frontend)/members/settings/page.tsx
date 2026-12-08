@@ -35,6 +35,18 @@ export default function MemberSettingsPage() {
   >([])
   const [unusedRecoveryCodes, setUnusedRecoveryCodes] = useState<number | null>(null)
   const [newRecoveryCodes, setNewRecoveryCodes] = useState<string[]>([])
+  const [sessions, setSessions] = useState<
+    Array<{
+      id: string
+      createdFrom: string
+      deviceLabel: string | null
+      lastSeenAt: string
+      expiresAt: string
+      revokedAt: string | null
+    }>
+  >([])
+  const [sessionExpired, setSessionExpired] = useState(false)
+  const [sessionsLoaded, setSessionsLoaded] = useState(false)
   const links = Array.isArray(profile.links)
     ? (profile.links as Array<{ label: string; url: string }>)
     : []
@@ -53,8 +65,30 @@ export default function MemberSettingsPage() {
         if (!r.ok) throw new Error('Profile unavailable.')
         const data = await r.json()
         if (!data.profile) throw new Error('Profile unavailable.')
+        // UXF-054: if a save was interrupted by session expiry, the
+        // unsaved edits were stashed before the member left to sign in
+        // again. Restore them on top of the freshly loaded profile so
+        // re-authentication does not silently lose in-progress work.
+        let restoredDraft = false
+        const serverHandle = String(data.profile.handle ?? '')
+        try {
+          const stash = window.sessionStorage.getItem('member-settings-draft')
+          if (stash) {
+            const draft = JSON.parse(stash) as Record<string, unknown>
+            data.profile = { ...data.profile, ...draft }
+            window.sessionStorage.removeItem('member-settings-draft')
+            restoredDraft = true
+          }
+        } catch {
+          // A malformed stash must never block profile loading.
+          window.sessionStorage.removeItem('member-settings-draft')
+        }
         setProfile(data.profile)
-        setInitialHandle(String(data.profile.handle ?? ''))
+        if (restoredDraft)
+          setMessage(
+            'Welcome back. Your unsaved edits from before your session expired are restored — review them and save.',
+          )
+        setInitialHandle(serverHandle)
         setSiteId(data.siteId ?? '')
         setProfileLoaded(true)
         void loadSecuritySettings().catch(() => undefined)
@@ -97,6 +131,21 @@ export default function MemberSettingsPage() {
       headers: { 'content-type': 'application/json', ...csrfHeader() },
       body: JSON.stringify(changes),
     })
+    if (response.status === 401) {
+      // UXF-054: session expiry mid-task. Stash the unsaved edits so
+      // they survive the trip to sign in again (restored on load),
+      // and say plainly what happened and what to do next instead of
+      // surfacing the API's raw "Authentication required."
+      try {
+        window.sessionStorage.setItem('member-settings-draft', JSON.stringify(profile))
+      } catch {
+        // Storage unavailable: the edits still remain on this page
+        // until the member chooses to leave it.
+      }
+      setSessionExpired(true)
+      setMessage('')
+      return
+    }
     setMessage(
       response.ok ? 'Profile saved.' : ((await response.json()).error ?? 'Could not save profile.'),
     )
@@ -126,7 +175,15 @@ export default function MemberSettingsPage() {
       method: 'POST',
       headers: csrfHeader(),
     })
-    setMessage(response.ok ? 'Account deactivated.' : 'Could not deactivate account.')
+    if (response.ok) {
+      // UXF-059: deactivation cleared the session server-side; do not
+      // leave the member staring at a fully rendered settings page as
+      // if they were still signed in.
+      setMessage('Account deactivated.')
+      router.push('/member-auth')
+    } else {
+      setMessage('Could not deactivate account.')
+    }
   }
   async function exportData() {
     setMessage('Exporting member data…')
@@ -164,6 +221,34 @@ export default function MemberSettingsPage() {
     }
     const codesResponse = await fetch('/api/member-auth/recovery-codes/issue')
     if (codesResponse.ok) setUnusedRecoveryCodes((await codesResponse.json()).unused ?? 0)
+    const sessionsResponse = await fetch('/api/member-auth/sessions')
+    if (sessionsResponse.ok) setSessions((await sessionsResponse.json()).sessions ?? [])
+    setSessionsLoaded(true)
+  }
+  async function revokeSession(sessionId: string) {
+    const response = await fetch(
+      `/api/member-auth/sessions/${encodeURIComponent(sessionId)}/revoke`,
+      {
+        method: 'POST',
+        headers: csrfHeader(),
+      },
+    )
+    const body = await response.json().catch(() => ({}))
+    setMessage(
+      response.ok
+        ? 'That session has been signed out. If it was this browser, sign in again to keep using settings.'
+        : (body.error ?? 'Could not sign out that session.'),
+    )
+    if (response.ok) void loadSecuritySettings().catch(() => undefined)
+  }
+  async function revokeAllSessions() {
+    const response = await fetch('/api/member-auth/sessions/revoke-all', {
+      method: 'POST',
+      headers: csrfHeader(),
+    })
+    if (!response.ok) return setMessage('Could not sign out everywhere. Please try again.')
+    // Revoke-all also clears this browser's session cookie.
+    router.push('/member-auth')
   }
   async function removePasskey(identityId: string) {
     const response = await fetch('/api/member-auth/unlink', {
@@ -188,7 +273,9 @@ export default function MemberSettingsPage() {
   }
   async function enrollPasskey() {
     if (!window.PublicKeyCredential)
-      return setMessage('Passkeys are not supported by this browser.')
+      return setMessage(
+        'Passkeys are not supported by this browser. You can keep signing in with an email sign-in link instead.',
+      )
     try {
       const optionsResponse = await fetch('/api/member-auth/passkey/register/options', {
         method: 'POST',
@@ -254,6 +341,17 @@ export default function MemberSettingsPage() {
   return (
     <main className="max-w-xl mx-auto px-6 py-16">
       <h1 className="text-3xl font-bold">Member settings</h1>
+      {sessionExpired ? (
+        <div role="alert" className="mt-6 rounded border p-4">
+          <p>
+            Your session expired, so your changes were not saved. Your edits are kept safe: sign in
+            again and they will be restored here for you to review and save.
+          </p>
+          <Link href="/member-auth" className="btn btn-primary mt-3 inline-block">
+            Sign in again
+          </Link>
+        </div>
+      ) : null}
       <form onSubmit={save} className="mt-6 grid gap-4">
         <label>
           Display name
@@ -575,10 +673,12 @@ export default function MemberSettingsPage() {
       <section className="mt-8">
         <h2 className="text-xl font-semibold">Recovery codes</h2>
         <p className="mt-2">
-          Recovery codes sign you in once each if you lose your passkey device.
+          Recovery codes are a backup way to sign in if you lose access to your passkey — a lost
+          passkey cannot always be recovered, so save these somewhere safe.
           {unusedRecoveryCodes !== null
             ? ` You have ${unusedRecoveryCodes} unused code${unusedRecoveryCodes === 1 ? '' : 's'}.`
             : ''}{' '}
+          Each code works once, codes do not expire, and using one signs out your other sessions.
           Generating a new set replaces every unused code.
         </p>
         <button className="btn mt-3" type="button" onClick={() => void issueRecoveryCodes()}>
@@ -597,6 +697,61 @@ export default function MemberSettingsPage() {
           </div>
         ) : null}
       </section>
+      <section className="mt-8">
+        <h2 className="text-xl font-semibold">Sign-in sessions</h2>
+        <p className="mt-2">
+          These are the browsers and devices currently signed in as you. Sessions last up to 30
+          days. Sign out any session you do not recognize.
+        </p>
+        {!sessionsLoaded ? (
+          <p role="status" className="mt-2">
+            Loading your sessions…
+          </p>
+        ) : sessions.filter((session) => !session.revokedAt).length ? (
+          <ul className="mt-3 grid gap-2">
+            {sessions
+              .filter((session) => !session.revokedAt)
+              .map((session) => (
+                <li key={session.id} className="flex items-center gap-3">
+                  <span>
+                    {session.deviceLabel ??
+                      (session.createdFrom === 'passkey'
+                        ? 'Passkey sign-in'
+                        : session.createdFrom === 'recovery'
+                          ? 'Recovery code sign-in'
+                          : session.createdFrom === 'magic-link'
+                            ? 'Email sign-in link'
+                            : session.createdFrom === 'oauth'
+                              ? 'Connected account sign-in'
+                              : 'Signed-in session')}
+                    {session.lastSeenAt
+                      ? ` · last active ${new Date(session.lastSeenAt).toLocaleString()}`
+                      : ''}
+                    {session.expiresAt
+                      ? ` · expires ${new Date(session.expiresAt).toLocaleDateString()}`
+                      : ''}
+                  </span>
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => void revokeSession(session.id)}
+                  >
+                    Sign out
+                  </button>
+                </li>
+              ))}
+          </ul>
+        ) : (
+          <p className="mt-2">No active sessions found.</p>
+        )}
+        <button className="btn mt-3" type="button" onClick={() => void revokeAllSessions()}>
+          Sign out everywhere
+        </button>
+        <p className="mt-2 text-sm">
+          Signing out everywhere signs out every session, including this one, and returns you to the
+          sign-in page.
+        </p>
+      </section>
       {siteId ? <MemberRelationshipList siteId={siteId} /> : null}
       {siteId ? <NotificationPreferences siteId={siteId} /> : null}
       <section className="mt-8" aria-label="Profile revision history">
@@ -605,7 +760,14 @@ export default function MemberSettingsPage() {
           <ul>
             {history.map((entry) => (
               <li key={entry.id}>
-                {new Date(entry.at).toLocaleString()}: {entry.event}{' '}
+                {new Date(entry.at).toLocaleString()}:{' '}
+                {/* UXF-056: audit event codes are developer-shaped;
+                    members get plain language. */}
+                {entry.event === 'member.profile.updated'
+                  ? 'Profile updated'
+                  : entry.event === 'member.profile.image.uploaded'
+                    ? 'Profile image uploaded'
+                    : 'Profile changed'}{' '}
                 {entry.details?.fields?.length ? `(${entry.details.fields.join(', ')})` : ''}
               </li>
             ))}

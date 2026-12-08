@@ -37,7 +37,9 @@ export async function POST(request: Request) {
         purpose: 'member-sign-in',
         recipientEmail: body.email?.trim() ?? '',
         subject: `Your ${(await resolveSiteSettings(payload)).siteName} member sign-in link`,
-        payload: { text: `Use this single-use link to sign in: ${url.toString()}` },
+        payload: {
+          text: `Use this sign-in link to sign in: ${url.toString()}\n\nThe link works once and expires after 15 minutes. If it has expired or was already used, request a new one.`,
+        },
         idempotencyKey: `member-link:${result.token.slice(0, 12)}`,
         expiresAt: new Date(Date.now() + MAGIC_LINK_TTL_MS),
         fromIdentity: accountFrom,

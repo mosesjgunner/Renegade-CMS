@@ -39,6 +39,11 @@ function LoginForm() {
     setBusy(true)
     setError(undefined)
     try {
+      if (typeof window === 'undefined' || !window.PublicKeyCredential || !navigator.credentials) {
+        throw new Error(
+          'This browser or device does not support passkeys. Try a current browser with Touch ID, Face ID, Windows Hello, or a security key — or use an emergency recovery code below if you have one.',
+        )
+      }
       const optionsResponse = await fetch('/api/auth/passkey/options', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -178,19 +183,35 @@ function LoginForm() {
                 role="alert"
                 className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300"
               >
-                ⚠️ {error}
+                <p>⚠️ {error}</p>
+                <p className="mt-2">
+                  Lost your passkey? If you saved an emergency recovery code when you enrolled, you
+                  can sign in with it instead. Without a passkey or a recovery code, an owner or
+                  administrator must send you a new enrollment invitation — there is no other way
+                  back in.{' '}
+                  <button
+                    type="button"
+                    className="font-semibold underline"
+                    onClick={() => {
+                      setMode('recovery')
+                      setError(undefined)
+                    }}
+                  >
+                    Use a recovery code
+                  </button>
+                </p>
               </div>
             ) : null}
 
             <button className="btn btn-primary text-xs w-full py-3" disabled={busy} type="submit">
-              {busy ? 'Verifying passkey hardware...' : '🔑 Authenticate with Passkey'}
+              {busy ? 'Waiting for your passkey…' : '🔑 Authenticate with Passkey'}
             </button>
           </form>
         ) : (
           <form className="space-y-4" onSubmit={submitRecovery}>
             <div>
               <label className="form-label" htmlFor="recovery-email-input">
-                Owner Email
+                Owner / Staff Email
               </label>
               <input
                 id="recovery-email-input"
@@ -217,7 +238,9 @@ function LoginForm() {
                 onChange={(event) => setRecoveryCode(event.target.value.toUpperCase())}
               />
               <span className="block text-[11px] text-stone-400 mt-1">
-                Each code can only be used once. Save your remaining codes offline.
+                Each code can only be used once. Save your remaining codes offline. If you have no
+                working passkey and no unused recovery code left, an owner or administrator must
+                send you a new enrollment invitation — support cannot reset your sign-in for you.
               </span>
             </div>
 

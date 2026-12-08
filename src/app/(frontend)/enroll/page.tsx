@@ -119,7 +119,7 @@ function EnrollContent() {
           <h1 className="text-xl font-bold tracking-tight text-stone-900 dark:text-stone-100">
             Verifying Invitation…
           </h1>
-          <p className="text-xs text-stone-500">Checking your bounded staff invitation token.</p>
+          <p className="text-xs text-stone-500">Checking your invitation…</p>
         </div>
       </main>
     )
@@ -174,10 +174,10 @@ function EnrollContent() {
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400">
             You have been invited to join as a{' '}
-            <span className="font-semibold text-stone-800 dark:text-stone-200 uppercase">
+            <span className="font-semibold text-stone-800 dark:text-stone-200 capitalize">
               {details.role}
             </span>
-            . Register your passkey hardware below.
+            . Register a passkey below — you will use it every time you sign in.
           </p>
         </div>
 
@@ -195,6 +195,14 @@ function EnrollContent() {
             </span>
           </div>
           <div className="flex justify-between">
+            <span className="text-stone-500">Site access:</span>
+            <span className="text-stone-700 dark:text-stone-300">
+              {details.siteId
+                ? 'One site only — the site on this invitation'
+                : 'Ask the person who invited you which site this covers'}
+            </span>
+          </div>
+          <div className="flex justify-between">
             <span className="text-stone-500">Expires:</span>
             <span className="text-stone-700 dark:text-stone-300">
               {new Date(details.expiresAt).toLocaleString()}
@@ -202,12 +210,38 @@ function EnrollContent() {
           </div>
         </div>
 
+        <div
+          role="note"
+          className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-2 text-xs text-amber-800 dark:text-amber-200"
+        >
+          <p className="font-semibold">Before you register — read this</p>
+          <p>
+            There is no password and no &ldquo;forgot passkey&rdquo; reset. After registering you
+            will be shown a set of one-time emergency recovery codes. Save them somewhere safe and
+            offline. If you lose your passkey <em>and</em> your recovery codes, you cannot sign in
+            again until an owner or administrator sends you a new invitation.
+          </p>
+          <p>
+            This browser must support passkeys (Touch ID, Face ID, Windows Hello, or a security
+            key). If registration fails here, try a current browser or another device, or ask the
+            person who invited you for help.
+          </p>
+        </div>
+
         {errorMessage ? (
           <div
             role="alert"
             className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300"
           >
-            ⚠️ {errorMessage}
+            <p>⚠️ {errorMessage}</p>
+            {!success ? (
+              <p className="mt-2">
+                You can try again here. If your browser or device cannot create a passkey, open this
+                same invitation link in a current browser or on a device with Touch ID, Face ID,
+                Windows Hello, or a security key — or ask the person who invited you for help before
+                the invitation expires.
+              </p>
+            ) : null}
           </div>
         ) : null}
 
@@ -238,7 +272,7 @@ function EnrollContent() {
             disabled={busy}
             onClick={() => void handleRegisterPasskey()}
           >
-            {busy ? 'Registering hardware passkey…' : '🔑 Register Hardware Passkey'}
+            {busy ? 'Registering your passkey…' : '🔑 Register Passkey'}
           </button>
         )}
 

@@ -8,10 +8,28 @@ import { getMemberPasskey } from '@/modules/identity/member-passkey-browser'
 export default function MemberAuthPage() {
   const router = useRouter()
   const [ready, setReady] = useState(false)
-  useEffect(() => setReady(true), [])
   const [email, setEmail] = useState('')
   const [emailError, setEmailError] = useState('')
   const [message, setMessage] = useState('')
+  const [recoveryCode, setRecoveryCode] = useState('')
+  const [recoveryMessage, setRecoveryMessage] = useState('')
+  useEffect(() => {
+    setReady(true)
+    // UXF-052: the magic-link completion route redirects here with
+    // ?error=invalid-token or ?status=pending-approval when a link
+    // cannot sign the member in. Surface why, with the next action,
+    // instead of landing on a silent sign-in form.
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('error') === 'invalid-token') {
+      setMessage(
+        'That sign-in link is invalid, has expired, or was already used. Request a new link below.',
+      )
+    } else if (params.get('status') === 'pending-approval') {
+      setMessage(
+        'Your registration is awaiting staff approval. Once it is approved, request a new sign-in link below to continue.',
+      )
+    }
+  }, [])
   async function requestLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     // The form is noValidate: validation errors are owned here so they are
@@ -39,7 +57,9 @@ export default function MemberAuthPage() {
   }
   async function signInWithPasskey() {
     if (!window.PublicKeyCredential)
-      return setMessage('Passkeys are not supported by this browser.')
+      return setMessage(
+        'Passkeys are not supported by this browser. Use the email sign-in link above, or a recovery code below, instead.',
+      )
     try {
       const optionsResponse = await fetch('/api/member-auth/passkey/login/options', {
         method: 'POST',
@@ -61,8 +81,38 @@ export default function MemberAuthPage() {
       )
       if (complete.ok) router.push('/members/settings')
     } catch {
-      setMessage('Passkey sign-in was cancelled or could not be completed.')
+      setMessage(
+        'Passkey sign-in was cancelled or could not be completed. You can try again, use the email sign-in link above, or use a recovery code below.',
+      )
     }
+  }
+  async function signInWithRecoveryCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const code = recoveryCode.trim()
+    if (!code) {
+      setRecoveryMessage('Enter one of your recovery codes.')
+      document.getElementById('member-auth-recovery-code')?.focus()
+      return
+    }
+    const response = await fetch('/api/member-auth/recovery-codes/use', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code }),
+    })
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      // The API deliberately returns one message for an unknown,
+      // already-used, or replaced code, so this copy names all three
+      // without revealing which one happened.
+      setRecoveryMessage(
+        body.error
+          ? `${body.error} A code stops working once it has been used, or when you generate a new set in your settings. Check the code and try again, or use the email sign-in link above.`
+          : 'That recovery code could not be used. Check the code and try again, or use the email sign-in link above.',
+      )
+      return
+    }
+    setRecoveryMessage('Signed in with your recovery code. Opening your settings…')
+    router.push('/members/settings')
   }
   return (
     <main className="max-w-xl mx-auto px-6 py-16">
@@ -97,6 +147,10 @@ export default function MemberAuthPage() {
         <button className="btn btn-primary" type="submit" disabled={!ready}>
           Email me a sign-in link
         </button>
+        <p className="text-sm text-stone-600 dark:text-stone-400">
+          Sign-in links work once and expire after 15 minutes. If yours has expired or was already
+          used, request a new one.
+        </p>
       </form>
       <div className="mt-6">
         <button
@@ -107,12 +161,46 @@ export default function MemberAuthPage() {
         >
           Sign in with a passkey
         </button>
+        <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
+          Lost access to your passkey? A passkey that is gone cannot always be recovered. Use the
+          email sign-in link above, or a recovery code below if you saved one.
+        </p>
       </div>
       {message ? (
         <p role="status" className="mt-4">
           {message}
         </p>
       ) : null}
+      <section className="mt-10 border-t pt-6" aria-label="Sign in with a recovery code">
+        <h2 className="text-xl font-semibold">Use a recovery code</h2>
+        <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
+          Recovery codes are the set of codes shown once in your member settings. Each code works
+          once, codes do not expire, and using one signs out your other sessions. A code stops
+          working after it is used, or when you generate a new set.
+        </p>
+        <form onSubmit={signInWithRecoveryCode} className="mt-4 grid gap-4" noValidate>
+          <label>
+            Recovery code
+            <input
+              id="member-auth-recovery-code"
+              type="text"
+              autoComplete="one-time-code"
+              aria-label="Recovery code"
+              className="form-input font-mono"
+              value={recoveryCode}
+              onChange={(event) => setRecoveryCode(event.target.value)}
+            />
+          </label>
+          <button className="btn" type="submit" disabled={!ready}>
+            Sign in with recovery code
+          </button>
+        </form>
+        {recoveryMessage ? (
+          <p role="status" className="mt-4">
+            {recoveryMessage}
+          </p>
+        ) : null}
+      </section>
     </main>
   )
 }
