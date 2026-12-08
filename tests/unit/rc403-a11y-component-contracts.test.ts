@@ -313,7 +313,7 @@ describe('RC4-03 a11y component contracts — public shell', () => {
     footer: [],
   }
 
-  it('PublicNavigationBar satisfies the contracts (three named navs, labelled logo image)', () => {
+  it('PublicNavigationBar keeps one home link label with or without a decorative logo', () => {
     const root = renderIntoDom(
       createElement(PublicNavigationBar, {
         siteName: 'Sample Site',
@@ -325,8 +325,19 @@ describe('RC4-03 a11y component contracts — public shell', () => {
     const navs = [...root.querySelectorAll('nav')]
     expect(navs.length).toBeGreaterThan(1)
     for (const nav of navs) expect(nav.getAttribute('aria-label')?.trim()).toBeTruthy()
-    const logo = root.querySelector('img')
-    expect(logo?.getAttribute('alt')).toBe('Sample Site')
+    const homeLink = root.querySelector('a[href="/"]')
+    const logo = homeLink?.querySelector('img')
+    expect(logo?.getAttribute('alt')).toBe('')
+    expect(logo?.getAttribute('aria-hidden')).toBe('true')
+    expect(homeLink?.textContent?.trim()).toBe('Sample Site')
+
+    const withoutLogo = renderIntoDom(
+      createElement(PublicNavigationBar, { siteName: 'Sample Site', navigation }),
+    )
+    expectContracts(withoutLogo, null)
+    const homeLinkWithoutLogo = withoutLogo.querySelector('a[href="/"]')
+    expect(homeLinkWithoutLogo?.querySelector('img')).toBeNull()
+    expect(homeLinkWithoutLogo?.textContent?.trim()).toBe('Sample Site')
   })
 
   it('PublicNavigationBar has no axe WCAG 2 A/AA violations', async () => {

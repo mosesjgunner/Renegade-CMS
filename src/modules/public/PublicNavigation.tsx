@@ -103,6 +103,7 @@ export function PublicNavigationBar({
             <img
               src={logoUrl}
               alt=""
+              aria-hidden="true"
               className="h-8 w-auto max-w-16 shrink-0 object-contain sm:max-w-[140px]"
             />
           ) : null}
