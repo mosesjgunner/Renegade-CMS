@@ -269,7 +269,7 @@ test('AI: operator connects a tested local adapter and editors review four workf
       overrideAccess: true,
     })
     await page.reload()
-    const sitePicker = page.getByLabel('Site', { exact: true })
+    const sitePicker = page.getByRole('combobox', { name: 'Site', exact: true })
     const providerPicker = page.getByRole('combobox', { name: 'Provider', exact: true })
     const providerOption = providerPicker.getByRole('option', {
       name: `Local test ${suffix} · fixture`,
