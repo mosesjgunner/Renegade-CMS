@@ -728,9 +728,7 @@ export function MediaLibraryClient({
                 <tbody>
                   {inspection.variants.map((variant) => (
                     <tr key={variant.id} style={{ borderBottom: '1px solid #eee' }}>
-                      <td style={{ padding: '0.4rem' }}>
-                        {variant.label} ({variant.format.toUpperCase()})
-                      </td>
+                      <td style={{ padding: '0.4rem' }}>{variant.label}</td>
                       <td style={{ padding: '0.4rem', textTransform: 'uppercase' }}>
                         {variant.format}
                       </td>

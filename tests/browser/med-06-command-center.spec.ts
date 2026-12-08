@@ -124,7 +124,10 @@ test('MED-06: Unified Media Command Center UI, operational telemetry, tabs navig
 
   // 7.3 Podcast Center
   await page.getByRole('tab', { name: 'Podcast Center' }).click()
-  await expect(page.getByText('Podcast Deliverability & Feeds')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Podcast Feeds', exact: true })).toBeVisible()
+  await expect(
+    page.getByText(/not distribution or acceptance by podcast directories/),
+  ).toBeVisible()
   await expect(page.getByText('Episode Readiness Checklist')).toBeVisible()
 
   // 7.4 Video Center

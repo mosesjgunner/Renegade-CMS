@@ -297,6 +297,9 @@ export default function AiStudio() {
           className="rounded border p-2"
           value={siteId}
           onChange={(e) => {
+            // Selecting the current site must not invalidate its in-flight
+            // refresh or clear the already-loaded provider list.
+            if (e.target.value === siteId) return
             refreshVersion.current++
             setConnections([])
             setProposals([])

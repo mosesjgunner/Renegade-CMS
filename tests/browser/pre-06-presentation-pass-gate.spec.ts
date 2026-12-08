@@ -537,12 +537,34 @@ test.describe('PRE-06 Presentation Pass Gate — Complete Browser & E2E Validati
       await migrationPage.getByRole('button', { name: /presentation/i }).click()
       await migrationPage.getByRole('button', { name: /^Quarantined\s*\(/ }).click()
 
-      await migrationPage.getByRole('button', { name: 'Verify Reconciliation' }).click()
+      const [verification] = await Promise.all([
+        migrationPage.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname ===
+              `/api/migration/legacy/verify/${encodeURIComponent(migrationRunId)}`,
+        ),
+        migrationPage.getByRole('button', { name: 'Verify Reconciliation' }).click(),
+      ])
+      expect(verification.ok()).toBe(true)
       await expect(migrationPage.getByText('Stage: verified', { exact: false })).toBeVisible()
       const activateBtn = migrationPage.getByRole('button', { name: /activate migration/i })
       await expect(activateBtn).toBeVisible()
-      migrationPage.once('dialog', (dialog) => dialog.accept())
       await activateBtn.click()
+      const activationReview = migrationPage.getByRole('alertdialog').filter({
+        has: migrationPage.getByRole('button', { name: 'Activate and make public' }),
+      })
+      await expect(activationReview).toContainText('public redirect(s)')
+      const [activation] = await Promise.all([
+        migrationPage.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname ===
+              `/api/migration/legacy/activate/${encodeURIComponent(migrationRunId)}`,
+        ),
+        activationReview.getByRole('button', { name: 'Activate and make public' }).click(),
+      ])
+      expect(activation.ok()).toBe(true)
       await expect(migrationPage.getByText('Stage: activated', { exact: false })).toBeVisible()
     } finally {
       await migrationContext.close()
