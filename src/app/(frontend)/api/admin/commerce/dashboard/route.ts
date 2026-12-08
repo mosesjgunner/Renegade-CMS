@@ -141,7 +141,8 @@ export async function GET(request: Request) {
         where: { id: { in: siteIds } },
         pagination: false,
         depth: 0,
-        overrideAccess: true,
+        overrideAccess: false,
+        user: auth.user,
       })
     : { docs: [] }
   const siteNameById = new Map<string, string>(

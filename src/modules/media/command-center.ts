@@ -3,8 +3,10 @@ import { readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 
 import type { AppConfig } from '../core/config'
+import { resolveSiteSettings } from '../core/site-settings'
+import { matchesPodcastFeedIdentity, podcastFeedOrigin } from '../podcast-studio/feed-origin'
 import { mediaStorage } from './storage'
-import { validatePodcastFeed } from './publishing'
+import { podcastChannelGuid, validatePodcastFeed } from './publishing'
 import { cleanupExpiredUploadSessions } from './upload-sessions'
 import { uploadDirectory, uploadSessionLock, withUploadLock } from './upload-staging'
 import {
@@ -1101,24 +1103,48 @@ export async function executeCommandCenterAction(
       const slug = String(params.slug ?? '')
       const shows = await payload.find({
         collection: 'podcast-shows',
-        where: { slug: { equals: slug } },
+        where: { and: [{ slug: { equals: slug } }, { site: { equals: siteId } }] },
         limit: 2,
         depth: 0,
-        overrideAccess: true,
+        overrideAccess: false,
+        user: user as never,
       })
       const show = shows.docs[0]
-      if (!show || shows.docs.length !== 1 || id(show.site) !== siteId)
-        throw new MediaWorkflowError('No public RSS check is available for this show.', 404)
-      const feedRes = await fetch(
-        new URL(`/podcasts/${encodeURIComponent(slug)}/feed.xml`, config.appUrl),
-        { redirect: 'manual', signal: AbortSignal.timeout(10_000) },
+      if (
+        !show ||
+        shows.docs.length !== 1 ||
+        id(show.site) !== siteId ||
+        !show.rssEnabled ||
+        show.feedVisibility === 'members'
       )
+        throw new MediaWorkflowError('No public RSS check is available for this show.', 404)
+      const feedPath = `/podcasts/${encodeURIComponent(slug)}/feed.xml`
+      const settings = await resolveSiteSettings(payload, { includeTheme: false })
+      const expected = new URL(
+        feedPath,
+        podcastFeedOrigin(settings, siteId, config.appUrl),
+      ).toString()
+      const feedRes = await fetch(new URL(feedPath, config.appUrl), {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(10_000),
+      })
       if (!feedRes.ok)
         throw new MediaWorkflowError(
           `Could not read this installation’s feed (HTTP ${feedRes.status}). Check the published feed URL.`,
           422,
         )
       const xml = await feedRes.text()
+      if (
+        !matchesPodcastFeedIdentity(
+          xml,
+          expected,
+          show.podcastGuidValue || podcastChannelGuid(expected),
+        )
+      )
+        throw new MediaWorkflowError(
+          'The returned RSS does not match this show’s public feed.',
+          422,
+        )
       let validation
       try {
         validation = validatePodcastFeed(xml)
