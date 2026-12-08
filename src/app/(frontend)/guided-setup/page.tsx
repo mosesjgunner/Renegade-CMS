@@ -68,6 +68,7 @@ const fullStarters = [
 export default function GuidedSetupPage() {
   const [sites, setSites] = useState<SiteContext[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadStatus, setLoadStatus] = useState<number | null>(null)
   const [siteId, setSiteId] = useState<string>('')
   const [goal, setGoal] = useState('independent-publication')
   const [path, setPath] = useState('/')
@@ -93,6 +94,7 @@ export default function GuidedSetupPage() {
       const response = await fetch('/api/admin/guided-setup', { credentials: 'same-origin' })
       const data = await response.json()
       if (!response.ok) {
+        setLoadStatus(response.status)
         setLoadError(data.error || 'Guided setup is unavailable right now.')
         setSites([])
         return
@@ -293,27 +295,41 @@ export default function GuidedSetupPage() {
   }
 
   if (loadError || sites.length === 0) {
+    // UXF-041: match the operator pages' signed-out experience. A 401 means
+    // "not signed in" (or the session expired) — the only next action is
+    // sign-in, exactly what the operator pages do by redirecting to /login.
+    // A 403 means the signed-in account has no site access; telling that
+    // user to "sign in" would be wrong, so the gate names the real fix.
+    const signedOut = loadStatus === 401
     return (
       <main className="max-w-3xl mx-auto px-4 py-16 space-y-4">
         <h1 className="text-3xl font-extrabold tracking-tight font-display">Guided setup</h1>
         <p className="text-sm text-stone-600 dark:text-stone-300" role="alert">
-          {loadError ??
-            'Your account does not have access to any site yet, so there is nothing to set up here.'}
+          {signedOut
+            ? 'You need to sign in to use guided setup. If you were signed in, your session has expired.'
+            : (loadError ??
+              'Your account does not have access to any site yet, so there is nothing to set up here.')}
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-300">
-          Next step: sign in with the owner account, or ask the site owner to grant your account
-          access. If this is a brand-new installation, finish first-run setup first.
+          {signedOut
+            ? 'Next step: sign in with a staff account. If this is a brand-new installation, finish first-run setup first.'
+            : 'Next step: ask the site owner to grant your account access to a site, then reload this page.'}
         </p>
         <div className="flex gap-2">
-          <Link href="/login" className="btn btn-primary text-xs">
-            Sign in
-          </Link>
-          <Link href="/setup" className="btn btn-secondary text-xs">
-            First-run setup
-          </Link>
-          <Link href="/admin" className="btn btn-secondary text-xs">
-            Dashboard
-          </Link>
+          {signedOut ? (
+            <>
+              <Link href="/login" className="btn btn-primary text-xs">
+                Sign in
+              </Link>
+              <Link href="/setup" className="btn btn-secondary text-xs">
+                First-run setup
+              </Link>
+            </>
+          ) : (
+            <Link href="/admin" className="btn btn-secondary text-xs">
+              Dashboard
+            </Link>
+          )}
         </div>
       </main>
     )

@@ -11,8 +11,13 @@ export default function StaffInvitations() {
   const [role, setRole] = useState('staff')
   const [invitation, setInvitation] = useState<Invitation>()
   const [error, setError] = useState('')
+  const [result, setResult] = useState('')
+  const [pending, setPending] = useState(false)
   const [busy, setBusy] = useState(false)
   const [owner, setOwner] = useState(false)
+
+  const roleLabel = role === 'administrator' ? 'Administrator' : 'Staff'
+  const siteName = sites.find((site) => site.id === siteId)?.name ?? ''
 
   useEffect(() => {
     let active = true
@@ -35,8 +40,16 @@ export default function StaffInvitations() {
     }
   }, [])
 
-  async function invite(event: FormEvent) {
+  function reviewInvite(event: FormEvent) {
     event.preventDefault()
+    setError('')
+    setResult('')
+    setInvitation(undefined)
+    setPending(true)
+  }
+
+  async function invite() {
+    setPending(false)
     setBusy(true)
     setError('')
     setInvitation(undefined)
@@ -49,6 +62,9 @@ export default function StaffInvitations() {
       const body = await response.json()
       if (!response.ok) throw new Error(body.error ?? 'Could not create invitation.')
       setInvitation(body)
+      setResult(
+        `Invitation created: ${email} can now enroll as ${roleLabel} for ${siteName}. The link below works once and expires ${new Date(body.expiresAt as string).toLocaleString()}.`,
+      )
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create invitation.')
     } finally {
@@ -69,6 +85,7 @@ export default function StaffInvitations() {
       if (!response.ok)
         throw new Error((await response.json()).error ?? 'Could not revoke invitation.')
       setInvitation(undefined)
+      setResult('Invitation revoked. That enrollment link no longer works.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not revoke invitation.')
     } finally {
@@ -82,7 +99,8 @@ export default function StaffInvitations() {
       <h2>Invite staff</h2>
       <p>Create a one-use passkey invitation. Send the private link to the intended colleague.</p>
       {error && <p role="alert">{error}</p>}
-      <form onSubmit={(event) => void invite(event)}>
+      {result && <p role="status">{result}</p>}
+      <form onSubmit={reviewInvite}>
         <label htmlFor="staff-email">Staff email</label>
         <input
           id="staff-email"
@@ -109,10 +127,29 @@ export default function StaffInvitations() {
             </option>
           ))}
         </select>
-        <button type="submit" disabled={busy || !siteId}>
-          {busy ? 'Creating invitation…' : 'Create staff invitation'}
+        <button type="submit" disabled={busy || !siteId || pending}>
+          {busy ? 'Creating invitation…' : 'Review invitation'}
         </button>
       </form>
+      {pending && (
+        <div role="group" aria-label="Confirm staff invitation" style={{ marginTop: 12 }}>
+          <p>
+            You are about to invite <strong>{email}</strong> as <strong>{roleLabel}</strong> for{' '}
+            <strong>{siteName}</strong>.{' '}
+            {role === 'administrator'
+              ? 'Administrators can manage content and members on that site.'
+              : 'Staff can work on content for that site.'}{' '}
+            The invitation link works once, for that site only. This does not grant access to any
+            other site.
+          </p>
+          <button type="button" disabled={busy} onClick={() => void invite()}>
+            Confirm invitation
+          </button>{' '}
+          <button type="button" disabled={busy} onClick={() => setPending(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
       {invitation && (
         <div role="status">
           <p>Invitation expires {new Date(invitation.expiresAt).toLocaleString()}.</p>
