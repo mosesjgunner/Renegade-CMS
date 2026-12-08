@@ -234,6 +234,7 @@ export async function POST(request: Request) {
       action: 'create-draft' | 'update-draft' | 'submit-review' | 'approve' | 'decline' | 'schedule'
       siteId?: string
       draftId?: string
+      reviewedVersion?: string
       title?: string
       sourceContentId?: string
       sourceRevisionId?: string
@@ -663,6 +664,17 @@ export async function POST(request: Request) {
     // ==========================================
     // ACTION: APPROVE
     // ==========================================
+    if (
+      ['approve', 'decline', 'schedule'].includes(action) &&
+      body.reviewedVersion &&
+      body.reviewedVersion !== draft.updatedAt
+    ) {
+      return NextResponse.json(
+        { error: 'The saved draft changed. Open a new review before confirming.' },
+        { status: 409 },
+      )
+    }
+
     if (action === 'approve') {
       // Permission check: only owner or administrator role can approve
       const role = String(auth?.user?.role || '')
@@ -770,7 +782,13 @@ export async function POST(request: Request) {
         )
       }
 
-      const reason = body.reason || 'Declined during editorial review.'
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+      if (body.reviewedVersion && (!reason || reason.length > 500)) {
+        return NextResponse.json(
+          { error: 'Enter a decline reason of 1 to 500 characters.' },
+          { status: 400 },
+        )
+      }
 
       // Declined drafts move to cancelled, denying unsent execution
       await payload.update({
@@ -780,7 +798,7 @@ export async function POST(request: Request) {
           status: 'cancelled',
           provenance: {
             ...(draft.provenance || {}),
-            declineReason: reason,
+            declineReason: reason.slice(0, 500) || 'No reason recorded.',
             declinedAt: new Date().toISOString(),
           },
         } as never,

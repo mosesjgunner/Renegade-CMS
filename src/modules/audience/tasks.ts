@@ -10,6 +10,7 @@ import { boundaryFrom, selectEmailAdapterForBoundary } from '../email/delivery'
 import { matchingEmailPause } from '../email/outbox'
 import { withExecutionLock } from '../operations/execution-lock'
 import { isDeliveryTerminal, isMarketingMessage, type EmailBlock } from './contracts'
+import { audienceTransportKey, reviewAudienceTransport } from './campaign-review'
 import { renderEmailDesign } from './email-composer'
 import {
   canDeliverToSubscriber,
@@ -159,6 +160,26 @@ export const emailDeliveryTask = {
       // RC3-EMAIL-01: pauses are re-read immediately before dispatch — a
       // pause committed after queueing (even mid-recovery) blocks new
       // submissions for its scope while other sites/classes continue.
+      // A campaign reviewed for the local sink must never start sending live
+      // after a provider change. Preserve reconciliation for an earlier attempt.
+      const expectedTransport = message?.audience?.reviewedTransport
+      if (
+        expectedTransport &&
+        expectedTransport !== audienceTransportKey(reviewAudienceTransport(loadConfig()))
+      ) {
+        await req.payload.update({
+          collection: 'email-deliveries',
+          id: delivery.id,
+          data: {
+            status: 'queued',
+            leaseUntil: null,
+            nextAttemptAt: new Date(Date.now() + 60_000).toISOString(),
+            outcome: { ...(delivery.outcome ?? {}), code: 'reviewed-transport-changed' },
+          },
+          overrideAccess: true,
+        })
+        return { output: {} }
+      }
       const pause = await matchingEmailPause(req.payload, {
         siteId,
         trafficClass: category === 'marketing' ? 'audience' : 'audience_confirmation',
