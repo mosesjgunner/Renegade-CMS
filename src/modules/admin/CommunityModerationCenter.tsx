@@ -1,484 +1,418 @@
 'use client'
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
+import { CommunityActionReview } from '../community/components/CommunityActionReview'
+import {
+  actionsForTarget,
+  moderationActionLabel,
+  moderationTargetLabel,
+  reviewActions,
+  type ReviewAction,
+} from '../community/moderation-review'
 
 function csrfHeader(): Record<string, string> {
-  if (typeof document === 'undefined') return {}
-  const match = document.cookie.match(/(?:^|;\s*)renegade-member-csrf=([^;]+)/)
-  const token = match?.[1]
+  const token = document.cookie.match(/(?:^|;\s*)renegade-member-csrf=([^;]+)/)?.[1]
   return token ? { 'x-member-csrf': decodeURIComponent(token) } : {}
 }
 
+type Site = { siteId: string; siteName?: string | null; standingEnforced?: boolean }
 type Report = {
   id: string
-  siteId: string
-  reporterId: string
+  parentCaseId: string
   targetType: string
   targetId: string
   reason: string
-  details: string | null
-  status: string
-  parentCaseId: string
-  snapshot?: Record<string, unknown>
+  details?: string | null
+  evidence?: { title: string; excerpt: string; withheld: boolean }
   createdAt: string
 }
-
-type ModerationActionRecord = {
-  id: string
+type CaseQueue = {
+  reports: Report[]
+  actions: Array<{
+    id: string
+    targetType: string
+    action: string
+    reason: string
+    createdAt: string
+  }>
+  auditLog: Array<{ id: string; eventType: string; hash: string; createdAt: string }>
+  auditValid: boolean | null
+}
+type Decision = {
   siteId: string
   caseId: string
-  actor: string
   targetType: string
   targetId: string
-  action: string
+  action: ReviewAction
+  scope: 'object' | 'site_global'
   reason: string
-  details: Record<string, unknown>
-  createdAt: string
-}
-
-type AuditRecord = {
-  id: string
-  siteId: string
-  eventType: string
-  payload: Record<string, unknown>
-  hash: string
-  createdAt: string
 }
 
 export default function CommunityModerationCenter() {
-  const [siteId, setSiteId] = useState('')
-  const [reports, setReports] = useState<Report[]>([])
-  const [actions, setActions] = useState<ModerationActionRecord[]>([])
-  const [auditLog, setAuditLog] = useState<AuditRecord[]>([])
-  const [auditValid, setAuditValid] = useState<boolean>(false)
-  const [activeTab, setActiveTab] = useState<'reports' | 'audit'>('reports')
-
-  // Selected report / case for action
-  const [selectedReport, setSelectedReport] = useState<Report | null>(null)
-  const [actionChoice, setActionChoice] = useState('warn')
-  const [scopeChoice, setScopeChoice] = useState('object')
-  const [actionReason, setActionReason] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
+  const [site, setSite] = useState<Site | null>(null)
+  const [queue, setQueue] = useState<CaseQueue | null>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [stage, setStage] = useState<'reports' | 'audit'>('reports')
+  const [selected, setSelected] = useState<Report | null>(null)
+  const [action, setAction] = useState<ReviewAction | ''>('')
+  const [reason, setReason] = useState('')
+  const [decision, setDecision] = useState<Decision | null>(null)
   const [busy, setBusy] = useState(false)
-  const [dataUnavailable, setDataUnavailable] = useState(false)
+  const [uncertain, setUncertain] = useState(false)
+  const locked = useRef(false)
+  const loadVersion = useRef(0)
 
-  const loadData = useCallback(async (currentSite: string) => {
+  const loadData = useCallback(async (signal?: AbortSignal) => {
+    const version = ++loadVersion.current
     try {
-      const [reportsRes, modRes] = await Promise.all([
-        fetch(`/api/community/reports?siteId=${encodeURIComponent(currentSite)}`, {
-          credentials: 'same-origin',
-        }),
-        fetch(`/api/community/moderation?siteId=${encodeURIComponent(currentSite)}`, {
-          credentials: 'same-origin',
-        }),
+      const access = await fetch('/api/community/moderation-sites', { cache: 'no-store', signal })
+      if (!access.ok) throw new Error('Your sign-in needs a moderation grant for this site.')
+      const scope: Site = await access.json()
+      if (!scope.siteId) throw new Error('The publication site could not be determined.')
+      const query = new URLSearchParams({ siteId: scope.siteId, view: 'center' })
+      const [reportsResponse, historyResponse] = await Promise.all([
+        fetch(`/api/community/reports?${query}`, { cache: 'no-store', signal }),
+        fetch(`/api/community/moderation?${query}`, { cache: 'no-store', signal }),
       ])
-
-      if (!reportsRes.ok || !modRes.ok) {
-        setDataUnavailable(true)
-        setReports([])
-        setActions([])
-        setAuditLog([])
-        setAuditValid(false)
-        setStatusMessage(
-          'Moderation data is unavailable. Verify your site and moderation permissions before taking action.',
-        )
-        return
-      }
-      setDataUnavailable(false)
-
-      if (reportsRes.ok) {
-        const rData = await reportsRes.json()
-        setReports(rData.reports ?? [])
-      }
-
-      if (modRes.ok) {
-        const mData = await modRes.json()
-        setActions(mData.actions ?? [])
-        setAuditLog(mData.auditLog ?? [])
-        setAuditValid(Boolean(mData.auditValid))
-      }
-    } catch {
-      setDataUnavailable(true)
-      setStatusMessage('Could not load moderation console data.')
+      if (!reportsResponse.ok || !historyResponse.ok)
+        throw new Error('Moderation data is unavailable. Refresh after checking your site access.')
+      const [{ reports }, history] = await Promise.all([
+        reportsResponse.json(),
+        historyResponse.json(),
+      ])
+      if (signal?.aborted || loadVersion.current !== version) return
+      setSite(scope)
+      setQueue({ ...history, reports })
+      setError('')
+      setUncertain(false)
+      setSelected((old) =>
+        old ? (reports.find((item: Report) => item.id === old.id) ?? null) : null,
+      )
+    } catch (problem) {
+      if (signal?.aborted || loadVersion.current !== version) return
+      setQueue(null)
+      setSite(null)
+      setSelected(null)
+      setDecision(null)
+      setError(problem instanceof Error ? problem.message : 'Could not load the moderation queue.')
     }
   }, [])
 
   useEffect(() => {
-    if (siteId) void loadData(siteId)
-  }, [siteId, loadData])
+    const controller = new AbortController()
+    void loadData(controller.signal)
+    return () => controller.abort()
+  }, [loadData])
 
-  useEffect(() => {
-    void fetch('/api/community/moderation-sites', { credentials: 'same-origin' })
-      .then(async (response) => {
-        if (response.ok) setSiteId(String((await response.json()).siteId))
-        else {
-          setDataUnavailable(true)
-          setStatusMessage(
-            'Your signed-in identity needs a moderation grant for this publication site.',
-          )
-        }
-      })
-      .catch(() => {
-        setDataUnavailable(true)
-        setStatusMessage('Could not resolve your community identity.')
-      })
-  }, [])
+  function openReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (
+      !selected ||
+      !site ||
+      !action ||
+      !actionsForTarget(selected.targetType).includes(action) ||
+      locked.current ||
+      uncertain
+    )
+      return
+    if (!reason.trim()) {
+      setError('Enter a reason before reviewing the decision.')
+      return
+    }
+    setDecision({
+      siteId: site.siteId,
+      caseId: selected.parentCaseId,
+      targetType: selected.targetType,
+      targetId: selected.targetId,
+      action,
+      scope: reviewActions[action].scope,
+      reason: reason.trim(),
+    })
+  }
 
-  async function handleApplyAction(e: FormEvent) {
-    e.preventDefault()
-    if (!selectedReport || !actionReason.trim()) return
+  async function apply(confirmed: Decision) {
+    if (locked.current || uncertain) return
+    locked.current = true
+    setDecision(null)
     setBusy(true)
-    setStatusMessage('Applying moderation action…')
-
+    setError('')
+    setNotice('')
     try {
-      const res = await fetch('/api/community/moderation', {
+      const response = await fetch('/api/community/moderation', {
         method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          ...csrfHeader(),
-        },
+        headers: { 'content-type': 'application/json', ...csrfHeader() },
         credentials: 'same-origin',
         body: JSON.stringify({
-          siteId,
-          caseId: selectedReport.parentCaseId || selectedReport.id,
-          targetType: selectedReport.targetType,
-          targetId: selectedReport.targetId,
-          action: actionChoice,
-          scope: scopeChoice,
-          scopeId: scopeChoice === 'object' ? selectedReport.targetId : null,
-          reason: actionReason.trim(),
+          ...confirmed,
+          reviewed: true,
+          scopeId: confirmed.scope === 'object' ? confirmed.targetId : null,
         }),
       })
-
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        setStatusMessage(data.error ?? 'Action failed.')
-        setBusy(false)
+      const receipt = await response.json()
+      if (response.status >= 500) throw new Error()
+      if (!response.ok) {
+        setError(receipt.error ?? 'No action was confirmed.')
+        if ([403, 404, 409].includes(response.status)) setUncertain(true)
         return
       }
-
-      setStatusMessage(
-        `Action '${actionChoice}' successfully applied and recorded to immutable audit log.`,
+      if (
+        !receipt.success ||
+        !receipt.actionId ||
+        receipt.action !== confirmed.action ||
+        receipt.scope !== confirmed.scope
       )
-      setSelectedReport(null)
-      setActionReason('')
-      setBusy(false)
-      void loadData(siteId)
+        throw new Error()
+      setNotice(
+        `${moderationActionLabel(receipt.action)} recorded for ${site?.siteName ?? 'this site'}. This case is closed.`,
+      )
+      setSelected(null)
+      setAction('')
+      setReason('')
+      await loadData()
     } catch {
-      setStatusMessage('Network error applying action.')
+      setError(
+        'The result could not be confirmed. Refresh the queue and audit trail before taking another action.',
+      )
+      setUncertain(true)
+    } finally {
       setBusy(false)
+      locked.current = false
     }
   }
 
-  if (dataUnavailable) {
-    return (
-      <main className="gutter--left gutter--right">
-        <h1>Community Moderation</h1>
-        <p role="alert">{statusMessage}</p>
-        {/* UXI-D14: moderation rights come from a staff account, so the
-            recovery action is staff sign-in (/login) — member sign-in
-            can never grant moderation access. */}
-        <Link href="/login">Staff sign-in</Link>
-        <button type="button" onClick={() => void loadData(siteId)}>
-          Retry moderation access
-        </button>
-      </main>
-    )
-  }
-
+  const options = selected ? actionsForTarget(selected.targetType) : []
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-stone-200 dark:border-stone-800">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Community Moderation Center</h1>
-          <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
-            Inspect pending reports, review immutable snapshot evidence, apply sanctions, and verify
-            audit integrity.
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
+      <header className="space-y-3">
+        <h1 className="text-2xl font-bold">Community Moderation Center</h1>
+        {site && (
+          <>
+            <p>
+              Moderating <strong>{site.siteName ?? 'the current publication site'}</strong>. This
+              console cannot act on another site.
+            </p>
+            <p>
+              {site.standingEnforced === false
+                ? 'Site-joining requirement: preview only. It does not block posting. Confirmed moderator sanctions are separate.'
+                : site.standingEnforced === true
+                  ? 'Site-joining requirement is enforced.'
+                  : 'Site-joining enforcement status is unavailable.'}
+            </p>
+          </>
+        )}
+        <button className="btn" type="button" disabled={busy} onClick={() => void loadData()}>
+          Refresh moderation records
+        </button>
+        {!site && error && (
+          <p>
+            <Link href="/login">Staff sign-in</Link>
           </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <label className="text-xs font-medium text-stone-600 dark:text-stone-400">
-            Site ID:
-            <input
-              className="ml-2 px-2.5 py-1 text-xs border rounded bg-white dark:bg-stone-900"
-              value={siteId}
-              onChange={(e) => setSiteId(e.target.value)}
-            />
-          </label>
-          <button type="button" className="btn btn-sm" onClick={() => void loadData(siteId)}>
-            Refresh
-          </button>
-        </div>
+        )}
+        {notice && <p role="status">{notice}</p>}
+        {error && <p role="alert">{error}</p>}
       </header>
-
-      {statusMessage ? (
-        <div
-          role="status"
-          className="p-4 rounded-xl border border-stone-200 bg-stone-50 dark:border-stone-800 dark:bg-stone-900 text-sm"
-        >
-          {statusMessage}
-        </div>
-      ) : null}
-
-      <div className="flex gap-4 border-b border-stone-200 dark:border-stone-800">
-        <button
-          type="button"
-          className={`pb-3 text-sm font-semibold border-b-2 transition ${
-            activeTab === 'reports'
-              ? 'border-stone-900 dark:border-stone-100 text-stone-900 dark:text-stone-100'
-              : 'border-transparent text-stone-500 hover:text-stone-700'
-          }`}
-          onClick={() => setActiveTab('reports')}
-        >
-          Pending Reports & Cases ({reports.length})
-        </button>
-        <button
-          type="button"
-          className={`pb-3 text-sm font-semibold border-b-2 transition ${
-            activeTab === 'audit'
-              ? 'border-stone-900 dark:border-stone-100 text-stone-900 dark:text-stone-100'
-              : 'border-transparent text-stone-500 hover:text-stone-700'
-          }`}
-          onClick={() => setActiveTab('audit')}
-        >
-          Audit Trail & Sanctions ({auditLog.length})
-        </button>
-      </div>
-
-      {activeTab === 'reports' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-4">
-            <h2 className="text-lg font-semibold">Incoming Community Reports</h2>
-            {reports.length === 0 ? (
-              <div className="p-8 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900/50 text-center text-sm text-stone-500">
-                No open community reports found for site &ldquo;{siteId}&rdquo;.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {reports.map((report) => (
-                  <article
-                    key={report.id}
-                    className={`p-4 rounded-xl border transition cursor-pointer ${
-                      selectedReport?.id === report.id
-                        ? 'border-primary ring-1 ring-primary bg-stone-50 dark:bg-stone-800/60'
-                        : 'border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 hover:bg-stone-50/50'
-                    }`}
-                    onClick={() => setSelectedReport(report)}
-                  >
-                    <div className="flex items-center justify-between text-xs text-stone-500">
-                      <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 font-semibold uppercase tracking-wider">
-                        {report.targetType}
-                      </span>
-                      <time dateTime={report.createdAt}>
-                        {new Date(report.createdAt).toLocaleString()}
-                      </time>
-                    </div>
-                    <h3 className="mt-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
-                      Reason: {report.reason}
-                    </h3>
-                    {report.details ? (
-                      <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
-                        Details: {report.details}
-                      </p>
-                    ) : null}
-                    <div className="mt-2 text-xs text-stone-400 flex items-center justify-between">
-                      <span>Target ID: {report.targetId.slice(0, 16)}…</span>
-                      <span className="text-primary font-medium">Inspect & Action &rarr;</span>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold">Moderator Decision Panel</h2>
-            {selectedReport ? (
-              <form
-                onSubmit={handleApplyAction}
-                className="p-5 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-sm space-y-4"
-              >
-                <div>
-                  <span className="text-xs uppercase font-semibold text-stone-400 tracking-wider">
-                    Target Inspection
-                  </span>
-                  <div className="mt-1 text-xs font-mono bg-stone-100 dark:bg-stone-800 p-2.5 rounded overflow-x-auto max-h-40">
-                    <p>Type: {selectedReport.targetType}</p>
-                    <p>Target ID: {selectedReport.targetId}</p>
-                    {selectedReport.snapshot ? (
-                      <pre className="mt-2 text-[11px] whitespace-pre-wrap">
-                        {JSON.stringify(selectedReport.snapshot, null, 2)}
-                      </pre>
-                    ) : null}
-                  </div>
-                </div>
-
-                <label className="block text-xs font-medium">
-                  Moderation Action
-                  <select
-                    className="form-input block w-full mt-1 text-sm"
-                    value={actionChoice}
-                    onChange={(e) => setActionChoice(e.target.value)}
-                  >
-                    <option value="warn">Warn Author</option>
-                    <option value="quarantine">Quarantine Content</option>
-                    <option value="remove">Remove Content</option>
-                    <option value="reinstate">Reinstate Content</option>
-                    <option value="lock_thread">Lock Thread</option>
-                    <option value="suspend_posting">Suspend Member Posting</option>
-                    <option value="ban_member">Ban Member</option>
-                    <option value="no_action">Dismiss (No Action)</option>
-                  </select>
-                </label>
-
-                <label className="block text-xs font-medium">
-                  Scope
-                  <select
-                    className="form-input block w-full mt-1 text-sm"
-                    value={scopeChoice}
-                    onChange={(e) => setScopeChoice(e.target.value)}
-                  >
-                    <option value="object">Object (Target Only)</option>
-                    <option value="site_global">Site Global</option>
-                  </select>
-                </label>
-
-                <label className="block text-xs font-medium">
-                  Audit Reason (required)
-                  <textarea
-                    className="form-input block w-full mt-1 text-sm"
-                    rows={3}
-                    required
-                    placeholder="Enter formal justification for audit log…"
-                    value={actionReason}
-                    onChange={(e) => setActionReason(e.target.value)}
-                  />
-                </label>
-
-                <div className="pt-2 flex gap-2">
-                  <button className="btn btn-primary btn-sm flex-1" type="submit" disabled={busy}>
-                    {busy ? 'Applying…' : 'Execute Decision'}
-                  </button>
-                  <button
-                    className="btn btn-sm"
-                    type="button"
-                    onClick={() => setSelectedReport(null)}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="p-6 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900/50 text-center text-xs text-stone-500">
-                Select a report from the list to view evidence snapshots and execute moderation
-                decisions.
-              </div>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-6">
-          <div className="p-4 rounded-xl border border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30 flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-semibold text-emerald-900 dark:text-emerald-100">
-                Cryptographic Audit Log Integrity
-              </h3>
-              <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-300">
-                {auditValid
-                  ? 'All audit entries conform to the trigger-derived SHA-256 hash chain.'
-                  : 'Chain verification warning: mismatch detected.'}
-              </p>
-            </div>
-            <span
-              className={`px-2.5 py-1 rounded text-white text-xs font-semibold ${
-                auditValid ? 'bg-emerald-600' : 'bg-amber-600'
-              }`}
+      {!queue && !error && <p role="status">Loading moderation records…</p>}
+      {queue && (
+        <>
+          <nav aria-label="Moderation work areas" className="flex flex-wrap gap-3">
+            <button
+              className="btn"
+              type="button"
+              aria-pressed={stage === 'reports'}
+              onClick={() => setStage('reports')}
             >
-              {auditValid ? 'Verified' : 'Review required'}
-            </span>
-          </div>
-
-          <section className="space-y-3">
-            <h2 className="text-lg font-semibold">Recent Moderation Actions ({actions.length})</h2>
-            <div className="rounded-xl border border-stone-200 dark:border-stone-800 overflow-hidden bg-white dark:bg-stone-900">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-stone-50 dark:bg-stone-800/60 border-b border-stone-200 dark:border-stone-800 text-stone-500">
-                  <tr>
-                    <th className="p-3">Time</th>
-                    <th className="p-3">Action</th>
-                    <th className="p-3">Target</th>
-                    <th className="p-3">Actor</th>
-                    <th className="p-3">Reason</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
-                  {actions.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="p-4 text-center text-stone-500">
-                        No moderation actions recorded yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    actions.map((act) => (
-                      <tr key={act.id}>
-                        <td className="p-3 text-stone-500 whitespace-nowrap">
-                          {new Date(act.createdAt).toLocaleString()}
-                        </td>
-                        <td className="p-3 font-semibold uppercase text-stone-900 dark:text-stone-100">
-                          {act.action}
-                        </td>
-                        <td className="p-3 text-stone-600 dark:text-stone-400">
-                          {act.targetType} ({act.targetId.slice(0, 8)}…)
-                        </td>
-                        <td className="p-3 text-stone-500">{act.actor}</td>
-                        <td className="p-3 text-stone-700 dark:text-stone-300">{act.reason}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+              Open reports ({queue.reports.length})
+            </button>
+            <button
+              className="btn"
+              type="button"
+              aria-pressed={stage === 'audit'}
+              onClick={() => setStage('audit')}
+            >
+              Audit trail
+            </button>
+          </nav>
+          {stage === 'reports' ? (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <section aria-labelledby="mod-queue">
+                <h2 id="mod-queue" className="text-lg font-semibold">
+                  Open report queue
+                </h2>
+                <p>Shows up to 100 recent open reports.</p>
+                {!queue.reports.length ? (
+                  <p>No open reports for this site.</p>
+                ) : (
+                  <ul className="mt-3 space-y-2">
+                    {queue.reports.map((item) => (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          className="w-full rounded-lg border p-3 text-left"
+                          aria-pressed={selected?.id === item.id}
+                          disabled={busy}
+                          onClick={() => {
+                            setSelected(item)
+                            setAction('')
+                            setReason('')
+                          }}
+                        >
+                          <strong>
+                            {item.evidence?.title ?? moderationTargetLabel(item.targetType)}
+                          </strong>
+                          <span className="block">{item.reason}</span>
+                          <time className="block text-sm" dateTime={item.createdAt}>
+                            {new Date(item.createdAt).toLocaleString()}
+                          </time>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              <section aria-labelledby="mod-decision" className="space-y-3">
+                <h2 id="mod-decision" className="text-lg font-semibold">
+                  Review a decision
+                </h2>
+                {selected ? (
+                  <>
+                    <h3 className="font-semibold">
+                      {selected.evidence?.title ?? moderationTargetLabel(selected.targetType)}
+                    </h3>
+                    <p>
+                      <strong>Reported reason:</strong> {selected.reason}
+                    </p>
+                    {selected.details && (
+                      <p>
+                        <strong>Report notes:</strong> {selected.details}
+                      </p>
+                    )}
+                    {selected.evidence?.excerpt && (
+                      <blockquote className="border-l-2 pl-3">
+                        {selected.evidence.excerpt}
+                      </blockquote>
+                    )}
+                    {selected.evidence?.withheld && (
+                      <p>Private or unclassified source content is not shown in this queue.</p>
+                    )}
+                    {!options.length ? (
+                      <p>
+                        No decision is supported for this target in this console. The report remains
+                        open.
+                      </p>
+                    ) : (
+                      <form onSubmit={openReview} className="space-y-3">
+                        <fieldset disabled={busy || uncertain} className="space-y-3">
+                          <legend className="sr-only">Moderation decision</legend>
+                          <label className="block">
+                            Action
+                            <select
+                              className="form-input block w-full"
+                              required
+                              value={action}
+                              onChange={(event) =>
+                                setAction(event.target.value as ReviewAction | '')
+                              }
+                            >
+                              <option value="">Choose an action</option>
+                              {options.map((option) => (
+                                <option key={option} value={option}>
+                                  {reviewActions[option].label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="block">
+                            Audit reason
+                            <textarea
+                              className="form-input block w-full"
+                              required
+                              rows={3}
+                              maxLength={500}
+                              value={reason}
+                              onChange={(event) => setReason(event.target.value)}
+                            />
+                          </label>
+                          <button className="btn btn-primary" type="submit" disabled={!action}>
+                            Review decision
+                          </button>
+                        </fieldset>
+                      </form>
+                    )}
+                  </>
+                ) : (
+                  <p>Choose an open report to see its evidence and available actions.</p>
+                )}
+                <p>
+                  Appeals should refer to the recorded action and be reviewed through the existing
+                  moderation appeal process. This view does not confirm delivery of a notice or
+                  submit an appeal.
+                </p>
+              </section>
             </div>
-          </section>
-
-          <section className="space-y-3">
-            <h2 className="text-lg font-semibold">
-              Immutable Community Audit Log ({auditLog.length})
-            </h2>
-            <div className="rounded-xl border border-stone-200 dark:border-stone-800 overflow-hidden bg-white dark:bg-stone-900">
-              <table className="w-full text-left text-xs font-mono">
-                <thead className="bg-stone-50 dark:bg-stone-800/60 border-b border-stone-200 dark:border-stone-800 text-stone-500">
-                  <tr>
-                    <th className="p-3">Time</th>
-                    <th className="p-3">Event Type</th>
-                    <th className="p-3">Record Hash</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
-                  {auditLog.length === 0 ? (
-                    <tr>
-                      <td colSpan={3} className="p-4 text-center text-stone-500 font-sans">
-                        No audit events recorded yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    auditLog.map((log) => (
-                      <tr key={log.id}>
-                        <td className="p-3 text-stone-500 whitespace-nowrap">
-                          {new Date(log.createdAt).toLocaleString()}
-                        </td>
-                        <td className="p-3 text-stone-900 dark:text-stone-100 font-semibold">
-                          {log.eventType}
-                        </td>
-                        <td className="p-3 text-stone-400 truncate max-w-xs">{log.hash}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
+          ) : (
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold">Audit trail</h2>
+              <p>
+                {queue.auditValid === null
+                  ? 'Audit verification unavailable.'
+                  : queue.auditValid
+                    ? 'Audit chain verified.'
+                    : 'Audit chain verification found a mismatch.'}
+              </p>
+              <h3 className="font-semibold">Recent decisions</h3>
+              {!queue.actions.length && <p>No decisions recorded yet.</p>}
+              <ul className="space-y-2">
+                {queue.actions.map((item) => (
+                  <li key={item.id}>
+                    <strong>{moderationActionLabel(item.action)}</strong> ·{' '}
+                    {moderationTargetLabel(item.targetType)} · {item.reason}{' '}
+                    <time dateTime={item.createdAt}>
+                      {new Date(item.createdAt).toLocaleString()}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+              <details>
+                <summary>Recent audit records ({queue.auditLog.length})</summary>
+                <ul className="break-all">
+                  {queue.auditLog.map((item) => (
+                    <li key={item.id}>
+                      {item.eventType} · {item.hash}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </section>
+          )}
+        </>
+      )}
+      {decision && (
+        <CommunityActionReview
+          title="Confirm moderation decision"
+          confirmLabel="Apply decision"
+          onCancel={() => setDecision(null)}
+          onConfirm={() => void apply(decision)}
+        >
+          <dl>
+            <dt>Action</dt>
+            <dd>{reviewActions[decision.action].label}</dd>
+            <dt>Site</dt>
+            <dd>{site?.siteName ?? 'Current publication site'}</dd>
+            <dt>Scope</dt>
+            <dd>
+              {decision.scope === 'site_global'
+                ? 'Affected member on this site'
+                : decision.action === 'lock_thread'
+                  ? 'Entire discussion'
+                  : 'Reported item and its case'}
+            </dd>
+            <dt>Audit reason</dt>
+            <dd>{decision.reason}</dd>
+          </dl>
+          <p>{reviewActions[decision.action].consequence}</p>
+        </CommunityActionReview>
       )}
     </div>
   )

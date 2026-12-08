@@ -35,11 +35,11 @@ import {
   loadProfileProjection,
   ProfileAccessError,
 } from '../../src/modules/community/profile-projection'
+import { GET as reviewQueue } from '@/app/(frontend)/api/community/reports/route'
+import { GET as moderationSite } from '@/app/(frontend)/api/community/moderation-sites/route'
+import { POST as reviewedDecision } from '@/app/(frontend)/api/community/moderation/route'
 import { ingestModerationReport } from '../../src/modules/community/moderation-reports'
-import {
-  applyModerationAction,
-  verifyCommunityAuditChain,
-} from '../../src/modules/community/moderation-actions'
+import { verifyCommunityAuditChain } from '../../src/modules/community/moderation-actions'
 import {
   startDirectConversation,
   sendConversationMessage,
@@ -645,18 +645,77 @@ describe('Community Domain Cross-Site, Multi-Member & Boundary Verification', ()
     expect(openReports.rows).toHaveLength(1)
     expect(openReports.rows[0].status).toBe('pending')
 
-    // Step 5: Moderator Charlie applies 'quarantine' action to the comment
-    await applyModerationAction(payload, {
-      siteId: siteAId,
-      caseId: reportRes.caseId,
-      actorMemberId: charlieMemberId,
-      targetType: 'comment',
-      targetId: testCommentId,
-      action: 'quarantine',
-      scope: 'object',
-      scopeId: testCommentId,
-      reason: 'Violates civility policy; quarantined pending full review',
+    // Bind this test request to its own explicitly configured publication host.
+    const originalSettings = await payload.findGlobal({
+      slug: 'site-settings',
+      overrideAccess: true,
     })
+    const originalOrigins = originalSettings.canonicalOriginsBySite ?? {}
+    const origin = `https://ux11-${suffix}.example.test`
+    await payload.updateGlobal({
+      slug: 'site-settings',
+      data: {
+        canonicalOriginsBySite: { ...(originalOrigins as object), [siteAId]: origin },
+      },
+      overrideAccess: true,
+    })
+    try {
+      const headers = new Headers(charlieHeaders)
+      headers.set('host', new URL(origin).host)
+      headers.set('origin', origin)
+      headers.set('content-type', 'application/json')
+      const site = await moderationSite(
+        new Request(`${origin}/api/community/moderation-sites`, { headers }),
+      )
+      expect(site.status).toBe(200)
+      expect(await site.json()).toMatchObject({ siteId: siteAId, standingEnforced: false })
+      const csrf = site.headers.get('set-cookie')?.match(/renegade-member-csrf=([^;]+)/)?.[1]
+      expect(csrf).toBeTruthy()
+      headers.set('cookie', `${headers.get('cookie')?.split(';')[0]}; renegade-member-csrf=${csrf}`)
+      headers.set('x-member-csrf', csrf!)
+      const queue = await reviewQueue(
+        new Request(`${origin}/api/community/reports?view=center`, { headers }),
+      )
+      expect(queue.status).toBe(200)
+      const view = (await queue.json()).reports.find(
+        (row: { id: string }) => row.id === reportRes.reportId,
+      )
+      expect(view).toMatchObject({ targetType: 'comment', evidence: { title: 'Comment' } })
+      expect(view).not.toHaveProperty('snapshot')
+      expect(view).not.toHaveProperty('reporterId')
+
+      const body = {
+        reviewed: true,
+        siteId: siteAId,
+        caseId: reportRes.caseId,
+        targetType: 'comment',
+        targetId: testCommentId,
+        action: 'quarantine',
+        scope: 'object',
+        scopeId: testCommentId,
+        reason: 'Violates civility policy; quarantined pending full review',
+      }
+      const decide = (changes = {}) =>
+        reviewedDecision(
+          new Request(`${origin}/api/community/moderation`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ ...body, ...changes }),
+          }),
+        )
+      expect((await decide({ scope: 'site_global', scopeId: null })).status).toBe(422)
+      const decisions = await Promise.all([decide(), decide()])
+      expect(decisions.map((item) => item.status).sort()).toEqual([200, 409])
+      expect(await decisions.find((item) => item.status === 409)?.json()).toMatchObject({
+        code: 'MODERATION_CASE_CLOSED',
+      })
+    } finally {
+      await payload.updateGlobal({
+        slug: 'site-settings',
+        data: { canonicalOriginsBySite: originalOrigins },
+        overrideAccess: true,
+      })
+    }
 
     // Step 6: Verify the comment is quarantined in the live store
     // (DEBT-20 fold: a comment quarantine hides the discussion post and

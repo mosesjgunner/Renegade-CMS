@@ -671,20 +671,17 @@ test('real members, forum reply notification, preferences, moderation, private m
       .context()
       .addCookies(JSON.parse(readFileSync('scratch/rc04-operator.json', 'utf8')).cookies)
     await moderator.goto('/admin/moderation')
-    await expect(
-      moderator.getByRole('heading', { name: 'Incoming Community Reports' }),
-    ).toBeVisible()
+    await expect(moderator.getByRole('heading', { name: 'Open report queue' })).toBeVisible()
     await moderator
-      .getByRole('article')
-      .filter({ hasText: reply.post.id.slice(0, 16) })
+      .getByRole('button', { name: /Forum post.*spam/i })
+      .first()
       .click()
-    await moderator.getByRole('combobox', { name: /Moderation Action/ }).selectOption('remove')
-    await moderator
-      .getByLabel('Audit Reason (required)', { exact: true })
-      .fill('Acceptance evidence')
-    await moderator.getByRole('button', { name: 'Execute Decision', exact: true }).click()
+    await moderator.getByRole('combobox', { name: 'Action', exact: true }).selectOption('remove')
+    await moderator.getByLabel('Audit reason', { exact: true }).fill('Acceptance evidence')
+    await moderator.getByRole('button', { name: 'Review decision', exact: true }).click()
+    await moderator.getByRole('dialog').getByRole('button', { name: 'Apply decision' }).click()
     await expect(
-      moderator.getByRole('status').filter({ hasText: 'successfully applied' }),
+      moderator.getByRole('status').filter({ hasText: 'This case is closed.' }),
     ).toBeVisible()
     await moderator.screenshot({ path: `${evidence}/moderation-action.png`, fullPage: true })
     const audit = await api(moderator, 'GET', `/api/community/moderation?siteId=${site.id}`)

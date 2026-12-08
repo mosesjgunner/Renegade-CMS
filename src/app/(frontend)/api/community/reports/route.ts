@@ -1,5 +1,6 @@
 import config from '@payload-config'
 import { getPayload } from 'payload'
+import { moderationEvidence } from '@/modules/community/moderation-review'
 import { verifyCsrf } from '@/modules/identity/member-identity'
 import { publicSiteForHost, samePublicOrigin } from '@/modules/public/site-scope'
 import {
@@ -82,6 +83,7 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url)
   const querySiteId = url.searchParams.get('siteId')
+  const center = url.searchParams.get('view') === 'center'
   if (querySiteId && querySiteId !== publicSiteId) {
     return Response.json({ error: 'Site access denied.' }, { status: 404 })
   }
@@ -105,10 +107,42 @@ export async function GET(request: Request) {
               r.target_snapshot_payload AS "snapshot", r.created_at AS "createdAt"
        FROM community_reports r
        WHERE r.site_id = $1
+        AND ($2::boolean IS FALSE OR (r.status = 'pending' AND EXISTS (
+          SELECT 1 FROM moderation_cases c
+          WHERE c.id = r.parent_case_id AND c.site_id = r.site_id AND c.status = 'open'
+        )))
        ORDER BY r.created_at DESC
        LIMIT 100`,
-      [siteId],
+      [siteId, center],
     )
+
+    if (center)
+      return Response.json(
+        {
+          reports: reportsRes.rows.map(
+            (row: {
+              id: string
+              parentCaseId: string
+              targetType: string
+              targetId: string
+              reason: string
+              details?: string
+              createdAt: string
+              snapshot: unknown
+            }) => ({
+              id: row.id,
+              parentCaseId: row.parentCaseId,
+              targetType: row.targetType,
+              targetId: row.targetType === 'message' ? '' : row.targetId,
+              reason: row.targetType === 'message' ? 'Private-message report' : row.reason,
+              details: row.targetType === 'message' ? null : row.details,
+              createdAt: row.createdAt,
+              evidence: moderationEvidence(row.targetType, row.snapshot),
+            }),
+          ),
+        },
+        { headers: { 'cache-control': 'private, no-store' } },
+      )
 
     const casesRes = await query(
       `SELECT c.id, c.site_id AS "siteId", c.target_type AS "targetType", c.target_id AS "targetId",

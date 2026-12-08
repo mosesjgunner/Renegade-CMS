@@ -60,6 +60,7 @@ type Input = {
   action: ModerationAction
   scope: ModerationScope
   scopeId?: string | null
+  requireOpenCase?: boolean
   reason: string
   expiresAt?: string | null
   details?: Record<string, unknown>
@@ -173,8 +174,8 @@ export async function applyModerationAction(payload: Payload, input: Input) {
   validate(input)
   const result = await transaction(payload, async (query) => {
     const currentCase = (
-      await query<{ id: string }>(
-        'SELECT id FROM moderation_cases WHERE id=$1 AND site_id=$2 AND target_type=$3 AND target_id=$4 FOR UPDATE',
+      await query<{ id: string; status: string }>(
+        'SELECT id, status FROM moderation_cases WHERE id=$1 AND site_id=$2 AND target_type=$3 AND target_id=$4 FOR UPDATE',
         [input.caseId, input.siteId, input.targetType, input.targetId],
       )
     ).rows[0]
@@ -183,6 +184,12 @@ export async function applyModerationAction(payload: Payload, input: Input) {
         'Moderation case not found.',
         404,
         'MODERATION_CASE_NOT_FOUND',
+      )
+    if (input.requireOpenCase && currentCase.status !== 'open')
+      throw new ModerationActionError(
+        'This case is no longer open. Refresh the queue before making another decision.',
+        409,
+        'MODERATION_CASE_CLOSED',
       )
     const item = await target(query, input)
     if (input.scope === 'space' && input.scopeId !== item.spaceId)

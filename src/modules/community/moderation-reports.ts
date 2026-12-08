@@ -52,9 +52,9 @@ async function transaction<T>(payload: Payload, work: (query: Query) => Promise<
 }
 
 const targetSql: Record<ModerationTargetType, string> = {
-  post: `SELECT p.id, p.body, p.status, p.moderation_state AS "moderationState", p.author_member_id AS "authorId", p.discussion_id AS "discussionId" FROM discussion_posts p JOIN discussions d ON d.id=p.discussion_id WHERE p.id=$1 AND d.site_id=$2`,
+  post: `SELECT p.id, p.body, p.status, p.moderation_state AS "moderationState", p.author_member_id AS "authorId", p.discussion_id AS "discussionId", d.visibility AS "discussionVisibility" FROM discussion_posts p JOIN discussions d ON d.id=p.discussion_id WHERE p.id=$1 AND d.site_id=$2`,
   discussion: `SELECT id,title,status,visibility,owner_id AS "authorId" FROM discussions WHERE id=$1 AND site_id=$2`,
-  comment: `SELECT p.id, p.body, p.status, p.moderation_state AS "moderationState", p.created_at AS "createdAt", p.updated_at AS "updatedAt", p.author_member_id AS "authorId", d.id AS "threadId" FROM discussion_posts p JOIN discussions d ON d.id=p.discussion_id WHERE p.id=$1 AND d.site_id=$2`,
+  comment: `SELECT p.id, p.body, p.status, p.moderation_state AS "moderationState", p.created_at AS "createdAt", p.updated_at AS "updatedAt", p.author_member_id AS "authorId", d.id AS "threadId", d.visibility AS "discussionVisibility" FROM discussion_posts p JOIN discussions d ON d.id=p.discussion_id WHERE p.id=$1 AND d.site_id=$2`,
   member_profile: `SELECT p.id, p.member_id AS "memberId", p.display_name AS "displayName", p.handle, p.bio, p.visibility, p.updated_at AS "updatedAt" FROM profiles p JOIN member_site_roles r ON r.member_id=p.member_id WHERE p.id=$1 AND r.site_id=$2`,
   // RC3-15B (CIR-R-09): bound rooms carry no roster rows, so message
   // report authorization additionally resolves through the shared room
