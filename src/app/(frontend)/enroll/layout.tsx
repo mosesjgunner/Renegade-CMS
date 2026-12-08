@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 
 export const metadata: Metadata = {
   title: 'Enroll Passkey',
+  referrer: 'no-referrer',
   robots: { index: false, follow: false },
 }
 

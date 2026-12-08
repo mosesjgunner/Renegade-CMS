@@ -23,6 +23,8 @@ const relationId = (value: unknown) =>
 export async function PATCH(request: Request, { params }: Args) {
   const payload = await getPayload({ config })
   const auth = await payload.auth({ headers: request.headers })
+  if (!auth.user)
+    return NextResponse.json({ error: 'Sign in again to save this layout.' }, { status: 401 })
   if (!staff(auth.user))
     return NextResponse.json({ error: 'Layout editing requires staff access.' }, { status: 403 })
   const length = Number(request.headers.get('content-length') ?? 0)
@@ -32,6 +34,13 @@ export async function PATCH(request: Request, { params }: Args) {
     layout?: PageLayout
     publish?: boolean
     expectedRevision?: number
+    expectedEditorId?: string
+  }
+  if (
+    body.expectedEditorId !== undefined &&
+    (body.expectedEditorId !== String(auth.user.id) || body.publish)
+  ) {
+    return NextResponse.json({ error: 'Layout access denied.' }, { status: 403 })
   }
   if (!body.layout) return NextResponse.json({ error: 'A layout is required.' }, { status: 400 })
   if (!Array.isArray(body.layout.blocks))

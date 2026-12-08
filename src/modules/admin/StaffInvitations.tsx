@@ -10,6 +10,10 @@ export default function StaffInvitations() {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState('staff')
   const [invitation, setInvitation] = useState<Invitation>()
+  const [review, setReview] = useState(false)
+  const [reviewRevoke, setReviewRevoke] = useState(false)
+  const [status, setStatus] = useState('')
+  const [scope, setScope] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [owner, setOwner] = useState(false)
@@ -35,8 +39,18 @@ export default function StaffInvitations() {
     }
   }, [])
 
-  async function invite(event: FormEvent) {
+  const selectedSite = sites.find((site) => site.id === siteId)
+  const roleLabel = role === 'administrator' ? 'Site administrator' : 'Staff editor'
+
+  function reviewInvitation(event: FormEvent) {
     event.preventDefault()
+    setStatus('')
+    setError('')
+    if (selectedSite && email.trim()) setReview(true)
+  }
+
+  async function invite() {
+    if (busy || !review || !selectedSite) return
     setBusy(true)
     setError('')
     setInvitation(undefined)
@@ -47,8 +61,20 @@ export default function StaffInvitations() {
         body: JSON.stringify({ email, role, siteId }),
       })
       const body = await response.json()
-      if (!response.ok) throw new Error(body.error ?? 'Could not create invitation.')
+      if ([401, 403, 404].includes(response.status))
+        throw new Error('Invitation not created. Sign in again or choose a site you can manage.')
+      if (
+        !response.ok ||
+        typeof body.enrollmentUrl !== 'string' ||
+        typeof body.enrollmentToken !== 'string'
+      )
+        throw new Error('Could not confirm the invitation. Check before trying again.')
       setInvitation(body)
+      setScope(selectedSite.name)
+      setReview(false)
+      setStatus(
+        'Invitation created. Access is not active until enrollment. If needed, share the private link directly.',
+      )
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create invitation.')
     } finally {
@@ -57,18 +83,22 @@ export default function StaffInvitations() {
   }
 
   async function revoke() {
-    if (!invitation) return
+    if (!invitation || busy || !reviewRevoke) return
     setBusy(true)
     setError('')
+    setStatus('')
     try {
       const response = await fetch('/api/admin/staff/invite', {
         method: 'DELETE',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ token: invitation.enrollmentToken }),
       })
-      if (!response.ok)
-        throw new Error((await response.json()).error ?? 'Could not revoke invitation.')
+      const outcome = await response.json().catch(() => null)
+      if (!response.ok || outcome?.status !== 'revoked')
+        throw new Error('Could not confirm revocation. Sign in again or ask an authorized owner.')
       setInvitation(undefined)
+      setReviewRevoke(false)
+      setStatus('The invitation link is no longer usable. Existing staff access was not removed.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not revoke invitation.')
     } finally {
@@ -82,39 +112,63 @@ export default function StaffInvitations() {
       <h2>Invite staff</h2>
       <p>Create a one-use passkey invitation. Send the private link to the intended colleague.</p>
       {error && <p role="alert">{error}</p>}
-      <form onSubmit={(event) => void invite(event)}>
-        <label htmlFor="staff-email">Staff email</label>
-        <input
-          id="staff-email"
-          type="email"
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
-        <label htmlFor="staff-role">Staff role</label>
-        <select id="staff-role" value={role} onChange={(event) => setRole(event.target.value)}>
-          <option value="staff">Staff</option>
-          <option value="administrator">Administrator</option>
-        </select>
-        <label htmlFor="staff-site">Staff site</label>
-        <select
-          id="staff-site"
-          required
-          value={siteId}
-          onChange={(event) => setSiteId(event.target.value)}
-        >
-          {sites.map((site) => (
-            <option key={site.id} value={site.id}>
-              {site.name}
-            </option>
-          ))}
-        </select>
-        <button type="submit" disabled={busy || !siteId}>
-          {busy ? 'Creating invitation…' : 'Create staff invitation'}
-        </button>
+      <p role="status">{status}</p>
+      <form onSubmit={reviewInvitation}>
+        <fieldset disabled={busy || review}>
+          <label htmlFor="staff-email">Staff email</label>
+          <input
+            id="staff-email"
+            type="email"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+          <label htmlFor="staff-role">Staff role</label>
+          <select id="staff-role" value={role} onChange={(event) => setRole(event.target.value)}>
+            <option value="staff">Staff editor</option>
+            <option value="administrator">Site administrator</option>
+          </select>
+          <label htmlFor="staff-site">Staff site</label>
+          <select
+            id="staff-site"
+            required
+            value={siteId}
+            onChange={(event) => setSiteId(event.target.value)}
+          >
+            {sites.map((site) => (
+              <option key={site.id} value={site.id}>
+                {site.name}
+              </option>
+            ))}
+          </select>
+          <button type="submit" disabled={busy || !siteId}>
+            Review staff invitation
+          </button>
+        </fieldset>
       </form>
+      {review && selectedSite ? (
+        <section aria-label="Review staff invitation">
+          <h3>Review staff invitation</h3>
+          <p>
+            {email.trim()} · {roleLabel} · {selectedSite.name}
+          </p>
+          <p>
+            {role === 'administrator'
+              ? 'Administrator access for the selected site. This is not installation owner access.'
+              : 'Staff editing access for the selected site. This is not installation owner access.'}{' '}
+            The invitation can be used once. Creating it may send an email if account email is
+            configured.
+          </p>
+          <button type="button" disabled={busy} onClick={() => void invite()}>
+            {busy ? 'Creating invitation…' : 'Create staff invitation'}
+          </button>
+          <button type="button" disabled={busy} onClick={() => setReview(false)}>
+            Cancel review
+          </button>
+        </section>
+      ) : null}
       {invitation && (
-        <div role="status">
+        <div>
           <p>Invitation expires {new Date(invitation.expiresAt).toLocaleString()}.</p>
           <label htmlFor="staff-invitation-link">Private enrollment link</label>
           <input
@@ -123,9 +177,24 @@ export default function StaffInvitations() {
             value={invitation.enrollmentUrl}
             onFocus={(event) => event.target.select()}
           />
-          <button type="button" disabled={busy} onClick={() => void revoke()}>
-            Revoke invitation
-          </button>
+          {reviewRevoke ? (
+            <section aria-label="Review invitation revocation">
+              <p>
+                Disable this private invitation for {scope}? This won’t remove access already
+                granted.
+              </p>
+              <button type="button" disabled={busy} onClick={() => void revoke()}>
+                Disable invitation link
+              </button>
+              <button type="button" disabled={busy} onClick={() => setReviewRevoke(false)}>
+                Keep invitation
+              </button>
+            </section>
+          ) : (
+            <button type="button" disabled={busy || review} onClick={() => setReviewRevoke(true)}>
+              Revoke invitation
+            </button>
+          )}
         </div>
       )}
     </section>

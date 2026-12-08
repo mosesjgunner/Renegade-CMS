@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { getMemberPasskey } from '@/modules/identity/member-passkey-browser'
 
 /** Public member entry point. It never reads or writes Payload admin credentials. */
@@ -12,6 +13,41 @@ export default function MemberAuthPage() {
   const [email, setEmail] = useState('')
   const [emailError, setEmailError] = useState('')
   const [message, setMessage] = useState('')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function recover(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || !code.trim()) return
+    setBusy(true)
+    setMessage('')
+    try {
+      const response = await fetch('/api/member-auth/recovery-codes/use', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: code.trim() }),
+      })
+      const outcome = await response.json().catch(() => null)
+      if (response.ok && outcome?.status === 'ok') {
+        setMessage('Signed in. Opening your settings…')
+        router.replace('/members/settings')
+      } else {
+        setMessage(
+          response.status === 429
+            ? 'Too many attempts. Wait a moment before trying again.'
+            : response.status === 400
+              ? 'That code could not be used. Try another unused code or request an email sign-in link.'
+              : 'Recovery is unavailable right now. Try again later or request an email sign-in link.',
+        )
+      }
+    } catch {
+      setMessage('Could not reach sign-in. Check your connection and try again.')
+    } finally {
+      setCode('')
+      setBusy(false)
+    }
+  }
+
   async function requestLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     // The form is noValidate: validation errors are owned here so they are
@@ -39,7 +75,9 @@ export default function MemberAuthPage() {
   }
   async function signInWithPasskey() {
     if (!window.PublicKeyCredential)
-      return setMessage('Passkeys are not supported by this browser.')
+      return setMessage(
+        'This browser cannot use passkeys here. Try a supported browser, or use an email link or a saved recovery code below.',
+      )
     try {
       const optionsResponse = await fetch('/api/member-auth/passkey/login/options', {
         method: 'POST',
@@ -61,7 +99,9 @@ export default function MemberAuthPage() {
       )
       if (complete.ok) router.push('/members/settings')
     } catch {
-      setMessage('Passkey sign-in was cancelled or could not be completed.')
+      setMessage(
+        'The passkey prompt did not finish. Try again, or use an email link or a saved recovery code.',
+      )
     }
   }
   return (
@@ -108,6 +148,34 @@ export default function MemberAuthPage() {
           Sign in with a passkey
         </button>
       </div>
+      <details className="mt-6">
+        <summary>Can’t use your passkey?</summary>
+        <p id="member-recovery-help" className="mt-2">
+          Use an email sign-in link if you can still access your inbox, or use one of your saved
+          member recovery codes. A successful recovery uses up the code and signs out your other
+          member sessions. Without a working method, access may not be recoverable.
+        </p>
+        <form onSubmit={recover} className="mt-3 grid gap-3" autoComplete="off">
+          <label htmlFor="member-recovery-code">Member recovery code</label>
+          <input
+            id="member-recovery-code"
+            type="password"
+            className="form-input"
+            aria-describedby="member-recovery-help"
+            autoComplete="off"
+            spellCheck={false}
+            required
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+          <button className="btn" type="submit" disabled={!ready || busy}>
+            {busy ? 'Checking recovery code…' : 'Sign in with a member recovery code'}
+          </button>
+        </form>
+      </details>
+      <p className="mt-4">
+        Working on a site? <Link href="/login">Go to staff sign-in</Link>.
+      </p>
       {message ? (
         <p role="status" className="mt-4">
           {message}

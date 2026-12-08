@@ -57,12 +57,19 @@ export async function POST(request: Request) {
   } catch (error) {
     const status =
       error instanceof StaffEnrollmentError
-        ? error.code === 'TOKEN_EXPIRED' || error.code === 'TOKEN_ALREADY_USED'
+        ? error.code === 'TOKEN_EXPIRED' ||
+          error.code === 'TOKEN_ALREADY_USED' ||
+          error.code === 'TOKEN_REVOKED'
           ? 410
           : 400
         : 500
     const message = error instanceof Error ? error.message : 'Passkey enrollment is unavailable.'
-    const code = error instanceof StaffEnrollmentError ? error.code : 'UNKNOWN_ERROR'
+    const code =
+      error instanceof StaffEnrollmentError
+        ? error.code === 'TOKEN_REVOKED'
+          ? 'INVALID_TOKEN'
+          : error.code
+        : 'UNKNOWN_ERROR'
     return Response.json({ error: message, code }, { status })
   }
 }

@@ -275,7 +275,7 @@ describe('RC08D-02: Staff Enrollment and Canonical Site Grants', () => {
 
       expect(result.enrollmentToken).toBeTruthy()
       expect(result.enrollmentUrl).toBe(
-        `http://localhost:3000/enroll?token=${result.enrollmentToken}`,
+        `http://localhost:3000/enroll#token=${result.enrollmentToken}`,
       )
       expect(result.user.email).toBe('staff-editor@renegadeparty.test')
       expect(result.user.role).toBe('staff')
@@ -459,10 +459,10 @@ describe('RC08D-02: Staff Enrollment and Canonical Site Grants', () => {
       })
       expect(rev.status).toBe('revoked')
 
-      // Subsequent attempt fails with used/revoked
+      // A revoked invitation uses the same neutral outcome as an invalid link.
       await expect(
         getStaffEnrollmentDetails(payload, config, created.enrollmentToken),
-      ).rejects.toThrow('This enrollment invitation has already been used or revoked.')
+      ).rejects.toMatchObject({ code: 'TOKEN_REVOKED', message: 'This invitation cannot be used.' })
     })
 
     it('prevents non-owner from revoking invitations', async () => {

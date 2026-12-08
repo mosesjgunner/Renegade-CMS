@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import StaffInvitations from './StaffInvitations'
 import { deriveSecurityWarnings } from './security-warnings'
@@ -40,6 +41,7 @@ export default function SecurityCenter() {
   const [passkeys, setPasskeys] = useState<Passkey[]>([])
   const [name, setName] = useState('')
   const [error, setError] = useState<string>()
+  const [signedOut, setSignedOut] = useState(false)
   const [busy, setBusy] = useState(false)
   const [rotatedCodes, setRotatedCodes] = useState<string[]>()
   const [rotating, setRotating] = useState(false)
@@ -47,6 +49,17 @@ export default function SecurityCenter() {
   const [securityEvents, setSecurityEvents] = useState<SecurityEvent[]>([])
   const [securityStatus, setSecurityStatus] = useState<SecurityStatus>()
   const [backup, setBackup] = useState<BackupSummary>()
+  const requireSignIn = useCallback((response: Response) => {
+    if (response.status !== 401) return
+    setSignedOut(true)
+    setPasskeys([])
+    setRotatedCodes(undefined)
+    setSecurityEvents([])
+    setSecurityStatus(undefined)
+    setBackup(undefined)
+    throw new Error('Your staff session ended. Sign in again to continue.')
+  }, [])
+
   const loadSecurity = async () => {
     const response = await fetch('/api/auth/security-events?limit=50', {
       credentials: 'same-origin',
@@ -62,13 +75,14 @@ export default function SecurityCenter() {
       if (guidedBody.backup) setBackup(guidedBody.backup)
     }
   }
-  const load = async () => {
+  const load = useCallback(async () => {
     const response = await fetch('/api/auth/passkeys', { credentials: 'same-origin' })
+    requireSignIn(response)
     const body = (await response.json()) as Passkey[] | { error?: string }
     if (!response.ok || !Array.isArray(body))
       throw new Error((body as { error?: string }).error ?? 'Could not load passkeys.')
     setPasskeys(body)
-  }
+  }, [requireSignIn])
   useEffect(() => {
     let active = true
     const timer = window.setTimeout(() => {
@@ -81,7 +95,7 @@ export default function SecurityCenter() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [])
+  }, [load])
 
   async function addPasskey() {
     setBusy(true)
@@ -94,6 +108,7 @@ export default function SecurityCenter() {
         credentials: 'same-origin',
         body: JSON.stringify({ action: 'options' }),
       })
+      requireSignIn(start)
       const startBody = (await start.json()) as {
         options?: Record<string, unknown>
         error?: string
@@ -114,6 +129,7 @@ export default function SecurityCenter() {
           credential: serializeCredential(credential),
         }),
       })
+      requireSignIn(complete)
       if (!complete.ok)
         throw new Error(
           ((await complete.json()) as { error?: string }).error ?? 'Could not save passkey.',
@@ -138,6 +154,7 @@ export default function SecurityCenter() {
         credentials: 'same-origin',
         body: JSON.stringify({ credentialId }),
       })
+      requireSignIn(response)
       if (!response.ok)
         throw new Error(
           ((await response.json()) as { error?: string }).error ?? 'Could not remove passkey.',
@@ -161,6 +178,7 @@ export default function SecurityCenter() {
         method: 'POST',
         credentials: 'same-origin',
       })
+      requireSignIn(response)
       const body = (await response.json()) as { recoveryCodes?: string[]; error?: string }
       if (!response.ok || !body.recoveryCodes)
         throw new Error(body.error ?? 'Could not generate new recovery codes.')
@@ -201,9 +219,27 @@ export default function SecurityCenter() {
     URL.revokeObjectURL(url)
   }
   async function logout() {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
-    router.push('/login')
+    setError(undefined)
+    try {
+      const response = await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+      })
+      if (!response.ok && response.status !== 401) throw new Error()
+      setRotatedCodes(undefined)
+      router.replace('/login')
+    } catch {
+      setError('Could not confirm sign-out. Try again before leaving this device unattended.')
+    }
   }
+  if (signedOut)
+    return (
+      <main className="gutter--left gutter--right">
+        <h1>Security</h1>
+        <p role="alert">Your staff session ended. Sign in again to continue.</p>
+        <Link href="/login">Go to staff sign-in</Link>
+      </main>
+    )
   return (
     <main className="gutter--left gutter--right" style={{ maxWidth: 760, margin: '0 auto' }}>
       <h1>Security</h1>

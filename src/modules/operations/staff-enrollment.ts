@@ -14,6 +14,7 @@ export class StaffEnrollmentError extends Error {
       | 'INVALID_TOKEN'
       | 'TOKEN_EXPIRED'
       | 'TOKEN_ALREADY_USED'
+      | 'TOKEN_REVOKED'
       | 'WRONG_SITE'
       | 'WRONG_USER'
       | 'USER_NOT_FOUND'
@@ -219,7 +220,7 @@ export async function createStaffEnrollmentToken(
     req,
   })
 
-  const enrollmentUrl = `${config.appUrl}/enroll?token=${enrollmentToken}`
+  const enrollmentUrl = `${config.appUrl}/enroll#token=${enrollmentToken}`
   return {
     enrollmentToken,
     enrollmentUrl,
@@ -281,10 +282,13 @@ export async function getStaffEnrollmentDetails(
     }
   }
 
-  if (record.consumedAt || record.metadata?.revoked) {
+  if (record.metadata?.revoked) {
+    throw new StaffEnrollmentError('TOKEN_REVOKED', 'This invitation cannot be used.')
+  }
+  if (record.consumedAt) {
     throw new StaffEnrollmentError(
       'TOKEN_ALREADY_USED',
-      'This enrollment invitation has already been used or revoked.',
+      'This enrollment invitation has already been used.',
     )
   }
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense, useEffect, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 
 type EnrollmentDetails = {
@@ -14,8 +14,7 @@ type EnrollmentDetails = {
 
 function EnrollContent() {
   const router = useRouter()
-  const searchParams = useSearchParams()
-  const token = searchParams.get('token') || searchParams.get('enrollmentToken') || ''
+  const [token, setToken] = useState<string | null>(null)
 
   const [loading, setLoading] = useState(true)
   const [details, setDetails] = useState<EnrollmentDetails | null>(null)
@@ -26,6 +25,25 @@ function EnrollContent() {
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([])
 
   useEffect(() => {
+    const url = new URL(window.location.href)
+    const fragment = new URLSearchParams(url.hash.slice(1))
+    const incoming =
+      fragment.get('token') ||
+      url.searchParams.get('token') ||
+      url.searchParams.get('enrollmentToken') ||
+      ''
+    if (incoming) {
+      fragment.delete('token')
+      url.hash = fragment.toString()
+      url.searchParams.delete('token')
+      url.searchParams.delete('enrollmentToken')
+      window.history.replaceState(window.history.state, '', url)
+    }
+    setToken(incoming)
+  }, [])
+
+  useEffect(() => {
+    if (token === null) return
     if (!token) {
       setLoading(false)
       setErrorCode('INVALID_TOKEN')
@@ -36,13 +54,17 @@ function EnrollContent() {
     let active = true
     async function verify() {
       try {
-        const response = await fetch(`/api/auth/enrollment?token=${encodeURIComponent(token)}`)
+        const response = await fetch('/api/auth/enrollment', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token }),
+        })
         const data = await response.json()
         if (!active) return
 
         if (!response.ok) {
           setErrorCode(data.code || 'INVALID_TOKEN')
-          setErrorMessage(data.error || 'This enrollment invitation is invalid.')
+          setErrorMessage('Ask the person who invited you for a new private link.')
         } else {
           setDetails(data)
         }
@@ -61,12 +83,33 @@ function EnrollContent() {
     }
   }, [token])
 
+  function invitationEnded(code: unknown) {
+    if (
+      !['TOKEN_EXPIRED', 'TOKEN_ALREADY_USED', 'INVALID_TOKEN', 'TOKEN_REVOKED'].includes(
+        String(code),
+      )
+    )
+      return false
+    setDetails(null)
+    setErrorCode(String(code))
+    setErrorMessage(null)
+    return true
+  }
+
+  useEffect(() => {
+    if (errorCode) document.getElementById('staff-invitation-outcome')?.focus()
+  }, [errorCode])
+
   async function handleRegisterPasskey() {
+    if (!token || busy) return
     setBusy(true)
     setErrorMessage(null)
     try {
       if (!window.PublicKeyCredential) {
-        throw new Error('This browser does not support passkey (WebAuthn) registration.')
+        setErrorMessage(
+          'This browser cannot create a passkey here. Reopen the private invitation on a supported browser or device.',
+        )
+        return
       }
 
       const optionsRes = await fetch('/api/auth/passkey/enroll', {
@@ -76,7 +119,11 @@ function EnrollContent() {
       })
       const optionsData = await optionsRes.json()
       if (!optionsRes.ok || !optionsData.options) {
-        throw new Error(optionsData.error || 'Failed to start passkey enrollment.')
+        if (!invitationEnded(optionsData.code))
+          setErrorMessage(
+            'Could not start enrollment. Try again or ask the person who invited you for help.',
+          )
+        return
       }
 
       const credential = await navigator.credentials.create({
@@ -97,13 +144,19 @@ function EnrollContent() {
       })
       const completeData = await completeRes.json()
       if (!completeRes.ok) {
-        throw new Error(completeData.error || 'Failed to complete passkey enrollment.')
+        if (!invitationEnded(completeData.code))
+          setErrorMessage(
+            'Could not finish enrollment. Try again or ask the person who invited you for help.',
+          )
+        return
       }
 
       setRecoveryCodes(completeData.recoveryCodes ?? [])
       setSuccess(true)
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Passkey registration failed.')
+    } catch {
+      setErrorMessage(
+        'The passkey prompt did not finish. Try again on this device or reopen the invitation in another supported browser.',
+      )
     } finally {
       setBusy(false)
     }
@@ -119,7 +172,9 @@ function EnrollContent() {
           <h1 className="text-xl font-bold tracking-tight text-stone-900 dark:text-stone-100">
             Verifying Invitation…
           </h1>
-          <p className="text-xs text-stone-500">Checking your bounded staff invitation token.</p>
+          <p className="text-xs text-stone-500">
+            Checking whether this private invitation can still be used.
+          </p>
         </div>
       </main>
     )
@@ -135,7 +190,11 @@ function EnrollContent() {
           <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 flex items-center justify-center text-2xl mx-auto">
             {isExpired ? '⏳' : isUsed ? '✅' : '⚠️'}
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-stone-950 dark:text-stone-50 font-display">
+          <h1
+            id="staff-invitation-outcome"
+            tabIndex={-1}
+            className="text-2xl font-bold tracking-tight text-stone-950 dark:text-stone-50 font-display"
+          >
             {isExpired
               ? 'Invitation Expired'
               : isUsed
@@ -144,10 +203,11 @@ function EnrollContent() {
           </h1>
           <p className="text-xs text-stone-600 dark:text-stone-400">
             {isExpired
-              ? 'This staff enrollment invitation has expired. Contact your site owner to request a new invitation.'
+              ? 'This staff enrollment invitation has expired. Ask the person who invited you for a new private link.'
               : isUsed
-                ? 'This enrollment invitation has already been used to register a passkey. You can now sign in normally.'
-                : errorMessage || 'This enrollment token is invalid or has been revoked.'}
+                ? 'If you already set up a passkey, use staff sign-in. If you cannot sign in, use a saved recovery code or ask the person who invited you for help.'
+                : errorMessage ||
+                  'This link cannot be used. Ask the person who invited you for a new private link.'}
           </p>
           <div className="pt-2">
             <Link
@@ -177,7 +237,7 @@ function EnrollContent() {
             <span className="font-semibold text-stone-800 dark:text-stone-200 uppercase">
               {details.role}
             </span>
-            . Register your passkey hardware below.
+            . Set up a passkey with your browser, device, or supported security key.
           </p>
         </div>
 
@@ -219,8 +279,8 @@ function EnrollContent() {
             <p>Passkey registered successfully!</p>
             <h2>Save emergency recovery codes</h2>
             <p>
-              Store these codes offline. Each works once if you lose your passkey. They will not be
-              shown again.
+              Store these codes offline. Each can be used once to sign in if your passkey isn’t
+              available. They will not be shown again, and a lost passkey cannot be recovered here.
             </p>
             <ul className="font-mono">
               {recoveryCodes.map((code) => (

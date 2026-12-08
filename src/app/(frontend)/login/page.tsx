@@ -30,12 +30,18 @@ function LoginForm() {
   useEffect(() => {
     const enrollToken = searchParams.get('enrollmentToken') || searchParams.get('token')
     if (enrollToken) {
-      router.replace(`/enroll?token=${encodeURIComponent(enrollToken)}`)
+      router.replace(`/enroll#token=${encodeURIComponent(enrollToken)}`)
     }
   }, [searchParams, router])
 
   async function submitPasskey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!window.PublicKeyCredential || typeof navigator.credentials?.get !== 'function') {
+      setError(
+        'This browser cannot use passkeys here. Try another supported browser or use a saved staff recovery code.',
+      )
+      return
+    }
     setBusy(true)
     setError(undefined)
     try {
@@ -80,7 +86,11 @@ function LoginForm() {
       }
       router.push('/admin')
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Passkey sign-in failed.')
+      setError(
+        caught instanceof DOMException
+          ? 'The passkey prompt did not finish. Try again, or use a saved staff recovery code.'
+          : 'Could not sign in with a passkey. Try again or use a saved staff recovery code.',
+      )
     } finally {
       setBusy(false)
     }
@@ -101,9 +111,12 @@ function LoginForm() {
         throw new Error(body.error ?? 'Recovery code sign-in failed.')
       }
       router.push('/admin')
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Emergency recovery failed.')
+    } catch {
+      setError(
+        'That recovery code could not be used. Try another saved code or contact your site owner. Access may not be recoverable without a working sign-in method.',
+      )
     } finally {
+      setRecoveryCode('')
       setBusy(false)
     }
   }
@@ -167,7 +180,7 @@ function LoginForm() {
                 className="form-input text-sm"
                 required
                 type="email"
-                placeholder="owner@example.org"
+                autoComplete="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
@@ -190,7 +203,7 @@ function LoginForm() {
           <form className="space-y-4" onSubmit={submitRecovery}>
             <div>
               <label className="form-label" htmlFor="recovery-email-input">
-                Owner Email
+                Staff account email
               </label>
               <input
                 id="recovery-email-input"
@@ -212,12 +225,16 @@ function LoginForm() {
                 className="form-input text-sm font-mono tracking-wider"
                 required
                 maxLength={20}
-                placeholder="e.g. 5A92B1C3D4E5F6A7B8C9"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
                 value={recoveryCode}
                 onChange={(event) => setRecoveryCode(event.target.value.toUpperCase())}
               />
               <span className="block text-[11px] text-stone-400 mt-1">
-                Each code can only be used once. Save your remaining codes offline.
+                Each code can only be used once. A code signs you in; it does not restore a lost
+                passkey. If you own this installation and have no working sign-in method, contact
+                the trusted server operator about local recovery.
               </span>
             </div>
 

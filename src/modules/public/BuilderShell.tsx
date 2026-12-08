@@ -96,6 +96,8 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
   const edits = useRef(0)
   const saving = useRef(false)
   const failedSave = useRef<PageLayout | null>(null)
+  const editingAccount = useRef<string | null>(null)
+  const interrupted = useRef(false)
   const [editorEpoch, setEditorEpoch] = useState(0)
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -127,7 +129,24 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
       .catch(() => {})
   }, [])
 
+  const getStaffAccount = useCallback(async () => {
+    const response = await fetch('/api/users/me', { cache: 'no-store' })
+    if (!response.ok) return null
+    const body = (await response.json()) as { user?: { id?: string; role?: string } }
+    return body.user?.id && ['owner', 'administrator', 'staff'].includes(body.user.role ?? '')
+      ? String(body.user.id)
+      : null
+  }, [])
+
   useEffect(() => {
+    let active = true
+    editingAccount.current = null
+    interrupted.current = false
+    void getStaffAccount()
+      .then((account) => {
+        if (active) editingAccount.current = account
+      })
+      .catch(() => undefined)
     void fetch(`/api/page-layouts/${layoutId}`)
       .then((response) => (response.ok ? response.json() : Promise.reject()))
       .then(toLayout)
@@ -139,7 +158,10 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
         if (loaded.siteId) refreshOverview(loaded.siteId)
       })
       .catch(() => setMessage('You do not have access to this layout or it is unavailable.'))
-  }, [layoutId, refreshOverview])
+    return () => {
+      active = false
+    }
+  }, [layoutId, refreshOverview, getStaffAccount])
 
   const save = useCallback(
     async (next: PageLayout, publish = false) => {
@@ -148,16 +170,46 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
       const savedEdits = edits.current
       setBusy(true)
       try {
+        if (interrupted.current) {
+          if (publish) {
+            failedSave.current = next
+            setMessage('Save your draft explicitly after signing back in before you publish.')
+            return
+          }
+          const signedInAs = await getStaffAccount().catch(() => null)
+          if (!editingAccount.current || signedInAs !== editingAccount.current) {
+            failedSave.current = next
+            setMessage(
+              'No changes saved. Sign in as the original staff account in a separate tab, then retry Save Draft.',
+            )
+            return
+          }
+        }
         const response = await fetch(`/api/layouts/${next.id}`, {
           method: 'PATCH',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ layout: next, publish, expectedRevision: serverRevision }),
+          body: JSON.stringify({
+            layout: next,
+            publish,
+            expectedRevision: serverRevision,
+            expectedEditorId: interrupted.current ? editingAccount.current : undefined,
+          }),
         })
         const body = (await response.json()) as {
           layout?: Record<string, unknown>
           current?: Record<string, unknown>
           error?: string
           details?: string[]
+        }
+        if (response.status === 401 || response.status === 403) {
+          interrupted.current = true
+          failedSave.current = next
+          setMessage(
+            response.status === 401
+              ? 'Your staff session ended. Changes are not saved. Sign in again as the same staff account before continuing. Don’t close this tab if you still need your edits.'
+              : 'You can’t save this layout with your current access. No changes were saved. Ask your site owner if you think you should have access.',
+          )
+          return
         }
         if (response.status === 409 && body.current) {
           window.sessionStorage.setItem(`renegade-layout-recovery:${next.id}`, JSON.stringify(next))
@@ -167,6 +219,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
         }
         if (!response.ok) failedSave.current = next
         if (response.ok && body.layout) {
+          interrupted.current = false
           failedSave.current = null
           const saved = toLayout(body.layout)
           if (edits.current === savedEdits) {
@@ -191,11 +244,19 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
         setBusy(false)
       }
     },
-    [serverRevision, refreshOverview],
+    [serverRevision, refreshOverview, getStaffAccount],
   )
 
   useEffect(() => {
-    if (!layout || !dirty || busy || conflict || failedSave.current === layout) return
+    if (
+      !layout ||
+      !dirty ||
+      busy ||
+      conflict ||
+      interrupted.current ||
+      failedSave.current === layout
+    )
+      return
     const timer = window.setTimeout(() => void save(layout, false), 1200)
     return () => window.clearTimeout(timer)
   }, [layout, dirty, busy, conflict, save])
