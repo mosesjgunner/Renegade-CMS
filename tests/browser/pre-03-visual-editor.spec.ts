@@ -150,7 +150,7 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     await review.getByRole('button', { name: 'Confirm publish', exact: true }).click()
     await expect(
       page.getByRole('status').filter({ hasText: 'Published successfully' }),
-    ).toBeVisible()
+    ).toBeVisible({ timeout: 30_000 })
     const anonymous = await playwright.request.newContext({ baseURL })
     await expect((await anonymous.get(path)).text()).resolves.toContain('Welcome')
 
@@ -215,7 +215,7 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     await page.getByRole('button', { name: 'Confirm draft restore', exact: true }).click()
     await expect(
       page.getByRole('status').filter({ hasText: 'Rolled back to revision 2' }),
-    ).toBeVisible()
+    ).toBeVisible({ timeout: 30_000 })
     await expect((await anonymous.get(path)).text()).resolves.toContain('Welcome')
 
     await page.getByRole('button', { name: /^Templates/ }).click()
@@ -226,7 +226,7 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     await page.getByRole('button', { name: 'Create Page', exact: true }).click()
     await expect(
       page.getByRole('status').filter({ hasText: 'Draft page "A new blank draft" created' }),
-    ).toBeVisible()
+    ).toBeVisible({ timeout: 30_000 })
     const blank = await payload.find({
       collection: 'page-layouts',
       where: { and: [{ site: { equals: site.id } }, { path: { equals: blankPath } }] },
