@@ -514,6 +514,8 @@ export function StudioWorkspace({
         </p>
       </header>
 
+      <LiveSettingsPanel showId={showId} />
+
       {!session ? (
         <p className="text-sm">Create or select a session to open the desk.</p>
       ) : (
@@ -997,9 +999,6 @@ export function StudioWorkspace({
           {activeId && <GuestLobbyPanel sessionRecordId={activeId} />}
 
           {/* POD-21 live ingest (program bus → ingest endpoint → relay) */}
-
-          {/* Live-stream settings (per-show profile + source credential form) */}
-          <LiveSettingsPanel showId={showId} />
 
           {/* POD-12 EDL timeline editor (pure engine consumer; server peaks) */}
           <EditProjectPanel showId={showId} />

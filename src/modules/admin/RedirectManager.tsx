@@ -2,7 +2,15 @@
 
 import { useEffect, useState } from 'react'
 
-import { ConfirmDestructive, SaveStateIndicator } from './forms'
+import {
+  ConfirmDestructive,
+  DisabledWithReason,
+  FieldError,
+  FormStatusSummary,
+  SaveStateIndicator,
+  fieldAriaProps,
+  type FormProblem,
+} from './forms'
 import { saveHttpError, useSaveState } from './forms/useSaveState'
 import { operatorPalette } from './operator-palette'
 import {
@@ -39,6 +47,7 @@ export default function RedirectManager() {
   const [match, setMatch] = useState('exact')
   const [deleteStatus, setDeleteStatus] = useState('')
   const [dirty, setDirty] = useState(false)
+  const [problems, setProblems] = useState<FormProblem[]>([])
   const { state: saveState, save, reset: resetSave, isSaving: saving } = useSaveState()
 
   // Import State
@@ -95,15 +104,52 @@ export default function RedirectManager() {
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault()
+    if (saving || loading) return
+    const fields = [
+      { label: 'From Path (Source)', fieldId: 'redirect-fromPath', value: fromPath },
+      { label: 'To Path (Target)', fieldId: 'redirect-toPath', value: toPath },
+    ]
+    const nextProblems: FormProblem[] = fields
+      .filter((field) => !field.value.trim())
+      .map((field) => ({
+        kind: 'input',
+        label: field.label,
+        fieldId: field.fieldId,
+        message: 'Enter a path on this site, starting with /.',
+      }))
+    setProblems(nextProblems)
+    const first = nextProblems[0]
+    if (first?.kind === 'input') {
+      requestAnimationFrame(() => document.getElementById(first.fieldId)?.focus())
+      return
+    }
     const outcome = await save(async () => {
       const response = await fetch('/api/admin/redirects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: editingId || undefined, fromPath, toPath, statusCode, match }),
+        body: JSON.stringify({
+          id: editingId || undefined,
+          fromPath,
+          toPath,
+          statusCode,
+          match,
+        }),
       })
-      const data = await response.json().catch(() => ({}))
+      const data = await response.json().catch(() => null)
+      if (response.status === 403)
+        throw saveHttpError(403, 'Check your sign-in and site access before retrying.')
       if (!response.ok)
-        throw saveHttpError(response.status, data.error || 'Could not save this redirect.')
+        throw saveHttpError(
+          response.status,
+          typeof data?.error === 'string' ? data.error : 'Could not save this redirect.',
+        )
+      if (
+        !data?.rule?.id ||
+        (editingId ? data.updated !== true || data.rule.id !== editingId : data.created !== true)
+      )
+        throw new Error(
+          'The server did not confirm the redirect. Check the list before sending it again.',
+        )
     })
     if (!outcome.ok) return
     setDirty(false)
@@ -128,6 +174,7 @@ export default function RedirectManager() {
   }
 
   const handleEdit = (rule: PublicRedirectItem) => {
+    setProblems([])
     setEditingId(rule.id)
     setFromPath(rule.fromPath)
     setToPath(rule.toPath)
@@ -175,6 +222,12 @@ export default function RedirectManager() {
       r.toPath.toLowerCase().includes(search.toLowerCase()),
   )
 
+  const fieldError = (fieldId: string) =>
+    problems.find((problem) => problem.kind === 'input' && problem.fieldId === fieldId)?.message
+  const clearProblem = (fieldId: string) =>
+    setProblems((current) =>
+      current.filter((problem) => problem.kind !== 'input' || problem.fieldId !== fieldId),
+    )
   return (
     <div
       style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto', fontFamily: 'sans-serif' }}
@@ -202,7 +255,9 @@ export default function RedirectManager() {
         ) : dirty ? (
           <SaveStateNote state="dirty">Unsaved changes</SaveStateNote>
         ) : null}
+        <FormStatusSummary problems={problems} />
         <form
+          noValidate
           onSubmit={handleSave}
           style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end' }}
         >
@@ -223,10 +278,14 @@ export default function RedirectManager() {
               type="text"
               disabled={loading || saving}
               placeholder="/old-path"
-              id="redirect-fromPath"
+              {...fieldAriaProps('redirect-fromPath', {
+                hint: true,
+                error: fieldError('redirect-fromPath'),
+              })}
               value={fromPath}
               onChange={(e) => {
                 setFromPath(e.target.value)
+                clearProblem('redirect-fromPath')
                 setDirty(true)
                 resetSave()
               }}
@@ -238,6 +297,12 @@ export default function RedirectManager() {
                 border: '1px solid #cbd5e1',
               }}
             />
+            <p id="redirect-fromPath-hint" className="text-xs mt-1">
+              Required. The old path on this site, for example /old-path.
+            </p>
+            {fieldError('redirect-fromPath') && (
+              <FieldError fieldId="redirect-fromPath" message={fieldError('redirect-fromPath')!} />
+            )}
           </div>
           <div style={{ flex: '1 1 200px' }}>
             <label
@@ -256,10 +321,14 @@ export default function RedirectManager() {
               type="text"
               disabled={loading || saving}
               placeholder="/new-path"
-              id="redirect-toPath"
+              {...fieldAriaProps('redirect-toPath', {
+                hint: true,
+                error: fieldError('redirect-toPath'),
+              })}
               value={toPath}
               onChange={(e) => {
                 setToPath(e.target.value)
+                clearProblem('redirect-toPath')
                 setDirty(true)
                 resetSave()
               }}
@@ -271,6 +340,12 @@ export default function RedirectManager() {
                 border: '1px solid #cbd5e1',
               }}
             />
+            <p id="redirect-toPath-hint" className="text-xs mt-1">
+              Required. Use the final destination path, not a full URL.
+            </p>
+            {fieldError('redirect-toPath') && (
+              <FieldError fieldId="redirect-toPath" message={fieldError('redirect-toPath')!} />
+            )}
           </div>
           <div style={{ width: '110px' }}>
             <label
@@ -342,25 +417,30 @@ export default function RedirectManager() {
             </select>
           </div>
           <div>
-            <button
-              type="submit"
+            <DisabledWithReason
               disabled={saving || loading}
-              style={{
-                padding: '8px 16px',
-                background: '#2563eb',
-                color: '#fff',
-                border: 'none',
-                borderRadius: '4px',
-                fontWeight: '600',
-                cursor: 'pointer',
-              }}
+              reason={saving ? 'Waiting for the server.' : 'Loading existing redirect rules.'}
             >
-              {saving ? 'Saving...' : editingId ? 'Update Rule' : 'Add Rule'}
-            </button>
+              <button
+                type="submit"
+                style={{
+                  padding: '8px 16px',
+                  background: '#2563eb',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '4px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                }}
+              >
+                {saving ? 'Saving...' : editingId ? 'Update Rule' : 'Add Rule'}
+              </button>
+            </DisabledWithReason>
             {editingId && (
               <button
                 type="button"
                 onClick={() => {
+                  setProblems([])
                   setEditingId(null)
                   setFromPath('')
                   setToPath('')

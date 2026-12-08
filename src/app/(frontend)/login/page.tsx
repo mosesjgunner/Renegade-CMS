@@ -116,6 +116,12 @@ function LoginForm() {
   return (
     <main className="max-w-md mx-auto px-4 py-16 sm:py-24">
       <div className="surface-card p-8 sm:p-10 space-y-6 shadow-xl">
+        {searchParams.get('reason') === 'signin-required' ? (
+          <p role="status" className="rounded border border-stone-400 px-4 py-3 text-sm">
+            Sign in again to continue. If you opened this from a form, return to the original tab
+            afterward so you don’t lose your entries.
+          </p>
+        ) : null}
         <div className="text-center space-y-2">
           <div className="w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-950/60 border border-red-200 dark:border-red-800 flex items-center justify-center text-2xl mx-auto">
             {mode === 'passkey' ? '🔐' : '🛡️'}
