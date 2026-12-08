@@ -20,7 +20,6 @@ import {
 import {
   SUPPORT_BUNDLE_ALLOWLIST,
   evaluateUpdatePreflight,
-  liveRestoreOffered,
   loadBackupDestinationConfig,
   saveBackupDestinationConfig,
   translateDiagnosticsToHealthItems,
@@ -198,8 +197,6 @@ describe('UXI-11 fixture restore', () => {
     expect(verification.checksumsVerified).toBe(true)
     expect(verification.version).toBe('1.0.0')
     expect(verification.migrationCount).toBe(2)
-    expect(liveRestoreOffered(verification)).toBe(true)
-    expect(liveRestoreOffered(null)).toBe(false)
     // Source still verifies and its bytes are unchanged.
     await expect(verifyOperationalBackup(root)).resolves.toBeTruthy()
     expect(await readFile(path.join(root, 'database.dump'), 'utf8')).toBe(
@@ -224,6 +221,7 @@ describe('UXI-11 fixture restore', () => {
 describe('UXI-11 update preflight', () => {
   const healthyBackup = parseBackupStatusRecord({
     status: 'healthy',
+    verified: true,
     lastSuccessfulAt: '2026-11-19T00:00:00.000Z',
     destinationKind: 'local-disk',
   })
@@ -235,13 +233,37 @@ describe('UXI-11 update preflight', () => {
       targetVersion: '1.1.0',
       backup: healthyBackup,
       freeDiskBytes: 20 * 1024 ** 3,
+      databaseHealthy: true,
       now,
     })
     expect(preflight.ready).toBe(true)
     expect(preflight.checks.every((check) => check.status === 'pass')).toBe(true)
     expect(preflight.operatorCommand).toContain('npm run upgrade:operational')
     expect(preflight.operatorCommand).toContain('--target-version 1.1.0')
+    expect(preflight.operatorCommand).toMatch(/--preflight$/)
+    expect(preflight.operatorCommand).not.toContain('--maintenance-window-confirmed')
     expect(preflight.downtimeStatement).toContain('unavailable')
+  })
+
+  it('refuses an unverified archive or an invalid image tag even on a healthy installation', () => {
+    const input = {
+      currentVersion: '1.0.0',
+      targetVersion: '1.1.0',
+      backup: healthyBackup,
+      databaseHealthy: true,
+      freeDiskBytes: 20 * 1024 ** 3,
+      now,
+    }
+    for (const change of [
+      { backup: { ...healthyBackup, verified: null } },
+      { targetImageTag: 'not a release tag' },
+      { freeDiskBytes: null },
+    ]) {
+      expect(evaluateUpdatePreflight({ ...input, ...change })).toMatchObject({
+        ready: false,
+        operatorCommand: null,
+      })
+    }
   })
 
   it('fails each check with a fix and offers no command when not ready', () => {
@@ -250,11 +272,12 @@ describe('UXI-11 update preflight', () => {
       targetVersion: '2.0.0',
       backup: parseBackupStatusRecord({ status: 'not_configured' }),
       freeDiskBytes: 1 * 1024 ** 3,
+      databaseHealthy: false,
       now,
     })
     expect(preflight.ready).toBe(false)
     expect(preflight.operatorCommand).toBeNull()
-    expect(preflight.checks.map((check) => check.status)).toEqual(['fail', 'fail', 'fail'])
+    expect(preflight.checks.map((check) => check.status)).toEqual(['fail', 'fail', 'fail', 'fail'])
     expect(preflight.checks.every((check) => check.fix.length > 0)).toBe(true)
   })
 })

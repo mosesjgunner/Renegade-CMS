@@ -116,16 +116,18 @@ assertDestructiveOperationAuthorized({
 if (backup.kind === 'create') await createBackup()
 await assertOptionalWritersPaused(target)
 
-let maintenanceActive = false
+let phase: 'before-maintenance' | 'stopping' | 'migrating' | 'starting' = 'before-maintenance'
 try {
   await runDocker(upgradedTarget, ['pull', 'migrate', 'renegade-web', 'renegade-worker'])
   // Derive the new runtime identity only after the old installation's backup.
   // The operator's existing env file still describes the predecessor image.
   upgradedTarget.buildSha = await imageSourceSha(upgradedTarget)
   await assertOptionalWritersPaused(target)
+  phase = 'stopping'
   await runDocker(target, ['stop', 'renegade-web', 'renegade-worker'])
-  maintenanceActive = true
+  phase = 'migrating'
   await runDocker(upgradedTarget, ['run', '--rm', '--no-deps', 'migrate'])
+  phase = 'starting'
   await runDocker(upgradedTarget, [
     'up',
     '-d',
@@ -150,8 +152,24 @@ try {
   )
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error)
-  console.error(
-    `Upgrade failed: ${message}${maintenanceActive ? ' Application services remain stopped; inspect the failure or restore the pre-upgrade backup.' : ''}`,
-  )
+  let recovery = 'The upgrade did not reach the step that stops application services.'
+  if (phase === 'stopping') {
+    recovery = 'Could not confirm both application services stopped. Check status before retrying.'
+  } else if (phase === 'migrating' || phase === 'starting') {
+    let stopped = phase === 'migrating'
+    if (phase === 'starting') {
+      try {
+        // A failed start/readiness check may have left one or both services running.
+        await runDocker(upgradedTarget, ['stop', 'renegade-web', 'renegade-worker'])
+        stopped = true
+      } catch {
+        stopped = false
+      }
+    }
+    recovery = stopped
+      ? 'Web and worker are stopped. Check the migration ledger before image rollback, or restore the pre-upgrade archive into an isolated target.'
+      : 'Could not confirm web and worker stopped. Check status immediately and isolate the services before recovery.'
+  }
+  console.error(`Upgrade failed (${phase}): ${message} ${recovery}`)
   throw error
 }

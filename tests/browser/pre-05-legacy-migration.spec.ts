@@ -73,6 +73,23 @@ test('PRE-05: Legacy Site Migration & Presentation Reconstruction review UI, sid
   expect(runId).toBeDefined()
 
   try {
+    // A reviewed dry run must leave a path to import, but editing the source invalidates it.
+    await page.goto('/admin/migration')
+    const source = page.getByRole('textbox', { name: 'WordPress XML content' })
+    await source.fill(wxrContent)
+    await page.getByRole('button', { name: /dry-run preflight/i }).click()
+    const reviewImport = page.getByRole('button', { name: 'Review import into an isolated site' })
+    await expect(reviewImport).toBeVisible()
+    await reviewImport.click()
+    const importReview = page.getByRole('alertdialog', { name: 'A new isolated Renegade site' })
+    await expect(importReview).toContainText('keep traffic away while reviewing.')
+    await importReview.getByRole('button', { name: 'Cancel' }).click()
+    await source.fill(wxrContent + '\n')
+    await expect(reviewImport).toHaveCount(0)
+    await expect(
+      page.getByText('The source changed. Run a new dry run before importing.'),
+    ).toBeVisible()
+
     // 3. Navigate to the Legacy Migration Review page
     await page.goto(`/admin/migration?runId=${runId}`)
 
@@ -131,16 +148,27 @@ test('PRE-05: Legacy Site Migration & Presentation Reconstruction review UI, sid
     await expect(page.getByText('verified', { exact: false }).first()).toBeVisible()
 
     // 12. Trigger "Activate Migration" (Deliberate human activation)
-    page.on('dialog', async (dialog) => {
-      await dialog.accept()
-    })
     const activateBtn = page.getByRole('button', { name: /activate migration/i })
     await expect(activateBtn).toBeVisible()
+    await activateBtn.press('Enter')
+    const activateReview = page.getByRole('alertdialog', { name: /Browser Review Site/ })
+    await expect(activateReview).toContainText('public redirect(s)')
+    await expect(activateReview.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(activateReview).toHaveCount(0)
+    await expect(activateBtn).toBeFocused()
     await activateBtn.click()
+    await activateReview.getByRole('button', { name: 'Activate and make public' }).click()
 
     // Wait for stage to update to 'activated'
     await expect(page.getByText('activated', { exact: false }).first()).toBeVisible()
-    await expect(page.getByText('Activated & Live')).toBeVisible()
+    await expect(page.getByText('Migration activated')).toBeVisible()
+    await page.getByRole('button', { name: 'Review migration rollback' }).click()
+    const rollbackReview = page.getByRole('alertdialog', { name: /Browser Review Site/ })
+    await expect(rollbackReview).toContainText('The site created by this run is also removed.')
+    await expect(rollbackReview).toContainText('There is no automatic undo.')
+    await rollbackReview.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByText('Migration activated')).toBeVisible()
   } finally {
     // 13. Rollback and cleanup created site and admin session
     await rollbackLegacyMigration(runId, store, 'lead-editor@renegade.dev').catch(() => {})

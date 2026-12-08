@@ -14,12 +14,7 @@ import { readFile, writeFile, mkdir, statfs } from 'node:fs/promises'
 import path from 'node:path'
 import { valid as validSemver, gt as semverGt } from 'semver'
 
-import {
-  backupDestinationLabel,
-  parseBackupStatusRecord,
-  type BackupDestination,
-  type BackupStatusRecord,
-} from './backup'
+import { backupDestinationLabel, parseBackupStatusRecord, type BackupStatusRecord } from './backup'
 import type { OperationsDiagnostics } from './diagnostics'
 import { assertRestoreVersionCompatibility } from './lifecycle'
 
@@ -142,10 +137,10 @@ export function translateDiagnosticsToHealthItems(
   } else {
     items.push({
       id: 'health.backup',
-      title: 'Backups are running',
+      title: 'A backup was recorded',
       state: 'healthy',
-      impact: 'A recent safety copy exists (see its coverage and destination below).',
-      nextAction: 'Nothing to do.',
+      impact: 'A saved archive is not proof that the site can be restored.',
+      nextAction: 'Rehearse recovery on a separate installation and keep a copy off this server.',
     })
   }
 
@@ -259,36 +254,15 @@ export async function saveBackupDestinationConfig(
   return config
 }
 
-/** The destination the status labels should use: configured choice wins, else the status record's. */
-export function effectiveBackupDestination(
-  config: BackupDestinationConfig | null,
-  status: BackupStatusRecord,
-): BackupDestination {
-  if (config) {
-    return config.kind === 'operator-configured-remote'
-      ? { kind: 'operator-configured-remote', remoteType: config.remoteType }
-      : { kind: 'local-disk' }
-  }
-  return status.destination
-}
-
 export const KEY_CUSTODY_EXPLANATION =
   "Backups never contain your encryption keys, database passwords, or sign-in secrets — that is deliberate, so a stolen backup cannot unlock your site. The keys live only in the server's environment file (.env.production) and your password manager. If you lose the keys, a backup still restores your content and media, but encrypted credentials (connected services, provider tokens) cannot be recovered and must be reconnected. Keep a copy of .env.production somewhere separate from the server and separate from the backups."
 
 export const OFF_HOST_EXPLANATION =
-  'This app writes backups to a folder on this server. That protects against mistakes and bad updates, but not against losing the server or its disk. For a true off-host backup, point your own sync (rsync, rclone, your host\'s snapshot tool) at that folder, then choose "off-host destination" here and name the type — the status label only says "off-host" once you have told it where the copies actually go.'
+  'This app writes backups to a folder on this server. That protects against mistakes and bad updates, but not against losing the server or its disk. For a true off-host backup, point your own sync (rsync, rclone, your host\'s snapshot tool) at that folder, then choose "off-host destination" here and name the type — this setting records your intended destination only. Renegade does not check that the sync worked.'
 
 // ---------------------------------------------------------------------------
 // 4. Restore gating
 // ---------------------------------------------------------------------------
-
-export const LIVE_RESTORE_COMMAND =
-  'npm run restore:operational -- --archive <backup-directory> --target-version <semver> --isolated --authorize-restore'
-
-/** A live restore is offered only after a fixture restore verified. Pure gate. */
-export function liveRestoreOffered(verification: { checksumsVerified: boolean } | null): boolean {
-  return verification?.checksumsVerified === true
-}
 
 export function checkRestoreCompatibility(
   archiveVersion: string,
@@ -309,7 +283,7 @@ export function checkRestoreCompatibility(
 // ---------------------------------------------------------------------------
 
 export type UpdateCheck = {
-  id: 'artifact' | 'backup' | 'disk'
+  id: 'artifact' | 'backup' | 'disk' | 'database'
   label: string
   status: 'pass' | 'fail'
   detail: string
@@ -322,7 +296,7 @@ export type UpdatePreflight = {
   targetVersion: string | null
   checks: UpdateCheck[]
   downtimeStatement: string
-  /** The one exact operator command, present only when ready. Null otherwise. */
+  /** A non-mutating CLI preflight, present only when dashboard prerequisites pass. */
   operatorCommand: string | null
 }
 
@@ -344,27 +318,34 @@ export function evaluateUpdatePreflight(input: {
   targetImageTag?: string | null
   backup: BackupStatusRecord
   freeDiskBytes: number | null
+  databaseHealthy: boolean
   now?: Date
 }): UpdatePreflight {
   const now = input.now ?? new Date()
   const target = input.targetVersion?.trim() || null
   const checks: UpdateCheck[] = []
+  const tag = input.targetImageTag?.trim() || target
+  const tagOk = tag !== null && /^[0-9A-Za-z_][0-9A-Za-z_.-]{0,127}$/.test(tag)
 
   const artifactOk =
     target !== null &&
+    tagOk &&
     validSemver(target) !== null &&
     validSemver(input.currentVersion) !== null &&
     semverGt(target, input.currentVersion) &&
     checkRestoreCompatibility(input.currentVersion, target) === null
   checks.push({
     id: 'artifact',
-    label: 'Update artifact is compatible',
+    label: 'Target release and image tag',
     status: artifactOk ? 'pass' : 'fail',
-    detail: target
-      ? artifactOk
-        ? `Version ${input.currentVersion} → ${target} is a compatible upgrade.`
-        : `Version ${target} is not a valid, newer, compatible release for ${input.currentVersion}.`
-      : 'No target version chosen yet.',
+    detail:
+      !tagOk && tag
+        ? 'Use the release image tag only, not a full image reference or additional arguments.'
+        : target
+          ? artifactOk
+            ? `Version ${input.currentVersion} → ${target} passes the version check. The server must still check the backup and selected image.`
+            : `Version ${target} is not a valid, newer, compatible release for ${input.currentVersion}.`
+          : 'No target version chosen yet.',
     fix: 'Enter the target release version from the release notes (it must be newer than the current version, same major line).',
   })
 
@@ -373,43 +354,52 @@ export function evaluateUpdatePreflight(input: {
     : NaN
   const backupRecent =
     input.backup.status === 'healthy' &&
+    input.backup.verified === true &&
+    lastSuccess <= now.getTime() &&
     !Number.isNaN(lastSuccess) &&
     now.getTime() - lastSuccess <= UPDATE_BACKUP_MAX_AGE_MS
   checks.push({
     id: 'backup',
-    label: 'A recoverable backup exists and is recent',
+    label: 'Recent archive verification is recorded',
     status: backupRecent ? 'pass' : 'fail',
     detail: backupRecent
-      ? `Last successful backup ${input.backup.lastSuccessfulAt} (${input.backup.destinationLabel}).`
+      ? `Last successful backup ${input.backup.lastSuccessfulAt}.`
       : input.backup.status === 'not_configured'
         ? 'No backup has been recorded yet.'
-        : `Last successful backup: ${input.backup.lastSuccessfulAt ?? 'never'} — updates require one from the last 7 days.`,
+        : `Last successful backup: ${input.backup.lastSuccessfulAt ?? 'never'}. A verified archive from the last 7 days is required; this does not prove recovery.`,
     fix: 'Run a backup first (see the Backups section) and confirm it shows as verified here.',
   })
 
   const diskOk = input.freeDiskBytes !== null && input.freeDiskBytes >= UPDATE_MIN_FREE_DISK_BYTES
   checks.push({
     id: 'disk',
-    label: 'Enough free disk space (at least 10 GB)',
+    label: 'Media volume has at least 10 GiB free',
     status: diskOk ? 'pass' : 'fail',
     detail:
       input.freeDiskBytes === null
         ? 'Free disk space could not be measured.'
         : `${(input.freeDiskBytes / 1024 ** 3).toFixed(1)} GB free.`,
-    fix: 'Free up disk space (old backups and unused images are the usual wins) until at least 10 GB is available.',
+    fix: 'Free space on the media volume. Check the server disk, database, image, and backup volumes separately.',
+  })
+
+  checks.push({
+    id: 'database',
+    label: 'Database is reachable',
+    status: input.databaseHealthy ? 'pass' : 'fail',
+    detail: input.databaseHealthy ? 'Database responded.' : 'Could not confirm database access.',
+    fix: 'Check the database service and connection settings before planning an update.',
   })
 
   const ready = checks.every((check) => check.status === 'pass')
-  const tag = input.targetImageTag?.trim() || target
   return {
     ready,
     currentVersion: input.currentVersion,
     targetVersion: target,
     checks,
     downtimeStatement:
-      'Expect the site to be unavailable during the update: services stop, database updates run, then services restart and a health check must pass before the update counts as done. Plan for minutes, and do it when low traffic is expected. Nothing is deleted; if the health check fails, restore the pre-update backup.',
+      'Expect the site to be unavailable during the update: services stop, database updates run, then services restart and a health check must pass before the update counts as done. Schedule a maintenance window. If an update fails, check the migration ledger before considering image rollback. If it changed or cannot be checked, use the pre-update archive on an isolated recovery target.',
     operatorCommand: ready
-      ? `npm run upgrade:operational -- --target-image-tag ${tag} --target-version ${target} --backup <verified-backup-directory> --maintenance-window-confirmed`
+      ? `npm run upgrade:operational -- --target-image-tag ${tag} --target-version ${target} --backup "<verified-backup-directory>" --preflight`
       : null,
   }
 }

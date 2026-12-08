@@ -42,8 +42,6 @@ type GuidedResponse = {
 type RestoreResult = {
   verification: { version: string; migrationCount: number; totalBytes: number; targetRoot: string }
   compatibilityError: string | null
-  liveRestoreOffered: boolean
-  liveRestoreCommand: string
 }
 
 const DISMISSED_KEY = 'renegade-health-dismissed'
@@ -103,12 +101,15 @@ export default function GuidedOperationsPanel() {
   const [data, setData] = useState<GuidedResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [targetVersion, setTargetVersion] = useState('')
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [updateMessage, setUpdateMessage] = useState<string | null>(null)
+  const [copyMessage, setCopyMessage] = useState<string | null>(null)
   const [kind, setKind] = useState<'local-disk' | 'operator-configured-remote'>('local-disk')
   const [localPath, setLocalPath] = useState('')
   const [remoteType, setRemoteType] = useState('')
   const [destinationMessage, setDestinationMessage] = useState<string | null>(null)
   const [archiveDir, setArchiveDir] = useState('')
-  const [restore, setRestore] = useState<RestoreResult | null>(null)
+  const [restore, setRestore] = useState<(RestoreResult & { archiveDir: string }) | null>(null)
   const [bundlePreview, setBundlePreview] = useState<string | null>(null)
   const [backupRun, setBackupRun] = useState<BackupRunStatus | null>(null)
   const [backupRunMessage, setBackupRunMessage] = useState<string | null>(null)
@@ -147,10 +148,18 @@ export default function GuidedOperationsPanel() {
         if (!response.ok) return
         const body = (await response.json()) as { backupRun: BackupRunStatus }
         setBackupRun(body.backupRun)
-        if (body.backupRun.state === 'completed' || body.backupRun.state === 'failed') {
-          await load(targetVersion || undefined).catch(() => undefined)
+        if (!['queued', 'running'].includes(body.backupRun.state)) {
+          await load(targetVersion || undefined).catch(() => {
+            setBackupRunMessage(
+              'Could not refresh archive details. Reload the page to check the recorded backup.',
+            )
+          })
         }
-      })()
+      })().catch(() => {
+        setBackupRunMessage(
+          'Could not refresh the backup run. It may still be running on the server.',
+        )
+      })
     }, 3000)
     return () => clearInterval(timer)
   }, [backupRun?.state, load, targetVersion])
@@ -174,9 +183,32 @@ export default function GuidedOperationsPanel() {
     )
   }
 
+  const displayedRestore = restore?.archiveDir === archiveDir.trim() ? restore : null
+  const displayedUpdate = !checkingUpdate && data.update.targetVersion === targetVersion.trim()
+
   return (
     <div className="space-y-6">
-      <section className="surface-card p-5 space-y-3" aria-label="Site health">
+      <nav aria-label="Operations sections" className="flex flex-wrap gap-3 text-sm">
+        <a className="underline" href="#site-health">
+          Site health
+        </a>
+        <a className="underline" href="#backups">
+          Backups
+        </a>
+        <a className="underline" href="#recovery">
+          Recovery
+        </a>
+        <a className="underline" href="#site-transfer">
+          Import and export
+        </a>
+        <a className="underline" href="#server-update">
+          Server updates
+        </a>
+        <a className="underline" href="#support-bundle">
+          Support diagnostics
+        </a>
+      </nav>
+      <section id="site-health" className="surface-card p-5 space-y-3" aria-label="Site health">
         <h2 className="font-semibold text-base">Site health — in plain terms</h2>
         <ul className="divide-y divide-stone-200 dark:divide-stone-800 text-sm">
           {data.health.map((item) => (
@@ -215,7 +247,7 @@ export default function GuidedOperationsPanel() {
         </ul>
       </section>
 
-      <section className="surface-card p-5 space-y-3" aria-label="Backups">
+      <section id="backups" className="surface-card p-5 space-y-3" aria-label="Backups">
         <h2 className="font-semibold text-base">Backups</h2>
         <p className="text-sm">
           Status: <strong>{data.backup.status.replace('_', ' ')}</strong>
@@ -223,11 +255,17 @@ export default function GuidedOperationsPanel() {
             ? ` · Last successful backup ${new Date(data.backup.lastSuccessfulAt).toLocaleString()}`
             : ' · No successful backup recorded yet'}
           {data.backup.verified !== null
-            ? ` · Verified: ${data.backup.verified ? 'yes' : 'no'}`
+            ? ` · Archive checks: ${data.backup.verified ? 'passed' : 'not verified'}`
             : ''}
         </p>
         <p className="text-sm font-medium" role="status">
-          Destination: {data.backup.destinationLabel}
+          Last recorded archive:{' '}
+          {data.backup.lastSuccessfulAt ? data.backup.destinationLabel : 'none'}
+        </p>
+        <p className="text-sm">
+          {data.backup.lastFailureAt
+            ? `Last recorded failure: ${new Date(data.backup.lastFailureAt).toLocaleString()}`
+            : 'No backup failure recorded.'}
         </p>
         <CoverageTable coverage={data.backup.coverage} />
         <p className="text-xs text-stone-600 dark:text-stone-300">
@@ -358,72 +396,108 @@ export default function GuidedOperationsPanel() {
             keeps serving while it runs. For a maintenance-window backup, or any restore, use the
             server command:{' '}
             <code>
-              npm run backup:operational -- --output &lt;backup-folder&gt;
-              --maintenance-window-confirmed
+              npm run backup:operational -- --output &quot;&lt;backup-folder&gt;&quot;
+              --maintenance-window-confirmed --maintenance-window-confirmed
             </code>
           </p>
         </div>
       </section>
 
-      <section className="surface-card p-5 space-y-3" aria-label="Restore">
-        <h2 className="font-semibold text-base">Restore — test first, always</h2>
+      <section id="recovery" className="surface-card p-5 space-y-3" aria-label="Restore">
+        <h2 className="font-semibold text-base">Recovery on a separate installation</h2>
         <p className="text-sm text-stone-600 dark:text-stone-300">
-          A restore is first proven on a separate copy: the backup is restored into its own test
-          folder and verified (checksums, version, update list) while your live site stays
-          untouched. Only a verified test restore unlocks the live restore instructions.
+          This screen can check a copy of a backup archive. It does not load the database, recover
+          media into a running site, or prove that people can sign in. Restore to an empty, isolated
+          installation on the server before moving any traffic.
         </p>
         <label className="block text-sm">
-          Backup folder to test-restore
+          Backup folder to check
           <input
             className="block w-full border rounded px-2 py-1 mt-1"
             value={archiveDir}
-            onChange={(event) => setArchiveDir(event.target.value)}
+            onChange={(event) => {
+              setArchiveDir(event.target.value)
+              setRestore(null)
+            }}
             placeholder="/srv/renegade-backups/renegade-backup-…"
           />
         </label>
         <ConfirmDestructive
-          triggerLabel="Test-restore this backup into a separate folder"
-          scope="A separate test copy of this backup"
-          consequence="The backup is copied to its own test folder and verified there. Your live site and live data are not changed or overwritten by this step."
-          confirmLabel="Yes, test-restore it"
+          key={archiveDir.trim()}
+          triggerLabel="Check a copy of this archive"
+          scope="Backup archive files only"
+          consequence="Renegade copies and checks the backup files. This uses local disk space and does not start a site or restore any live data."
+          confirmLabel="Check archive copy"
+          disabled={!archiveDir.trim()}
           onConfirm={async () => {
+            const checkedDir = archiveDir.trim()
             const response = await fetch('/api/operations/restore-fixture', {
               method: 'POST',
               credentials: 'same-origin',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ archiveDir }),
+              body: JSON.stringify({ archiveDir: checkedDir }),
             })
             const body = (await response.json()) as RestoreResult & { error?: string }
-            if (!response.ok) throw new Error(body.error ?? 'The test restore failed.')
-            setRestore(body)
+            if (!response.ok)
+              throw new Error(body.error ?? 'The archive copy could not be checked.')
+            setRestore({ ...body, archiveDir: checkedDir })
           }}
         />
-        {restore ? (
+        {displayedRestore ? (
           <div className="text-sm space-y-1" role="status">
             <p>
-              Test restore verified: version {restore.verification.version},{' '}
-              {restore.verification.migrationCount} database updates,{' '}
-              {(restore.verification.totalBytes / 1024).toFixed(1)} KB, checksums match. Live data
-              was not touched.
+              Archive checksums match. Version {displayedRestore.verification.version},{' '}
+              {displayedRestore.verification.migrationCount} database updates recorded. A running
+              site has not been restored.
             </p>
-            {restore.compatibilityError ? (
-              <p className="text-red-700 dark:text-red-300">{restore.compatibilityError}</p>
-            ) : null}
-            {restore.liveRestoreOffered ? (
-              <p>
-                This backup is verified and compatible. Restoring over a live installation runs on
-                the server (isolated stack, never from this web page) with:{' '}
-                <code>{restore.liveRestoreCommand}</code>
+            {displayedRestore.compatibilityError ? (
+              <p className="text-red-700 dark:text-red-300">
+                {displayedRestore.compatibilityError}
               </p>
             ) : null}
           </div>
         ) : null}
+        <p className="text-sm">
+          Restore readiness: not verified by this screen. Use the{' '}
+          <a
+            className="underline"
+            href="https://github.com/mosesjgunner/Renegade-CMS/blob/main/docs/OPERATIONAL_BACKUP.md#isolated-restore-rehearsal"
+          >
+            isolated recovery runbook
+          </a>{' '}
+          to check a restored site, including content and media. Recovery times depend on that
+          rehearsal; no estimate is shown here.
+        </p>
       </section>
 
-      <section className="surface-card p-5 space-y-3" aria-label="Update">
+      <section
+        id="site-transfer"
+        className="surface-card p-5 space-y-3"
+        aria-label="Import and export"
+      >
+        <h2 className="font-semibold text-base">Import and export a site</h2>
+        <p className="text-sm">
+          Use a portable archive to transfer one site, not to recover the whole installation. Run a
+          dry run against the intended target first. Review collisions, the records they block and
+          the planned changes before applying. Portable import has no one-click undo.
+        </p>
+        <div className="flex flex-wrap gap-3 text-sm">
+          <a
+            className="underline"
+            href="https://github.com/mosesjgunner/Renegade-CMS/blob/main/docs/IMPORT_EXPORT.md"
+          >
+            Portable archive commands and collision rules
+          </a>
+          <Link className="underline" href="/admin/migration">
+            Review a WordPress migration
+          </Link>
+        </div>
+      </section>
+
+      <section id="server-update" className="surface-card p-5 space-y-3" aria-label="Update">
         <h2 className="font-semibold text-base">Update</h2>
         <p className="text-sm">
-          Current version: <strong>{data.update.currentVersion}</strong>
+          Installed version: <strong>{data.update.currentVersion}</strong>
           {data.update.targetVersion ? (
             <>
               {' '}
@@ -437,46 +511,79 @@ export default function GuidedOperationsPanel() {
             <input
               className="border rounded px-2 py-1"
               value={targetVersion}
-              onChange={(event) => setTargetVersion(event.target.value)}
+              onChange={(event) => {
+                setTargetVersion(event.target.value)
+                setUpdateMessage(null)
+              }}
+              disabled={checkingUpdate}
               placeholder="e.g. 1.1.0"
             />
             <button
               type="button"
               className="border rounded px-3 py-1"
-              onClick={() => void load(targetVersion || undefined)}
+              disabled={!targetVersion.trim() || checkingUpdate}
+              onClick={() => {
+                setCheckingUpdate(true)
+                setUpdateMessage(null)
+                void load(targetVersion)
+                  .catch(() => {
+                    setUpdateMessage('Could not check update readiness. No update was started.')
+                  })
+                  .finally(() => setCheckingUpdate(false))
+              }}
             >
-              Check readiness
+              {checkingUpdate ? 'Checking…' : 'Check readiness'}
             </button>
           </span>
         </label>
-        <ul className="text-sm space-y-2">
-          {data.update.checks.map((check) => (
-            <li key={check.id}>
-              <span aria-hidden="true">{check.status === 'pass' ? '✓' : '✗'}</span>{' '}
-              <strong>{check.label}</strong> — {check.detail}
-              {check.status === 'fail' ? (
-                <span className="block text-xs text-stone-500">Fix: {check.fix}</span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        {updateMessage && (
+          <p className="text-sm" role="alert">
+            {updateMessage}
+          </p>
+        )}
+        {displayedUpdate && !updateMessage && (
+          <ul className="text-sm space-y-2">
+            {data.update.checks.map((check) => (
+              <li key={check.id}>
+                <span aria-hidden="true">{check.status === 'pass' ? '✓' : '✗'}</span>{' '}
+                <strong>{check.label}</strong> — {check.detail}
+                {check.status === 'fail' ? (
+                  <span className="block text-xs text-stone-500">Fix: {check.fix}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="text-xs text-stone-600 dark:text-stone-300">
           {data.update.downtimeStatement}
         </p>
-        {data.update.ready && data.update.operatorCommand ? (
+        {displayedUpdate && !updateMessage && data.update.ready && data.update.operatorCommand ? (
           <p className="text-sm" role="status">
-            Verified ready. Updates run on the server — this web app never touches the Docker socket
-            — with this one command: <code>{data.update.operatorCommand}</code>
+            Dashboard checks passed. On the server, use this preflight to check the selected backup
+            and Compose configuration without stopping writers or applying migrations:{' '}
+            <code>{data.update.operatorCommand}</code>
           </p>
         ) : (
           <p className="text-sm" role="status">
-            Not ready yet — fix the checks above. There is deliberately no “Update now” button:
-            running an update from the web app would not be safe in this setup.
+            {checkingUpdate
+              ? 'Checking dashboard prerequisites.'
+              : 'Check the current target and fix any missing prerequisites.'}{' '}
+            This screen cannot run an upgrade or monitor a server command.
           </p>
         )}
+        <a
+          className="text-sm underline"
+          href="https://github.com/mosesjgunner/Renegade-CMS/blob/main/docs/OPERATIONAL_BACKUP.md#lifecycle-commands"
+        >
+          Server update and recovery commands
+        </a>
       </section>
 
-      <section className="surface-card p-5 space-y-3" aria-label="Support bundle">
+      <section
+        id="support-bundle"
+        className="surface-card p-5 space-y-3"
+        aria-label="Support bundle"
+      >
         <h2 className="font-semibold text-base">Support bundle</h2>
         <p className="text-sm text-stone-600 dark:text-stone-300">
           A small file with your site&apos;s health summary, for sharing when you ask for help. It
@@ -494,8 +601,10 @@ export default function GuidedOperationsPanel() {
                 const response = await fetch('/api/operations/support-bundle?preview=1', {
                   credentials: 'same-origin',
                 })
+                if (!response.ok) throw new Error('Unable to load support diagnostics.')
                 setBundlePreview(JSON.stringify(await response.json(), null, 2))
-              })()
+                setCopyMessage(null)
+              })().catch(() => setCopyMessage('Unable to load support diagnostics.'))
             }}
           >
             Preview exactly what is included
@@ -505,10 +614,33 @@ export default function GuidedOperationsPanel() {
           </Link>
         </span>
         {bundlePreview ? (
-          <pre className="text-[11px] overflow-auto max-h-80 border rounded p-2">
-            {bundlePreview}
-          </pre>
+          <>
+            <pre className="text-[11px] overflow-auto max-h-80 border rounded p-2">
+              {bundlePreview}
+            </pre>
+            <button
+              type="button"
+              className="border rounded px-3 py-1 text-sm"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(bundlePreview)
+                  setCopyMessage('Sanitized diagnostics copied.')
+                } catch {
+                  setCopyMessage(
+                    'Could not copy automatically. Select the preview or download the file.',
+                  )
+                }
+              }}
+            >
+              Copy sanitized diagnostics
+            </button>
+          </>
         ) : null}
+        {copyMessage && (
+          <p className="text-sm" role="status">
+            {copyMessage}
+          </p>
+        )}
       </section>
     </div>
   )

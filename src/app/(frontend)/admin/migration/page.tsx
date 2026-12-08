@@ -19,14 +19,16 @@ export default async function AdminMigrationPage({
 
   const { runId } = (await searchParams) ?? {}
   let initialReport = undefined
+  let initialSiteName: string | undefined
   if (runId) {
     const store = new PayloadLegacyMigrationStore(payload)
     initialReport = (await store.getMigrationRun(runId)) ?? undefined
     if (initialReport && !(await canMigrateLegacySite(payload, auth.user, initialReport.siteId)))
       notFound()
+    if (initialReport) initialSiteName = (await store.findSite(initialReport.siteId))?.name
   }
 
-  return <LegacyMigrationReview initialReport={initialReport} />
+  return <LegacyMigrationReview initialReport={initialReport} initialSiteName={initialSiteName} />
 }
 import type { Metadata } from 'next'
 

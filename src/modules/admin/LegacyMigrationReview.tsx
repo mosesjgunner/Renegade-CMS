@@ -1,12 +1,15 @@
 'use client'
 
 import { useState } from 'react'
+import { ConfirmDestructive } from './forms'
 import type { MigrationReport } from '../portability/legacy-migration/types'
 
 export default function LegacyMigrationReview({
   initialReport,
+  initialSiteName,
 }: {
   initialReport?: MigrationReport
+  initialSiteName?: string
 }) {
   const [report, setReport] = useState<MigrationReport | null>(initialReport ?? null)
   const [loading, setLoading] = useState(false)
@@ -88,16 +91,23 @@ export default function LegacyMigrationReview({
         }),
       })
       const data = await res.json()
+      if (data.stage === 'failed' && data.runId) {
+        setReport(data)
+        setActionMessage(
+          'Import did not complete. Review the report and rollback scope before retrying.',
+        )
+        return
+      }
       if (res.ok) {
         setReport(data)
         setActionMessage(
           `Migration executed into site ${data.siteId}. Stage: ${data.stage}. Deliberate activation required.`,
         )
       } else {
-        setActionMessage(`Execution error: ${data.error || 'Failed'}`)
+        throw new Error(
+          data.error || 'The import did not return a result. Check the server before retrying.',
+        )
       }
-    } catch (err) {
-      setActionMessage(`Network error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setLoading(false)
     }
@@ -125,12 +135,6 @@ export default function LegacyMigrationReview({
 
   const handleActivate = async () => {
     if (!report?.runId) return
-    if (
-      !confirm(
-        'Activate migration? This will publish draft layouts and enable public redirects for this site.',
-      )
-    )
-      return
     setLoading(true)
     setActionMessage(null)
     try {
@@ -141,13 +145,11 @@ export default function LegacyMigrationReview({
       if (res.ok) {
         setReport(data)
         setActionMessage(
-          `Site migration ${report.runId} successfully activated! Public routes and redirects are now live.`,
+          `Site migration ${report.runId} successfully activated! Imported layouts were published. Check public routing on the destination before directing traffic.`,
         )
       } else {
-        setActionMessage(`Activation error: ${data.error || 'Failed'}`)
+        throw new Error(data.error || 'Activate failed. Reload the report before retrying.')
       }
-    } catch (err) {
-      setActionMessage(`Network error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setLoading(false)
     }
@@ -155,12 +157,6 @@ export default function LegacyMigrationReview({
 
   const handleRollback = async () => {
     if (!report?.runId) return
-    if (
-      !confirm(
-        'Rollback migration? This will cleanly delete all content, layouts, redirects, and media created by this run.',
-      )
-    )
-      return
     setLoading(true)
     setActionMessage(null)
     try {
@@ -171,15 +167,29 @@ export default function LegacyMigrationReview({
       if (res.ok) {
         setReport(data)
         setActionMessage(
-          `Migration ${report.runId} rolled back cleanly. Created site and records removed.`,
+          `Migration ${report.runId} rolled back. ${report.createdEntityIds.siteId ? 'The site created by this run was removed.' : 'The existing site was not removed.'}`,
         )
       } else {
-        setActionMessage(`Rollback error: ${data.error || 'Failed'}`)
+        throw new Error(data.error || 'Rollback failed. Reload the report before retrying.')
       }
-    } catch (err) {
-      setActionMessage(`Network error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const reportCounts = report?.reconciliation.created
+  const targetSiteName =
+    (report?.siteId === initialReport?.siteId ? initialSiteName : undefined) ??
+    report?.targetSiteName ??
+    report?.options.newSiteName
+  const scope = targetSiteName
+    ? `${targetSiteName} (site ${report?.siteId})`
+    : `Site ${report?.siteId ?? 'not yet created'}`
+  const importReady = report?.stage === 'dry-run' && report.errors.length === 0
+  const invalidatePreflight = () => {
+    if (report?.stage === 'dry-run') {
+      setReport(null)
+      setActionMessage('The source changed. Run a new dry run before importing.')
     }
   }
 
@@ -258,24 +268,17 @@ export default function LegacyMigrationReview({
                   Verify Reconciliation
                 </button>
               )}
-              {(report.stage === 'imported' || report.stage === 'verified') && (
-                <button
-                  data-testid="activate-migration-btn"
-                  onClick={handleActivate}
+              {report.stage === 'verified' && reportCounts ? (
+                <ConfirmDestructive
+                  key={`activate:${report.runId}`}
+                  triggerLabel="Activate migration"
+                  scope={scope}
+                  consequence={`This publishes ${reportCounts.layouts} imported layout(s). The ${reportCounts.redirects} public redirect(s) created by this run were already enabled at import and can apply if the destination is routed. Check the destination before directing traffic.`}
+                  confirmLabel="Activate and make public"
                   disabled={loading}
-                  style={{
-                    background: '#16a34a',
-                    color: '#fff',
-                    border: 'none',
-                    padding: '8px 16px',
-                    borderRadius: '6px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Activate Site &amp; Go Live / Activate Migration
-                </button>
-              )}
+                  onConfirm={handleActivate}
+                />
+              ) : null}
               {report.stage === 'activated' && (
                 <span
                   style={{
@@ -287,27 +290,20 @@ export default function LegacyMigrationReview({
                     fontSize: '13px',
                   }}
                 >
-                  Activated &amp; Live
+                  Migration activated
                 </span>
               )}
-              {report.stage !== 'rolled-back' && (
-                <button
-                  data-testid="rollback-migration-btn"
-                  onClick={handleRollback}
+              {report.stage !== 'dry-run' && report.stage !== 'rolled-back' && reportCounts ? (
+                <ConfirmDestructive
+                  key={`rollback:${report.runId}`}
+                  triggerLabel="Review migration rollback"
+                  scope={scope}
+                  consequence={`Removes this run’s ${reportCounts.content} content item(s), ${reportCounts.media} media item(s), ${reportCounts.layouts} layout(s), ${reportCounts.redirects} redirect(s) and related records. ${report.createdEntityIds.siteId ? 'The site created by this run is also removed.' : 'The existing destination site itself is not deleted.'} Removal can fail if the records are still in use. There is no automatic undo.`}
+                  confirmLabel="Remove this migration’s records"
                   disabled={loading}
-                  style={{
-                    background: '#ef4444',
-                    color: '#fff',
-                    border: 'none',
-                    padding: '8px 16px',
-                    borderRadius: '6px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Rollback / Delete Site
-                </button>
-              )}
+                  onConfirm={handleRollback}
+                />
+              ) : null}
             </div>
           )}
         </div>
@@ -332,7 +328,7 @@ export default function LegacyMigrationReview({
       )}
 
       {/* When no migration report is loaded, show WXR import controls */}
-      {!report && (
+      {(!report || report.stage === 'dry-run') && (
         <div
           style={{
             background: '#f8fafc',
@@ -362,6 +358,7 @@ export default function LegacyMigrationReview({
             <input
               type="file"
               accept=".xml,text/xml,application/xml"
+              disabled={loading}
               onChange={async (event) => {
                 const file = event.target.files?.[0]
                 if (!file) return
@@ -369,7 +366,13 @@ export default function LegacyMigrationReview({
                   setActionMessage('WXR file exceeds the 10 MB limit.')
                   return
                 }
-                setWxrInput(await file.text())
+                invalidatePreflight()
+                setLoading(true)
+                try {
+                  setWxrInput(await file.text())
+                } finally {
+                  setLoading(false)
+                }
               }}
             />
           </label>
@@ -378,28 +381,35 @@ export default function LegacyMigrationReview({
             <input
               type="file"
               multiple
+              disabled={loading}
               onChange={async (event) => {
                 const files = Array.from(event.target.files ?? [])
                 if (files.reduce((total, file) => total + file.size, 0) > 25 * 1024 * 1024) {
                   setActionMessage('Select at most 25 MB of local media per import.')
                   return
                 }
-                const entries = await Promise.all(
-                  files.map(
-                    async (file) =>
-                      [
-                        file.name,
-                        {
-                          fileName: file.name,
-                          buffer: {
-                            type: 'Buffer' as const,
-                            data: Array.from(new Uint8Array(await file.arrayBuffer())),
+                invalidatePreflight()
+                setLoading(true)
+                try {
+                  const entries = await Promise.all(
+                    files.map(
+                      async (file) =>
+                        [
+                          file.name,
+                          {
+                            fileName: file.name,
+                            buffer: {
+                              type: 'Buffer' as const,
+                              data: Array.from(new Uint8Array(await file.arrayBuffer())),
+                            },
                           },
-                        },
-                      ] as const,
-                  ),
-                )
-                setMediaFiles(Object.fromEntries(entries))
+                        ] as const,
+                    ),
+                  )
+                  setMediaFiles(Object.fromEntries(entries))
+                } finally {
+                  setLoading(false)
+                }
               }}
             />
           </label>
@@ -407,7 +417,12 @@ export default function LegacyMigrationReview({
             data-testid="wxr-input-textarea"
             placeholder="Paste WordPress WXR XML export content here..."
             value={wxrInput}
-            onChange={(e) => setWxrInput(e.target.value)}
+            aria-label="WordPress XML content"
+            disabled={loading}
+            onChange={(e) => {
+              invalidatePreflight()
+              setWxrInput(e.target.value)
+            }}
             style={{
               width: '100%',
               height: '160px',
@@ -451,22 +466,49 @@ export default function LegacyMigrationReview({
             >
               2. Dry-Run Preflight
             </button>
-            <button
-              onClick={() => handleExecute(wxrInput)}
-              disabled={loading || !wxrInput.trim()}
-              style={{
-                padding: '8px 16px',
-                background: '#16a34a',
-                color: '#ffffff',
-                borderRadius: '6px',
-                border: 'none',
-                cursor: loading || !wxrInput.trim() ? 'not-allowed' : 'pointer',
-                fontWeight: 600,
-              }}
-            >
-              3. Execute Import (Isolated Site)
-            </button>
+            {importReady && reportCounts ? (
+              <ConfirmDestructive
+                key={report.runId}
+                triggerLabel="Review import into an isolated site"
+                scope="A new isolated Renegade site"
+                consequence={`The dry run plans ${reportCounts.content} content item(s), ${reportCounts.layouts} layout(s), and ${reportCounts.redirects} redirect(s). It did not write data or verify media recovery. Import writes content and enables redirects on the destination; keep traffic away while reviewing. Imported layouts still need separate activation.`}
+                confirmLabel="Import into a new site"
+                disabled={loading}
+                onConfirm={() => handleExecute(wxrInput)}
+              />
+            ) : null}
           </div>
+          {report?.stage === 'dry-run' ? (
+            <div className="mt-3 space-y-2 text-sm" aria-label="Import preflight findings">
+              <p>
+                Dry run only. No site or content was written. The import checks the current
+                destination again.
+              </p>
+              {report.proposedSiteSlug && (
+                <p>
+                  Proposed site slug: <code>{report.proposedSiteSlug}</code>
+                </p>
+              )}
+              {report.warnings.length > 0 && (
+                <ul>
+                  {report.warnings.map((item, i) => (
+                    <li key={i}>
+                      {item.code}: {item.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {report.errors.length > 0 && (
+                <ul aria-label="Blocking problems">
+                  {report.errors.map((item, i) => (
+                    <li key={i}>
+                      {item.code}: {item.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
         </div>
       )}
 

@@ -8,7 +8,6 @@ import {
   KEY_CUSTODY_EXPLANATION,
   OFF_HOST_EXPLANATION,
   describeSupportBundlePreview,
-  effectiveBackupDestination,
   evaluateUpdatePreflight,
   freeDiskBytes,
   loadBackupDestinationConfig,
@@ -44,12 +43,13 @@ export async function GET(request: Request) {
     await backupStatusFromMedia(appConfig.storage.mediaDir),
   )
   const destinationConfig = await loadBackupDestinationConfig(appConfig.storage.mediaDir)
-  const destination = effectiveBackupDestination(destinationConfig, backupStatus)
+  const destination = backupStatus.destination
   const update = evaluateUpdatePreflight({
     currentVersion: appConfig.version,
     targetVersion: url.searchParams.get('targetVersion'),
     targetImageTag: url.searchParams.get('targetImageTag'),
     backup: backupStatus,
+    databaseHealthy: diagnostics.database.status === 'healthy',
     freeDiskBytes: await freeDiskBytes(appConfig.storage.mediaDir),
   })
 
@@ -63,7 +63,10 @@ export async function GET(request: Request) {
       verified: backupStatus.verified,
       coverage: backupStatus.coverage ?? diagnostics.backup.coverage ?? null,
       destination,
-      destinationLabel: backupDestinationLabel(destination),
+      destinationLabel:
+        destination.kind === 'operator-configured-remote'
+          ? 'Off-host destination recorded; copy not verified'
+          : backupDestinationLabel(destination),
       destinationConfig,
       keyCustodyExplanation: KEY_CUSTODY_EXPLANATION,
       offHostExplanation: OFF_HOST_EXPLANATION,

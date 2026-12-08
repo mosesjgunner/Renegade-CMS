@@ -1,0 +1,75 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const cli = vi.hoisted(() => ({
+  runDocker: vi.fn(),
+  captureDocker: vi.fn(),
+  verifyReadiness: vi.fn(),
+}))
+
+vi.mock('../../src/scripts/operational-compose', () => ({
+  ...cli,
+  assertOptionalWritersPaused: vi.fn(),
+  has: (name: string) => name === '--maintenance-window-confirmed',
+  value: (name: string, fallback?: string) =>
+    (
+      ({
+        '--target-image-tag': '1.1.0',
+        '--target-version': '1.1.0',
+        '--backup': '/fixtures/pre-upgrade',
+      }) as Record<string, string>
+    )[name] ?? fallback,
+  imageSourceSha: async () => 'a'.repeat(40),
+  migrationState: async () => [],
+}))
+vi.mock('../../src/modules/operations/backup', () => ({
+  verifyOperationalBackupWithFormatReaders: vi.fn(),
+}))
+
+describe('UX-13 upgrade recovery CLI (simulated Compose)', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    cli.runDocker.mockReset().mockResolvedValue(undefined)
+    cli.captureDocker.mockReset().mockResolvedValue('renegade:1.0.0')
+    cli.verifyReadiness.mockReset().mockRejectedValue(new Error('Readiness failed'))
+  })
+
+  it('stops web and worker again after failed readiness and points to isolated recovery', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      await expect(import('../../src/scripts/operational-upgrade')).rejects.toThrow(
+        'Readiness failed',
+      )
+      expect(cli.runDocker.mock.calls.map(([, args]) => args[0])).toEqual([
+        'config',
+        'pull',
+        'stop',
+        'run',
+        'up',
+        'stop',
+      ])
+      expect(cli.runDocker.mock.lastCall?.[1]).toEqual(['stop', 'renegade-web', 'renegade-worker'])
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('Web and worker are stopped.'))
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('isolated target'))
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('does not claim maintenance was restored when the second stop fails', async () => {
+    let stops = 0
+    cli.runDocker.mockImplementation(async (_target, args: string[]) => {
+      if (args[0] === 'stop' && ++stops === 2) throw new Error('Docker unavailable')
+    })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      await expect(import('../../src/scripts/operational-upgrade')).rejects.toThrow(
+        'Readiness failed',
+      )
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('Could not confirm web and worker stopped'),
+      )
+    } finally {
+      error.mockRestore()
+    }
+  })
+})

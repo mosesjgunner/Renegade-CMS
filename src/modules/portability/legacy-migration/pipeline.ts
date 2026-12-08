@@ -254,6 +254,24 @@ const unsupportedFullyQuarantined = (
 }
 
 /** Stage 4: Dry-Run / Preflight simulation */
+async function availableMigrationSlug(
+  store: LegacyMigrationStore,
+  title: string,
+  explicitSlug?: string,
+) {
+  const baseSlug =
+    explicitSlug ||
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '') ||
+    'migrated-site'
+  let slug = baseSlug
+  let counter = 1
+  while (await store.findSite(slug)) slug = `${baseSlug}-${counter++}`
+  return { baseSlug, slug }
+}
+
 export async function dryRunPreflight(
   pkg: LegacySitePackage,
   store: LegacyMigrationStore,
@@ -267,6 +285,7 @@ export async function dryRunPreflight(
 
   // Check target site
   let targetSiteId = options.targetSiteId ?? ''
+  let proposedSiteSlug: string | undefined
   if (options.targetSiteMode === 'existing-site') {
     if (!options.targetSiteId) {
       errors.push({
@@ -284,12 +303,12 @@ export async function dryRunPreflight(
     }
   } else {
     targetSiteId = `dry-run-site-${randomUUID().slice(0, 8)}`
-    const slug = options.newSiteSlug || 'migrated-site'
-    const existing = await store.findSite(slug)
-    if (existing) {
+    const planned = await availableMigrationSlug(store, normalized.site.title, options.newSiteSlug)
+    proposedSiteSlug = planned.slug
+    if (planned.slug !== planned.baseSlug) {
       warnings.push({
         code: 'SLUG_COLLISION_WARNING',
-        message: `Site slug '${slug}' already exists; preflight indicates a unique suffix will be appended.`,
+        message: `Site slug '${planned.baseSlug}' is in use. Proposed action: create a separate site as '${planned.slug}'. The import checks availability again before writing.`,
       })
     }
   }
@@ -334,6 +353,7 @@ export async function dryRunPreflight(
     runId,
     stage: 'dry-run',
     siteId: targetSiteId,
+    proposedSiteSlug,
     targetSiteMode: options.targetSiteMode ?? 'new-isolated-site',
     options,
     sourceSummary: {
@@ -456,18 +476,7 @@ export async function executeLegacyMigration(
     siteId = existingReport.siteId
   } else {
     // Create new isolated site
-    const baseSlug =
-      options.newSiteSlug ||
-      normalized.site.title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '') ||
-      'migrated-site'
-    let slug = baseSlug
-    let counter = 1
-    while (await store.findSite(slug)) {
-      slug = `${baseSlug}-${counter++}`
-    }
+    const { slug } = await availableMigrationSlug(store, normalized.site.title, options.newSiteSlug)
     const createdSite = await store.createSite({
       name: options.newSiteName || normalized.site.title,
       slug,
@@ -989,6 +998,10 @@ export async function executeLegacyMigration(
     runId: actualRunId,
     stage: errors.length > 0 ? 'failed' : 'imported',
     siteId,
+    targetSiteName:
+      options.targetSiteMode !== 'existing-site'
+        ? options.newSiteName || normalized.site.title
+        : undefined,
     targetSiteMode: options.targetSiteMode ?? 'new-isolated-site',
     options,
     sourceSummary: {
