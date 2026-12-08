@@ -7,6 +7,9 @@ import { configuredPaymentProvider } from '@/modules/commerce/payment-provider'
 
 import { resolveOperatorGrantContext } from '@/modules/operations/operator-grants'
 
+const relationId = (value: any) =>
+  typeof value === 'object' && value !== null ? String(value.id ?? '') : String(value ?? '')
+
 export async function GET(request: Request) {
   const payload = await getPayload({ config })
   const db: any = payload
@@ -111,10 +114,12 @@ export async function GET(request: Request) {
   const health = await Promise.all(
     providerKeys.map(async (key) => {
       try {
-        return { providerKey: key, ...(await configuredPaymentProvider(key).readiness()) }
+        const provider = configuredPaymentProvider(key)
+        return { providerKey: key, mode: provider.metadata.mode, ...(await provider.readiness()) }
       } catch (error) {
         return {
           providerKey: key,
+          mode: undefined,
           ready: false,
           health: 'unavailable',
           reason: error instanceof Error ? error.message : 'unavailable',
@@ -122,6 +127,31 @@ export async function GET(request: Request) {
       }
     }),
   )
+  const siteIds = [
+    ...new Set(
+      [
+        ...orders.docs.slice(0, 50).map((row: any) => relationId(row.site)),
+        ...refunds.docs.map((row: any) => relationId(row.site)),
+      ].filter(Boolean),
+    ),
+  ]
+  const siteRows = siteIds.length
+    ? await db.find({
+        collection: 'sites',
+        where: { id: { in: siteIds } },
+        pagination: false,
+        depth: 0,
+        overrideAccess: true,
+      })
+    : { docs: [] }
+  const siteNameById = new Map<string, string>(
+    siteRows.docs.map((site: any) => [String(site.id), String(site.name)]),
+  )
+  const orderById = new Map<string, any>(orders.docs.map((order: any) => [String(order.id), order]))
+  const attemptById = new Map<string, any>(
+    attempts.docs.map((attempt: any) => [String(attempt.id), attempt]),
+  )
+  const actorId = String(auth.user?.id ?? '')
   return NextResponse.json(
     {
       summary: financeDashboardSummary(
@@ -142,6 +172,7 @@ export async function GET(request: Request) {
       orders: (orders.docs as any[]).slice(0, 50).map((row) => ({
         id: row.id,
         orderNumber: row.orderNumber,
+        siteName: siteNameById.get(relationId(row.site)) ?? null,
         state: row.state,
         amountMinor: row.amountMinor,
         currency: row.currency,
@@ -162,13 +193,28 @@ export async function GET(request: Request) {
           createdAt: row.createdAt,
           safeActions: row.state === 'unknown' ? ['reconcile'] : [],
         })),
-      refunds: (refunds.docs as any[]).map((row) => ({
-        id: row.id,
-        state: row.state,
-        amountMinor: row.amountMinor,
-        currency: row.currency,
-        createdAt: row.createdAt,
-      })),
+      refunds: (refunds.docs as any[]).map((row) => {
+        const orderId = relationId(row.order)
+        const order = orderById.get(orderId)
+        const attempt = attemptById.get(relationId(row.paymentAttempt))
+        const provider = health.find((value) => value.providerKey === attempt?.providerKey)
+        return {
+          id: row.id,
+          orderId,
+          orderNumber: order?.orderNumber ?? null,
+          siteName: siteNameById.get(relationId(row.site)) ?? null,
+          state: row.state,
+          amountMinor: row.amountMinor,
+          currency: row.currency,
+          createdAt: row.createdAt,
+          kind: row.kind,
+          canApprove: row.state === 'awaiting-approval' && String(row.requestedBy) !== actorId,
+          needsLocalReconciliation:
+            row.state === 'succeeded' && row.providerEvidence?.localReconciliationRequired === true,
+          providerKey: attempt?.providerKey ?? null,
+          providerMode: provider?.mode ?? null,
+        }
+      }),
       disputes: (disputes.docs as any[]).map((row) => ({
         id: row.id,
         state: row.state,

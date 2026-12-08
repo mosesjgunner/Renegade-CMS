@@ -147,11 +147,23 @@ export function CheckoutStatus({
   if (error) return <p role="alert">{error}</p>
   if (!status) return <p role="status">Checking secure payment status…</p>
   const paid = Boolean(status.order?.receiptNumber)
+  const paymentState = status.payment?.state ?? status.checkout.state
+  const heading = paid
+    ? status.order?.state === 'refunded'
+      ? 'Order refunded'
+      : 'Payment confirmed'
+    : paymentState === 'failed'
+      ? 'Payment failed'
+      : paymentState === 'cancelled' || paymentState === 'canceled'
+        ? 'Payment cancelled'
+        : paymentState === 'unknown'
+          ? 'Payment not yet confirmed'
+          : cancelled
+            ? 'Checkout return received'
+            : 'Payment pending'
   return (
     <section aria-live="polite">
-      <h1>
-        {paid ? 'Payment confirmed' : cancelled ? 'Checkout return received' : 'Payment pending'}
-      </h1>
+      <h1>{heading}</h1>
       {paid ? (
         <>
           <p>
@@ -311,8 +323,11 @@ export function CheckoutStatus({
             .
           </p>
           <p>
-            If you have completed payment, this page updates automatically once your payment is
-            confirmed.
+            {paymentState === 'failed' ||
+            paymentState === 'cancelled' ||
+            paymentState === 'canceled'
+              ? 'Review your payment provider’s message and check for an existing charge before trying again.'
+              : 'If you already paid, do not pay again while the outcome is unconfirmed. This page checks for updates automatically.'}
           </p>
         </>
       )}
