@@ -430,7 +430,11 @@ export function EditProjectPanel({ showId }: { showId: string }) {
 
   return (
     <section className="surface-card p-5 space-y-3" aria-label="EDL editor">
-      <h2 className="text-lg font-bold">Editor — EDL timeline</h2>
+      <h2 className="text-lg font-bold">Episode edit plan (EDL)</h2>
+      <p className="text-sm">
+        Arrange and trim clips here. The server renders previews and the master file from this plan;
+        your source recordings are unchanged.
+      </p>
       <p className="text-sm text-muted">
         Non-destructive edits only: every action rewrites the EDL, never the audio. Lanes draw from
         server peaks; playback here is a scrub model (J/L/K) — audible preview is UNVERIFIED

@@ -30,11 +30,17 @@ export default async function MediaEditPage() {
       <Link href="/studio">Creator Studio</Link>
       <h1 className="text-3xl font-bold">Media editor</h1>
       {allowed ? (
-        <MediaEditWorkspace
-          canRecord={Boolean(canRecord)}
-          siteId={actor.siteId}
-          scope={`${actor.siteId}:${actor.memberId}`}
-        />
+        <>
+          <p>
+            Arrange clips, choose a thumbnail, and export an MP4. You’re editing a plan: the server
+            renders the finished file without changing your original media.
+          </p>
+          <MediaEditWorkspace
+            canRecord={Boolean(canRecord)}
+            siteId={actor.siteId}
+            scope={`${actor.siteId}:${actor.memberId}`}
+          />
+        </>
       ) : (
         <p>Sign in with an account that has Creator Studio media editing access on this site.</p>
       )}

@@ -47,7 +47,15 @@ type VariantsInspection = {
   }
 }
 
-export function MediaLibraryClient({ siteId }: { siteId: string }) {
+export function MediaLibraryClient({
+  siteId,
+  siteName,
+  maxUploadBytes,
+}: {
+  siteId: string
+  siteName?: string
+  maxUploadBytes?: number
+}) {
   const [selected, setSelected] = useState<PickableMedia>()
   const [editingAsset, setEditingAsset] = useState<ImageEditorAsset | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -175,7 +183,13 @@ export function MediaLibraryClient({ siteId }: { siteId: string }) {
   }
 
   const tombstone = async () => {
-    if (!selected) return
+    if (
+      !selected ||
+      !window.confirm(
+        `Withdraw ${selected.title} from public delivery? Existing links may stop displaying this file.`,
+      )
+    )
+      return
     const response = await fetch(
       `/api/media/${selected.id}?siteId=${encodeURIComponent(siteId)}&mode=tombstone&tombstoneLabel=${encodeURIComponent('[Withdrawn by editor]')}`,
       { method: 'DELETE' },
@@ -322,6 +336,8 @@ export function MediaLibraryClient({ siteId }: { siteId: string }) {
       </p>
       <MediaUploader
         siteId={siteId}
+        maxUploadBytes={maxUploadBytes}
+        siteName={siteName}
         onComplete={() => {
           setMessage('Upload complete.')
           refresh()
@@ -500,6 +516,10 @@ export function MediaLibraryClient({ siteId }: { siteId: string }) {
               }}
             >
               <h3 style={{ marginTop: 0 }}>Generated Variants & Optimization</h3>
+              <p>
+                Variants are copies made from your original for different sizes and formats.
+                Generating them does not replace the original.
+              </p>
 
               <div
                 style={{
@@ -747,9 +767,13 @@ export function MediaLibraryClient({ siteId }: { siteId: string }) {
                         </span>
                       </td>
                       <td style={{ padding: '0.4rem' }}>
-                        <a href={variant.url} target="_blank" rel="noopener noreferrer">
-                          View
-                        </a>
+                        {variant.processingState === 'ready' ? (
+                          <a href={variant.url} target="_blank" rel="noopener noreferrer">
+                            View {variant.label || variant.format}
+                          </a>
+                        ) : (
+                          'Not available yet'
+                        )}
                       </td>
                     </tr>
                   ))}
