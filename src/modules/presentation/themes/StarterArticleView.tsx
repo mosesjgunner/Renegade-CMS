@@ -36,7 +36,7 @@ export function StarterArticleView({ article }: { article: EditorialPresentation
           </p>
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-stone-100 dark:border-stone-800/80 text-xs text-stone-500 dark:text-stone-400">
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-stone-100 dark:border-stone-800/80 text-xs text-stone-600 dark:text-stone-400">
           <div className="flex flex-wrap items-center gap-3">
             {article.authors.length ? (
               <div className="flex items-center gap-2">

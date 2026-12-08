@@ -55,7 +55,7 @@ export function StarterShell({
       {/* Global Footer */}
       <footer className="border-t border-stone-200 dark:border-stone-800 bg-stone-100/50 dark:bg-stone-950/50 py-12 mt-20 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex flex-col items-center md:items-start gap-1">
+          <div className="flex min-w-0 flex-col items-center md:items-start gap-1 [overflow-wrap:anywhere]">
             <p className="text-sm font-semibold tracking-tight text-stone-900 dark:text-stone-100">
               {siteName}
             </p>
@@ -69,7 +69,7 @@ export function StarterShell({
               </p>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-6 text-xs font-medium text-stone-600 dark:text-stone-400">
+          <div className="flex min-w-0 flex-wrap items-center justify-center gap-6 text-xs [overflow-wrap:anywhere] font-medium text-stone-600 dark:text-stone-400">
             <Link href="/" className="hover:text-red-600 transition-colors">
               Home
             </Link>

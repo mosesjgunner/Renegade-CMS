@@ -363,7 +363,7 @@ export function CommentSection({
         <p className="rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700 dark:border-stone-800 dark:bg-stone-900/50 dark:text-stone-300">
           <Link
             href="/member-auth"
-            className="font-semibold text-red-600 hover:underline dark:text-red-400"
+            className="font-semibold text-red-700 hover:underline dark:text-red-400"
           >
             Sign in
           </Link>{' '}
@@ -394,14 +394,16 @@ export function CommentSection({
           </div>
         </form>
       ) : (
-        <p className="text-sm text-stone-500">Checking sign-in status...</p>
+        <p className="text-sm text-stone-600 dark:text-stone-400">Checking sign-in status...</p>
       )}
 
       {/* Comments listing */}
       {loading ? (
-        <div className="text-center py-8 text-stone-500 text-sm">Loading discussion...</div>
+        <div className="text-center py-8 text-stone-600 dark:text-stone-400 text-sm">
+          Loading discussion...
+        </div>
       ) : comments.length === 0 ? (
-        <div className="text-center py-8 text-stone-500 dark:text-stone-400 text-sm italic">
+        <div className="text-center py-8 text-stone-600 dark:text-stone-400 text-sm italic">
           No comments yet. Be the first to start the conversation!
         </div>
       ) : (

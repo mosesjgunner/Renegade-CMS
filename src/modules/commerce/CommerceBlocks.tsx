@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { parseMoneyToMinor } from './catalog'
+import { parseMoneyToMinor } from './money'
 
 /**
  * RC3-20 SHOP-UX Pass 07 — commerce blocks for the page builder.

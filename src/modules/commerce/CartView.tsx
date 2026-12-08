@@ -7,7 +7,7 @@ import type { VersionedCart } from './cart'
 import type { PricingSnapshot } from './pricing'
 import type { CheckoutProposal } from './proposal'
 import type { RawAddressInput } from './shipping'
-import { formatMinorMoney } from './catalog'
+import { formatMinorMoney } from './money'
 
 /** Recognizable country names for the address selects (Pass 04: buyers
  * should never have to know ISO codes). */
@@ -67,6 +67,9 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
   const [cart, setCart] = useState<VersionedCart | null>(null)
   const [pricing, setPricing] = useState<PricingSnapshot | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
+  const [cartUnavailable, setCartUnavailable] = useState(false)
+  const cartRetryTrigger = useRef<HTMLButtonElement | null>(null)
+  const cartHeading = useRef<HTMLHeadingElement>(null)
   const [updatingLine, setUpdatingLine] = useState<string | null>(null)
   const [couponInput, setCouponInput] = useState<string>('')
   const [couponError, setCouponError] = useState<string>('')
@@ -117,6 +120,16 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
       .catch(() => undefined)
   }, [])
 
+  useEffect(() => {
+    if (!loading && !cartUnavailable && cartRetryTrigger.current) {
+      const active = document.activeElement
+      if (active === document.body || active === cartRetryTrigger.current) {
+        cartHeading.current?.focus()
+      }
+      cartRetryTrigger.current = null
+    }
+  }, [loading, cartUnavailable])
+
   // Render a scannable QR for the crypto payment URI the server issued.
   useEffect(() => {
     const payload = paymentAction?.cryptoInvoice?.qrPayload
@@ -158,8 +171,13 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
     setLoading(true)
     try {
       const res = await fetch('/api/commerce/cart')
+      if (!res.ok) throw new Error('Cart unavailable')
       const data = await res.json()
-      if (res.ok && data.cart) {
+      if (data?.cart !== null && !Array.isArray(data?.cart?.items)) {
+        throw new Error('Unrecognized cart response')
+      }
+      setCartUnavailable(false)
+      if (data.cart) {
         setCart(data.cart)
         setPricing(data.pricing)
         if (data.cart.customerEmail) setCustomerEmail(data.cart.customerEmail)
@@ -172,6 +190,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
         setPricing(null)
       }
     } catch {
+      setCartUnavailable(true)
       setCart(null)
       setPricing(null)
     } finally {
@@ -456,11 +475,33 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
 
   const pageTitle = mode === 'checkout' ? 'Checkout' : 'Shopping Cart'
 
+  if (cartUnavailable) {
+    return (
+      <main className="mx-auto max-w-4xl space-y-4 p-8">
+        <h1 className="text-3xl font-black">{pageTitle}</h1>
+        <p role="alert">We couldn’t load your cart. Try again before continuing.</p>
+        <button
+          type="button"
+          className="min-h-11 rounded border px-4"
+          onClick={(event) => {
+            if (!loading) {
+              cartRetryTrigger.current = event.currentTarget
+              void fetchCart()
+            }
+          }}
+          aria-disabled={loading}
+        >
+          {loading ? 'Retrying…' : 'Try again'}
+        </button>
+      </main>
+    )
+  }
+
   if (loading) {
     return (
       <main className="max-w-4xl mx-auto p-8 space-y-4">
         <h1 className="text-3xl font-black">{pageTitle}</h1>
-        <p>Loading your cart...</p>
+        <p role="status">Loading your cart…</p>
       </main>
     )
   }
@@ -468,7 +509,9 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
   if (!cart || cart.items.length === 0) {
     return (
       <main className="max-w-4xl mx-auto p-8 space-y-6">
-        <h1 className="text-3xl font-black">{pageTitle}</h1>
+        <h1 ref={cartHeading} tabIndex={-1} className="text-3xl font-black">
+          {pageTitle}
+        </h1>
         <p className="text-muted-foreground">Your cart is currently empty.</p>
         <button type="button" onClick={mergeGuestCart}>
           Merge guest cart after signing in
@@ -492,8 +535,10 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
         {announcement}
       </div>
 
-      <header className="flex justify-between items-baseline border-b pb-4">
-        <h1 className="text-3xl font-black">{pageTitle}</h1>
+      <header className="flex flex-wrap justify-between items-baseline gap-2 border-b pb-4">
+        <h1 ref={cartHeading} tabIndex={-1} className="text-3xl font-black">
+          {pageTitle}
+        </h1>
         <Link href="/store" className="text-sm underline font-semibold text-primary">
           ← Continue Shopping
         </Link>
@@ -543,7 +588,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                 key={item.lineId}
                 className="flex flex-col sm:flex-row justify-between items-start sm:items-center p-4 rounded-lg border bg-surface dark:bg-zinc-900 gap-4"
               >
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
                   <h3 className="font-bold text-lg">{item.displaySnapshot.title}</h3>
                   <p className="text-xs text-muted-foreground">SKU: {item.variantSku}</p>
                   {(item.availableVariants?.length ?? 0) > 1 && (

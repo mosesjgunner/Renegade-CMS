@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { formatMinorMoney, minorMoneyDecimal, parseMoneyToMinor } from './catalog'
+import { formatMinorMoney, minorMoneyDecimal, parseMoneyToMinor } from './money'
 
 export type AddToCartVariant = {
   sku: string
