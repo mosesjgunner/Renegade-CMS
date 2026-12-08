@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { toDataURL } from 'qrcode'
 import type { VersionedCart } from './cart'
@@ -91,6 +91,9 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
   const [proposal, setProposal] = useState<CheckoutProposal | null>(null)
   const [proposalLoading, setProposalLoading] = useState<boolean>(false)
   const [proposalError, setProposalError] = useState<string>('')
+  const startingPayment = useRef(false)
+  const requestingProposal = useRef(false)
+  const [paymentUnconfirmed, setPaymentUnconfirmed] = useState(false)
   const [paymentLoading, setPaymentLoading] = useState<boolean>(false)
   const [paymentAction, setPaymentAction] = useState<any>(null)
   const [paymentMethods, setPaymentMethods] = useState<PresentedMethod[]>([])
@@ -101,6 +104,9 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
   const [cryptoTxId, setCryptoTxId] = useState('')
   const [cryptoVerifyState, setCryptoVerifyState] = useState('')
   const [qrDataUrl, setQrDataUrl] = useState('')
+
+  const checkoutLocked =
+    proposalLoading || paymentLoading || paymentUnconfirmed || Boolean(paymentAction)
 
   useEffect(() => {
     fetchCart()
@@ -132,6 +138,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
   }, [paymentAction])
 
   async function mergeGuestCart() {
+    if (checkoutLocked) return
     const token = document.cookie
       .split(';')
       .map((part) => part.trim())
@@ -173,7 +180,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
   }
 
   async function updateLineQuantity(lineId: string, newQuantity: number, variantSku?: string) {
-    if (!cart) return
+    if (!cart || checkoutLocked) return
     setUpdatingLine(lineId)
     setAnnouncement(`Updating quantity...`)
 
@@ -212,7 +219,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
 
   async function handleApplyCoupon(e: React.FormEvent) {
     e.preventDefault()
-    if (!cart || !couponInput.trim()) return
+    if (!cart || !couponInput.trim() || checkoutLocked) return
 
     const code = couponInput.trim().toUpperCase()
     setCouponError('')
@@ -253,7 +260,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
   }
 
   async function handleRemoveCoupon(code: string) {
-    if (!cart) return
+    if (!cart || checkoutLocked) return
     try {
       const newCoupons = cart.appliedCouponCodes.filter((c) => c !== code)
       const res = await fetch('/api/commerce/cart', {
@@ -277,7 +284,15 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
   }
 
   async function requestProposal(shippingRateId?: string) {
-    if (!cart) return
+    if (
+      !cart ||
+      requestingProposal.current ||
+      startingPayment.current ||
+      paymentUnconfirmed ||
+      paymentAction
+    )
+      return
+    requestingProposal.current = true
     setProposalLoading(true)
     setProposalError('')
     setPaymentAction(null)
@@ -342,6 +357,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
     } catch (err: any) {
       setProposalError(err.message || 'Error creating checkout proposal.')
     } finally {
+      requestingProposal.current = false
       setProposalLoading(false)
     }
   }
@@ -398,7 +414,10 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
   }
 
   async function handleInitiateCheckout() {
-    if (!proposal || !paymentMethodId) return
+    if (!proposal || !paymentMethodId || startingPayment.current || requestingProposal.current)
+      return
+    startingPayment.current = true
+    setProposalError('')
     setPaymentLoading(true)
     try {
       // Find eligible capability
@@ -413,13 +432,24 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
       })
 
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Payment initiation failed.')
+      if (res.status >= 500) throw new Error('Checkout response unavailable.')
+      if (!res.ok) {
+        setProposalError(
+          data.error || 'Payment could not start. Review the order and its availability.',
+        )
+        return
+      }
 
+      setPaymentUnconfirmed(false)
       setPaymentAction(data)
       setAnnouncement('Checkout initiated. Follow instructions to complete payment.')
-    } catch (err: any) {
-      setProposalError(err.message || 'Payment initiation error.')
+    } catch {
+      setPaymentUnconfirmed(true)
+      setProposalError(
+        'Could not confirm that checkout opened. Resume this same checkout instead of starting a new one. If you already paid, check your order or provider receipt before paying again.',
+      )
     } finally {
+      startingPayment.current = false
       setPaymentLoading(false)
     }
   }
@@ -523,7 +553,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                         className="min-h-6 px-1"
                         aria-label={`Option for ${item.displaySnapshot.title}`}
                         value={item.variantSku}
-                        disabled={updatingLine === item.lineId}
+                        disabled={checkoutLocked || updatingLine === item.lineId}
                         onChange={(event) =>
                           updateLineQuantity(item.lineId, item.quantity, event.target.value)
                         }
@@ -553,7 +583,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                       <button
                         type="button"
                         onClick={() => updateLineQuantity(item.lineId, item.quantity - 1)}
-                        disabled={updatingLine === item.lineId}
+                        disabled={checkoutLocked || updatingLine === item.lineId}
                         aria-label={`Decrease quantity of ${item.displaySnapshot.title}`}
                         className="px-3 py-1 font-bold disabled:opacity-50"
                       >
@@ -568,7 +598,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                       <button
                         type="button"
                         onClick={() => updateLineQuantity(item.lineId, item.quantity + 1)}
-                        disabled={updatingLine === item.lineId}
+                        disabled={checkoutLocked || updatingLine === item.lineId}
                         aria-label={`Increase quantity of ${item.displaySnapshot.title}`}
                         className="px-3 py-1 font-bold disabled:opacity-50"
                       >
@@ -579,7 +609,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                     <button
                       type="button"
                       onClick={() => updateLineQuantity(item.lineId, 0)}
-                      disabled={updatingLine === item.lineId}
+                      disabled={checkoutLocked || updatingLine === item.lineId}
                       aria-label={`Remove ${item.displaySnapshot.title} from cart`}
                       className="px-2 py-1.5 text-xs text-red-600 underline font-semibold hover:text-red-700 disabled:opacity-50"
                     >
@@ -605,7 +635,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
               />
               <button
                 type="submit"
-                disabled={!couponInput.trim()}
+                disabled={checkoutLocked || !couponInput.trim()}
                 className="px-4 py-2 bg-secondary text-secondary-foreground font-semibold rounded text-sm disabled:opacity-50"
               >
                 Apply
@@ -710,210 +740,212 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
               className="p-6 rounded-lg border bg-surface dark:bg-zinc-900 space-y-4"
             >
               <h3 className="font-bold text-base">Checkout Details</h3>
-              <p className="text-xs text-muted-foreground">
-                No account required. Fast and private guest checkout.
-              </p>
-
-              <div>
-                <label htmlFor="customer-email" className="block text-xs font-semibold mb-1">
-                  Email Address *
-                </label>
-                <input
-                  id="customer-email"
-                  type="email"
-                  value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
-                  required
-                  placeholder="you@example.com"
-                  className="w-full rounded border p-2 text-sm bg-transparent"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="customer-name" className="block text-xs font-semibold mb-1">
-                  Full Name
-                </label>
-                <input
-                  id="customer-name"
-                  type="text"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Jane Doe"
-                  className="w-full rounded border p-2 text-sm bg-transparent"
-                />
-              </div>
-
-              {!hasPhysical && (
-                <div>
-                  <label htmlFor="billing-country" className="block text-xs font-semibold mb-1">
-                    Billing country
-                  </label>
-                  <select
-                    id="billing-country"
-                    value={billingCountry}
-                    required
-                    onChange={(event) => setBillingCountry(event.target.value)}
-                    className="w-full rounded border p-2 text-sm bg-transparent"
-                  >
-                    {COUNTRY_CODES.map((code) => (
-                      <option key={code} value={code}>
-                        {countryName(code)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              {hasPhysical && (
-                <fieldset className="space-y-3 border-t pt-3">
-                  <legend className="text-xs font-bold">Shipping Address *</legend>
-
-                  <div>
-                    <label htmlFor="addr-line1" className="block text-xs font-medium mb-1">
-                      Street Address
-                    </label>
-                    <input
-                      id="addr-line1"
-                      type="text"
-                      value={address.line1}
-                      onChange={(e) => setAddress({ ...address, line1: e.target.value })}
-                      required
-                      placeholder="123 Main St"
-                      className="w-full rounded border p-2 text-sm bg-transparent"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label htmlFor="addr-city" className="block text-xs font-medium mb-1">
-                        City
-                      </label>
-                      <input
-                        id="addr-city"
-                        type="text"
-                        value={address.city}
-                        onChange={(e) => setAddress({ ...address, city: e.target.value })}
-                        required
-                        className="w-full rounded border p-2 text-sm bg-transparent"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="addr-state" className="block text-xs font-medium mb-1">
-                        State / Province
-                      </label>
-                      <input
-                        id="addr-state"
-                        type="text"
-                        value={address.state ?? ''}
-                        onChange={(e) => setAddress({ ...address, state: e.target.value })}
-                        required
-                        placeholder="CA"
-                        className="w-full rounded border p-2 text-sm bg-transparent"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label htmlFor="addr-postal" className="block text-xs font-medium mb-1">
-                        Postal Code
-                      </label>
-                      <input
-                        id="addr-postal"
-                        type="text"
-                        value={address.postalCode}
-                        onChange={(e) => setAddress({ ...address, postalCode: e.target.value })}
-                        required
-                        placeholder="90210"
-                        className="w-full rounded border p-2 text-sm bg-transparent"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="addr-country" className="block text-xs font-medium mb-1">
-                        Country
-                      </label>
-                      <select
-                        id="addr-country"
-                        value={address.country}
-                        onChange={(e) => setAddress({ ...address, country: e.target.value })}
-                        required
-                        className="w-full rounded border p-2 text-sm bg-transparent"
-                      >
-                        {COUNTRY_CODES.map((code) => (
-                          <option key={code} value={code}>
-                            {countryName(code)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                </fieldset>
-              )}
-
-              <div className="border-t pt-3 space-y-2">
-                <label className="flex items-start space-x-2 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={termsAccepted}
-                    onChange={(e) => setTermsAccepted(e.target.checked)}
-                    required
-                    className="mt-0.5 h-6 w-6 shrink-0 rounded"
-                  />
-                  <span>
-                    I agree to the{' '}
-                    {policies.find((policy) => policy.type === 'terms') ? (
-                      <a
-                        className="underline font-semibold"
-                        href={policies.find((policy) => policy.type === 'terms')!.href}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Terms of Service (v
-                        {policies.find((policy) => policy.type === 'terms')!.version})
-                      </a>
-                    ) : (
-                      'Terms of Service'
-                    )}{' '}
-                    and{' '}
-                    {policies.find((policy) => policy.type === 'privacy') ? (
-                      <a
-                        className="underline font-semibold"
-                        href={policies.find((policy) => policy.type === 'privacy')!.href}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Privacy Policy (v
-                        {policies.find((policy) => policy.type === 'privacy')!.version})
-                      </a>
-                    ) : (
-                      'Privacy Policy'
-                    )}
-                    .
-                  </span>
-                </label>
-                <label className="flex items-start space-x-2 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={marketingAccepted}
-                    onChange={(e) => setMarketingAccepted(e.target.checked)}
-                    className="mt-0.5 h-6 w-6 shrink-0 rounded"
-                  />
-                  <span>Email me news and offers (optional).</span>
-                </label>
-              </div>
-
-              {proposalError && (
-                <p role="alert" className="text-xs text-red-500 font-semibold">
-                  {proposalError}
+              <fieldset disabled={proposalLoading} className="min-w-0 space-y-4">
+                <p className="text-xs text-muted-foreground">
+                  No account required. Fast and private guest checkout.
                 </p>
-              )}
 
-              <button
-                type="submit"
-                disabled={proposalLoading || !customerEmail || !termsAccepted}
-                className="w-full py-3 bg-primary text-primary-foreground font-bold rounded hover:opacity-90 disabled:opacity-50 text-sm transition-opacity"
-              >
-                {proposalLoading ? 'Preparing your order…' : 'Review your order'}
-              </button>
+                <div>
+                  <label htmlFor="customer-email" className="block text-xs font-semibold mb-1">
+                    Email Address *
+                  </label>
+                  <input
+                    id="customer-email"
+                    type="email"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    required
+                    placeholder="you@example.com"
+                    className="w-full rounded border p-2 text-sm bg-transparent"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="customer-name" className="block text-xs font-semibold mb-1">
+                    Full Name
+                  </label>
+                  <input
+                    id="customer-name"
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Jane Doe"
+                    className="w-full rounded border p-2 text-sm bg-transparent"
+                  />
+                </div>
+
+                {!hasPhysical && (
+                  <div>
+                    <label htmlFor="billing-country" className="block text-xs font-semibold mb-1">
+                      Billing country
+                    </label>
+                    <select
+                      id="billing-country"
+                      value={billingCountry}
+                      required
+                      onChange={(event) => setBillingCountry(event.target.value)}
+                      className="w-full rounded border p-2 text-sm bg-transparent"
+                    >
+                      {COUNTRY_CODES.map((code) => (
+                        <option key={code} value={code}>
+                          {countryName(code)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {hasPhysical && (
+                  <fieldset className="space-y-3 border-t pt-3">
+                    <legend className="text-xs font-bold">Shipping Address *</legend>
+
+                    <div>
+                      <label htmlFor="addr-line1" className="block text-xs font-medium mb-1">
+                        Street Address
+                      </label>
+                      <input
+                        id="addr-line1"
+                        type="text"
+                        value={address.line1}
+                        onChange={(e) => setAddress({ ...address, line1: e.target.value })}
+                        required
+                        placeholder="123 Main St"
+                        className="w-full rounded border p-2 text-sm bg-transparent"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label htmlFor="addr-city" className="block text-xs font-medium mb-1">
+                          City
+                        </label>
+                        <input
+                          id="addr-city"
+                          type="text"
+                          value={address.city}
+                          onChange={(e) => setAddress({ ...address, city: e.target.value })}
+                          required
+                          className="w-full rounded border p-2 text-sm bg-transparent"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="addr-state" className="block text-xs font-medium mb-1">
+                          State / Province
+                        </label>
+                        <input
+                          id="addr-state"
+                          type="text"
+                          value={address.state ?? ''}
+                          onChange={(e) => setAddress({ ...address, state: e.target.value })}
+                          required
+                          placeholder="CA"
+                          className="w-full rounded border p-2 text-sm bg-transparent"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label htmlFor="addr-postal" className="block text-xs font-medium mb-1">
+                          Postal Code
+                        </label>
+                        <input
+                          id="addr-postal"
+                          type="text"
+                          value={address.postalCode}
+                          onChange={(e) => setAddress({ ...address, postalCode: e.target.value })}
+                          required
+                          placeholder="90210"
+                          className="w-full rounded border p-2 text-sm bg-transparent"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="addr-country" className="block text-xs font-medium mb-1">
+                          Country
+                        </label>
+                        <select
+                          id="addr-country"
+                          value={address.country}
+                          onChange={(e) => setAddress({ ...address, country: e.target.value })}
+                          required
+                          className="w-full rounded border p-2 text-sm bg-transparent"
+                        >
+                          {COUNTRY_CODES.map((code) => (
+                            <option key={code} value={code}>
+                              {countryName(code)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </fieldset>
+                )}
+
+                <div className="border-t pt-3 space-y-2">
+                  <label className="flex items-start space-x-2 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={termsAccepted}
+                      onChange={(e) => setTermsAccepted(e.target.checked)}
+                      required
+                      className="mt-0.5 h-6 w-6 shrink-0 rounded"
+                    />
+                    <span>
+                      I agree to the{' '}
+                      {policies.find((policy) => policy.type === 'terms') ? (
+                        <a
+                          className="underline font-semibold"
+                          href={policies.find((policy) => policy.type === 'terms')!.href}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Terms of Service (v
+                          {policies.find((policy) => policy.type === 'terms')!.version})
+                        </a>
+                      ) : (
+                        'Terms of Service'
+                      )}{' '}
+                      and{' '}
+                      {policies.find((policy) => policy.type === 'privacy') ? (
+                        <a
+                          className="underline font-semibold"
+                          href={policies.find((policy) => policy.type === 'privacy')!.href}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Privacy Policy (v
+                          {policies.find((policy) => policy.type === 'privacy')!.version})
+                        </a>
+                      ) : (
+                        'Privacy Policy'
+                      )}
+                      .
+                    </span>
+                  </label>
+                  <label className="flex items-start space-x-2 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={marketingAccepted}
+                      onChange={(e) => setMarketingAccepted(e.target.checked)}
+                      className="mt-0.5 h-6 w-6 shrink-0 rounded"
+                    />
+                    <span>Email me news and offers (optional).</span>
+                  </label>
+                </div>
+
+                {proposalError && (
+                  <p role="alert" className="text-xs text-red-500 font-semibold">
+                    {proposalError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={proposalLoading || !customerEmail || !termsAccepted}
+                  className="w-full py-3 bg-primary text-primary-foreground font-bold rounded hover:opacity-90 disabled:opacity-50 text-sm transition-opacity"
+                >
+                  {proposalLoading ? 'Preparing your order…' : 'Review your order'}
+                </button>
+              </fieldset>
             </form>
           ) : (
             /* Proposal Review State */
@@ -957,7 +989,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                     .join(', ')}
                 </p>
                 <p>
-                  <strong>Total to pay:</strong>{' '}
+                  <strong>Total to pay ({proposal.currency}):</strong>{' '}
                   {formatMinorMoney(proposal.pricingSnapshot.grandTotalMinor, proposal.currency)}
                 </p>
               </div>
@@ -968,8 +1000,27 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                 </p>
               )}
 
+              {!paymentAction && !paymentUnconfirmed && (
+                <button
+                  type="button"
+                  disabled={proposalLoading || paymentLoading}
+                  onClick={() => {
+                    setProposal(null)
+                    setPaymentMethods([])
+                    setPaymentMethodId('')
+                    setProposalError('')
+                  }}
+                  className="underline"
+                >
+                  Edit contact or delivery details
+                </button>
+              )}
+
               {shippingOptions.length > 0 && !paymentAction && (
-                <fieldset className="border-t pt-3 space-y-2">
+                <fieldset
+                  disabled={proposalLoading || paymentLoading || paymentUnconfirmed}
+                  className="border-t pt-3 space-y-2"
+                >
                   <legend className="text-xs font-bold">Delivery method</legend>
                   <p className="text-xs text-muted-foreground">
                     Applies to each shipment in this order. Changing it updates your total.
@@ -997,7 +1048,10 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
               )}
 
               {paymentMethods.length > 0 && !paymentAction && (
-                <fieldset className="border-t pt-3 space-y-2">
+                <fieldset
+                  disabled={proposalLoading || paymentLoading || paymentUnconfirmed}
+                  className="border-t pt-3 space-y-2"
+                >
                   <legend className="text-xs font-bold">Payment method</legend>
                   {paymentMethods.map((method) => (
                     <label key={method.id} className="flex items-start gap-2 text-sm">
@@ -1011,6 +1065,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                       />
                       <span>
                         <span className="font-semibold">{method.label}</span>
+                        {method.testMode && <span> · Test mode (no real charge)</span>}
                         {method.paymentOptions.length ? (
                           <span className="text-muted-foreground">
                             {' '}
@@ -1029,7 +1084,17 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
               )}
               {paymentAction ? (
                 <div className="p-4 rounded border bg-surface dark:bg-zinc-900 space-y-2 text-sm">
-                  <p className="font-bold text-green-600">✓ Payment started</p>
+                  <p role="status" className="font-bold">
+                    Payment opened. No payment confirmed yet.
+                  </p>
+                  {paymentAction.sessionId && (
+                    <Link
+                      className="underline"
+                      href={`/checkout/return?session=${encodeURIComponent(String(paymentAction.sessionId))}`}
+                    >
+                      Check order status
+                    </Link>
+                  )}
                   {paymentAction.actionUrl && (
                     <a
                       href={paymentAction.actionUrl}
@@ -1126,12 +1191,14 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                 <button
                   type="button"
                   onClick={handleInitiateCheckout}
-                  disabled={paymentLoading || !paymentMethodId}
+                  disabled={paymentLoading || proposalLoading || !paymentMethodId}
                   className="w-full py-3 bg-primary text-primary-foreground font-bold rounded hover:opacity-90 disabled:opacity-50 text-sm transition-opacity"
                 >
                   {paymentLoading
                     ? 'Starting payment…'
-                    : `Confirm & Pay ${formatMinorMoney(proposal.pricingSnapshot.grandTotalMinor, proposal.currency)}`}
+                    : paymentUnconfirmed
+                      ? 'Resume this checkout'
+                      : `Confirm & Pay ${formatMinorMoney(proposal.pricingSnapshot.grandTotalMinor, proposal.currency)}`}
                 </button>
               )}
             </div>

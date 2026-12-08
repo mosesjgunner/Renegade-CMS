@@ -517,29 +517,56 @@ describe('RC08D-04: Commerce Runtime Closure & Acceptance Verification', () => {
     // =========================================================================
     // 5. OPERATOR REFUND LIFECYCLE
     // =========================================================================
-    const refundRes = await refundRoute(
-      new Request('http://localhost/api/admin/commerce/refunds', {
-        method: 'POST',
-        headers: {
-          host: 'localhost',
-          origin: 'http://localhost',
-          'content-type': 'application/json',
-          'x-site-id': siteId,
-          cookie: demo.cookieHeader,
-        },
-        body: JSON.stringify({
-          action: 'request',
-          orderId: String(orderDocA.id),
-          amountMinor: '1500', // refund digital portion
-          reason: 'Customer requested refund.',
+    const refundBody = {
+      orderId: String(orderDocA.id),
+      amountMinor: '1500',
+      reason: 'Customer requested refund.',
+    }
+    const refund = (action: string, input: object = {}) =>
+      refundRoute(
+        new Request('http://localhost/api/admin/commerce/refunds', {
+          method: 'POST',
+          headers: {
+            host: 'localhost',
+            origin: 'http://localhost',
+            'content-type': 'application/json',
+            'x-site-id': siteId,
+            cookie: demo.cookieHeader,
+          },
+          body: JSON.stringify({ ...refundBody, action, ...input }),
         }),
-      }),
-    )
+      )
+    const preview = await refund('preview')
+    const quote = await preview.json()
+    expect(preview.status, JSON.stringify(quote)).toBe(200)
+    expect(quote).toMatchObject({
+      currency: 'USD',
+      providerMode: 'deterministic-test',
+      preview: { requestedAmountMinor: '1500' },
+    })
+    expect(typeof quote.reviewToken).toBe('string')
+    const checkedBefore = await refund('check', { reviewToken: quote.reviewToken })
+    expect(await checkedBefore.json()).toMatchObject({ refund: null })
+    const changed = await refund('request', { reviewToken: quote.reviewToken, amountMinor: '1499' })
+    expect(changed.status).toBe(409)
+    expect(await (await refund('check', { reviewToken: quote.reviewToken })).json()).toMatchObject({
+      refund: null,
+    })
+    const refundRes = await refund('request', { reviewToken: quote.reviewToken })
     expect([200, 202], await refundRes.clone().text()).toContain(refundRes.status)
     const refundJson = await refundRes.json()
-    expect(['awaiting-approval', 'previewed', 'processing', 'succeeded']).toContain(
-      refundJson.refund?.state,
-    )
+    expect(['awaiting-approval', 'succeeded']).toContain(refundJson.refund?.state)
+    const replay = await refund('request', { reviewToken: quote.reviewToken })
+    expect(await replay.json()).toMatchObject({
+      refund: { id: refundJson.refund.id },
+      replay: true,
+    })
+    const saved = await payload.find({
+      collection: 'commerce-refunds',
+      where: { order: { equals: String(orderDocA.id) } },
+      overrideAccess: true,
+    })
+    expect(saved.totalDocs).toBe(1)
 
     // =========================================================================
     // 6. SUBSCRIPTION RUNTIME LIFECYCLE & REPLAY PROTECTION

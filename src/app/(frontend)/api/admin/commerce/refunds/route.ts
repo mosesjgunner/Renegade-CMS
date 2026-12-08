@@ -2,6 +2,13 @@
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
+import { loadConfig } from '@/modules/core/config'
+import { configuredPaymentProvider } from '@/modules/commerce/payment-provider'
+import {
+  createRefundReview,
+  refundReviewRecordKey,
+  validateRefundReview,
+} from '@/modules/commerce/refund-review'
 import { previewRefund } from '@/modules/commerce/payment-operations'
 import { executeRefund } from '@/modules/commerce/refund-execution'
 import { withExecutionLock } from '@/modules/operations/execution-lock'
@@ -20,13 +27,14 @@ export async function POST(request: Request) {
   const grant = await resolveOperatorGrantContext(payload, auth?.user)
   if (!grant.authorized) return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
   const input = (await request.json()) as {
-    action?: 'preview' | 'request' | 'approve' | 'reconcile'
+    action?: 'preview' | 'check' | 'request' | 'approve' | 'reconcile'
     orderId?: string
     amountMinor?: string
     reason?: string
     refundId?: string
+    reviewToken?: string
   }
-  if (!['preview', 'request', 'approve', 'reconcile'].includes(String(input.action)))
+  if (!['preview', 'check', 'request', 'approve', 'reconcile'].includes(String(input.action)))
     return NextResponse.json({ error: 'Invalid refund action.' }, { status: 400 })
   const actorId = String((auth.user as any)?.id ?? '')
   const operate = async () => {
@@ -55,7 +63,7 @@ export async function POST(request: Request) {
       }
       if (refund.state !== 'awaiting-approval')
         return NextResponse.json({ error: 'Refund is not awaiting approval.' }, { status: 409 })
-      if (refund.requestedBy === actorId)
+      if (String(refund.requestedBy) === actorId)
         return NextResponse.json(
           { error: 'A second operator must approve this refund.' },
           { status: 409 },
@@ -91,6 +99,48 @@ export async function POST(request: Request) {
         { status: 403 },
       )
     }
+    const reviewed =
+      typeof input.reviewToken === 'string' && /^\d{13}\.[0-9a-f]{64}$/.test(input.reviewToken)
+    if (input.reviewToken !== undefined && !reviewed)
+      return NextResponse.json(
+        { error: 'Refund review is invalid. Preview again.' },
+        { status: 409 },
+      )
+    const reviewKey = reviewed
+      ? refundReviewRecordKey(input.reviewToken!, String(order.id), actorId)
+      : null
+    if (input.action === 'check' && !reviewKey)
+      return NextResponse.json(
+        { error: 'A refund review is required to check this request.' },
+        { status: 400 },
+      )
+    if (['request', 'check'].includes(String(input.action)) && reviewKey) {
+      const existing = await db.find({
+        collection: 'commerce-refunds',
+        where: { idempotencyKey: { equals: reviewKey } },
+        limit: 1,
+        depth: 0,
+        overrideAccess: true,
+      })
+      if (
+        input.action === 'request' &&
+        existing.docs[0] &&
+        (String(existing.docs[0].amountMinor) !== String(input.amountMinor ?? '') ||
+          String(existing.docs[0].reason) !== String(input.reason ?? '').trim())
+      )
+        return NextResponse.json(
+          { error: 'This confirmation belongs to a different refund amount or reason.' },
+          { status: 409 },
+        )
+      if (existing.docs.length || input.action === 'check')
+        return NextResponse.json(
+          {
+            refund: existing.docs[0] ?? null,
+            replay: Boolean(existing.docs.length),
+          },
+          { headers: { 'cache-control': 'private, no-store' } },
+        )
+    }
     const attempts = await db.find({
       collection: 'payment-attempts',
       where: { checkoutSession: { equals: relationId(order.checkoutSession) } },
@@ -110,16 +160,15 @@ export async function POST(request: Request) {
       where: {
         and: [
           { order: { equals: order.id } },
-          { state: { in: ['processing', 'succeeded', 'unknown', 'awaiting-approval'] } },
+          {
+            state: { in: ['processing', 'succeeded', 'unknown', 'awaiting-approval', 'previewed'] },
+          },
         ],
       },
       pagination: false,
       overrideAccess: true,
     })
-    if (
-      input.action !== 'preview' &&
-      priorRefunds.docs.some((row: any) => row.state !== 'succeeded')
-    )
+    if (priorRefunds.docs.some((row: any) => row.state !== 'succeeded'))
       return NextResponse.json(
         { error: 'Resolve the pending refund before requesting another.' },
         { status: 409 },
@@ -149,10 +198,66 @@ export async function POST(request: Request) {
         { status: 422 },
       )
     }
-    if (input.action === 'preview') return NextResponse.json({ preview })
-    if (!input.reason?.trim())
-      return NextResponse.json({ error: 'An audited refund reason is required.' }, { status: 400 })
-    const key = `refund:${order.id}:${priorRefunds.totalDocs + 1}:${preview.requestedAmountMinor}`
+    const reason = typeof input.reason === 'string' ? input.reason.trim() : ''
+    if (
+      (input.action === 'request' || input.reason !== undefined) &&
+      (!reason || reason.length > 500)
+    )
+      return NextResponse.json(
+        { error: 'Enter an audited reason of 1 to 500 characters.' },
+        { status: 400 },
+      )
+    let providerMode: string = 'unavailable'
+    try {
+      providerMode = configuredPaymentProvider(String(attempt.providerKey)).metadata.mode
+    } catch {
+      if (input.action === 'preview' || reviewed)
+        return NextResponse.json(
+          {
+            error:
+              'The order’s refund provider is not configured. Check provider health before continuing.',
+          },
+          { status: 409 },
+        )
+    }
+    const facts = {
+      actorId,
+      siteId: orderSite,
+      orderId: String(order.id),
+      orderState: String(order.state),
+      attemptId: String(attempt.id),
+      providerPaymentReference: String(attempt.providerPaymentReference),
+      providerKey: String(attempt.providerKey),
+      providerMode,
+      currency: String(order.currency),
+      amountMinor: preview.requestedAmountMinor,
+      refundableBeforeMinor: preview.refundableBeforeMinor,
+      requiresSecondApproval: preview.requiresSecondApproval,
+      reason,
+    }
+    if (input.action === 'preview') {
+      return NextResponse.json(
+        {
+          preview,
+          currency: facts.currency,
+          providerMode,
+          providerKey: facts.providerKey,
+          ...(reason ? { reviewToken: createRefundReview(loadConfig().payloadSecret, facts) } : {}),
+        },
+        { headers: { 'cache-control': 'private, no-store' } },
+      )
+    }
+    if (reviewed && !validateRefundReview(loadConfig().payloadSecret, facts, input.reviewToken!))
+      return NextResponse.json(
+        {
+          error:
+            'The preview expired or the order, balance, or provider changed. Preview again before refunding.',
+        },
+        { status: 409 },
+      )
+    const key =
+      reviewKey ??
+      `refund:${order.id}:${priorRefunds.totalDocs + 1}:${preview.requestedAmountMinor}`
     const existing = await db.find({
       collection: 'commerce-refunds',
       where: { idempotencyKey: { equals: key } },
@@ -173,7 +278,7 @@ export async function POST(request: Request) {
         currency: order.currency,
         kind: preview.outcome,
         state: preview.requiresSecondApproval ? 'awaiting-approval' : 'previewed',
-        reason: input.reason.trim(),
+        reason,
         requestedBy: actorId,
         downstreamPolicy: {
           fulfillment: 'manual-review',

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { RefundOperations, type RefundOrder, type RefundRow } from './RefundOperations'
+import { commerceStateLabel, operatorMoney, refundProviderMode } from './refund-display'
 import { DonationReconciliationPanel } from './DonationReconciliationPanel'
 
 type Dashboard = {
@@ -11,17 +13,20 @@ type Dashboard = {
     oldestAgeMs: Record<string, number>
   }
   summaryScope: { sampled: boolean; rows: number; totalRows: number }
-  health: Array<{ providerKey: string; ready: boolean; health: string; reason?: string }>
-  orders?: Array<{
-    id: string
-    orderNumber: string
-    state: string
-    amountMinor: string
-    currency: string
-    receiptNumber: string | null
-    createdAt: string
-    auditEntries: string[]
+  health: Array<{
+    providerKey: string
+    mode?: string
+    ready: boolean
+    health: string
+    reason?: string
   }>
+  orders?: Array<
+    RefundOrder & {
+      receiptNumber: string | null
+      createdAt: string
+      auditEntries: string[]
+    }
+  >
   pendingActions: Array<{
     id: string
     state: string
@@ -30,13 +35,7 @@ type Dashboard = {
     createdAt: string
     safeActions: string[]
   }>
-  refunds: Array<{
-    id: string
-    state: string
-    amountMinor: string
-    currency: string
-    createdAt: string
-  }>
+  refunds: RefundRow[]
   disputes: Array<{
     id: string
     state: string
@@ -66,10 +65,17 @@ export function CommerceOperations() {
   const [notice, setNotice] = useState('')
   const [retrying, setRetrying] = useState<string | null>(null)
   const load = async () => {
-    const response = await fetch('/api/admin/commerce/dashboard', { cache: 'no-store' })
-    const body = await response.json()
-    if (!response.ok) setError(body.error ?? 'Commerce operations are unavailable.')
-    else setData(body)
+    try {
+      const response = await fetch('/api/admin/commerce/dashboard', { cache: 'no-store' })
+      const body = await response.json()
+      if (!response.ok) setError(body.error ?? 'Commerce operations are unavailable.')
+      else {
+        setError('')
+        setData(body)
+      }
+    } catch {
+      setError('Commerce records could not be refreshed. Check the connection and try again.')
+    }
   }
   useEffect(() => {
     void load()
@@ -97,6 +103,7 @@ export function CommerceOperations() {
       <p>
         <Link href="/commerce/referrals">Referral attribution and commission drilldowns</Link>
       </p>
+      {error && <p role="alert">{error} The records below are from the last successful check.</p>}
       {notice && <p role="status">{notice}</p>}
       <p>{data.disclaimer}</p>
       {data.summaryScope.sampled && (
@@ -171,7 +178,7 @@ export function CommerceOperations() {
       <ul>
         {data.health.map((item) => (
           <li key={item.providerKey}>
-            {item.providerKey}: {item.health}
+            {item.providerKey}: {item.health} · {refundProviderMode(item.mode)}
             {item.reason ? ` — ${item.reason}` : ''}
           </li>
         ))}
@@ -182,19 +189,19 @@ export function CommerceOperations() {
           <tr>
             <th>State</th>
             <th>Count</th>
-            <th>Totals by currency (minor units)</th>
+            <th>Totals by currency</th>
             <th>Oldest age</th>
           </tr>
         </thead>
         <tbody>
           {states.map((state) => (
             <tr key={state}>
-              <th>{state}</th>
+              <th>{commerceStateLabel(state)}</th>
               <td>{data.summary.counts[state]}</td>
               <td>
                 {Object.entries(data.summary.totalsMinorByCurrency)
                   .filter(([, totals]) => totals[state] !== undefined)
-                  .map(([currency, totals]) => `${currency} ${totals[state]}`)
+                  .map(([currency, totals]) => operatorMoney(totals[state], currency))
                   .join(', ')}
               </td>
               <td>{Math.floor((data.summary.oldestAgeMs[state] ?? 0) / 60000)} min</td>
@@ -207,8 +214,10 @@ export function CommerceOperations() {
         <ul>
           {data.pendingActions.map((item) => (
             <li key={item.id}>
-              <Link href={recordUrl('payment-attempts', item.id)}>{item.state} payment</Link>:{' '}
-              {item.amountMinor} {item.currency}; opened {item.createdAt}; actions:{' '}
+              <Link href={recordUrl('payment-attempts', item.id)}>
+                {commerceStateLabel(item.state)} payment
+              </Link>
+              : {operatorMoney(item.amountMinor, item.currency)}; opened {item.createdAt}; actions:{' '}
               {item.safeActions.join(', ') || 'inspect'}
             </li>
           ))}
@@ -221,8 +230,9 @@ export function CommerceOperations() {
         <ul>
           {(data.orders ?? []).map((item) => (
             <li key={item.id}>
-              <Link href={recordUrl('orders', item.id)}>{item.orderNumber}</Link>: {item.state};{' '}
-              {item.amountMinor} {item.currency}; receipt {item.receiptNumber ?? 'pending'}; audit:{' '}
+              <Link href={recordUrl('orders', item.id)}>{item.orderNumber}</Link>:{' '}
+              {commerceStateLabel(item.state)}; {operatorMoney(item.amountMinor, item.currency)};
+              receipt {item.receiptNumber ?? 'pending'}; audit:{' '}
               {item.auditEntries.join(' → ') || 'none'}
             </li>
           ))}
@@ -230,22 +240,14 @@ export function CommerceOperations() {
       ) : (
         <p>No recent orders.</p>
       )}
-      <h2>Refunds</h2>
-      <ul>
-        {data.refunds.map((item) => (
-          <li key={item.id}>
-            <Link href={recordUrl('commerce-refunds', item.id)}>{item.state} refund</Link>:{' '}
-            {item.amountMinor} {item.currency}; opened {item.createdAt}
-          </li>
-        ))}
-      </ul>
-      {!data.refunds.length && <p>No recent refunds.</p>}
+      <RefundOperations orders={data.orders ?? []} refunds={data.refunds} onRefresh={load} />
       <h2>Disputes</h2>
       <ul>
         {data.disputes.map((item) => (
           <li key={item.id}>
             <Link href={recordUrl('commerce-disputes', item.id)}>{item.state} dispute</Link>:{' '}
-            {item.amountMinor} {item.currency}; deadline {item.deadlineAt ?? 'not supplied'}
+            {operatorMoney(item.amountMinor, item.currency)}; deadline{' '}
+            {item.deadlineAt ?? 'not supplied'}
           </li>
         ))}
       </ul>
