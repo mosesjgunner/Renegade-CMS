@@ -7,6 +7,7 @@ import { getPayload, type Payload } from 'payload'
 
 import { loadConfig } from '@/modules/core/config'
 import { issueMagicLink } from '@/modules/identity/member-identity'
+import { bindPresentationSite } from './support/presentation-site'
 import { createPasskeySession } from '@/modules/operations/passkey-auth'
 
 // V1-UX-01 — information architecture & navigation measurement.
@@ -671,51 +672,41 @@ test.describe('V1-UX-01 navigation matrix', () => {
     for (const context of Object.values(contexts)) await context.close()
   })
 
-  test('(c) search negatives', async ({ browser }) => {
+  test('(c) search negatives', async ({ browser, baseURL }) => {
     test.setTimeout(900_000)
+    if (!baseURL) throw new Error('The browser fixture origin is required.')
+    // Earlier journeys can bind loopback to a different publication.
+    // Point this test at the tenant where its fixtures were seeded, then
+    // restore the existing origins. This does not relax production scope.
+    const restoreOrigin = await bindPresentationSite(payload, hostSiteId, baseURL)
     const context = await browser.newContext()
-    const page = await context.newPage()
+    try {
+      const page = await context.newPage()
+      const goto = (query: string) =>
+        page.goto(`/search?${query}`, {
+          waitUntil: 'domcontentloaded',
+          timeout: 240_000,
+        })
 
-    // Positive control: the published article surfaces.
-    await page.goto(`/search?q=${publishedToken}`, {
-      waitUntil: 'domcontentloaded',
-      timeout: 240_000,
-    })
-    await page.waitForTimeout(750)
-    const publishedText = await page.evaluate(() => document.body?.innerText ?? '')
-    // The page echoes the query string itself, so assertions key on
-    // result titles / the no-results line, never the bare token.
-    expect(publishedText).toContain('UX01 Probe Published')
-
-    // Negative: the draft never surfaces.
-    await page.goto(`/search?q=${draftToken}`, {
-      waitUntil: 'domcontentloaded',
-      timeout: 240_000,
-    })
-    await page.waitForTimeout(750)
-    const draftText = await page.evaluate(() => document.body?.innerText ?? '')
-    expect(draftText).not.toContain('UX01 Probe Draft')
-    expect(draftText).toContain('No public results found')
-
-    // Negative: the other site's published article never surfaces on
-    // the host site.
-    await page.goto(`/search?q=${otherSiteToken}`, {
-      waitUntil: 'domcontentloaded',
-      timeout: 240_000,
-    })
-    await page.waitForTimeout(750)
-    const otherText = await page.evaluate(() => document.body?.innerText ?? '')
-    expect(otherText).not.toContain('UX01 Other Site Article')
-    expect(otherText).toContain('No public results found')
-
-    // A non-host ?site= is a 404.
-    const response = await page.goto(`/search?site=${randomUUID()}`, {
-      waitUntil: 'domcontentloaded',
-      timeout: 240_000,
-    })
-    expect(response?.status()).toBe(404)
-
-    await context.close()
+      // Positive control: use the matched result, not the echoed query.
+      await goto(`q=${publishedToken}`)
+      await expect(
+        page.getByText(`UX01 Probe Published ${publishedToken}`, { exact: true }),
+      ).toBeVisible()
+      await goto(`q=${draftToken}`)
+      await expect(page.getByText('No public results found', { exact: false })).toBeVisible()
+      await expect(page.getByText(`UX01 Probe Draft ${draftToken}`, { exact: true })).toHaveCount(0)
+      await goto(`q=${otherSiteToken}`)
+      await expect(page.getByText('No public results found', { exact: false })).toBeVisible()
+      await expect(
+        page.getByText(`UX01 Other Site Article ${otherSiteToken}`, { exact: true }),
+      ).toHaveCount(0)
+      const response = await goto(`site=${randomUUID()}`)
+      expect(response?.status()).toBe(404)
+    } finally {
+      await context.close()
+      await restoreOrigin()
+    }
   })
 
   test('(d) post-fix navigation assertions', async ({ browser }) => {
