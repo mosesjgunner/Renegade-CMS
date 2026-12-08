@@ -158,7 +158,16 @@ test('PRE-05: Legacy Site Migration & Presentation Reconstruction review UI, sid
     await expect(activateReview).toHaveCount(0)
     await expect(activateBtn).toBeFocused()
     await activateBtn.click()
-    await activateReview.getByRole('button', { name: 'Activate and make public' }).click()
+    const [activation] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname ===
+            `/api/migration/legacy/activate/${encodeURIComponent(runId)}`,
+      ),
+      activateReview.getByRole('button', { name: 'Activate and make public' }).click(),
+    ])
+    expect(activation.ok()).toBe(true)
 
     // Wait for stage to update to 'activated'
     await expect(page.getByText('activated', { exact: false }).first()).toBeVisible()

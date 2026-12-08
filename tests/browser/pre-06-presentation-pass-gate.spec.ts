@@ -546,7 +546,16 @@ test.describe('PRE-06 Presentation Pass Gate — Complete Browser & E2E Validati
         has: migrationPage.getByRole('button', { name: 'Activate and make public' }),
       })
       await expect(activationReview).toContainText('public redirect(s)')
-      await activationReview.getByRole('button', { name: 'Activate and make public' }).click()
+      const [activation] = await Promise.all([
+        migrationPage.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname ===
+              `/api/migration/legacy/activate/${encodeURIComponent(migrationRunId)}`,
+        ),
+        activationReview.getByRole('button', { name: 'Activate and make public' }).click(),
+      ])
+      expect(activation.ok()).toBe(true)
       await expect(migrationPage.getByText('Stage: activated', { exact: false })).toBeVisible()
     } finally {
       await migrationContext.close()
