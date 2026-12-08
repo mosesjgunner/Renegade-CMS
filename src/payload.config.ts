@@ -62,18 +62,15 @@ export default buildConfig({
               },
             }
           : {}),
-        workflow: {
-          Component: './modules/admin/EditorialWorkflowCenter',
-          path: '/workflow',
-        },
-        releases: {
-          Component: './modules/admin/ReleaseCenter',
-          path: '/releases',
-        },
-        emailComposer: { Component: './modules/admin/EmailComposer', path: '/email-composer' },
-        audience: { Component: './modules/admin/AudienceCommandCenter', path: '/audience' },
+        // V1-UX-01: no Payload views are registered for /workflow,
+        // /releases, /email-composer, /audience or /telemetry. Those
+        // five paths are served by the (frontend)/admin/* pages, which
+        // render the same components (EditorialWorkflowCenter,
+        // ReleaseCenter, EmailComposer, AudienceCommandCenter,
+        // TelemetryCommandCenter) inside the operator shell; the view
+        // registrations were unreachable duplicates (UX-01 shell
+        // experiment, docs/v1/ux/evidence/UX-01/raw/shell-experiment.json).
         moderation: { Component: './modules/admin/CommunityModerationCenter', path: '/moderation' },
-        telemetry: { Component: './modules/admin/TelemetryCommandCenter', path: '/telemetry' },
       },
     },
   },

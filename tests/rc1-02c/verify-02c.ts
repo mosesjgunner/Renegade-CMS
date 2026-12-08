@@ -60,7 +60,12 @@ async function run() {
   const registeredViews = Object.keys(payload.config.admin?.components?.views ?? {})
   console.log(`   Registered Admin Views (${registeredViews.length}):`, registeredViews.join(', '))
 
-  // Verify core views exist
+  // Verify core views exist. V1-UX-01 removed the workflow, releases,
+  // emailComposer, audience and telemetry registrations: those paths
+  // are served by the (frontend)/admin/* pages rendering the same
+  // components, and the Payload views were unreachable duplicates
+  // (UX-01 shell experiment). They must NOT be re-registered without
+  // removing the frontend pages.
   const requiredViews = [
     'dashboard',
     'capabilities',
@@ -73,12 +78,7 @@ async function run() {
     'indexing',
     'redirects',
     'renderedQuality',
-    'workflow',
-    'releases',
-    'emailComposer',
-    'audience',
     'moderation',
-    'telemetry',
   ]
   for (const view of requiredViews) {
     if (!registeredViews.includes(view)) {

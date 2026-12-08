@@ -1,0 +1,104 @@
+{
+  "generatedAt": "2026-12-08T01:20:07.163Z",
+  "results": [
+    {
+      "path": "/admin/audience",
+      "arrival": "direct GET (staff session)",
+      "status": 200,
+      "finalUrl": "http://localhost:3110/admin/audience",
+      "shell": "frontend",
+      "markers": {
+        "sitePill": true,
+        "operatorNav": true,
+        "dashboardNav": false,
+        "guidedSetupLink": true,
+        "everydayHeading": false,
+        "payloadNav": false,
+        "shell": "frontend"
+      }
+    },
+    {
+      "path": "/admin/email-composer",
+      "arrival": "direct GET (staff session)",
+      "status": 200,
+      "finalUrl": "http://localhost:3110/admin/email-composer",
+      "shell": "frontend",
+      "markers": {
+        "sitePill": true,
+        "operatorNav": true,
+        "dashboardNav": false,
+        "guidedSetupLink": true,
+        "everydayHeading": false,
+        "payloadNav": false,
+        "shell": "frontend"
+      }
+    },
+    {
+      "path": "/admin/releases",
+      "arrival": "direct GET (staff session)",
+      "status": 200,
+      "finalUrl": "http://localhost:3110/admin/releases",
+      "shell": "frontend",
+      "markers": {
+        "sitePill": true,
+        "operatorNav": true,
+        "dashboardNav": false,
+        "guidedSetupLink": true,
+        "everydayHeading": false,
+        "payloadNav": false,
+        "shell": "frontend"
+      }
+    },
+    {
+      "path": "/admin/telemetry",
+      "arrival": "direct GET (staff session)",
+      "status": 200,
+      "finalUrl": "http://localhost:3110/admin/telemetry",
+      "shell": "frontend",
+      "markers": {
+        "sitePill": true,
+        "operatorNav": true,
+        "dashboardNav": false,
+        "guidedSetupLink": true,
+        "everydayHeading": false,
+        "payloadNav": false,
+        "shell": "frontend"
+      }
+    },
+    {
+      "path": "/admin/workflow",
+      "arrival": "direct GET (staff session)",
+      "status": 200,
+      "finalUrl": "http://localhost:3110/admin/workflow",
+      "shell": "frontend",
+      "markers": {
+        "sitePill": true,
+        "operatorNav": true,
+        "dashboardNav": false,
+        "guidedSetupLink": true,
+        "everydayHeading": false,
+        "payloadNav": false,
+        "shell": "frontend"
+      }
+    },
+    {
+      "path": "/admin/audience",
+      "arrival": "Payload dashboard → PublishingLinks \"Audience & Community\" → \"Audience\" click",
+      "finalUrl": "http://localhost:3110/admin/audience",
+      "shell": "frontend",
+      "markers": {
+        "sitePill": true,
+        "operatorNav": true,
+        "dashboardNav": false,
+        "guidedSetupLink": true,
+        "everydayHeading": false,
+        "payloadNav": false,
+        "shell": "frontend"
+      },
+      "urlTrail": [
+        "http://localhost:3110/admin",
+        "http://localhost:3110/admin/audience"
+      ]
+    }
+  ]
+}

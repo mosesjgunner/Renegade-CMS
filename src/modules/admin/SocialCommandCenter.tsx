@@ -450,7 +450,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
         setPersistedQueueItems(data.queueItems || [])
         setWorkflowMessage({
           type: 'success',
-          text: `Draft scheduled successfully! Created ${data.queueCount || 0} queue items.`,
+          text: `Draft scheduled successfully! ${data.queueCount || 0} scheduled posts created.`,
         })
         await refreshDrafts()
       } else {
@@ -723,7 +723,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
             disabled={isProcessingQueue}
             onClick={handleProcessQueue}
           >
-            {isProcessingQueue ? 'Processing Queue...' : '⚡ Process Background Queue'}
+            {isProcessingQueue ? 'Processing queue...' : '⚡ Process queue now'}
           </button>
           <button
             style={{
@@ -896,7 +896,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
             }}
           >
             <span style={{ fontWeight: 600, color: '#15803d' }}>Bluesky:</span>{' '}
-            <strong>Native adapter</strong> (Local provider failure/recovery proved; live remote
+            <strong>Built-in adapter</strong> (Local provider failure/recovery proved; live remote
             acceptance unverified)
           </div>
           <div
@@ -908,7 +908,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
             }}
           >
             <span style={{ fontWeight: 600, color: '#15803d' }}>Mastodon:</span>{' '}
-            <strong>Native adapter</strong> (Local instance outbox/media proved; remote
+            <strong>Built-in adapter</strong> (Local instance outbox/media proved; remote
             interoperability unverified)
           </div>
           <div
@@ -933,7 +933,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
             }}
           >
             <span style={{ fontWeight: 600, color: '#15803d' }}>YouTube:</span>{' '}
-            <strong>Native adapter</strong> (Resumable upload with processing-confirmed receipts;
+            <strong>Built-in adapter</strong> (Resumable upload with processing-confirmed receipts;
             sends only when the installation&apos;s operator authorization flags are on, otherwise
             manual handoff; live remote acceptance unverified)
           </div>
@@ -1045,11 +1045,10 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             {selectedDraftId && (
-              <span
-                data-testid="current-draft-id"
-                style={{ fontSize: '12px', color: '#64748b', fontFamily: 'monospace' }}
-              >
-                ID: {selectedDraftId}
+              <span data-testid="current-draft-id" style={{ fontSize: '12px', color: '#64748b' }}>
+                {savedDrafts.find((d) => String(d.id) === selectedDraftId)?.title ||
+                  draftTitle ||
+                  'Untitled draft'}
               </span>
             )}
             <span
@@ -1333,7 +1332,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                   textTransform: 'uppercase',
                 }}
               >
-                Persisted Queue Items (
+                Queue items (
                 <span data-testid="persisted-queue-count">{persistedQueueItems.length}</span>)
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>

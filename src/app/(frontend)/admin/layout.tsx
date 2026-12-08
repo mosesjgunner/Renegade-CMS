@@ -1,10 +1,10 @@
 import { cookies, headers } from 'next/headers'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 
 import { ActiveSiteIndicator } from '@/modules/admin/ActiveSiteIndicator'
+import { OperatorNav } from '@/modules/admin/OperatorNav'
 import { resolveOperatorGrantContext } from '@/modules/operations/operator-grants'
 import { normalizeSiteVisibility } from '@/modules/public/site-visibility'
 
@@ -50,14 +50,7 @@ export default async function OperatorLayout({ children }: { children: React.Rea
         ) : (
           <span />
         )}
-        <nav aria-label="Dashboard" className="flex gap-3 text-xs">
-          <Link href="/admin" className="btn btn-secondary text-xs">
-            Dashboard
-          </Link>
-          <Link href="/guided-setup" className="btn btn-secondary text-xs">
-            Guided setup
-          </Link>
-        </nav>
+        <OperatorNav />
       </div>
       {children}
     </>
