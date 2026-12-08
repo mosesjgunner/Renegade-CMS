@@ -45,7 +45,9 @@ test('FLOW-06: Unified Workflow Command Center Browser & Multi-User Governance P
 
   // 2. Navigate to Unified Workflow Command Center Admin Page
   await page.goto(`${baseURL}/admin/workflow`)
-  await expect(page.getByText('Workflow Command Center')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Editorial Workflow Command Center', exact: true }),
+  ).toBeVisible()
   await expect(page.getByText('Renegade CMoS FLOW-06')).toBeVisible()
 
   // 3. Verify KPI Metric Cards

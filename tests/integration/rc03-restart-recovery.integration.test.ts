@@ -3,6 +3,7 @@ import '../../src/scripts/rc02-network.mjs'
 import { getPayload, type Payload } from 'payload'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { setTimeout as delay } from 'node:timers/promises'
 import { randomUUID, generateKeyPairSync, verify } from 'node:crypto'
 import { createServer } from 'node:https'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -67,10 +68,11 @@ describe('RC03 real durable jobs and local federation boundary', () => {
       actor: { id: actorId, role: 'publisher' },
     })
     const key = `rc03-restart:${suffix}`
+    const dueAt = Date.now() + 500
     await scheduleEditorialPublication(payload, {
       articleId,
       actor: { id: actorId, role: 'publisher' },
-      scheduledFor: new Date(Date.now() + 500).toISOString(),
+      scheduledFor: new Date(dueAt).toISOString(),
       timeZone: 'America/Chicago',
       idempotencyKey: key,
     })
@@ -95,13 +97,22 @@ describe('RC03 real durable jobs and local federation boundary', () => {
       timeout: 180_000,
       windowsHide: true,
     }
+    await delay(Math.max(0, dueAt - Date.now()) + 1)
     // Separate OS processes contend for the real Payload job and shared PostgreSQL publication lock.
     const runners = await Promise.all([
       runProcess(process.execPath, args, options),
       runProcess(process.execPath, args, options),
     ])
-    expect(runners.every((result) => result.stdout.includes('RESULT='))).toBe(true)
-    await runProcess(process.execPath, args, options)
+    const outcomes = runners.map(({ stdout }) =>
+      stdout.split('\n').find((line) => /^(RESULT|REFUSED)=/.test(line)),
+    )
+    expect(
+      outcomes.filter((line) => line?.startsWith('RESULT=')),
+      outcomes.join(' | '),
+    ).toHaveLength(1)
+    expect(outcomes).toContain('REFUSED=already-completed')
+    const retry = await runProcess(process.execPath, args, options)
+    expect(retry.stdout).toContain('REFUSED=already-completed')
     const article = await payload.findByID({
       collection: 'article-family-content',
       id: articleId,

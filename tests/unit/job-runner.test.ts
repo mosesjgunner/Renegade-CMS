@@ -152,6 +152,20 @@ describe('runJobByIdOnce', () => {
     expect(jobs.runByID).not.toHaveBeenCalled()
   })
 
+  it('rechecks under the queue lock when a competing runner has already completed the job', async () => {
+    const { payload, findByID, jobs } = stubPayload(dueJob())
+    findByID
+      .mockResolvedValueOnce(dueJob())
+      .mockResolvedValueOnce(dueJob({ completedAt: new Date().toISOString() }))
+
+    await expect(runJobByIdOnce(payload, 'job-1')).resolves.toEqual({
+      ran: false,
+      reason: 'already-completed',
+    })
+    expect(lockKeys).toEqual(['renegade.jobs-run:operations'])
+    expect(jobs.runByID).not.toHaveBeenCalled()
+  })
+
   it('runs an unclaimed due job exactly once, under the per-queue lock', async () => {
     const { payload, jobs } = stubPayload(dueJob())
     const outcome = await runJobByIdOnce(payload, 'job-1')
