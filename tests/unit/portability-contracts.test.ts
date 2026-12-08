@@ -183,6 +183,7 @@ describe('M15 portability contracts', () => {
     const key = new Uint8Array(32).fill(7)
     const archive = createPortableArchive(manifest, key)
     expect(restorePortableArchive(archive, key).records[0]?.id).toBe('article-1')
+    expect(() => restorePortableArchive(archive, new Uint8Array(32).fill(8))).toThrow()
     expect(() => restorePortableArchive({ ...archive, checksum: 'sha256:tampered' }, key)).toThrow(
       'integrity',
     )

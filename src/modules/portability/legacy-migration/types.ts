@@ -288,6 +288,8 @@ export type MigrationReport = {
   runId: string
   stage: PipelineStage
   siteId: string
+  targetSiteName?: string
+  proposedSiteSlug?: string
   targetSiteMode: 'new-isolated-site' | 'existing-site'
   options: LegacyMigrationOptions
   sourceSummary: {

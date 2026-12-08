@@ -5,21 +5,11 @@ import { getPayload } from 'payload'
 import { loadConfig } from '@/modules/core/config'
 import { restoreBackupToFixtureTarget } from '@/modules/operations/backup'
 import { isOperator } from '@/modules/operations/diagnostics'
-import {
-  LIVE_RESTORE_COMMAND,
-  checkRestoreCompatibility,
-  liveRestoreOffered,
-} from '@/modules/operations/guided-operations'
+import { checkRestoreCompatibility } from '@/modules/operations/guided-operations'
 
 export const dynamic = 'force-dynamic'
 
-/**
- * UXI-11 guided restore, step 1: restore a backup into a SEPARATE fixture
- * target under the media dir and verify it there. Live data is never a
- * target of this route. Only after this verification succeeds does the
- * response offer the (CLI) live restore — as the exact operator command,
- * never as an in-app shell-out. Operator-gated.
- */
+/** Operator-only archive copy and checksum check. Does not restore a database or boot a site. */
 export async function POST(request: Request) {
   const payload = await getPayload({ config })
   const auth = await payload.auth({ headers: request.headers })
@@ -29,7 +19,7 @@ export async function POST(request: Request) {
   const archiveDir = typeof body?.archiveDir === 'string' ? body.archiveDir.trim() : ''
   if (!archiveDir || !path.isAbsolute(archiveDir)) {
     return Response.json(
-      { error: 'Give the full path of the backup folder to test-restore.' },
+      { error: 'Give the full path of the backup folder to check.' },
       { status: 400 },
     )
   }
@@ -45,9 +35,8 @@ export async function POST(request: Request) {
     const compatibilityError = checkRestoreCompatibility(verification.version, appConfig.version)
     return Response.json({
       verification,
+      proof: 'archive-checksums-only',
       compatibilityError,
-      liveRestoreOffered: liveRestoreOffered(verification) && !compatibilityError,
-      liveRestoreCommand: LIVE_RESTORE_COMMAND,
     })
   } catch (error) {
     return Response.json(
@@ -55,7 +44,7 @@ export async function POST(request: Request) {
         error:
           error instanceof Error
             ? error.message
-            : 'The test restore failed. The backup was not changed and live data was not touched.',
+            : 'The archive check failed. The backup was not changed and no live data was restored.',
       },
       { status: 422 },
     )
