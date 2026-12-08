@@ -1,4 +1,6 @@
 import type { AdminViewServerProps } from 'payload'
+import { loadConfig } from '../core/config'
+import { checkOperatorSiteAccess } from '../operations/operator-grants'
 import { MediaCommandCenter } from './MediaCommandCenter'
 import { MediaLibraryClient } from './MediaLibraryClient'
 
@@ -32,14 +34,27 @@ export default async function MediaLibrary({ initPageResult, searchParams }: Adm
     }
   }
 
+  const { payload, user: operator } = initPageResult.req
+  const site =
+    siteId && (await checkOperatorSiteAccess(payload, operator, siteId))
+      ? await payload
+          .findByID({ collection: 'sites', id: siteId, depth: 0, overrideAccess: true })
+          .catch(() => null)
+      : null
+
   return (
     <main>
-      {siteId ? (
+      {site ? (
         <>
           {/* GUI-06A: assets first — the library leads; processing
               diagnostics follow as context instead of leading the page. */}
           <section aria-label="Media Assets Management">
-            <MediaLibraryClient siteId={siteId} />
+            <MediaLibraryClient
+              key={siteId}
+              siteId={siteId}
+              siteName={site.name}
+              maxUploadBytes={loadConfig().storage.maxUploadBytes}
+            />
           </section>
           <div className="mt-8 border-t pt-8">
             <MediaCommandCenter siteId={siteId} />

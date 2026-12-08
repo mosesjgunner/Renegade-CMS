@@ -1,8 +1,8 @@
 'use client'
 
 import Link from 'next/link'
+import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ImageEditorModal } from '../media/image-editor/ImageEditorModal'
 import { captureRequest } from './capture-sync'
 import { SourceTranscript } from './SourceTranscript'
 import { RecorderWorkspace } from './RecorderWorkspace'
@@ -26,6 +26,19 @@ import {
   segmentsToVtt,
 } from '../podcast-studio/intelligence/caption-codec'
 import type { EditExportView } from './media-edit-exports'
+
+const ImageEditorModal = dynamic(
+  () => import('../media/image-editor/ImageEditorModal').then((module) => module.ImageEditorModal),
+  { ssr: false, loading: () => <p role="status">Loading thumbnail editor…</p> },
+)
+
+const exportStatus: Record<EditExportView['state'], string> = {
+  pending: 'Waiting to queue',
+  queued: 'Queued for the render worker',
+  rendering: 'Rendering and verifying',
+  ready: 'Verified and ready',
+  failed: 'Render failed',
+}
 
 const endpoint = '/api/creator-studio/media-edits'
 const projectURL = (id: string) => `${endpoint}?id=${id}`
@@ -428,6 +441,7 @@ export function MediaEditWorkspace({
   const [project, setProject] = useState<EditProjectView | null>(null)
   const [recipe, setRecipe] = useState<EditRecipe | null>(null)
   const [results, setResults] = useState<EditExportView[]>([])
+  const [exportStatusUnavailable, setExportStatusUnavailable] = useState(false)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -487,9 +501,14 @@ export function MediaEditWorkspace({
     const load = () =>
       captureRequest<EditExportView[]>(`${projectURL(openedId)}&exports=1`)
         .then((items) => {
-          if (active) setResults(items)
+          if (active) {
+            setResults(items)
+            setExportStatusUnavailable(false)
+          }
         })
-        .catch(() => undefined)
+        .catch(() => {
+          if (active) setExportStatusUnavailable(true)
+        })
     void load()
     const interval = window.setInterval(() => void load(), 3000)
     return () => {
@@ -654,9 +673,7 @@ export function MediaEditWorkspace({
       delete requestKey.current[profile]
       setRecreate(false)
       setResults((old) => [item, ...old.filter(({ id }) => id !== item.id)])
-      setMessage(
-        item.state === 'ready' ? 'Verified export available.' : 'Export queued for verification.',
-      )
+      setMessage(exportStatus[item.state])
     })
   }
 
@@ -778,7 +795,7 @@ export function MediaEditWorkspace({
       {recipe && project && (
         <>
           <TextField name="Project title" value={recipe.title} set={(title) => update({ title })} />
-          <section className={panel} aria-label="Timeline">
+          <section className={panel} aria-label="Clip arrangement">
             <div className="flex flex-wrap items-end gap-2">
               <AssetSelect
                 title="Source media"
@@ -805,7 +822,7 @@ export function MediaEditWorkspace({
               </button>
               <Link href="/studio/record">Record source media</Link>
             </div>
-            {recipe.clips.length > 0 && <p>Timeline · {duration.toFixed(2)} s</p>}
+            {recipe.clips.length > 0 && <p>Planned duration: {duration.toFixed(2)} seconds</p>}
             <ol className="flex min-w-0 gap-1 overflow-x-auto">
               {recipe.clips.map((item, index) => (
                 <li
@@ -1248,7 +1265,7 @@ export function MediaEditWorkspace({
                 title="Thumbnail source"
                 assets={images}
                 value={recipe.thumbnailAsset ?? ''}
-                empty="Choose a frame from the timeline"
+                empty="Use a frame from the export"
                 set={(thumbnailAsset) => update({ thumbnailAsset: thumbnailAsset || null })}
               />
               {!recipe.thumbnailAsset && (
@@ -1296,14 +1313,24 @@ export function MediaEditWorkspace({
                 Render a fresh copy
               </label>
             </div>
+            {exportStatusUnavailable && (
+              <p role="status">
+                Export status is temporarily unavailable. The list shows the last check.
+              </p>
+            )}
             <ul className="space-y-2" aria-label="Export history">
               {results.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center gap-2">
                   <span>
-                    {item.profile} · version {item.revision} ·{' '}
-                    {item.state === 'ready' ? 'verified' : item.state}
+                    {item.profile} · version {item.revision} · {exportStatus[item.state]}
                   </span>
                   {item.error && <span>{item.error}</span>}
+                  {item.state === 'failed' && (
+                    <span>
+                      Check the error and export this format again. Leave “Render a fresh copy”
+                      unchecked to retry the default export.
+                    </span>
+                  )}
                   {item.state === 'ready' && (
                     <>
                       <button className={button} type="button" onClick={() => setOutput(item)}>
@@ -1327,25 +1354,27 @@ export function MediaEditWorkspace({
               />
             )}
           </section>
-          <ImageEditorModal
-            isOpen={Boolean(still)}
-            extensions={[]}
-            onClose={() => setStill(null)}
-            asset={still ? { ...still, url: sourceURL(still.id), siteId } : null}
-            saveCopy={async ({ blob, format }) => {
-              if (!still) throw new Error('Choose a still to edit.')
-              const saved = await captureRequest<{ id: string }>(
-                `${projectURL(project.id)}&still=${still.id}`,
-                'POST',
-                blob,
-                { 'content-type': format },
-              )
-              await refresh()
-              if (recipe.thumbnailAsset === still.id) update({ thumbnailAsset: saved.id })
-              else setAssetId(saved.id)
-              return { assetId: saved.id, url: sourceURL(saved.id) }
-            }}
-          />
+          {still && (
+            <ImageEditorModal
+              isOpen={Boolean(still)}
+              extensions={[]}
+              onClose={() => setStill(null)}
+              asset={still ? { ...still, url: sourceURL(still.id), siteId } : null}
+              saveCopy={async ({ blob, format }) => {
+                if (!still) throw new Error('Choose a still to edit.')
+                const saved = await captureRequest<{ id: string }>(
+                  `${projectURL(project.id)}&still=${still.id}`,
+                  'POST',
+                  blob,
+                  { 'content-type': format },
+                )
+                await refresh()
+                if (recipe.thumbnailAsset === still.id) update({ thumbnailAsset: saved.id })
+                else setAssetId(saved.id)
+                return { assetId: saved.id, url: sourceURL(saved.id) }
+              }}
+            />
+          )}
         </>
       )}
     </div>

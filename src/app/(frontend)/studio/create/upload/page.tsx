@@ -1,16 +1,17 @@
-﻿'use client'
+'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 
 export default function StudioUploadPage() {
+  const requestRef = useRef<XMLHttpRequest | null>(null)
   const [file, setFile] = useState<File>()
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<number>()
   const [message, setMessage] = useState('')
   function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!file || busy) return
+    if (!file || requestRef.current) return
     const fields = new FormData(event.currentTarget)
     const title = String(fields.get('title') ?? '').trim() || file.name.replace(/\.[^.]+$/, '')
     const url = new URL('/api/creator-studio/library-upload', location.origin)
@@ -27,11 +28,16 @@ export default function StudioUploadPage() {
     request.setRequestHeader('x-member-csrf', token ? decodeURIComponent(token) : '')
     request.setRequestHeader('content-type', file.type || 'application/octet-stream')
     request.responseType = 'json'
+    requestRef.current = request
+    const settle = () => {
+      requestRef.current = null
+      setBusy(false)
+    }
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) setProgress(event.loaded / event.total)
     }
     request.onload = () => {
-      setBusy(false)
+      settle()
       setMessage(
         request.status === 201
           ? 'Saved to your private library.'
@@ -39,8 +45,14 @@ export default function StudioUploadPage() {
       )
     }
     request.onerror = () => {
-      setBusy(false)
-      setMessage('The upload was interrupted. Try again.')
+      settle()
+      setMessage(
+        'The connection was interrupted. Check My Studio first in case the server saved the file, then try again if it’s missing.',
+      )
+    }
+    request.onabort = () => {
+      settle()
+      setMessage('Upload stopped on this device. Check My Studio before uploading the file again.')
     }
     setBusy(true)
     setProgress(0)
@@ -51,6 +63,11 @@ export default function StudioUploadPage() {
   return (
     <main className="mx-auto max-w-xl space-y-5 p-4 sm:p-6">
       <h1 className="text-3xl font-bold">Upload</h1>
+      <p>
+        Files go to your private Creator Studio library, not a public page or feed. This upload
+        starts over if you cancel or lose the connection. Accepted formats depend on the file’s
+        contents, not just its name.
+      </p>
       <form onSubmit={upload}>
         <fieldset disabled={busy} className="space-y-4">
           <label className="block">
@@ -91,7 +108,16 @@ export default function StudioUploadPage() {
       {busy && (
         <div className="space-y-1">
           <progress aria-label="Upload progress" value={progress} max={1} />
-          <p role="status">{progress === 1 ? 'Preparing your file…' : 'Uploading…'}</p>
+          <p role="status">
+            {progress === 1
+              ? 'File sent. Waiting for the library to confirm the save…'
+              : 'Uploading…'}
+          </p>
+          {progress !== 1 && (
+            <button type="button" className="btn" onClick={() => requestRef.current?.abort()}>
+              Stop upload
+            </button>
+          )}
         </div>
       )}
       {message && <p role="status">{message}</p>}

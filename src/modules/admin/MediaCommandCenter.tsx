@@ -101,7 +101,11 @@ export function MediaCommandCenter({ siteId }: { siteId: string }) {
       })
       const result = await res.json()
       if (!res.ok) throw new Error(result.error || `${action} failed.`)
-      setMessage(`Action ${action} succeeded.`)
+      setMessage(
+        action === 'validate-feed'
+          ? 'RSS structure passed on this installation. Podcast directory acceptance was not checked.'
+          : `Action ${action} succeeded.`,
+      )
       await loadData()
       return result
     } catch (err) {
@@ -1303,7 +1307,11 @@ export function MediaCommandCenter({ siteId }: { siteId: string }) {
               backgroundColor: '#fff',
             }}
           >
-            <h3 style={{ marginTop: 0 }}>Podcast Deliverability & Feeds</h3>
+            <h3 style={{ marginTop: 0 }}>Podcast Feeds</h3>
+            <p>
+              Setup checks confirm artwork and a show slug. Checking RSS tests the feed on this
+              installation, not distribution or acceptance by podcast directories.
+            </p>
             {data.podcasts.shows.length === 0 ? (
               <p style={{ color: '#6b7280', margin: 0 }}>No podcast shows registered.</p>
             ) : (
@@ -1314,7 +1322,7 @@ export function MediaCommandCenter({ siteId }: { siteId: string }) {
                     <th style={{ padding: '0.5rem' }}>Feed URL</th>
                     <th style={{ padding: '0.5rem' }}>Artwork</th>
                     <th style={{ padding: '0.5rem' }}>Episodes</th>
-                    <th style={{ padding: '0.5rem' }}>Feed Health</th>
+                    <th style={{ padding: '0.5rem' }}>Feed Setup</th>
                     <th style={{ padding: '0.5rem' }}>Actions</th>
                   </tr>
                 </thead>
@@ -1362,14 +1370,20 @@ export function MediaCommandCenter({ siteId }: { siteId: string }) {
                             color: show.feedValid ? '#166534' : '#991b1b',
                           }}
                         >
-                          {show.feedValid ? 'Valid RSS 2.0' : show.feedError || 'Feed Error'}
+                          {show.feedValid
+                            ? 'Artwork and slug present'
+                            : show.feedError || 'Setup incomplete'}
                         </span>
                       </td>
                       <td style={{ padding: '0.5rem' }}>
                         <button
                           type="button"
-                          onClick={() => void executeAction('validate-feed', { slug: show.slug })}
-                          disabled={isActionInProgress}
+                          onClick={() =>
+                            void executeAction('validate-feed', { slug: show.slug }).catch(
+                              () => undefined,
+                            )
+                          }
+                          disabled={isActionInProgress || !show.slug}
                           style={{
                             padding: '0.2rem 0.5rem',
                             fontSize: '0.75rem',
@@ -1379,7 +1393,7 @@ export function MediaCommandCenter({ siteId }: { siteId: string }) {
                             cursor: 'pointer',
                           }}
                         >
-                          Validate Live Feed
+                          Check RSS on this installation
                         </button>
                       </td>
                     </tr>

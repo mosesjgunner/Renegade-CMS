@@ -1099,9 +1099,35 @@ export async function executeCommandCenterAction(
     case 'validate-feed': {
       await assertMediaPermission(payload, user as never, scope, 'content.read')
       const slug = String(params.slug ?? '')
-      const feedRes = await fetch(`${config.appUrl}/podcasts/${slug}/feed.xml`)
+      const shows = await payload.find({
+        collection: 'podcast-shows',
+        where: { slug: { equals: slug } },
+        limit: 2,
+        depth: 0,
+        overrideAccess: true,
+      })
+      const show = shows.docs[0]
+      if (!show || shows.docs.length !== 1 || id(show.site) !== siteId)
+        throw new MediaWorkflowError('No public RSS check is available for this show.', 404)
+      const feedRes = await fetch(
+        new URL(`/podcasts/${encodeURIComponent(slug)}/feed.xml`, config.appUrl),
+        { redirect: 'manual', signal: AbortSignal.timeout(10_000) },
+      )
+      if (!feedRes.ok)
+        throw new MediaWorkflowError(
+          `Could not read this installation’s feed (HTTP ${feedRes.status}). Check the published feed URL.`,
+          422,
+        )
       const xml = await feedRes.text()
-      const validation = validatePodcastFeed(xml)
+      let validation
+      try {
+        validation = validatePodcastFeed(xml)
+      } catch (error) {
+        throw new MediaWorkflowError(
+          error instanceof Error ? error.message : 'RSS structure could not be validated.',
+          422,
+        )
+      }
       return { valid: true, validation, status: feedRes.status }
     }
 

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Route } from '@playwright/test'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 
@@ -18,7 +18,8 @@ test('MED-01: publisher media library, chunk upload, media picker selection, and
   page,
   context,
 }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 390, height: 844 })
   const payload = await getPayload({ config })
   const suffix = randomUUID().slice(0, 8)
 
@@ -93,21 +94,104 @@ test('MED-01: publisher media library, chunk upload, media picker selection, and
     ),
   ).toBeVisible()
 
-  // 4. Exercise MediaUploader with file input
-  const fileInput = page.locator('input[type="file"]')
+  // 4. Lose a real chunk acknowledgement, resume without re-sending it, and
+  // distinguish persisted bytes from a saved asset while finalization is pending.
+  const uploader = page.getByRole('region', { name: 'Media uploader' })
+  const fileInput = uploader.locator('input[type="file"]')
   const filename = `hero-${suffix}.png`
+  const sessionURL = /\/api\/media\/sessions\/[^/?]+$/
+  let chunkPath = ''
+  let patchCount = 0
+  let releaseFinalization = () => {}
+  const waitForFinalization = new Promise<void>((resolve) => {
+    releaseFinalization = resolve
+  })
+  const interrupt = async (route: Route) => {
+    if (route.request().method() === 'PATCH') {
+      patchCount++
+      chunkPath = new URL(route.request().url()).pathname
+      const uploaded = await route.fetch()
+      expect(uploaded.ok()).toBeTruthy()
+      return route.abort('failed')
+    }
+    if (route.request().method() === 'POST') await waitForFinalization
+    return route.continue()
+  }
+  await page.route(sessionURL, interrupt)
+  await expect(
+    uploader.getByText(`Upload target: Media Site ${suffix} Media Library.`, { exact: false }),
+  ).toBeVisible()
+  await fileInput.setInputFiles({ name: filename, mimeType: 'image/png', buffer: PNG_BYTES })
+  await expect(uploader.getByRole('alert')).toContainText('Saved chunks are reused', {
+    timeout: 30_000,
+  })
+  expect(chunkPath).toMatch(sessionURL)
+  await uploader.getByRole('button', { name: `Retry upload of ${filename}` }).click()
+  try {
+    await expect(
+      uploader.getByText('Verifying and saving to the library', { exact: false }),
+    ).toBeVisible({ timeout: 30_000 })
+    await expect(uploader.getByText('Saved to the library.', { exact: false })).toHaveCount(0)
+    expect(patchCount).toBe(1)
+  } finally {
+    releaseFinalization()
+  }
+  await expect(page.getByText('Upload complete.')).toBeVisible({ timeout: 30_000 })
+  await page.unroute(sessionURL, interrupt)
+  const savedSession = await page.request.get(chunkPath)
+  expect((await savedSession.json()).session.state).toBe('completed')
+
+  // Cancel while the chunk is in flight; the UI must wait for server confirmation.
+  let releaseChunk = () => {}
+  const waitForChunk = new Promise<void>((resolve) => {
+    releaseChunk = resolve
+  })
+  let cancelledPath = ''
+  const pauseChunk = async (route: Route) => {
+    if (route.request().method() === 'PATCH') {
+      cancelledPath = new URL(route.request().url()).pathname
+      await waitForChunk
+    }
+    return route.continue()
+  }
+  await page.route(sessionURL, pauseChunk)
+  const cancelName = `cancel-${suffix}.png`
+  await fileInput.setInputFiles({ name: cancelName, mimeType: 'image/png', buffer: PNG_BYTES })
+  try {
+    await expect.poll(() => cancelledPath, { timeout: 30_000 }).toMatch(sessionURL)
+    await uploader.getByRole('button', { name: `Cancel upload of ${cancelName}` }).click()
+    await expect(uploader.getByText('Cancelling upload…', { exact: false })).toBeVisible()
+  } finally {
+    releaseChunk()
+  }
+  await expect(uploader.getByText('Upload cancelled.', { exact: false })).toBeVisible({
+    timeout: 30_000,
+  })
+  expect((await (await page.request.get(cancelledPath)).json()).session.state).toBe('cancelled')
+  await page.unroute(sessionURL, pauseChunk)
 
   await fileInput.setInputFiles({
-    name: filename,
-    mimeType: 'image/png',
-    buffer: PNG_BYTES,
+    name: 'unsupported.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('text'),
   })
-
-  // Verify upload progress and completion status
-  await expect(page.getByText('Upload complete.')).toBeVisible({ timeout: 15_000 })
+  await expect(uploader.getByRole('alert')).toContainText('Unsupported media file type', {
+    timeout: 30_000,
+  })
+  await fileInput.setInputFiles({
+    name: 'empty.png',
+    mimeType: 'image/png',
+    buffer: Buffer.alloc(0),
+  })
+  await expect(uploader.getByRole('alert').filter({ hasText: 'This file is empty' })).toBeVisible()
 
   // 5. Verify asset appears in MediaPicker
   const assetItemButton = page.getByRole('button', { name: new RegExp(filename, 'i') })
+  await expect(assetItemButton).toBeVisible()
+  const search = page.getByRole('searchbox', { name: 'Search media picker' })
+  await search.fill('not-an-asset-for-this-site')
+  await expect(page.getByText('No media matches these filters.')).toBeVisible()
+  await search.fill(filename)
   await expect(assetItemButton).toBeVisible()
 
   // 6. Select asset via MediaPicker
@@ -126,6 +210,9 @@ test('MED-01: publisher media library, chunk upload, media picker selection, and
   expect(displayedUrl).not.toContain('/app/media')
   expect(displayedUrl).not.toContain('.upload-sessions')
   expect(displayedUrl).not.toContain('s3://')
+  const original = await page.request.get(displayedUrl)
+  expect(original.ok()).toBeTruthy()
+  expect(await original.body()).toEqual(PNG_BYTES)
 
   // 8. Update asset metadata
   const updatedTitle = `Updated Hero ${suffix}`
@@ -144,7 +231,10 @@ test('MED-01: publisher media library, chunk upload, media picker selection, and
   await expect(managementSection.getByRole('heading', { name: updatedTitle })).toBeVisible()
 
   // 10. Exercise Delete Orphaned Media
-  page.on('dialog', (dialog) => dialog.accept())
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await managementSection.getByRole('button', { name: 'Delete orphaned media' }).click()
+  await expect(managementSection.getByRole('heading', { name: updatedTitle })).toBeVisible()
+  page.once('dialog', (dialog) => dialog.accept())
   await managementSection.getByRole('button', { name: 'Delete orphaned media' }).click()
   await expect(page.getByText('Media deleted.')).toBeVisible()
 

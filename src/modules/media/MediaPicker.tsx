@@ -50,35 +50,47 @@ type Props = {
 
 /** Reusable canonical-media picker for hero, inline, logo, and social fields. */
 export function MediaPicker({ siteId, onSelect, selectedId, refreshKey = 0 }: Props) {
-  const [media, setMedia] = useState<PickableMedia[]>([])
-  const [error, setError] = useState('')
+  const [result, setResult] = useState<
+    | { key: string; media: PickableMedia[]; error?: undefined }
+    | { key: string; error: string; media?: undefined }
+  >()
+  const [retry, setRetry] = useState(0)
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('all')
   const [usageFilter, setUsageFilter] = useState('all')
   const [retentionFilter, setRetentionFilter] = useState('active')
   const [tab, setTab] = useState<'library' | 'open-library'>('library')
+  const params = new URLSearchParams({ siteId })
+  if (query.trim()) params.set('q', query.trim())
+  if (kind !== 'all') params.set('kind', kind)
+  if (usageFilter !== 'all') params.set('usage', usageFilter)
+  if (retentionFilter) params.set('retentionMode', retentionFilter)
+  const url = `/api/media?${params.toString()}`
+  const key = `${url}:${refreshKey}:${retry}`
+  const current = result?.key === key ? result : undefined
   useEffect(() => {
-    let active = true
-    const params = new URLSearchParams({ siteId })
-    if (query.trim()) params.set('q', query.trim())
-    if (kind !== 'all') params.set('kind', kind)
-    if (usageFilter !== 'all') params.set('usage', usageFilter)
-    if (retentionFilter) params.set('retentionMode', retentionFilter)
-    void fetch(`/api/media?${params.toString()}`)
-      .then(async (response) => {
-        const body = await response.json()
-        if (!response.ok) throw new Error(body.error || 'Could not load media.')
-        if (active) setMedia(body.media)
-      })
-      .catch(
-        (reason: unknown) =>
-          active && setError(reason instanceof Error ? reason.message : 'Could not load media.'),
-      )
+    if (tab !== 'library') return
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      void fetch(url, { signal: controller.signal })
+        .then(async (response) => {
+          const body = await response.json()
+          if (!response.ok) throw new Error(body.error || 'Could not load media.')
+          if (!controller.signal.aborted) setResult({ key, media: body.media })
+        })
+        .catch((reason: unknown) => {
+          if (!controller.signal.aborted)
+            setResult({
+              key,
+              error: reason instanceof Error ? reason.message : 'Could not load media.',
+            })
+        })
+    }, 180)
     return () => {
-      active = false
+      window.clearTimeout(timer)
+      controller.abort()
     }
-  }, [siteId, refreshKey, query, kind, usageFilter, retentionFilter])
-  if (error) return <p role="alert">{error}</p>
+  }, [key, tab, url])
   return (
     <div data-testid="media-picker">
       <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
@@ -144,8 +156,18 @@ export function MediaPicker({ siteId, onSelect, selectedId, refreshKey = 0 }: Pr
               <option value="all">All retention states</option>
             </select>
           </div>
+          {!current && <p role="status">Loading media…</p>}
+          {current?.error && (
+            <div>
+              <p role="alert">{current.error}</p>
+              <button type="button" onClick={() => setRetry((count) => count + 1)}>
+                Retry media search
+              </button>
+            </div>
+          )}
+          {current?.media?.length === 0 && <p role="status">No media matches these filters.</p>}
           <ul aria-label="Media library assets">
-            {media.map((item) => (
+            {current?.media?.map((item) => (
               <li key={item.id}>
                 <button
                   type="button"
