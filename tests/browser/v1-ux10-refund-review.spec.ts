@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { getPayload } from 'payload'
 import config from '@payload-config'
@@ -11,9 +12,16 @@ test('UX-10 refund controls separate preview, confirmation and read-only recover
 }) => {
   test.setTimeout(90_000)
   const payload = await getPayload({ config })
-  const user = (await payload.find({ collection: 'users', limit: 1, overrideAccess: true })).docs[0]
-  if (!user?.email || !baseURL)
-    throw new Error('The seeded staff fixture and browser origin are required.')
+  if (!baseURL) throw new Error('A browser origin is required.')
+  const user = await payload.create({
+    collection: 'users',
+    data: {
+      email: `refund-review-${randomUUID()}@example.test`,
+      role: 'owner',
+      isGlobalOwner: true,
+    },
+    overrideAccess: true,
+  })
   const session = await createPasskeySession(
     { id: String(user.id), email: user.email },
     loadConfig().payloadSecret,
@@ -87,26 +95,34 @@ test('UX-10 refund controls separate preview, confirmation and read-only recover
     checks++
     return route.fulfill({ json: { refund: { id: 'fixture-refund', state: 'unknown' } } })
   })
-  await page.goto('/admin/commerce')
-  const panel = page.getByRole('region', { name: 'Refunds' })
-  await panel.getByLabel('Order', { exact: true }).selectOption(order.id)
-  await panel.getByLabel('Refund amount (USD)').fill('12.50')
-  await panel.getByLabel('Reason for the audit log').fill('Synthetic browser test')
-  await panel.getByRole('button', { name: 'Preview refund' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Confirm refund request' })
-  await expect(dialog.getByText('USD 12.50')).toBeVisible()
-  await expect(dialog.getByText('USD 37.50')).toBeVisible()
-  await expect(dialog.getByText('Local test processor', { exact: false })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  expect(mutations).toBe(0)
+  try {
+    await page.goto('/admin/commerce')
+    const panel = page.getByRole('region', { name: 'Refunds' })
+    await expect(panel.getByRole('heading', { name: 'Refunds', exact: true })).toBeVisible()
+    const orders = panel.getByRole('combobox', { name: 'Order', exact: true })
+    await expect(orders.getByRole('option', { name: /UX10-012/ })).toHaveCount(1)
+    await orders.selectOption(order.id)
+    await panel.getByLabel('Refund amount (USD)').fill('12.50')
+    await panel.getByLabel('Reason for the audit log').fill('Synthetic browser test')
+    await panel.getByRole('button', { name: 'Preview refund' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Confirm refund request' })
+    await expect(dialog.getByText('USD 12.50')).toBeVisible()
+    await expect(dialog.getByText('USD 37.50')).toBeVisible()
+    await expect(dialog.getByText('Local test processor', { exact: false })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    expect(mutations).toBe(0)
 
-  await panel.getByRole('button', { name: 'Preview refund' }).click()
-  await dialog.getByRole('button', { name: 'Submit refund' }).click()
-  await expect(panel.getByRole('alert')).toContainText('do not submit it again')
-  await panel.getByRole('button', { name: 'Check this refund request' }).click()
-  await expect(panel.getByRole('alert')).toContainText('Refund outcome unknown')
-  expect(mutations).toBe(1)
-  expect(checks).toBe(1)
+    await panel.getByRole('button', { name: 'Preview refund' }).click()
+    await dialog.getByRole('button', { name: 'Submit refund' }).click()
+    await expect(panel.getByRole('alert')).toContainText('do not submit it again')
+    await panel.getByRole('button', { name: 'Check this refund request' }).click()
+    await expect(panel.getByRole('alert')).toContainText('Refund outcome unknown')
+    expect(mutations).toBe(1)
+    expect(checks).toBe(1)
+  } finally {
+    await payload.db.pool.query('DELETE FROM admin_sessions WHERE id = $1', [session.sessionId])
+    await payload.delete({ collection: 'users', id: user.id, overrideAccess: true })
+  }
 })

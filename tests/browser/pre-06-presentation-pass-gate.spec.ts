@@ -541,8 +541,12 @@ test.describe('PRE-06 Presentation Pass Gate — Complete Browser & E2E Validati
       await expect(migrationPage.getByText('Stage: verified', { exact: false })).toBeVisible()
       const activateBtn = migrationPage.getByRole('button', { name: /activate migration/i })
       await expect(activateBtn).toBeVisible()
-      migrationPage.once('dialog', (dialog) => dialog.accept())
       await activateBtn.click()
+      const activationReview = migrationPage.getByRole('alertdialog').filter({
+        has: migrationPage.getByRole('button', { name: 'Activate and make public' }),
+      })
+      await expect(activationReview).toContainText('public redirect(s)')
+      await activationReview.getByRole('button', { name: 'Activate and make public' }).click()
       await expect(migrationPage.getByText('Stage: activated', { exact: false })).toBeVisible()
     } finally {
       await migrationContext.close()

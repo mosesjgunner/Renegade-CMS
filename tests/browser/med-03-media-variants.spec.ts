@@ -135,9 +135,13 @@ test('MED-03: admin variant inspection, focal point preview, savings metrics, an
   await expect(page.getByText(/Saved \d+(\.\d+)?%/)).toBeVisible()
 
   // 9. Inspect variant table rows
-  await expect(page.getByText('Thumbnail (WEBP)')).toBeVisible()
-  await expect(page.getByText('Inline Content (WEBP)')).toBeVisible()
-  await expect(page.getByText('Hero (WEBP)')).toBeVisible()
+  for (const label of ['Thumbnail (WEBP)', 'Inline Content (WEBP)', 'Hero (WEBP)']) {
+    const variant = page.getByRole('row').filter({
+      has: page.getByRole('cell', { name: label, exact: true }),
+    })
+    await expect(variant.getByRole('cell', { name: 'ready', exact: true })).toBeVisible()
+    await expect(variant.getByRole('link', { name: `View ${label}`, exact: true })).toBeVisible()
+  }
 
   // 10. Verify focal point crosshair container and interact
   const focalContainer = page.getByLabel('Focal point preview')

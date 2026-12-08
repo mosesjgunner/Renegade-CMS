@@ -269,11 +269,19 @@ test('AI: operator connects a tested local adapter and editors review four workf
       overrideAccess: true,
     })
     await page.reload()
-    await page.getByLabel('Site').selectOption(String(site.id))
+    const sitePicker = page.getByLabel('Site', { exact: true })
+    const providerPicker = page.getByRole('combobox', { name: 'Provider', exact: true })
+    const providerOption = providerPicker.getByRole('option', {
+      name: `Local test ${suffix} · fixture`,
+    })
+    await sitePicker.selectOption(String(site.id))
     await expect(page.getByRole('heading', { name: 'Configure a tested provider' })).toHaveCount(0)
-    await page
-      .getByRole('combobox', { name: 'Provider', exact: true })
-      .selectOption(String(connection.id))
+    await expect(providerOption).toHaveCount(1)
+    // Selecting the already-current site fires another change event but must
+    // not discard the scoped staff member's existing provider choices.
+    await sitePicker.selectOption(String(site.id))
+    await expect(providerOption).toHaveCount(1)
+    await providerPicker.selectOption(String(connection.id))
     row = await request('media.alt-text', String(media.id))
     await row.getByRole('button', { name: 'Decline without changes' }).click()
     await expect(page.getByRole('status')).toContainText('Proposal declined')
