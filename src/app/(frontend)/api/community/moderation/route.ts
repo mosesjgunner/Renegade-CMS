@@ -1,5 +1,10 @@
 import config from '@payload-config'
 import { getPayload } from 'payload'
+import {
+  actionsForTarget,
+  reviewActions,
+  type ReviewAction,
+} from '@/modules/community/moderation-review'
 import { verifyCsrf } from '@/modules/identity/member-identity'
 import { publicSiteForHost, samePublicOrigin } from '@/modules/public/site-scope'
 import { resolveCommunityActor, CommunityError } from '@/modules/community/service'
@@ -64,6 +69,24 @@ export async function POST(request: Request) {
       ? targetId
       : null
 
+  const reviewed = body.reviewed === true
+  if (reviewed && !request.headers.get('origin'))
+    return Response.json(
+      { error: 'A same-origin moderation request is required.' },
+      { status: 403 },
+    )
+  if (
+    reviewed &&
+    (!actionsForTarget(targetType).includes(action as ReviewAction) ||
+      reviewActions[action as ReviewAction].scope !== appliedScope ||
+      appliedScopeId !== (appliedScope === 'object' ? targetId : null) ||
+      reason.trim().length > 500)
+  )
+    return Response.json(
+      { error: 'The reviewed action or scope is invalid for this report.' },
+      { status: 422 },
+    )
+
   try {
     const result = await applyModerationAction(payload, {
       siteId,
@@ -77,11 +100,13 @@ export async function POST(request: Request) {
       expiresAt: body.expiresAt ? String(body.expiresAt) : null,
       reason,
       details,
+      requireOpenCase: reviewed,
     })
     return Response.json(
       {
         success: true,
         actionId: result.actionId,
+        action,
         scope: appliedScope,
         scopeId: appliedScopeId,
         data: result,
@@ -142,12 +167,48 @@ export async function GET(request: Request) {
       [siteId],
     )
 
-    let auditValid = true
+    let auditValid: boolean | null = null
     try {
       auditValid = await verifyCommunityAuditChain(payload, siteId)
     } catch {
       // If no records yet or uninitialized
     }
+
+    if (url.searchParams.get('view') === 'center')
+      return Response.json(
+        {
+          actions: actionsRes.rows.map(
+            ({
+              id,
+              targetType,
+              action,
+              reason,
+              createdAt,
+            }: {
+              id: string
+              targetType: string
+              action: string
+              reason: string
+              createdAt: string
+            }) => ({ id, targetType, action, reason, createdAt }),
+          ),
+          auditLog: auditRes.rows.map(
+            ({
+              id,
+              eventType,
+              hash,
+              createdAt,
+            }: {
+              id: string
+              eventType: string
+              hash: string
+              createdAt: string
+            }) => ({ id, eventType, hash, createdAt }),
+          ),
+          auditValid,
+        },
+        { headers: { 'cache-control': 'private, no-store' } },
+      )
 
     return Response.json({
       actions: actionsRes.rows,

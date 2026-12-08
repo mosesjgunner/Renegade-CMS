@@ -1,10 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 
 import type { CommentNode } from '@/modules/community/thread-lifecycle'
 import { discussionRows } from '../discussion-tree'
+import { CommunityActionReview } from './CommunityActionReview'
 import { ReactionPicker } from './ReactionPicker'
 
 function csrfHeader(): Record<string, string> {
@@ -77,6 +78,10 @@ export function CommentSection({
   const [replyText, setReplyText] = useState('')
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null)
   const [editingText, setEditingText] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
+  const [reportTarget, setReportTarget] = useState<string | null>(null)
+  const [reportReason, setReportReason] = useState('')
+  const memberAction = useRef(false)
   const [actionLoading, setActionLoading] = useState(false)
   const [page, setPage] = useState(1)
   const [hasNextPage, setHasNextPage] = useState(false)
@@ -216,7 +221,9 @@ export function CommentSection({
   }
 
   const handleDeleteComment = async (commentId: string) => {
-    if (!window.confirm('Are you sure you want to delete this comment?')) return
+    if (memberAction.current) return
+    memberAction.current = true
+    setDeleteTarget(null)
 
     try {
       setActionLoading(true)
@@ -235,18 +242,25 @@ export function CommentSection({
       if (!res.ok) {
         setError(data.error || 'Failed to delete comment')
       } else {
+        setSuccess('Comment deleted. A placeholder remains so replies keep their context.')
         fetchComments()
       }
     } catch {
-      setError('Failed to delete comment')
+      setError('Could not confirm deletion. Refresh the discussion before trying again.')
     } finally {
+      memberAction.current = false
       setActionLoading(false)
     }
   }
 
   const handleReport = async (postId: string) => {
-    const reason = prompt('Please enter a reason for reporting this comment:')
-    if (!reason) return
+    const reason = reportReason.trim()
+    if (!reason || memberAction.current) return
+    memberAction.current = true
+    setReportTarget(null)
+    setActionLoading(true)
+    setError(null)
+    setSuccess(null)
 
     try {
       const res = await fetch('/api/community/reports', {
@@ -260,13 +274,17 @@ export function CommentSection({
         }),
       })
       if (res.ok) {
-        alert('Thank you. The comment has been reported to moderators.')
+        setSuccess('Report submitted for moderation.')
+        setReportReason('')
       } else {
         const d = await res.json()
-        alert(d.error || 'Failed to submit report')
+        setError(d.error || 'Report was not submitted.')
       }
     } catch {
-      alert('Failed to submit report')
+      setError('Could not confirm the report was submitted.')
+    } finally {
+      memberAction.current = false
+      setActionLoading(false)
     }
   }
 
@@ -297,6 +315,44 @@ export function CommentSection({
         >
           {success}
         </div>
+      )}
+
+      {deleteTarget && (
+        <CommunityActionReview
+          title="Delete this comment?"
+          confirmLabel="Delete comment"
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => void handleDeleteComment(deleteTarget)}
+        >
+          <p>
+            Your comment will be replaced by a deletion notice. Replies stay in the discussion. You
+            cannot undo this here.
+          </p>
+        </CommunityActionReview>
+      )}
+      {reportTarget && (
+        <CommunityActionReview
+          title="Report this comment"
+          confirmLabel="Send report"
+          canConfirm={Boolean(reportReason.trim())}
+          onCancel={() => setReportTarget(null)}
+          onConfirm={() => void handleReport(reportTarget)}
+        >
+          <p>
+            This goes to moderators. It is not a public reply. Do not add personal information or
+            paste private messages.
+          </p>
+          <label className="block">
+            Reason for reporting
+            <textarea
+              className="form-input block w-full"
+              maxLength={500}
+              rows={3}
+              value={reportReason}
+              onChange={(event) => setReportReason(event.target.value)}
+            />
+          </label>
+        </CommunityActionReview>
       )}
 
       {commentsPolicy === 'closed' ? (
@@ -419,7 +475,7 @@ export function CommentSection({
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleDeleteComment(comment.id)}
+                              onClick={() => setDeleteTarget(comment.id)}
                               disabled={actionLoading}
                               className="hover:text-red-600 transition-colors"
                             >
@@ -430,7 +486,11 @@ export function CommentSection({
                         {currentMemberId && commentsPolicy !== 'closed' ? (
                           <button
                             type="button"
-                            onClick={() => handleReport(comment.id)}
+                            disabled={actionLoading}
+                            onClick={() => {
+                              setReportReason('')
+                              setReportTarget(comment.id)
+                            }}
                             className="hover:text-red-500 transition-colors"
                             title="Report comment"
                           >

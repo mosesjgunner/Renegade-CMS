@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useEffect, type FormEvent } from 'react'
+import { useState, useEffect, useRef, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { discussionRows } from './discussion-tree'
+import { CommunityActionReview } from './components/CommunityActionReview'
 import { BookmarkButton } from './components/BookmarkButton'
 import { PollCard } from './components/PollCard'
 import { ReactionPicker } from './components/ReactionPicker'
@@ -67,6 +68,14 @@ export function ForumThreadView({
   const [editing, setEditing] = useState<string | null>(null)
   const [editedBody, setEditedBody] = useState('')
   const [moderationReason, setModerationReason] = useState('')
+  const [review, setReview] = useState<{
+    title: string
+    consequence: string
+    path: string
+    method: 'PATCH' | 'DELETE'
+    data: Record<string, unknown>
+  } | null>(null)
+  const mutationPending = useRef(false)
   const closed = isLocked || commentsPolicy === 'closed'
 
   async function refreshPosts(nextPage = 1) {
@@ -87,6 +96,8 @@ export function ForumThreadView({
   }
 
   async function mutate(path: string, method: string, data: Record<string, unknown>) {
+    if (mutationPending.current) return
+    mutationPending.current = true
     try {
       const response = await fetch(path, {
         method,
@@ -95,12 +106,20 @@ export function ForumThreadView({
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error ?? 'Discussion update failed')
-      setStatusMessage('Saved.')
+      setStatusMessage(
+        method === 'DELETE' ? 'Post deleted. A placeholder remains for replies.' : 'Saved.',
+      )
       setEditing(null)
-      await refreshPosts()
+      await refreshPosts().catch(() =>
+        setStatusMessage(
+          'Saved, but the discussion could not refresh. Reload to see the latest version.',
+        ),
+      )
       router.refresh()
     } catch (error) {
       setStatusMessage(error instanceof Error ? error.message : 'Discussion update failed')
+    } finally {
+      mutationPending.current = false
     }
   }
 
@@ -207,6 +226,24 @@ export function ForumThreadView({
       aria-label="Topic discussion"
       className="space-y-6 min-w-0 border-0 p-0"
     >
+      {review && (
+        <CommunityActionReview
+          title={review.title}
+          confirmLabel={review.method === 'DELETE' ? 'Delete post' : 'Apply moderation change'}
+          onCancel={() => setReview(null)}
+          onConfirm={() => {
+            const pending = review
+            setReview(null)
+            void mutate(pending.path, pending.method, pending.data)
+          }}
+        >
+          <p>{review.consequence}</p>
+          {typeof review.data.moderationState === 'string' && (
+            <p>New state: {review.data.moderationState}</p>
+          )}
+          {typeof review.data.reason === 'string' && <p>Reason: {review.data.reason}</p>}
+        </CommunityActionReview>
+      )}
       {canModerate ? (
         <section aria-label="Topic moderation" className="space-y-2 rounded border p-4">
           <label>
@@ -235,10 +272,18 @@ export function ForumThreadView({
               type="button"
               disabled={!moderationReason.trim()}
               onClick={() =>
-                void mutate('/api/community/threads', 'PATCH', {
-                  discussionId,
-                  status: isLocked ? 'open' : 'locked',
-                  reason: moderationReason,
+                setReview({
+                  title: isLocked ? 'Unlock this discussion?' : 'Lock this discussion?',
+                  consequence: isLocked
+                    ? 'Replies can resume where posting policy permits.'
+                    : 'This stops new replies to the full discussion. Existing posts remain.',
+                  path: '/api/community/threads',
+                  method: 'PATCH',
+                  data: {
+                    discussionId,
+                    status: isLocked ? 'open' : 'locked',
+                    reason: moderationReason.trim(),
+                  },
                 })
               }
             >
@@ -248,10 +293,19 @@ export function ForumThreadView({
               type="button"
               disabled={!moderationReason.trim()}
               onClick={() =>
-                void mutate('/api/community/threads', 'PATCH', {
-                  discussionId,
-                  commentsPolicy: commentsPolicy === 'closed' ? 'open' : 'closed',
-                  reason: moderationReason,
+                setReview({
+                  title: commentsPolicy === 'closed' ? 'Open replies?' : 'Close replies?',
+                  consequence:
+                    commentsPolicy === 'closed'
+                      ? 'Replies can resume if the discussion is not locked.'
+                      : 'This closes replies to the full discussion. Existing posts remain.',
+                  path: '/api/community/threads',
+                  method: 'PATCH',
+                  data: {
+                    discussionId,
+                    commentsPolicy: commentsPolicy === 'closed' ? 'open' : 'closed',
+                    reason: moderationReason.trim(),
+                  },
                 })
               }
             >
@@ -371,10 +425,16 @@ export function ForumThreadView({
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (window.confirm('Delete this post?'))
-                            void mutate('/api/community/comments', 'DELETE', { commentId: post.id })
-                        }}
+                        onClick={() =>
+                          setReview({
+                            title: 'Delete this post?',
+                            consequence:
+                              'This post is replaced by a deletion notice. Replies remain. You cannot undo this here.',
+                            path: '/api/community/comments',
+                            method: 'DELETE',
+                            data: { commentId: post.id },
+                          })
+                        }
                       >
                         Delete
                       </button>
@@ -388,10 +448,17 @@ export function ForumThreadView({
                         value={post.moderationState ?? 'clear'}
                         disabled={!moderationReason.trim()}
                         onChange={(event) =>
-                          void mutate('/api/community/posts', 'PATCH', {
-                            postId: post.id,
-                            moderationState: event.target.value,
-                            reason: moderationReason,
+                          setReview({
+                            title: 'Change post moderation?',
+                            consequence:
+                              'This changes how the post appears in the discussion. The decision and reason are recorded.',
+                            path: '/api/community/posts',
+                            method: 'PATCH',
+                            data: {
+                              postId: post.id,
+                              moderationState: event.target.value,
+                              reason: moderationReason.trim(),
+                            },
                           })
                         }
                       >
