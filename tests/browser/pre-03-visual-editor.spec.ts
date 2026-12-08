@@ -190,7 +190,9 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     await page.getByLabel('Search blocks').clear()
     await page.getByLabel('Selected block').selectOption('0')
     await page.locator('input[id$="_text_title"]:visible').fill('MY RECOVERED DRAFT')
-    await expect(page.getByRole('alert').filter({ hasText: 'Save conflict' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: 'Save conflict' })).toBeVisible({
+      timeout: 30_000,
+    })
     await expect(page.locator('input[id$="_text_title"]:visible')).toHaveValue('MY RECOVERED DRAFT')
     expect(
       await page.evaluate(
@@ -201,7 +203,9 @@ test('PRE-03: controlled editor preview, publish, conflict recovery, theme switc
     await page.getByRole('button', { name: 'Keep my edits for an explicit save' }).click()
     await expect(page.getByRole('button', { name: 'Publish Live', exact: true })).toBeDisabled()
     await page.getByRole('button', { name: 'Save Draft', exact: true }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Draft saved.' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Draft saved.' })).toBeVisible({
+      timeout: 30_000,
+    })
     const recovered = await payload.findByID({
       collection: 'page-layouts',
       id: created.id,

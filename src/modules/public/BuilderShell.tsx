@@ -113,6 +113,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
   const publishHeading = useRef<HTMLHeadingElement>(null)
   const [editorEpoch, setEditorEpoch] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [publishingNow, setPublishingNow] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [conflict, setConflict] = useState<PageLayout | null>(null)
   const [conflictVisibility, setConflictVisibility] = useState<string>()
@@ -191,6 +192,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
       saving.current = true
       const savedEdits = edits.current
       setBusy(true)
+      setPublishingNow(publish)
       try {
         if (requiresSignIn && (publish || !accountAtOpen.current)) {
           setMessage('The original account could not be verified. This draft has not been saved.')
@@ -267,6 +269,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
         setMessage('Network error while saving layout. Your changes are unsaved; retry Save Draft.')
       } finally {
         saving.current = false
+        setPublishingNow(false)
         setBusy(false)
       }
     },
@@ -682,7 +685,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
             }
             className="btn btn-primary text-xs px-4 py-1.5"
           >
-            {busy ? 'Publishing...' : 'Publish Live'}
+            {publishingNow ? 'Publishing...' : 'Publish Live'}
           </button>
         </div>
       </div>
