@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
+import { OperatorActionReview } from '../admin/OperatorActionReview'
 import type { ConnectionGroup, ConnectionRecord } from './contracts'
 import { INTEGRATION_SCOPES, type WebhookDeliveryDiagnosis } from '../integrations/contracts'
 import type { WebhookSubscriptionReconciliation } from '../integrations/reconciliation'
@@ -107,7 +108,11 @@ export function ConnectionsCenter({
   const [selectedDelivery, setSelectedDelivery] = useState<WebhookDeliveryItem | null>(null)
   const [isRedelivering, setIsRedelivering] = useState<string | null>(null)
   const [isReconciling, setIsReconciling] = useState<string | null>(null)
-  const [disconnectModal, setDisconnectModal] = useState<OperationalConnection | null>(null)
+  const [credentialReview, setCredentialReview] = useState<{
+    kind: 'revoke-client' | 'disconnect-provider'
+    connection: OperationalConnection
+  } | null>(null)
+  const credentialInFlight = useRef(false)
 
   // Modals
   const [createClientModal, setCreateClientModal] = useState(false)
@@ -207,45 +212,65 @@ export function ConnectionsCenter({
     }
   }
 
-  // Safe disconnect action
-  const handleSafeDisconnect = async (conn: OperationalConnection) => {
+  const confirmCredentialChange = async (review: NonNullable<typeof credentialReview>) => {
+    if (credentialInFlight.current) return
+    credentialInFlight.current = true
     setBusyAction(true)
+    const conn = review.connection
+    const revoke = review.kind === 'revoke-client'
+    setCredentialReview(null)
     try {
-      const res = await fetch('/api/admin/integrations', {
+      const response = await fetch('/api/admin/integrations', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          action: 'disconnect-provider',
-          connectionId: conn.id,
-          collection: conn.collection || 'api-clients',
-          providerKey: conn.providerKey,
-        }),
+        body: JSON.stringify(
+          revoke
+            ? { action: 'revoke-client', clientId: conn.id }
+            : {
+                action: 'disconnect-provider',
+                connectionId: conn.id,
+                collection: conn.collection,
+                providerKey: conn.providerKey,
+              },
+        ),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Disconnect failed.')
-
-      setConnections((prev) =>
-        prev.map((c) =>
-          c.id === conn.id
+      const receipt = await response.json()
+      if (!response.ok || !receipt.success)
+        throw new Error(
+          receipt.error ||
+            'The credential action was not confirmed. Refresh Connections before trying again.',
+        )
+      setConnections((all) =>
+        all.map((item) =>
+          item.id === conn.id && item.collection === conn.collection
             ? {
-                ...c,
+                ...item,
                 status: 'disconnected',
                 healthState: 'critical',
-                nextSafeRepairAction:
-                  'Connection is disconnected. Re-issue credentials to reconnect.',
                 canDisconnect: false,
+                canRotateSecret: false,
+                nextSafeRepairAction: revoke
+                  ? 'Credential revoked. Issue a new credential if this client needs access again.'
+                  : 'Disconnected here. Reconnect only after checking the provider settings.',
               }
-            : c,
+            : item,
         ),
       )
-      setDisconnectModal(null)
       showFeedback(
-        data.message || 'Connection safely disconnected. Canonical data preserved.',
+        revoke
+          ? 'Client credential revoked.'
+          : receipt.message || 'Provider disconnected in Renegade.',
         'success',
       )
-    } catch (err) {
-      showFeedback(err instanceof Error ? err.message : 'Disconnect failed.', 'error')
+    } catch (error) {
+      showFeedback(
+        error instanceof Error
+          ? error.message
+          : 'Outcome unconfirmed. Refresh Connections before trying again.',
+        'error',
+      )
     } finally {
+      credentialInFlight.current = false
       setBusyAction(false)
     }
   }
@@ -319,12 +344,13 @@ export function ConnectionsCenter({
           label: String(data.client.name),
           externalAccountId: String(data.tokenPrefix),
           status: 'active',
-          healthState: 'healthy',
+          healthState: 'unknown',
           scopes: newClientScopes,
           expiresAt: null,
           lastSuccessAt: null,
-          lastHealthCheckAt: new Date().toISOString(),
-          nextSafeRepairAction: 'New client ready. Store token securely in external client.',
+          lastHealthCheckAt: null,
+          nextSafeRepairAction:
+            'New client issued but not yet used. Store token securely in external client.',
           unconfiguredFeatures: [],
           isUnknown: false,
           canRotateSecret: true,
@@ -525,8 +551,8 @@ export function ConnectionsCenter({
             </h1>
           </div>
           <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
-            Operational center for external APIs, webhooks, payment processors, and AI agents with
-            zero secret leakage.
+            Manage optional API clients, webhooks, payment processors and AI providers. A saved
+            connection or a configuration review is not proof of live operation.
           </p>
         </div>
 
@@ -853,7 +879,15 @@ export function ConnectionsCenter({
 
                       {conn.canDisconnect && (
                         <button
-                          onClick={() => setDisconnectModal(conn)}
+                          onClick={() =>
+                            setCredentialReview({
+                              kind:
+                                conn.collection === 'api-clients'
+                                  ? 'revoke-client'
+                                  : 'disconnect-provider',
+                              connection: conn,
+                            })
+                          }
                           className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline"
                         >
                           Disconnect
@@ -1134,7 +1168,9 @@ export function ConnectionsCenter({
                       </button>
                       {client.status === 'active' && (
                         <button
-                          onClick={() => setDisconnectModal(client)}
+                          onClick={() =>
+                            setCredentialReview({ kind: 'revoke-client', connection: client })
+                          }
                           className="text-rose-600 dark:text-rose-400 underline font-sans"
                         >
                           Revoke
@@ -1558,47 +1594,41 @@ export function ConnectionsCenter({
         </div>
       )}
 
-      {/* MODAL: SAFE DISCONNECT */}
-      {disconnectModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
-            <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400 font-bold text-base">
-              <span>⚠️</span>
-              <h3>Safe Disconnect Confirmation</h3>
-            </div>
-            <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
-              Are you sure you want to disconnect <strong>{disconnectModal.label}</strong>?
-            </p>
-            <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800/60 text-[11px] text-stone-600 dark:text-stone-300 space-y-1">
-              <p className="font-semibold text-stone-900 dark:text-stone-100">
-                Guaranteed Safe Behavior:
+      {credentialReview && (
+        <OperatorActionReview
+          title={
+            credentialReview.kind === 'revoke-client'
+              ? 'Revoke client credential?'
+              : 'Disconnect provider?'
+          }
+          confirmLabel={
+            credentialReview.kind === 'revoke-client' ? 'Revoke credential' : 'Disconnect provider'
+          }
+          onCancel={() => setCredentialReview(null)}
+          onConfirm={() => void confirmCredentialChange(credentialReview)}
+        >
+          <p>
+            <strong>{credentialReview.connection.label}</strong>
+          </p>
+          {credentialReview.kind === 'revoke-client' ? (
+            <>
+              <p>
+                This stops the client credential from authorizing new requests to Renegade. It does
+                not remove content the client already created or change its remote account.
               </p>
-              <ul className="list-disc pl-4 space-y-0.5">
-                <li>Active secrets and tokens are wiped immediately.</li>
-                <li>
-                  Canonical data (orders, jobs, audit trail) is <strong>strictly preserved</strong>.
-                </li>
-                <li>No external charges, refunds, or destructive remote posts occur.</li>
-              </ul>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-100 dark:border-stone-800">
-              <button
-                onClick={() => setDisconnectModal(null)}
-                className="btn btn-secondary text-xs px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => handleSafeDisconnect(disconnectModal)}
-                disabled={busyAction}
-                className="btn btn-danger text-xs px-3 py-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50"
-              >
-                {busyAction ? 'Disconnecting…' : 'Confirm Safe Disconnect'}
-              </button>
-            </div>
-          </div>
-        </div>
+              {credentialReview.connection.scopes.length > 0 && (
+                <p>Current scopes: {credentialReview.connection.scopes.join(', ')}</p>
+              )}
+              <p>To restore client access, issue a new credential.</p>
+            </>
+          ) : (
+            <p>
+              Renegade will disable this connection locally and keep its existing records. This may
+              interrupt future jobs. It does not necessarily revoke the credential at the provider;
+              manage that separately if needed.
+            </p>
+          )}
+        </OperatorActionReview>
       )}
     </main>
   )

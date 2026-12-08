@@ -1,6 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { OperatorActionReview } from './OperatorActionReview'
+import { aiDestination, aiProposalStatus } from './ai-review-copy'
 import { providerDisclosureForEndpoint } from '../ai/provider-disclosure'
 
 type Site = { id: string; name: string }
@@ -74,10 +76,19 @@ export default function AiStudio() {
     original: unknown
     contextPreview: unknown
     contextText: string
+    contextKey: string
+    reviewKey: string
   } | null>(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [cancel, setCancel] = useState<AbortController | null>(null)
+  const [review, setReview] = useState<
+    | { kind: 'request'; provider: Connection | null }
+    | { kind: 'apply'; proposal: Proposal; index?: number; edited?: boolean }
+    | null
+  >(null)
+  const inFlight = useRef(false)
+  const refreshVersion = useRef(0)
   const [form, setForm] = useState({
     label: '',
     providerKey: 'ai.openai-compatible',
@@ -96,10 +107,12 @@ export default function AiStudio() {
 
   const refresh = useCallback(async (selected: string) => {
     if (!selected) return
+    const version = ++refreshVersion.current
     const [connectionsResult, proposalsResult] = await Promise.all([
       jsonRequest(`/api/admin/ai/connections?siteId=${encodeURIComponent(selected)}`),
       jsonRequest(`/api/admin/ai/proposals?siteId=${encodeURIComponent(selected)}`),
     ])
+    if (version !== refreshVersion.current) return
     setConnections(connectionsResult.connections)
     setProposals(proposalsResult.proposals)
   }, [])
@@ -121,6 +134,8 @@ export default function AiStudio() {
   }, [refresh, siteId])
 
   const run = async (action: () => Promise<void>) => {
+    if (inFlight.current) return
+    inFlight.current = true
     setBusy(true)
     setMessage('')
     try {
@@ -128,10 +143,18 @@ export default function AiStudio() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Action failed.')
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }
   const requestBody = { siteId, task, targetId, selection }
+  const contextKey = JSON.stringify(requestBody)
+  const reviewedPreview = preview?.contextKey === contextKey ? preview : null
+  const selectedProvider =
+    connections.find(
+      (item) =>
+        item.id === connectionId && item.status === 'active' && item.allowedTasks.includes(task),
+    ) ?? null
   const configure = () =>
     run(async () => {
       const result = await jsonRequest('/api/admin/ai/connections', {
@@ -177,23 +200,35 @@ export default function AiStudio() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(requestBody),
       })
-      setPreview(result)
+      setPreview({ ...result, contextKey })
     })
-  const requestProposal = () =>
+  const requestProposal = (provider: Connection | null) =>
     run(async () => {
+      if (!reviewedPreview?.reviewKey)
+        throw new Error('Preview the source context before requesting a proposal.')
       const controller = new AbortController()
       setCancel(controller)
       try {
         const result = await jsonRequest('/api/admin/ai/proposals', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...requestBody, connectionId: connectionId || undefined }),
+          body: JSON.stringify({
+            ...requestBody,
+            connectionId: provider?.id,
+            contextReviewKey: reviewedPreview.reviewKey,
+            reviewedProvider: provider
+              ? { endpoint: provider.endpoint, model: provider.model }
+              : undefined,
+          }),
           signal: controller.signal,
         })
-        setMessage(
-          `Proposal ${result.proposal.status}. Review it below before applying or declining.`,
-        )
+        setMessage(`${aiProposalStatus(result.proposal.status)}. Review the recorded result below.`)
         await refresh(siteId)
+      } catch (error) {
+        if (!controller.signal.aborted) throw error
+        setMessage(
+          'Stopped waiting. The provider may still have processed the request or recorded usage. Refresh the proposal history before retrying.',
+        )
       } finally {
         setCancel(null)
       }
@@ -262,6 +297,10 @@ export default function AiStudio() {
           className="rounded border p-2"
           value={siteId}
           onChange={(e) => {
+            refreshVersion.current++
+            setConnections([])
+            setProposals([])
+            setConnectionId('')
             setSiteId(e.target.value)
             setPreview(null)
           }}
@@ -426,7 +465,13 @@ export default function AiStudio() {
             aria-label="Workflow"
             value={task}
             onChange={(e) => {
-              setTask(e.target.value)
+              const next = e.target.value
+              if (
+                connectionId &&
+                !connections.find((item) => item.id === connectionId)?.allowedTasks.includes(next)
+              )
+                setConnectionId('')
+              setTask(next)
               setPreview(null)
             }}
           >
@@ -475,7 +520,7 @@ export default function AiStudio() {
           >
             <option value="">No provider</option>
             {connections
-              .filter((item) => item.status === 'active')
+              .filter((item) => item.status === 'active' && item.allowedTasks.includes(task))
               .map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.label} · {item.model}
@@ -493,28 +538,33 @@ export default function AiStudio() {
           </button>
           <button
             className="rounded bg-red-700 px-4 py-2 text-white disabled:opacity-50"
-            disabled={busy || !targetId || !preview}
-            onClick={requestProposal}
+            disabled={
+              busy || !targetId || !reviewedPreview || Boolean(connectionId && !selectedProvider)
+            }
+            onClick={() => setReview({ kind: 'request', provider: selectedProvider })}
           >
-            Request proposal
+            Review proposal request
           </button>
           {cancel && (
             <button className="rounded border px-4 py-2" onClick={() => cancel.abort()}>
-              Cancel request
+              Stop waiting
             </button>
           )}
         </div>
-        {preview && (
+        {reviewedPreview && (
           <div className="space-y-2 rounded border p-3">
             <strong>Exact context to be supplied</strong>
             <pre className="max-h-80 overflow-auto whitespace-pre-wrap text-xs">
-              {preview.contextText}
+              {reviewedPreview.contextText}
             </pre>
             <details>
               <summary>Original and context IDs</summary>
               <pre className="overflow-auto text-xs">
                 {JSON.stringify(
-                  { original: preview.original, contextPreview: preview.contextPreview },
+                  {
+                    original: reviewedPreview.original,
+                    contextPreview: reviewedPreview.contextPreview,
+                  },
                   null,
                   2,
                 )}
@@ -525,11 +575,19 @@ export default function AiStudio() {
       </section>
       <section className="space-y-3 rounded border p-5" aria-label="Proposal audit">
         <h2 className="text-xl font-semibold">Usage and review audit</h2>
+        <button
+          type="button"
+          className="rounded border px-3 py-1"
+          disabled={busy || !siteId}
+          onClick={() => void run(() => refresh(siteId))}
+        >
+          Refresh proposal history
+        </button>
         {!proposals.length && <p>No proposals for this site.</p>}
         {proposals.map((proposal) => (
           <article key={proposal.id} className="space-y-2 rounded border p-3">
             <h3 className="font-semibold">
-              {proposal.task} · {proposal.status}
+              {proposal.task} · {aiProposalStatus(proposal.status)}
             </h3>
             <p className="text-xs">
               {proposal.targetCollection} {proposal.targetId} · requested {proposal.createdAt} by{' '}
@@ -604,7 +662,7 @@ export default function AiStudio() {
                 <button
                   className="rounded border px-3 py-1"
                   disabled={busy || editDrafts[proposal.id] === undefined}
-                  onClick={() => decideEdited(proposal)}
+                  onClick={() => setReview({ kind: 'apply', proposal, edited: true })}
                 >
                   Apply edited proposal
                 </button>
@@ -626,7 +684,7 @@ export default function AiStudio() {
                       key={index}
                       className="rounded bg-red-700 px-3 py-1 text-white"
                       disabled={busy}
-                      onClick={() => decide(proposal.id, 'apply', index)}
+                      onClick={() => setReview({ kind: 'apply', proposal, index })}
                     >
                       Apply variant {index + 1}
                     </button>
@@ -635,7 +693,7 @@ export default function AiStudio() {
                   <button
                     className="rounded bg-red-700 px-3 py-1 text-white"
                     disabled={busy}
-                    onClick={() => decide(proposal.id, 'apply')}
+                    onClick={() => setReview({ kind: 'apply', proposal })}
                   >
                     Apply proposal
                   </button>
@@ -645,6 +703,71 @@ export default function AiStudio() {
           </article>
         ))}
       </section>
+      {review && (
+        <OperatorActionReview
+          title={
+            review.kind === 'request' ? 'Confirm AI proposal request' : 'Apply reviewed proposal?'
+          }
+          confirmLabel={
+            review.kind === 'request'
+              ? review.provider
+                ? 'Send context and request proposal'
+                : 'Record without a provider'
+              : 'Apply changes to target'
+          }
+          onCancel={() => setReview(null)}
+          onConfirm={() => {
+            const confirmed = review
+            setReview(null)
+            if (confirmed.kind === 'request') void requestProposal(confirmed.provider)
+            else if (confirmed.edited) void decideEdited(confirmed.proposal)
+            else void decide(confirmed.proposal.id, 'apply', confirmed.index)
+          }}
+        >
+          <p>
+            Site: <strong>{sites.find((site) => site.id === siteId)?.name}</strong>
+          </p>
+          {review.kind === 'request' ? (
+            <>
+              <p>Workflow: {tasks.find(([key]) => key === task)?.[1]}</p>
+              {review.provider ? (
+                <>
+                  <p>
+                    The previewed context will be sent to <strong>{review.provider.label}</strong> (
+                    {aiDestination(review.provider.endpoint)}), using {review.provider.model}.
+                  </p>
+                  <p>
+                    Configured limits: {review.provider.maxInputTokens} input /{' '}
+                    {review.provider.maxOutputTokens} output tokens; per-task budget $
+                    {review.provider.perTaskUsd} USD. Actual provider charges are not quoted.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  No provider is selected. No context will leave Renegade, and no suggestion will be
+                  generated.
+                </p>
+              )}
+              <p>Requesting a suggestion does not apply it, publish content, or change access.</p>
+            </>
+          ) : (
+            <>
+              <p>
+                Target: {review.proposal.targetCollection} · {review.proposal.targetId}
+              </p>
+              <p>
+                {review.edited
+                  ? 'Applies your edited proposal.'
+                  : review.index !== undefined
+                    ? `Applies variant ${review.index + 1}.`
+                    : 'Applies the reviewed proposal.'}{' '}
+                This writes to the saved record and may change what readers see if it is already
+                public. It does not start a publish or distribution job.
+              </p>
+            </>
+          )}
+        </OperatorActionReview>
+      )}
     </main>
   )
 }
