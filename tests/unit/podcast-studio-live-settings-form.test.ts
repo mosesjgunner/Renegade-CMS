@@ -17,6 +17,8 @@ import {
   buildSetProfilePayload,
   emptyLiveSettingsFormState,
   parseInitialState,
+  readLiveSettingsResponse,
+  validateLiveSettingsForm,
   type LiveSettingsFormState,
 } from '../../src/modules/podcast-studio/live/live-settings-form'
 import {
@@ -153,5 +155,36 @@ describe('live settings form — payload shaping', () => {
     })
     expect(withNeither).not.toHaveProperty('credential')
     expect(withNeither).not.toHaveProperty('credentialEnvName')
+  })
+})
+
+describe('UX-06 live settings validation and acknowledgement', () => {
+  it('provides independent field corrections, including an empty advanced override', () => {
+    expect(
+      validateLiveSettingsForm({
+        ...emptyLiveSettingsFormState(),
+        sourceUrl: 'https://stream.example.test/',
+        bitrateKbps: 0,
+        useEnvCredential: true,
+      }),
+    ).toMatchObject({
+      sourceUrl: expect.stringContaining('mount path'),
+      bitrateKbps: expect.stringContaining('16 and 320'),
+      title: expect.stringContaining('title'),
+      credentialEnvName: expect.stringContaining('environment variable name'),
+    })
+  })
+
+  it('distinguishes no profile from an incomplete or mismatched response', () => {
+    expect(
+      readLiveSettingsResponse({ showId: 'expected', streamProfile: null }, 'expected'),
+    ).toEqual({ streamProfile: null })
+    expect(
+      readLiveSettingsResponse({ showId: 'wrong', streamProfile: null }, 'expected'),
+    ).toBeNull()
+    expect(
+      readLiveSettingsResponse({ showId: 'expected', streamProfile: {} }, 'expected'),
+    ).toBeNull()
+    expect(readLiveSettingsResponse({ showId: 'expected' }, 'expected')).toBeNull()
   })
 })

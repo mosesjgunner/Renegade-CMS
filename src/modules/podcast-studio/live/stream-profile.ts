@@ -35,6 +35,7 @@
 
 import { decryptCredential, encryptCredential } from '../../commerce/pod-connection'
 import { redact } from '../../core/logging'
+import { streamProfileFieldErrors } from './stream-profile-fields'
 
 export type StreamProfile = {
   /** Icecast mount URL the relay publishes to and listeners open, e.g. http://icecast.example:8000/show-live */
@@ -69,26 +70,12 @@ export function parseStreamProfile(raw: unknown): StreamProfile {
       )
   }
   const sourceUrl = typeof value.sourceUrl === 'string' ? value.sourceUrl.trim() : ''
-  if (!sourceUrl) throw new Error('Stream profile requires a sourceUrl (the Icecast mount URL).')
-  let parsed: URL
-  try {
-    parsed = new URL(sourceUrl)
-  } catch {
-    throw new Error(`Stream profile sourceUrl is not a valid URL: ${sourceUrl}`)
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
-    throw new Error('Stream profile sourceUrl must be an http(s) Icecast mount URL.')
-  if (parsed.username || parsed.password)
-    throw new Error(
-      'Stream profile sourceUrl must not embed credentials — the relay adds the source credential from the show credential fields.',
-    )
-  if (!parsed.pathname || parsed.pathname === '/')
-    throw new Error('Stream profile sourceUrl must name a mount path, e.g. http://host:8000/live.')
   const bitrateKbps = Number(value.bitrateKbps ?? 128)
-  if (!Number.isFinite(bitrateKbps) || bitrateKbps < 16 || bitrateKbps > 320)
-    throw new Error('Stream profile bitrateKbps must be between 16 and 320.')
   const title = typeof value.title === 'string' ? value.title.trim() : ''
-  if (!title) throw new Error('Stream profile requires a title (the Icecast stream name).')
+  const errors = streamProfileFieldErrors(sourceUrl, bitrateKbps, title)
+  if (errors.sourceUrl) throw new Error(errors.sourceUrl)
+  if (errors.bitrateKbps) throw new Error(`Stream profile bitrateKbps: ${errors.bitrateKbps}`)
+  if (errors.title) throw new Error(errors.title)
   return {
     sourceUrl,
     bitrateKbps: Math.round(bitrateKbps),

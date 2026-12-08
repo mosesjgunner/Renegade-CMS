@@ -25,6 +25,7 @@
  */
 
 import type { PublicStreamProfile, StreamProfile } from './stream-profile'
+import { streamProfileFieldErrors, type StreamProfileField } from './stream-profile-fields'
 
 /** Bitrates the settings form offers, in kbps. */
 export const LIVE_BITRATE_OPTIONS = [64, 96, 128, 192, 256] as const
@@ -114,4 +115,62 @@ export function buildSetProfilePayload(state: LiveSettingsFormState): SetProfile
     payload.credential = state.credential
   }
   return payload
+}
+
+export type LiveSettingsField = StreamProfileField | 'credentialEnvName'
+export type LiveSettingsErrors = Partial<Record<LiveSettingsField, string>>
+
+export function validateLiveSettingsForm(state: LiveSettingsFormState): LiveSettingsErrors {
+  const errors: LiveSettingsErrors = streamProfileFieldErrors(
+    state.sourceUrl,
+    state.bitrateKbps,
+    state.title,
+  )
+  if (state.useEnvCredential && !state.credentialEnvName.trim())
+    errors.credentialEnvName =
+      'Enter the environment variable name or turn off this advanced option.'
+  return errors
+}
+
+/** HTTP 2xx alone is not an acknowledgement of a saved profile. */
+export function readLiveSettingsResponse(
+  raw: unknown,
+  showId: string,
+): {
+  streamProfile: PublicStreamProfile | null
+} | null {
+  if (
+    typeof raw !== 'object' ||
+    raw === null ||
+    !('showId' in raw) ||
+    raw.showId !== showId ||
+    !('streamProfile' in raw)
+  )
+    return null
+  const profile = raw.streamProfile
+  if (profile === null) return { streamProfile: null }
+  if (typeof profile !== 'object' || profile === null) return null
+  const p = profile as Record<string, unknown>
+  if (
+    typeof p.sourceUrl !== 'string' ||
+    typeof p.title !== 'string' ||
+    typeof p.bitrateKbps !== 'number' ||
+    typeof p.enabled !== 'boolean' ||
+    typeof p.nowPlayingEnabled !== 'boolean' ||
+    typeof p.hasCredential !== 'boolean' ||
+    typeof p.listenerUrl !== 'string' ||
+    Object.keys(streamProfileFieldErrors(p.sourceUrl, p.bitrateKbps, p.title)).length
+  )
+    return null
+  return {
+    streamProfile: {
+      sourceUrl: p.sourceUrl,
+      title: p.title,
+      bitrateKbps: p.bitrateKbps,
+      enabled: p.enabled,
+      nowPlayingEnabled: p.nowPlayingEnabled,
+      hasCredential: p.hasCredential,
+      listenerUrl: p.listenerUrl,
+    },
+  }
 }

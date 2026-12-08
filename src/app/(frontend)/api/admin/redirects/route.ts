@@ -58,6 +58,8 @@ export async function POST(request: Request) {
     if (!grant.authorized)
       return NextResponse.json({ error: 'Staff site access required.' }, { status: 403 })
     let siteId = await resolveRedirectSite(payload, auth.user, request, body.siteId)
+    let enabled = body.enabled ?? true
+    let preserveQuery = body.preserveQuery ?? true
     if (body.id) {
       if (!(await checkOperatorRecordAccess(payload, auth.user, 'public-redirects', body.id)))
         return NextResponse.json({ error: 'Staff site access required.' }, { status: 403 })
@@ -71,12 +73,17 @@ export async function POST(request: Request) {
       if (body.siteId && body.siteId !== boundSite)
         return NextResponse.json({ error: 'Redirect belongs to another site.' }, { status: 403 })
       siteId = String(boundSite ?? '')
+      enabled = body.enabled ?? current.enabled ?? true
+      preserveQuery = body.preserveQuery ?? current.preserveQuery ?? true
     }
     if (!siteId || (!grant.isGlobalOwner && !grant.authorizedSiteIds.includes(siteId)))
       return NextResponse.json({ error: 'Staff site access required.' }, { status: 403 })
 
     const existingRules = await listRedirectRules(payload, siteId)
-    const validation = validateRedirectRuleInput(body, existingRules.map(toRedirectInput))
+    const validation = validateRedirectRuleInput(
+      { ...body, enabled, preserveQuery },
+      existingRules.map(toRedirectInput),
+    )
     if (!validation.valid) {
       return NextResponse.json({ error: validation.error }, { status: 400 })
     }
@@ -90,8 +97,8 @@ export async function POST(request: Request) {
           toPath: body.toPath,
           statusCode: body.statusCode || '301',
           match: body.match || 'exact',
-          preserveQuery: body.preserveQuery !== undefined ? body.preserveQuery : true,
-          enabled: body.enabled !== undefined ? body.enabled : true,
+          preserveQuery,
+          enabled,
         } as never,
         overrideAccess: true,
       })) as unknown as PublicRedirect
@@ -107,8 +114,8 @@ export async function POST(request: Request) {
         toPath: body.toPath,
         statusCode: body.statusCode || '301',
         match: body.match || 'exact',
-        preserveQuery: body.preserveQuery !== undefined ? body.preserveQuery : true,
-        enabled: body.enabled !== undefined ? body.enabled : true,
+        preserveQuery,
+        enabled,
         hitCount: 0,
       } as never,
       overrideAccess: true,
