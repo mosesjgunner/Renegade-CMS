@@ -25,6 +25,7 @@ describe('Publishing admin view access enforcement', () => {
         url: `http://localhost/admin/${view}`,
         user: { id: 'site-a-staff', role: 'staff' },
         payload: {
+          collections: {},
           find: vi.fn(async (options: Record<string, unknown>) => {
             queries.push(options)
             if (options.collection === 'sites') return { docs: [{ id: 'site-a', name: 'Site A' }] }
