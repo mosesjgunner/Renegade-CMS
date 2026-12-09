@@ -1,0 +1,15 @@
+{
+  "harness": "tests/perf-00/envelope-reproof.sh --self-test",
+  "status": "PASS",
+  "scopeMainPid": 2587,
+  "rssBeforeHogBytes": 66535424,
+  "rssAfterHogBytes": 268701696,
+  "hogRssDeltaBytes": 202166272,
+  "cgroupPeakBytes": 0,
+  "mechanicsProven": [
+    "scope lifecycle (start/serve/stop) works",
+    "process-tree RSS sampling works (one 192 MB hog moved RSS by 202166272 bytes)",
+    "cgroup accounting NOT visible on this rig (sandbox exposes only its own leaf cgroup; systemd reports MemoryCurrent=[not set]) - cap enforcement must be verified on a normal systemd host"
+  ],
+  "note": "Mechanics proof only - NOT a product envelope measurement."
+}
