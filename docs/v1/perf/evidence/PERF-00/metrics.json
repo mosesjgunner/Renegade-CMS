@@ -1,0 +1,102 @@
+{
+  "branch": "v1-perf-00-baseline",
+  "budgetsStatus": "PROVISIONAL - ratification package prepared (RATIFICATION-PACKAGE.md); ratification is the owner's act",
+  "candidate": "19a799f62ff4c6d1ae685bd042f4303c4c2dee55",
+  "envelope88": {
+    "cgroupAccountingOnThisRig": "NOT AVAILABLE (sandbox leaf cgroup view; systemd MemoryCurrent=[not set]; cap does not bite)",
+    "harness": "tests/perf-00/envelope-reproof.sh",
+    "leanLeg": "NOT_RUN",
+    "selfTest": "PASS x2 (192 MB hog -> 192.7 MB sampled RSS delta both runs)",
+    "standardLeg": "NOT_RUN",
+    "unblock": "CI verify environment or owner lab box running ENVELOPE-REPROOF-RUNBOOK.md"
+  },
+  "fanout": {
+    "bundleG": "operator grant resolution: operator-grants.ts:327 (member-site-roles find) + :357 (sites find) per resolution; in-flight-only dedupe :199-225; bypassed by form-access.ts:19,53 (no req)",
+    "bundleH": "host/site resolution: site-scope.ts:15 (site-settings findGlobal via site-settings.ts:84) + :35 (sites find select + totalDocs count) per execution; 13 formAccess + 6 timelineAccess slots = 19",
+    "callsPerRequestAllModules": 123.1,
+    "callsPerRequestLean": 24.1,
+    "dedicatedWindow": { "calls": 1355, "requests": 11, "rows": 1188 },
+    "doesNotScaleWith": "scheduled-publish jobs (0 in world, still 123.1/req)",
+    "fixImplemented": false,
+    "fixProposal": "thread req through form-access.ts:19,53; in-flight evict-on-settle WeakMap dedupe for publicSiteForHost keyed by (request, host); estimated -51 to -54 calls/req; RC2-H-07 invariant respected",
+    "multiplier": 19,
+    "owningLane": "PERF-05 primary; PERF-04 count-free sites lookup micro-item",
+    "route": "admin-api-schedule-health",
+    "scalesWith": "enabled modules (access evaluations)"
+  },
+  "gauntlet": {
+    "formatCheckShippedFiles": "PASS",
+    "freshMigrations": "PASS (192 migrations, tip 20261206_100000_rc413_operations_backup)",
+    "lint": "PASS (eslint . --max-warnings=0, exit 0)",
+    "productionBuild": "NOT_RUN locally (rig OOM ceiling) - CI arbitrates",
+    "typecheck": "PASS (exit 0)",
+    "unit": "PASS (425 files / 3563 tests)"
+  },
+  "incidents": [
+    "VM replacement mid-lane wiped PostgreSQL; environment rebuilt (PG 16.16, stock defaults re-verified, role/DBs recreated); all measurement data already saved to the evidence directory was unaffected; migrations leg re-run on the rebuilt rig"
+  ],
+  "inventory": {
+    "authoredCollections": 239,
+    "authoredGlobals": 2,
+    "authoredSrcFiles": 1344,
+    "authoredSrcLines": 312239,
+    "importCycleClusters": 9,
+    "importCycleFiles": 36,
+    "jobTasks": 45,
+    "lockfilePackages": 1016,
+    "lockfileUniqueNames": 957,
+    "multiVersionPackages": 40,
+    "pages": 93,
+    "routeHandlers": 349,
+    "testFiles": 1242
+  },
+  "lane": "PERF-00",
+  "manifest": {
+    "database": "PostgreSQL 16.16, stock defaults (max_locks_per_transaction=64, max_connections=100)",
+    "lockfileSha256": "f205bed852f3cef7d57b91ed92add015340c0fe7db51cc5ac6a70fee6540d059",
+    "migrations": "192 applied on fresh chain; tip 20261206_100000_rc413_operations_backup",
+    "next": "16.4.5",
+    "node": "v24.22.1",
+    "npm": "10.9.4",
+    "packageJsonSha256": "401deb1d23db5fbc6a752e494153da32309b9b0fbfaf5c6600e664ba3af39462",
+    "payload": "3.90.2",
+    "react": "19.2.8",
+    "typescript": "5.9.2"
+  },
+  "program": "V1-PERF-01",
+  "remeasurement": {
+    "allModulesCallsPerRoute11Req": {
+      "admin-api-schedule-health": 1354,
+      "admin-shell": 34,
+      "public-article": 1387,
+      "public-articles": 881,
+      "public-events": 243,
+      "public-home": 397,
+      "public-store": 320,
+      "rest-content-read": 441,
+      "rest-social-queue-list": 56
+    },
+    "leanCallsPerRoute11Req": {
+      "admin-api-schedule-health": 265,
+      "admin-shell": 1,
+      "public-article": 1343,
+      "public-articles": 705,
+      "public-events": 221,
+      "public-home": 397,
+      "public-store": 221,
+      "rest-content-read": 441,
+      "rest-social-queue-list": 23
+    },
+    "method": "tests/rc4-14/bench.mjs routes mode, 1 cold + 10 warm per route, fresh-seed world",
+    "slowQueryMaxMeanMs": 2.233,
+    "slowQueryNote": "revision-document select; RC4-14 stated ceiling 0.49 ms; recorded as corrected data point under different box conditions, not asserted as a regression",
+    "soak": {
+      "devRssMbRange": [1109, 1515],
+      "errors": 0,
+      "requests": 107,
+      "sqlCalls": 5446,
+      "sqlRows": 4635
+    },
+    "verdictVsRc414": "CONFIRMED identical on every route, both profiles, calls and rows"
+  }
+}

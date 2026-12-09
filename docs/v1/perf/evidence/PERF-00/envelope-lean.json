@@ -1,0 +1,6 @@
+{
+  "harness": "tests/perf-00/envelope-reproof.sh",
+  "status": "NOT_RUN",
+  "fits": null,
+  "note": "no production standalone artifact at .next/standalone/server.js - this rig cannot run the production build (documented OOM ceiling); run on a build-capable environment per ENVELOPE-REPROOF-RUNBOOK.md"
+}

@@ -1,0 +1,138 @@
+{
+  "mode": "soak",
+  "base": "http://localhost:3120",
+  "seconds": 120,
+  "workers": 4,
+  "totalRequests": 107,
+  "requestsPerSecond": 0.9,
+  "sql": {
+    "calls": 5446,
+    "rows": 4635
+  },
+  "serverRssMb": {
+    "samples": 61,
+    "min": 1109,
+    "max": 1515,
+    "last": 1515
+  },
+  "routes": [
+    {
+      "name": "public-home",
+      "count": 12,
+      "errors": 0,
+      "timing": {
+        "n": 12,
+        "min": 4645.9,
+        "p50": 5851.9,
+        "p95": 9799.1,
+        "max": 9799.1,
+        "mean": 6622.5
+      }
+    },
+    {
+      "name": "public-articles",
+      "count": 12,
+      "errors": 0,
+      "timing": {
+        "n": 12,
+        "min": 4756.7,
+        "p50": 6199.6,
+        "p95": 9547.4,
+        "max": 9547.4,
+        "mean": 6437
+      }
+    },
+    {
+      "name": "public-article",
+      "count": 12,
+      "errors": 0,
+      "timing": {
+        "n": 12,
+        "min": 5662.8,
+        "p50": 9260.2,
+        "p95": 11128.8,
+        "max": 11128.8,
+        "mean": 8306.1
+      }
+    },
+    {
+      "name": "public-events",
+      "count": 12,
+      "errors": 0,
+      "timing": {
+        "n": 12,
+        "min": 3342.1,
+        "p50": 6285.5,
+        "p95": 8859.6,
+        "max": 8859.6,
+        "mean": 6057.4
+      }
+    },
+    {
+      "name": "public-store",
+      "count": 12,
+      "errors": 0,
+      "timing": {
+        "n": 12,
+        "min": 2521.5,
+        "p50": 3614.4,
+        "p95": 6114.6,
+        "max": 6114.6,
+        "mean": 3765.4
+      }
+    },
+    {
+      "name": "admin-shell",
+      "count": 12,
+      "errors": 0,
+      "timing": {
+        "n": 12,
+        "min": 2764.3,
+        "p50": 3882.6,
+        "p95": 6504.5,
+        "max": 6504.5,
+        "mean": 4225.1
+      }
+    },
+    {
+      "name": "admin-api-schedule-health",
+      "count": 11,
+      "errors": 0,
+      "timing": {
+        "n": 11,
+        "min": 845.5,
+        "p50": 2390,
+        "p95": 4796.4,
+        "max": 4796.4,
+        "mean": 2592.1
+      }
+    },
+    {
+      "name": "rest-content-read",
+      "count": 12,
+      "errors": 0,
+      "timing": {
+        "n": 12,
+        "min": 1288.2,
+        "p50": 2317.8,
+        "p95": 2903.3,
+        "max": 2903.3,
+        "mean": 2059
+      }
+    },
+    {
+      "name": "rest-social-queue-list",
+      "count": 12,
+      "errors": 0,
+      "timing": {
+        "n": 12,
+        "min": 224.9,
+        "p50": 703.6,
+        "p95": 1189.6,
+        "max": 1189.6,
+        "mean": 679.4
+      }
+    }
+  ],
+  "measuredAt": "2026-12-08T23:49:37.738Z"
+}

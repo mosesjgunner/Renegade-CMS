@@ -1,0 +1,25 @@
+25|55.8|2.233|25|select "id", "article_id", "parent_revision_id", "restored_from_revision_id", "sequence", "document", "document_hash", "integrity_hash", "re
+150|12.0|0.080|150|select "sites"."id", "sites"."creator_policy", "sites"."name", "sites"."slug", "sites"."description", "sites"."lifecycle", "sites"."visibili
+175|11.8|0.068|175|select "id", "theme_id", "site_name", "site_description", "canonical_origin", "canonical_origins_by_site", "semantic_route_templates", "sema
+150|11.6|0.077|150|select "sites"."id", "sites"."creator_policy", "sites"."name", "sites"."slug", "sites"."description", "sites"."lifecycle", "sites"."visibili
+80|9.2|0.115|80|select "sites"."id", "sites"."creator_policy", "sites"."name", "sites"."slug", "sites"."description", "sites"."lifecycle", "sites"."visibili
+40|8.3|0.208|40|select "media_assets"."id", "media_assets"."site_id", "media_assets"."publication_id", "media_assets"."space_id", "media_assets"."owner_id",
+55|7.8|0.142|55|select "publications"."id", "publications"."site_id", "publications"."owner_id", "publications"."space_id", "publications"."name", "publicat
+10|7.5|0.748|5|select "content"."id", "content"."site_id", "content"."content_type", "content"."status", "content"."visibility", "content"."published_at", 
+35|7.2|0.204|35|select "publications"."id", "publications"."site_id", "publications"."owner_id", "publications"."space_id", "publications"."name", "publicat
+150|5.0|0.034|150|select "id", "site_id", "member_id", "role", "granted_by_user_id", "creator_capabilities", "creator_quota_override", "updated_at", "created_
+25|4.8|0.191|25|select "content"."id", "content"."site_id", "content"."content_type", "content"."status", "content"."visibility", "content"."published_at", 
+150|3.9|0.026|150|select count(*) from "sites" where "sites"."lifecycle" = $1
+20|3.7|0.184|20|select "content"."id", "content"."site_id", "content"."content_type", "content"."status", "content"."visibility", "content"."published_at", 
+70|3.5|0.050|70|select "id", "display_name", "email", "status", "disabled_at", "archived_at", "restricted_at", "suspended_at", "deactivated_at", "deletion_p
+20|3.3|0.164|20|select "article_family_content"."id", "article_family_content"."content_id", "article_family_content"."article_key", "article_family_content
+25|3.1|0.125|25|select "sites"."id", "sites"."creator_policy", "sites"."name", "sites"."slug", "sites"."description", "sites"."lifecycle", "sites"."visibili
+55|3.1|0.057|55|select "id", "site_id", "publication_id", "scope", "name", "slug", "canonical_path", "description", "sort_order", "seo_title", "seo_descript
+10|3.1|0.308|10|select "content"."id", "content"."site_id", "content"."content_type", "content"."status", "content"."visibility", "content"."published_at", 
+40|3.1|0.077|80|select "id", "site_id", "publication_id", "scope", "section_id", "parent_id", "name", "slug", "canonical_path", "description", "sort_order",
+25|2.9|0.117|25|select "spaces"."id", "spaces"."site_id", "spaces"."profile_id", "spaces"."creator_description", "spaces"."canonical_path", "spaces"."quota_
+50|2.7|0.054|50|select "id", "site_id", "publication_id", "scope", "name", "slug", "description", "sort_order", "seo_title", "seo_description", "seo_canonic
+20|2.4|0.120|20|select "media_assets"."id", "media_assets"."site_id", "media_assets"."publication_id", "media_assets"."space_id", "media_assets"."owner_id",
+35|2.0|0.057|35|select "id", "site_id", "name", "legal_name", "kind", "tagline", "mission", "description", "bio", "logo_id", "favicon_id", "colors", "typogr
+10|1.7|0.168|10|select count(*) from "content" where ("content"."site_id" = $1 and "content"."canonical_path" = $2)
+40|1.6|0.041|80|select "id", "display_name", "slug", "member_id", "bio", "avatar_id", "website", "social_links", "updated_at", "created_at" from "authors" "
