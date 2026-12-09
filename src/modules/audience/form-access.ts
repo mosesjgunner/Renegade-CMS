@@ -1,6 +1,6 @@
 import type { Access, CollectionBeforeChangeHook, Where } from 'payload'
 import { APIError } from 'payload'
-import { publicSiteForHost } from '../public/site-scope'
+import { publicSiteForHostInRequest } from '../public/site-scope'
 import { validateIntakeActions } from './form-runtime'
 
 const relationId = (value: unknown) =>
@@ -14,9 +14,9 @@ export const formAccess =
   (schema = false): Access =>
   async ({ req }) => {
     if (!staff(req.user?.role)) return false
-    const siteId = await publicSiteForHost(req.payload, req.headers.get('host'))
+    const siteId = await publicSiteForHostInRequest(req.payload, req.headers.get('host'), req)
     if (!siteId) return false
-    const grant = await resolveOperatorGrantContext(req.payload, req.user)
+    const grant = await resolveOperatorGrantContext(req.payload, req.user, req)
     if (!grant.authorized || (!grant.isGlobalOwner && !grant.authorizedSiteIds.includes(siteId))) {
       return false
     }
@@ -49,8 +49,8 @@ export const guardFormWrite =
       siteId = formSite
     }
     if (req.user) {
-      const hostSiteId = await publicSiteForHost(req.payload, req.headers.get('host'))
-      const grant = await resolveOperatorGrantContext(req.payload, req.user)
+      const hostSiteId = await publicSiteForHostInRequest(req.payload, req.headers.get('host'), req)
+      const grant = await resolveOperatorGrantContext(req.payload, req.user, req)
       const hasSiteGrant =
         grant.authorized && (grant.isGlobalOwner || grant.authorizedSiteIds.includes(siteId))
       if (

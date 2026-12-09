@@ -4,12 +4,11 @@ import { resolveSiteSettings } from '../core/site-settings'
 
 /**
  * Unknown or ambiguous hosts never select the first tenant on a multi-site installation.
- * Wrapped in React `cache` (Perf Pass 0, lane 01): host → site resolution is
- * re-derived by the layout, page, metadata and discovery phases of a single
- * render; the memo is scoped to that one request, so tenant resolution is
- * never shared across requests.
  */
-export const publicSiteForHost = cache(async (payload: Payload, hostValue: string | null) => {
+async function resolvePublicSiteForHostUncached(
+  payload: Payload,
+  hostValue: string | null,
+): Promise<string> {
   const host = hostValue?.toLowerCase() ?? ''
   if (!host) return ''
   const settings = await resolveSiteSettings(payload, { includeTheme: false })
@@ -95,7 +94,64 @@ export const publicSiteForHost = cache(async (payload: Payload, hostValue: strin
     }
   }
   return ''
-})
+}
+
+/**
+ * Render-path host → site resolution, wrapped in React `cache`
+ * (Perf Pass 0, lane 01): host → site resolution is re-derived by the
+ * layout, page, metadata and discovery phases of a single render; the
+ * memo is scoped to that one request, so tenant resolution is never
+ * shared across requests. Callers without a Payload request object
+ * (render path, route handlers) use exactly this behaviour.
+ */
+export const publicSiteForHost = cache(
+  async (payload: Payload, hostValue: string | null): Promise<string> =>
+    resolvePublicSiteForHostUncached(payload, hostValue),
+)
+
+/**
+ * In-flight host-resolution dedupe for the access path (PERF-05,
+ * mirroring the RC2-H-07 grant dedupe in operator-grants.ts).
+ *
+ * Payload's permissions pass (`payload.auth()`) evaluates access for
+ * every registered collection concurrently, and each access evaluation
+ * that resolves the host site used to re-run this resolution's queries
+ * (the site-settings global read plus the sites finds — PERF-00
+ * Bundle H, ~19 evaluations per request). When the caller passes its
+ * Payload request object, concurrent resolutions of the same
+ * (request, host) share one in-flight promise. The entry is dropped
+ * the moment the resolution settles, so SEQUENTIAL calls always
+ * resolve fresh: a mid-request change to the site/settings state is
+ * honored by the next evaluation, and nothing is ever shared across
+ * requests (the WeakMap key is the request object identity, which is
+ * also the actor boundary — one request object is one actor's
+ * request). Without a request object this delegates to the React
+ * `cache()` render-path export above, unchanged.
+ */
+const publicSiteByRequest = new WeakMap<object, Map<string, Promise<string>>>()
+
+export function publicSiteForHostInRequest(
+  payload: Payload,
+  hostValue: string | null,
+  req?: object,
+): Promise<string> {
+  if (!req) return publicSiteForHost(payload, hostValue)
+  const key = hostValue?.toLowerCase() ?? ''
+  let perRequest = publicSiteByRequest.get(req)
+  if (!perRequest) {
+    perRequest = new Map()
+    publicSiteByRequest.set(req, perRequest)
+  }
+  const inFlight = perRequest.get(key)
+  if (inFlight) return inFlight
+  const pending = resolvePublicSiteForHostUncached(payload, hostValue)
+  perRequest.set(key, pending)
+  const evict = () => {
+    if (perRequest.get(key) === pending) perRequest.delete(key)
+  }
+  pending.then(evict, evict)
+  return pending
+}
 
 /** Compare the browser origin with configured public origins, not the HTTP proxy upstream URL. */
 export async function samePublicOrigin(payload: Payload, request: Request, requireOrigin = false) {
