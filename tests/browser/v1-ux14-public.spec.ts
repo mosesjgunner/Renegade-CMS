@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { isDedicatedDatabase } from '@/scripts/verification-contract'
+import { bindPresentationSite } from './support/presentation-site'
 
 const axeSource = readFileSync('node_modules/axe-core/axe.min.js', 'utf8')
 const wcagTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -42,6 +43,7 @@ async function axeViolations(page: Page, selector?: string) {
 
 test('mobile navigation bypasses the header, wraps long labels and restores keyboard focus', async ({
   page,
+  baseURL,
 }) => {
   test.setTimeout(120_000)
   const payload = await getPayload({ config })
@@ -55,14 +57,18 @@ test('mobile navigation bypasses the header, wraps long labels and restores keyb
     })
   ).docs[0]
   expect(publication).toBeTruthy()
+  const siteId = typeof publication.site === 'string' ? publication.site : publication.site?.id
+  if (!siteId || !baseURL) throw new Error('UX-14 needs a public fixture site and browser origin.')
+  const restoreOrigin = await bindPresentationSite(payload, siteId, baseURL)
   // Local fixture only. Preserve the real publication's existing name and nav
   // data, and avoid writing fixture versions into the editorial revision log.
+  const siteName = 'IndependentPublication'.repeat(5)
   const longLabel = 'CommunityResources'.repeat(5)
   try {
     await payload.db.pool.query(
       'UPDATE publications SET name = $1, navigation = $2 WHERE id = $3',
       [
-        'IndependentPublication'.repeat(5),
+        siteName,
         JSON.stringify({
           primary: [
             {
@@ -92,12 +98,17 @@ test('mobile navigation bypasses the header, wraps long labels and restores keyb
       'auto',
     )
 
-    await page.reload()
+    // The skip link leaves a hash that can make Tab start at main after a reload.
+    // Use a fresh document to check the actual order from the top of the page.
+    await page.goto('about:blank')
+    expect((await page.goto('/articles'))?.status()).toBe(200)
     const disclosure = page.locator('details').filter({ has: page.locator('#mobile-navigation') })
     const summary = disclosure.locator('summary')
-    await page.keyboard.press('Tab') // skip
-    await page.keyboard.press('Tab') // home
-    await page.keyboard.press('Tab') // menu
+    await page.keyboard.press('Tab')
+    await expect(skip).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('link', { name: siteName, exact: true })).toBeFocused()
+    await page.keyboard.press('Tab')
     await expect(summary).toBeFocused()
     expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(44)
     await page.keyboard.press('Enter')
@@ -125,19 +136,24 @@ test('mobile navigation bypasses the header, wraps long labels and restores keyb
     await expect(page).toHaveURL(/\/search$/)
     await expect(navigation).toBeHidden()
   } finally {
-    await payload.db.pool.query(
-      'UPDATE publications SET name = $1, navigation = $2 WHERE id = $3',
-      [
-        publication.name,
-        publication.navigation == null ? null : JSON.stringify(publication.navigation),
-        publication.id,
-      ],
-    )
+    try {
+      await payload.db.pool.query(
+        'UPDATE publications SET name = $1, navigation = $2 WHERE id = $3',
+        [
+          publication.name,
+          publication.navigation == null ? null : JSON.stringify(publication.navigation),
+          publication.id,
+        ],
+      )
+    } finally {
+      await restoreOrigin()
+    }
   }
 })
 
 test('public route sample stays reachable and reflows at 320 CSS pixels', async ({
   page,
+  baseURL,
 }, info) => {
   test.setTimeout(240_000)
   const payload = await getPayload({ config })
@@ -199,7 +215,10 @@ test('public route sample stays reachable and reflows at 320 CSS pixels', async 
   })
   const settings = await payload.findGlobal({ slug: 'site-settings', overrideAccess: true })
   const audit: Array<Record<string, unknown>> = []
+  let restoreOrigin: (() => Promise<void>) | undefined
   try {
+    if (!baseURL) throw new Error('UX-14 needs the browser origin.')
+    restoreOrigin = await bindPresentationSite(payload, site.id, baseURL)
     await payload.updateGlobal({
       slug: 'site-settings',
       data: { themeId: 'neutral-starter', indexingMode: 'index', launchState: 'live' },
@@ -219,7 +238,7 @@ test('public route sample stays reachable and reflows at 320 CSS pixels', async 
       '/cart',
       '/checkout',
     ]) {
-      expect((await page.goto(path))?.ok(), path).toBe(true)
+      expect((await page.goto(path))?.status(), path).toBe(200)
       await expect(page.getByRole('main'), path).toBeVisible()
       if (path === articlePath)
         await expect(page.getByRole('heading', { name: title })).toBeVisible()
@@ -245,7 +264,7 @@ test('public route sample stays reachable and reflows at 320 CSS pixels', async 
       data: { themeId: 'renegade-party' },
       overrideAccess: true,
     })
-    await page.goto(articlePath)
+    expect((await page.goto(articlePath))?.status(), articlePath).toBe(200)
     await expect(page.locator('body')).toHaveAttribute('data-theme', 'renegade-party')
     await expect(page.getByRole('heading', { name: title })).toBeVisible()
     await expectReflow(page)
@@ -259,23 +278,27 @@ test('public route sample stays reachable and reflows at 320 CSS pixels', async 
       body: JSON.stringify(audit, null, 2),
       contentType: 'application/json',
     })
-    await payload.updateGlobal({
-      slug: 'site-settings',
-      data: {
-        themeId: settings.themeId,
-        indexingMode: settings.indexingMode,
-        launchState: settings.launchState,
-        launchedAt: settings.launchedAt,
-      },
-      overrideAccess: true,
-    })
-    // A published fixture has revision history; use the supported retirement path.
-    await payload.update({
-      collection: 'content',
-      id: content.id,
-      data: { status: 'archived' },
-      overrideAccess: true,
-    })
+    try {
+      await payload.updateGlobal({
+        slug: 'site-settings',
+        data: {
+          themeId: settings.themeId,
+          indexingMode: settings.indexingMode,
+          launchState: settings.launchState,
+          launchedAt: settings.launchedAt,
+        },
+        overrideAccess: true,
+      })
+      // A published fixture has revision history; use the supported retirement path.
+      await payload.update({
+        collection: 'content',
+        id: content.id,
+        data: { status: 'archived' },
+        overrideAccess: true,
+      })
+    } finally {
+      await restoreOrigin?.()
+    }
   }
 })
 
