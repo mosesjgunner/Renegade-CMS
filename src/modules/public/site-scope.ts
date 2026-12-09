@@ -31,10 +31,15 @@ export const publicSiteForHost = cache(async (payload: Payload, hostValue: strin
   })
   if (matches.length === 1) return matches[0][0]
   if (matches.length > 1) return ''
+  // PERF-04: only docs/docs.length are read here, never totalDocs, so
+  // pagination:false skips the count(*) query. The installed Payload
+  // find still applies `limit` when pagination is false, so the docs
+  // returned are identical.
   const sites = await payload.find({
     collection: 'sites',
     where: { lifecycle: { equals: 'active' } },
     limit: 2,
+    pagination: false,
     depth: 0,
     overrideAccess: true,
   } as never)
@@ -53,6 +58,7 @@ export const publicSiteForHost = cache(async (payload: Payload, hostValue: strin
       collection: 'sites',
       where: { slug: { equals: 'analytics-e2e' } },
       limit: 1,
+      pagination: false,
       depth: 0,
       overrideAccess: true,
     } as never)
@@ -70,9 +76,16 @@ export const publicSiteForHost = cache(async (payload: Payload, hostValue: strin
       }
     })
     if (!otherSitesOrigins.includes(host) && !otherSitesOrigins.includes(hostWithoutPort)) {
+      // PERF-04: count-free like the finds above, but this find had no
+      // explicit limit — Payload's paginated default capped it at 10
+      // docs. Pinning limit:10 alongside pagination:false preserves the
+      // exact docs; pagination:false alone would lift the cap to all
+      // matching rows.
       const allActive = await payload.find({
         collection: 'sites',
         where: { lifecycle: { equals: 'active' } },
+        limit: 10,
+        pagination: false,
         depth: 0,
         overrideAccess: true,
       } as never)
