@@ -1355,28 +1355,35 @@ async function withKeyLock<T>(
   }
 }
 
-export async function consumeMemberRecoveryCode(
+/**
+ * Database compare-and-set claim for a member recovery code (HF-05),
+ * mirroring consumeIdentityToken above: the UPDATE only lands while
+ * used_at is still NULL, so exactly one caller across every web process
+ * burns the code. Returns true when this caller won the claim and false
+ * when another consumer already burned the code. Returns undefined when
+ * the store exposes no database pool (test doubles and non-Postgres
+ * stores) — the caller then falls back to the in-process locked path,
+ * which re-reads the record inside the lock before burning it.
+ */
+export async function claimMemberRecoveryCode(
   store: IdentityStore,
-  codeInput: string,
-  now = new Date(),
-): Promise<{ memberId: string; sessionToken: string } | null> {
-  const code = normalizeMemberRecoveryCode(codeInput)
-  if (code.length !== 20) {
-    await audit(store, undefined, 'member.recovery_code.failed', { reason: 'malformed' })
-    return null
-  }
-  // The find/burn/mint sequence is serialized per code so a concurrent
-  // replay observes usedAt and is rejected instead of minting a second session.
-  return withKeyLock(recoveryCodeClaims, digest(code), () =>
-    consumeMemberRecoveryCodeUnlocked(store, code, now),
+  recordId: string,
+  now: Date,
+): Promise<boolean | undefined> {
+  const pool = (
+    store as unknown as {
+      db?: { pool?: { query: (sql: string, values: unknown[]) => Promise<{ rows: unknown[] }> } }
+    }
+  ).db?.pool
+  if (!pool) return undefined
+  const claimed = await pool.query(
+    'UPDATE member_recovery_codes SET used_at=$2 WHERE id=$1 AND used_at IS NULL RETURNING id',
+    [recordId, now.toISOString()],
   )
+  return claimed.rows.length === 1
 }
 
-async function consumeMemberRecoveryCodeUnlocked(
-  store: IdentityStore,
-  code: string,
-  now: Date,
-): Promise<{ memberId: string; sessionToken: string } | null> {
+async function findMemberRecoveryCodeRecord(store: IdentityStore, code: string) {
   const found = await store.find({
     collection: 'member-recovery-codes',
     where: { codeHash: { equals: digest(code) } },
@@ -1389,12 +1396,10 @@ async function consumeMemberRecoveryCodeUnlocked(
       ? record.member
       : String((record.member as { id?: string } | undefined)?.id ?? '')
     : undefined
-  if (!record || !memberId || record.usedAt) {
-    await audit(store, memberId, 'member.recovery_code.failed', {
-      reason: record ? 'already_used' : 'not_found',
-    })
-    return null
-  }
+  return { record, memberId }
+}
+
+async function memberMayUseRecoveryCode(store: IdentityStore, memberId: string): Promise<boolean> {
   const member = await store
     .findByID({
       collection: 'members',
@@ -1402,17 +1407,15 @@ async function consumeMemberRecoveryCodeUnlocked(
       overrideAccess: true,
     })
     .catch(() => null)
-  if (!member || !memberMayAuthenticate(member)) {
-    await audit(store, memberId, 'member.recovery_code.failed', { reason: 'member_not_active' })
-    return null
-  }
-  // Burn before minting: a replayed code must never produce a second session.
-  await store.update({
-    collection: 'member-recovery-codes',
-    id: String(record.id),
-    data: { usedAt: now.toISOString() },
-    overrideAccess: true,
-  })
+  return Boolean(member && memberMayAuthenticate(member))
+}
+
+/** Mints the recovery session for a code that has already been burned. */
+async function mintMemberRecoverySession(
+  store: IdentityStore,
+  memberId: string,
+  now: Date,
+): Promise<{ memberId: string; sessionToken: string }> {
   const sessionToken = opaqueToken()
   const session = await store.create({
     collection: 'member-sessions',
@@ -1428,4 +1431,73 @@ async function consumeMemberRecoveryCodeUnlocked(
   await revokeAllMemberSessions(store, memberId, now, String(session.id))
   await audit(store, memberId, 'member.recovery_code.used')
   return { memberId, sessionToken }
+}
+
+export async function consumeMemberRecoveryCode(
+  store: IdentityStore,
+  codeInput: string,
+  now = new Date(),
+): Promise<{ memberId: string; sessionToken: string } | null> {
+  const code = normalizeMemberRecoveryCode(codeInput)
+  if (code.length !== 20) {
+    await audit(store, undefined, 'member.recovery_code.failed', { reason: 'malformed' })
+    return null
+  }
+  // Pool path: find the record and validate the member first (a code for
+  // a missing or non-active member is never burned), then let the
+  // database compare-and-set in claimMemberRecoveryCode burn the code —
+  // that claim is what makes consumption single-use across processes.
+  const { record, memberId } = await findMemberRecoveryCodeRecord(store, code)
+  if (!record || !memberId || record.usedAt) {
+    await audit(store, memberId, 'member.recovery_code.failed', {
+      reason: record ? 'already_used' : 'not_found',
+    })
+    return null
+  }
+  if (!(await memberMayUseRecoveryCode(store, memberId))) {
+    await audit(store, memberId, 'member.recovery_code.failed', { reason: 'member_not_active' })
+    return null
+  }
+  const claimed = await claimMemberRecoveryCode(store, String(record.id), now)
+  if (claimed === undefined) {
+    // No pool: fall back to the in-process locked path, which re-reads
+    // the record inside the lock so a concurrent replay in this process
+    // still observes usedAt and is rejected.
+    return withKeyLock(recoveryCodeClaims, digest(code), () =>
+      consumeMemberRecoveryCodeUnlocked(store, code, now),
+    )
+  }
+  if (!claimed) {
+    // Another process burned the code between the find and the claim.
+    await audit(store, memberId, 'member.recovery_code.failed', { reason: 'already_used' })
+    return null
+  }
+  // The claim already burned the code; mint only after winning it.
+  return mintMemberRecoverySession(store, memberId, now)
+}
+
+async function consumeMemberRecoveryCodeUnlocked(
+  store: IdentityStore,
+  code: string,
+  now: Date,
+): Promise<{ memberId: string; sessionToken: string } | null> {
+  const { record, memberId } = await findMemberRecoveryCodeRecord(store, code)
+  if (!record || !memberId || record.usedAt) {
+    await audit(store, memberId, 'member.recovery_code.failed', {
+      reason: record ? 'already_used' : 'not_found',
+    })
+    return null
+  }
+  if (!(await memberMayUseRecoveryCode(store, memberId))) {
+    await audit(store, memberId, 'member.recovery_code.failed', { reason: 'member_not_active' })
+    return null
+  }
+  // Burn before minting: a replayed code must never produce a second session.
+  await store.update({
+    collection: 'member-recovery-codes',
+    id: String(record.id),
+    data: { usedAt: now.toISOString() },
+    overrideAccess: true,
+  })
+  return mintMemberRecoverySession(store, memberId, now)
 }

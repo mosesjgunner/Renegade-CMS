@@ -18,6 +18,8 @@ import {
   walletCapability,
   resolveCommunityRegistrationPolicy,
   consumeIdentityToken,
+  consumeMemberRecoveryCode,
+  issueMemberRecoveryCodes,
 } from '../../src/modules/identity/member-identity'
 import {
   beginMemberPasskeyLogin,
@@ -75,6 +77,30 @@ class MemoryStore {
   }
 }
 
+/**
+ * MemoryStore plus a fake database pool whose query emulates the
+ * member_recovery_codes compare-and-set against the same in-memory
+ * records: the UPDATE lands only while usedAt is still unset, exactly
+ * like `... WHERE id=$1 AND used_at IS NULL` in Postgres.
+ */
+class PoolMemoryStore extends MemoryStore {
+  claimSql: string[] = []
+  db = {
+    pool: {
+      query: async (sql: string, values: unknown[]) => {
+        this.claimSql.push(sql)
+        const [id, usedAt] = values as [string, string]
+        const record = (this.records.get('member-recovery-codes') ?? []).find(
+          (value) => String(value.id) === id,
+        )
+        if (!record || record.usedAt) return { rows: [] }
+        record.usedAt = usedAt
+        return { rows: [{ id }] }
+      },
+    },
+  }
+}
+
 describe('member identity', () => {
   it('audits rejected enrollment without a fictitious member relationship', async () => {
     const store = new MemoryStore()
@@ -116,6 +142,70 @@ describe('member identity', () => {
       consumeIdentityToken(store as never, 'one', new Date()),
     ])
     expect(results).toEqual([true, false])
+  })
+  it('burns a recovery code with a database compare-and-set so concurrent consumers mint exactly one session', async () => {
+    const store = new PoolMemoryStore()
+    const member = await store.create({
+      collection: 'members',
+      data: { email: 'cas@example.test', status: 'active' },
+    })
+    const { recoveryCodes } = await issueMemberRecoveryCodes(store as never, member.id)
+    const results = await Promise.all([
+      consumeMemberRecoveryCode(store as never, recoveryCodes[0]),
+      consumeMemberRecoveryCode(store as never, recoveryCodes[0]),
+    ])
+    expect(results.filter((result) => result !== null)).toHaveLength(1)
+    expect(results.find((result) => result !== null)?.memberId).toBe(member.id)
+    // The burn went through the pool CAS against member_recovery_codes.
+    expect(store.claimSql.length).toBeGreaterThan(0)
+    expect(store.claimSql[0]).toContain('UPDATE member_recovery_codes SET used_at=$2')
+    expect(store.claimSql[0]).toContain('used_at IS NULL')
+    const sessions = store.records.get('member-sessions') ?? []
+    expect(sessions).toHaveLength(1)
+    expect(sessions[0]).toMatchObject({ member: member.id, createdFrom: 'recovery' })
+    const burned = (store.records.get('member-recovery-codes') ?? []).find(
+      (record) => record.codeHash === digest(recoveryCodes[0]),
+    )
+    expect(burned?.usedAt).toBeTruthy()
+  })
+  it('keeps recovery codes single-use under the in-process lock when no pool is available', async () => {
+    const store = new MemoryStore()
+    const member = await store.create({
+      collection: 'members',
+      data: { email: 'fallback@example.test', status: 'active' },
+    })
+    const { recoveryCodes } = await issueMemberRecoveryCodes(store as never, member.id)
+    const results = await Promise.all([
+      consumeMemberRecoveryCode(store as never, recoveryCodes[0]),
+      consumeMemberRecoveryCode(store as never, recoveryCodes[0]),
+    ])
+    expect(results.filter((result) => result !== null)).toHaveLength(1)
+    expect(store.records.get('member-sessions')).toHaveLength(1)
+    // A replay after the successful consume is still refused.
+    expect(await consumeMemberRecoveryCode(store as never, recoveryCodes[0])).toBeNull()
+    expect(store.records.get('member-sessions')).toHaveLength(1)
+  })
+  it('does not burn a recovery code for a member who may not authenticate', async () => {
+    const store = new MemoryStore()
+    const member = await store.create({
+      collection: 'members',
+      data: { email: 'disabled@example.test', status: 'disabled' },
+    })
+    const { recoveryCodes } = await issueMemberRecoveryCodes(store as never, member.id)
+    expect(await consumeMemberRecoveryCode(store as never, recoveryCodes[0])).toBeNull()
+    const record = (store.records.get('member-recovery-codes') ?? []).find(
+      (value) => value.codeHash === digest(recoveryCodes[0]),
+    )
+    expect(record?.usedAt).toBeFalsy()
+    expect(store.records.get('member-sessions') ?? []).toHaveLength(0)
+    expect(store.records.get('identity-audit-events')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          event: 'member.recovery_code.failed',
+          details: { reason: 'member_not_active' },
+        }),
+      ]),
+    )
   })
   it('resolves the host-selected registration policy instead of the first tenant', async () => {
     const store = new MemoryStore()
