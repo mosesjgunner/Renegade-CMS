@@ -1,0 +1,77 @@
+{
+  "packet": "V1-04",
+  "status": "BLOCKED",
+  "baseline": {
+    "release_tag": "refs/tags/rc4",
+    "release_tag_sha": "acb6a245f567c7b96855515b5c578a14a23eacf2",
+    "tested_sha": "acb6a245f567c7b96855515b5c578a14a23eacf2",
+    "main_at_start": "acb6a245f567c7b96855515b5c578a14a23eacf2",
+    "main_at_handoff": "76a47a3cddc552a3a77c746e7fc3cb036fea8954",
+    "handoff_base_delta": [
+      "docs/rc4/privileged-call-baseline.json",
+      "docs/v1/hard/evidence/HARD-00/RESULT.md",
+      "docs/v1/hard/evidence/HARD-00/STATE-OF-RECORD.md",
+      "docs/v1/hard/evidence/HARD-00/THREAT-MODEL.md",
+      "docs/v1/hard/evidence/HARD-00/control-ledger.csv"
+    ],
+    "historical_freeze_base": "9f336ca42c8bb8b55490ca2980c1593b1021ffe8",
+    "environment": {
+      "node": "24.22.3",
+      "npm": "11.21.3",
+      "postgres": "17.6",
+      "fixture": "fresh dedicated PostgreSQL; no credentials or remote provider calls"
+    }
+  },
+  "verification": {
+    "headless": {
+      "exit": 0,
+      "log_sha256": "e03ff67e4c81efaf984aead8802971ab5ad4308e8badeccbecccdf49a0cd1679"
+    },
+    "extensionIntegration": {
+      "exit": 0,
+      "log_sha256": "8376a3ba4a05519d7830024fb9db97e3d320ab54bed3882a8797d5847755b455"
+    },
+    "extensionUnit": {
+      "exit": 0,
+      "log_sha256": "82141777221099a13afb73e54757f83ea0385ac6fac612911f8b61adacee5e88"
+    },
+    "upgradeProbe": {
+      "exit": 1,
+      "log_sha256": "63b39cfc50f6114da7642063a3c1f228c11a0188799eca5208676215f4a41ff9"
+    }
+  },
+  "claims": [
+    {
+      "id": "INV-01",
+      "status": "PASS",
+      "mode": "local",
+      "tests": 10,
+      "current_product_change": false
+    },
+    {
+      "id": "extension-contracts",
+      "status": "PASS",
+      "mode": "local",
+      "tests": 35,
+      "limits": "mixed mocked store/route and local SDK package/harness; not one complete production lifecycle journey"
+    },
+    {
+      "id": "EXT-REPLAY",
+      "status": "FAIL",
+      "mode": "prototype",
+      "expected": ["first step", "second step"],
+      "actual": ["first step", "first step", "second step"]
+    },
+    {
+      "id": "upgrade-export-roundtrip",
+      "status": "NOT RUN",
+      "mode": "local",
+      "reason": "no supported cross-version journey executed here"
+    },
+    {
+      "id": "integration",
+      "status": "BLOCKED",
+      "reason": "exact HARD-01/02/05 and PERF-02 receipts and Harbor arbitration, plus upgrade replay repair"
+    }
+  ]
+}
