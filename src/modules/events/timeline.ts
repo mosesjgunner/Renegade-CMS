@@ -1,6 +1,6 @@
 import type { Access, CollectionBeforeChangeHook, Payload, Where } from 'payload'
 import { APIError } from 'payload'
-import { publicSiteForHost } from '../public/site-scope'
+import { publicSiteForHostInRequest } from '../public/site-scope'
 import { canDiscoverPublic } from '../public/contracts'
 
 type Doc = Record<string, unknown>
@@ -11,7 +11,7 @@ export const timelineAccess =
   (membership = false): Access =>
   async ({ req }) => {
     if (!staff(req.user?.role)) return false
-    const site = await publicSiteForHost(req.payload, req.headers.get('host'))
+    const site = await publicSiteForHostInRequest(req.payload, req.headers.get('host'), req)
     if (!site) return false
     if (!membership) return { site: { equals: site } } as Where
     const parents = await req.payload.find({
@@ -49,7 +49,7 @@ export const guardTimelineWrite =
     if (
       req.user &&
       (!staff(req.user.role) ||
-        site !== (await publicSiteForHost(req.payload, req.headers.get('host'))) ||
+        site !== (await publicSiteForHostInRequest(req.payload, req.headers.get('host'), req)) ||
         (!membership && originalDoc?.site && id(originalDoc.site) !== site))
     )
       throw new APIError('Timeline site access denied.', 403)

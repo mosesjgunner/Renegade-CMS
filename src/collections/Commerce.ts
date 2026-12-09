@@ -5,7 +5,7 @@ import {
   operatorSiteUpdateAccess,
   resolveOperatorGrantContext,
 } from '../modules/operations/operator-grants'
-import { publicSiteForHost } from '../modules/public/site-scope'
+import { publicSiteForHostInRequest } from '../modules/public/site-scope'
 import {
   enforceSiteTenantBoundary,
   ownerFields,
@@ -27,7 +27,7 @@ import {
 const publishedProductRead: NonNullable<CollectionConfig['access']>['read'] = async ({ req }) => {
   if (['owner', 'administrator', 'staff'].includes(String(req.user?.role)))
     return operatorSiteReadAccess({ req })
-  const siteId = await publicSiteForHost(req.payload, req.headers.get('host'))
+  const siteId = await publicSiteForHostInRequest(req.payload, req.headers.get('host'), req)
   return siteId
     ? { and: [{ site: { equals: siteId } }, { state: { equals: 'published' } }] }
     : false
