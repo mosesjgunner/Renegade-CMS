@@ -7,6 +7,7 @@ import {
   validateProposalOutput,
 } from '../../src/modules/ai/gateway'
 import { invokeScopedAgentTool } from '../../src/modules/ai/agents'
+import { FixedWindowRateLimiter } from '../../src/modules/ai/rate-limit'
 
 const connection: AiExecution['connection'] = {
   id: 'c1',
@@ -34,23 +35,30 @@ const adapter: AiAdapter = {
     outputTokens: 20,
   }),
 }
-const input = (): AiExecution => ({
-  connection,
-  model: 'test-model',
-  task: 'editor.tighten',
-  context: {
-    selection: 'Original draft',
-    privateNotes: 'never send',
-    visiblePosts: [
-      { id: 'public', text: 'Visible', visibility: 'public', status: 'published' },
-      { id: 'held', text: 'Hidden', visibility: 'public', status: 'held' },
-    ],
-  },
-  controls: { includeArticle: false, includeBrandVoice: false, includeSources: false },
-  permissions: ['ai.use'],
-  budget: { perTaskUsd: 1, monthlyUsd: 10, spentThisMonthUsd: 0 },
-  pricePer1kTokensUsd: { input: 0.01, output: 0.02 },
-})
+const input = (): AiExecution => {
+  const limiter = new FixedWindowRateLimiter()
+  return {
+    connection,
+    rateLimit: {
+      requestsPerMinute: 60,
+      consume: async (key, limit) => limiter.consume(key, limit),
+    },
+    model: 'test-model',
+    task: 'editor.tighten',
+    context: {
+      selection: 'Original draft',
+      privateNotes: 'never send',
+      visiblePosts: [
+        { id: 'public', text: 'Visible', visibility: 'public', status: 'published' },
+        { id: 'held', text: 'Hidden', visibility: 'public', status: 'held' },
+      ],
+    },
+    controls: { includeArticle: false, includeBrandVoice: false, includeSources: false },
+    permissions: ['ai.use'],
+    budget: { perTaskUsd: 1, monthlyUsd: 10, spentThisMonthUsd: 0 },
+    pricePer1kTokensUsd: { input: 0.01, output: 0.02 },
+  }
+}
 describe('AI gateway acceptance fixtures', () => {
   it('keeps the original draft, excludes private/held material, and records usage', async () => {
     const result = await new AiGateway([adapter]).execute(input())
@@ -61,6 +69,24 @@ describe('AI gateway acceptance fixtures', () => {
     })
     expect(JSON.stringify(result.contextPreview)).not.toContain('held')
     expect(result.usage?.estimatedCostUsd).toBeGreaterThan(0)
+  })
+  it('refuses dispatch without a rate limit consumer and never invokes the adapter', async () => {
+    let calls = 0
+    const counted: AiAdapter = {
+      ...adapter,
+      complete: async () => {
+        calls++
+        return { output: 'ok', inputTokens: 100, outputTokens: 5 }
+      },
+    }
+    // Simulate a JS caller bypassing the type: rateLimit is required, so
+    // omitting it must fail closed at runtime with no provider egress.
+    const execution = input() as Partial<AiExecution>
+    delete execution.rateLimit
+    const result = await new AiGateway([counted]).execute(execution as AiExecution)
+    expect(result.status).toBe('rate-limited')
+    expect(result.output).toBeNull()
+    expect(calls).toBe(0)
   })
   it('includes only public published posts for the discussion task', () => {
     const context = buildInspectableContext(

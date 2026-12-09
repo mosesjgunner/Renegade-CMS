@@ -178,6 +178,30 @@ describe('RC4-08 agent tool enforcement (RAI-00)', () => {
     expect(third.run.toolCalls.at(-1)?.status).toBe('rate-limited')
   })
 
+  it('does not reset the rate-limit window for a fresh run of the same agent', async () => {
+    let executions = 0
+    const runtime = new AgentToolRuntime({
+      'test.tool': {
+        manifest: manifest({}),
+        execute: async () => {
+          executions += 1
+          return { ok: true }
+        },
+      },
+    })
+    const freshRun = (id: string, agentId = 'agent-1') => ({ ...run(), id, agentId })
+    await runtime.invoke(freshRun('run-a'), 'test.tool', {}, ['test.use'])
+    await runtime.invoke(freshRun('run-b'), 'test.tool', {}, ['test.use'])
+    const third = await runtime.invoke(freshRun('run-c'), 'test.tool', {}, ['test.use'])
+    expect(executions).toBe(2)
+    expect(third.run.toolCalls.at(-1)?.status).toBe('rate-limited')
+    const otherAgent = await runtime.invoke(freshRun('run-d', 'agent-2'), 'test.tool', {}, [
+      'test.use',
+    ])
+    expect(executions).toBe(3)
+    expect(otherAgent.run.status).toBe('completed')
+  })
+
   it('aborts a hanging tool at its declared timeout and marks the outcome unknown', async () => {
     const runtime = new AgentToolRuntime({
       'test.tool': {
@@ -227,12 +251,66 @@ describe('RC4-08 agent tool enforcement (RAI-00)', () => {
     })
     expect(executions).toBe(1)
     expect(second.run.status).toBe('completed')
-    // The in-memory runtime cannot dedupe a keyless call and executes it
-    // (pre-existing contract); the durable production seam refuses
-    // keyless calls for required-idempotency manifests.
+    // A keyless call for a required-idempotency manifest is refused:
+    // it cannot be deduped, so it must not execute at all.
     const keyless = await runtime.invoke(run(), 'test.tool', {}, ['test.use'])
-    expect(keyless.run.status).toBe('completed')
-    expect(executions).toBe(2)
+    expect(keyless.run.status).toBe('denied')
+    expect(keyless.run.toolCalls.at(-1)?.status).toBe('denied')
+    expect(executions).toBe(1)
+  })
+
+  it('refuses a keyless required-idempotency call without executing', async () => {
+    let executions = 0
+    const runtime = new AgentToolRuntime({
+      'test.tool': {
+        manifest: manifest({ rateLimit: '60/min', idempotency: 'required' }),
+        execute: async () => {
+          executions += 1
+          return { ok: true }
+        },
+      },
+    })
+    const result = await runtime.invoke(run(), 'test.tool', {}, ['test.use'])
+    expect(result.run.status).toBe('denied')
+    expect(result.run.toolCalls.at(-1)?.status).toBe('denied')
+    expect(executions).toBe(0)
+  })
+
+  it('refuses a keyless required-idempotency call for a payments.refund-shaped manifest before approval', async () => {
+    let executions = 0
+    const runtime = new AgentToolRuntime({
+      'payments.refund': {
+        manifest: { ...RENEGRADE_TOOL_MANIFESTS[2], approval: 'never' },
+        execute: async () => {
+          executions += 1
+          return {}
+        },
+      },
+    })
+    const result = await runtime.invoke(run(), 'payments.refund', { orderId: 'o-1' }, [
+      'payments.refund',
+    ])
+    expect(result.run.status).toBe('denied')
+    expect(result.run.toolCalls.at(-1)?.status).toBe('denied')
+    expect(executions).toBe(0)
+  })
+
+  it('still executes keyless calls when idempotency is not required', async () => {
+    for (const idempotency of ['supported', 'none'] as const) {
+      let executions = 0
+      const runtime = new AgentToolRuntime({
+        'test.tool': {
+          manifest: manifest({ rateLimit: '60/min', idempotency }),
+          execute: async () => {
+            executions += 1
+            return { ok: true }
+          },
+        },
+      })
+      const result = await runtime.invoke(run(), 'test.tool', {}, ['test.use'])
+      expect(result.run.status).toBe('completed')
+      expect(executions).toBe(1)
+    }
   })
 
   it('keeps the approval gate ahead of execution for the refund manifest', async () => {

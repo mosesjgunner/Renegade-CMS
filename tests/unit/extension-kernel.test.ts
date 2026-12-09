@@ -169,16 +169,24 @@ describe('extension kernel', () => {
     const initial = { id: 'run-1', agentId: 'agent-1', status: 'running' as const, toolCalls: [] }
     expect(
       (
-        await runtime.invoke(initial, 'content.draft.propose_change', { id: 'draft-1' }, [
-          'content.draft.propose',
-        ])
+        await runtime.invoke(
+          initial,
+          'content.draft.propose_change',
+          { id: 'draft-1' },
+          ['content.draft.propose'],
+          { idempotencyKey: 'kernel-propose-1' },
+        )
       ).run.status,
     ).toBe('completed')
     expect(
       (
-        await runtime.invoke(initial, 'payments.refund', { orderId: 'order-1' }, [
+        await runtime.invoke(
+          initial,
           'payments.refund',
-        ])
+          { orderId: 'order-1' },
+          ['payments.refund'],
+          { idempotencyKey: 'kernel-refund-1' },
+        )
       ).approval?.status,
     ).toBe('pending')
     expect((await runtime.invoke(initial, 'payments.refund', {}, [])).run.status).toBe('denied')

@@ -257,12 +257,12 @@ export async function testAiProvider(
     apiKey: string
     model: string
   },
-  meter?: { scopeKey: string; limitPerMinute: number; consume: RateLimitConsumer },
+  meter: { scopeKey: string; limitPerMinute: number; consume: RateLimitConsumer },
 ) {
-  // RC4-08 / RAI-00: probes are provider calls too. When the caller supplies
-  // a meter, the whole probe bundle (discovery + test completions) consumes
+  // RC4-08 / RAI-00: probes are provider calls too. The meter is required:
+  // the whole probe bundle (discovery + test completions) consumes
   // one unit up front; an exhausted window means no egress happens at all.
-  if (meter && !(await meter.consume(meter.scopeKey, meter.limitPerMinute)))
+  if (!(await meter.consume(meter.scopeKey, meter.limitPerMinute)))
     throw new Error('Provider probe rate limit reached. Wait a minute and retry.')
   const models = await discoverAiModels(input.providerKey, input.endpoint, input.apiKey)
   if (!models.includes(input.model))

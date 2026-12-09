@@ -74,11 +74,13 @@ export class AgentToolRuntime {
     })
     if (!tool || !permissions.includes(tool.manifest.permission)) return deny('denied')
     const { manifest } = tool
-    // Idempotency: the runtime dedupes when a key is supplied. A keyless
-    // call cannot be deduped and still executes here (the pre-existing
-    // observable contract); the durable production seam in the
-    // integration agent service additionally refuses keyless calls for
-    // manifests that require idempotency, as it already did.
+    // Idempotency: a manifest that requires idempotency refuses keyless
+    // calls outright — a keyless call cannot be deduped, so executing it
+    // would risk a duplicate effect. This mirrors the refusal in the
+    // integration agent service (in-memory and durable seams). Keyed
+    // calls are deduped below; manifests that do not require a key still
+    // execute keyless.
+    if (manifest.idempotency === 'required' && !options.idempotencyKey) return deny('denied')
     if (options.idempotencyKey && manifest.idempotency !== 'none') {
       const prior = run.toolCalls.find(
         (call) =>
@@ -108,7 +110,15 @@ export class AgentToolRuntime {
       }
     const parsed = parseRateLimitPerMinute(manifest.rateLimit)
     if (!parsed) return deny('denied')
-    if (!this.limiter.consume(toolRateLimitScope(manifest, run.id), parsed.limit, parsed.windowMs))
+    // The window is scoped to the agent, not the run: a fresh run must
+    // not reset the declared limit (HARD-04 F-3).
+    if (
+      !this.limiter.consume(
+        toolRateLimitScope(manifest, run.agentId),
+        parsed.limit,
+        parsed.windowMs,
+      )
+    )
       return deny('rate-limited')
     if (options.signal?.aborted)
       return {
