@@ -1491,12 +1491,6 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
-      "file": "src/modules/admin/MediaLibrary.tsx",
-      "class": "overrideAccess",
-      "count": 1,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
-    },
-    {
       "file": "src/modules/ai/connections.ts",
       "class": "overrideAccess",
       "count": 3,
