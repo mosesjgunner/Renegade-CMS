@@ -1,0 +1,39 @@
+PERF-04 measurement lane — pg_stat_statements capture, revision-records shapes
+Bench cluster (disposable, port 5433) database perf04_bench_release_acceptance,
+current main ac31fa0. Window: pg_stat_statements_reset(), then 11 GETs of the
+seeded article route (/notes/demo-field-report), Lean profile dev server —
+the same window shape PERF-00 used for its slow-query baseline (theirs was a
+45-request mixed window; this is an 11-request article-only window, taken
+because the bench harness resets stats per route and the revision shapes
+fire on the article route).
+
+calls | mean_ms | total_ms | rows | shape
+    44 |   0.068 |      3.0 |   44 | by-id IN  (full text below)
+    33 |   0.061 |      2.0 |   33 | by-id =   (full text below)
+
+Per article request: 7 revision-records selects (4 + 3), combined mean
+~0.065 ms. PERF-00's flagged figure for this column-list shape was mean
+2.233 ms (25 calls, 55.8 ms total, mixed 45-request window on 19a799f).
+NOT REPRODUCED on current main in this window — see MEASUREMENTS.md WS2.
+
+Full query texts (normalized, as captured):
+
+select "id", "article_id", "parent_revision_id", "restored_from_revision_id",
+"sequence", "document", "document_hash", "integrity_hash", "reason",
+"immutable", "created_by_id", "updated_at", "created_at"
+from "revision_records" "revision_records"
+where "revision_records"."id" in ($1)
+order by "revision_records"."created_at" desc
+
+select "id", "article_id", "parent_revision_id", "restored_from_revision_id",
+"sequence", "document", "document_hash", "integrity_hash", "reason",
+"immutable", "created_by_id", "updated_at", "created_at"
+from "revision_records" "revision_records"
+where "revision_records"."id" = $1
+order by "revision_records"."created_at" desc limit $2
+
+Note: both shapes are relationship-population fetches BY PRIMARY KEY (the
+article render populating revision references), not the
+loadBundleByArticleId article_id bundle find (persistence.ts:353-363),
+which did not fire in this window. All three shapes are EXPLAINed in
+explain-revision-select.txt.
