@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 
+import { ConfirmDestructive } from './forms'
+
 type Dashboard = Record<
   string,
   string[] | Array<{ id: string; assetId: string; summary: string; status: string }>
@@ -182,29 +184,24 @@ export function MediaGovernancePanel({
                 >
                   Keep
                 </button>{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        'Merge only these reviewed duplicates into this chosen keeper?',
-                      )
-                    )
-                      void request({
-                        action: 'review-duplicate',
-                        checksum: candidate.checksum,
-                        keepId: asset.id,
-                        discardIds: candidate.assets
-                          .filter((item) => item.id !== asset.id)
-                          .map((item) => item.id),
-                        reviewAction: 'merge',
-                      })
-                        .then(() => setMessage('Explicit duplicate merge recorded.'))
-                        .catch((error) => setMessage(error.message))
+                <ConfirmDestructive
+                  triggerLabel="Merge reviewed"
+                  scope="Merge of only these reviewed duplicates into this chosen keeper"
+                  consequence={`The other reviewed duplicates are merged into ${asset.title}.`}
+                  confirmLabel="Merge the reviewed duplicates"
+                  onConfirm={async () => {
+                    await request({
+                      action: 'review-duplicate',
+                      checksum: candidate.checksum,
+                      keepId: asset.id,
+                      discardIds: candidate.assets
+                        .filter((item) => item.id !== asset.id)
+                        .map((item) => item.id),
+                      reviewAction: 'merge',
+                    })
+                    setMessage('Explicit duplicate merge recorded.')
                   }}
-                >
-                  Merge reviewed
-                </button>
+                />
               </li>
             ))}
           </ul>

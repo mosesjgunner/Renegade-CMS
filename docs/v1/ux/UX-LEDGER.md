@@ -54,7 +54,7 @@ Verdict vocabulary: BASELINED (live-measured in UX-00) · BASELINED-WITH-FINDING
 | 44   | Private messaging                      | PASS        | 4        | UX-11   | STATIC-ONLY             |                                                                                      |
 | 45   | Notification Center                    | BLOCKED     | 4        | UX-11   | STATIC-ONLY             |                                                                                      |
 | 46   | E-commerce engine                      | BLOCKED     | 14       | UX-10   | BASELINED-WITH-FINDINGS | UXF-029 contrast instances (fixed)                                                   |
-| 47   | Payment gateway system                 | BLOCKED     | 8        | UX-10   | BASELINED-WITH-FINDINGS | UXF-001 refund has no operator UI (UX-P1)                                            |
+| 47   | Payment gateway system                 | BLOCKED     | 8        | UX-10   | BASELINED-WITH-FINDINGS | UXF-001 refund operator UI shipped (closed by #208)                                  |
 | 48   | Subscriptions & memberships            | BLOCKED     | 1        | UX-10   | STATIC-ONLY             |                                                                                      |
 | 49   | Donations & crowdfunding               | BLOCKED     | 3        | UX-10   | STATIC-ONLY             |                                                                                      |
 | 50   | Affiliate marketing                    | BLOCKED     | 4        | UX-10   | STATIC-ONLY             |                                                                                      |

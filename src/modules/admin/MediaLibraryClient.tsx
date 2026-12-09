@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { MediaPicker, type PickableMedia } from '../media/MediaPicker'
 import { MediaUploader } from '../media/MediaUploader'
+import { ConfirmDestructive } from './forms'
 import { MediaGovernancePanel } from './MediaGovernancePanel'
 import { ImageEditorModal, type ImageEditorAsset } from '../media/image-editor'
 
@@ -182,48 +183,37 @@ export function MediaLibraryClient({
     }
   }
 
+  // Confirmation for both actions is the ConfirmDestructive dialog at
+  // the call sites; failures throw so the dialog surfaces them (with the
+  // wording the status line used before) instead of reporting success.
   const tombstone = async () => {
-    if (
-      !selected ||
-      !window.confirm(
-        `Withdraw ${selected.title} from public delivery? Existing links may stop displaying this file.`,
-      )
-    )
-      return
+    if (!selected) return
     const response = await fetch(
       `/api/media/${selected.id}?siteId=${encodeURIComponent(siteId)}&mode=tombstone&tombstoneLabel=${encodeURIComponent('[Withdrawn by editor]')}`,
       { method: 'DELETE' },
     )
     const body = await response.json()
-    setMessage(
-      response.ok
-        ? 'Media tombstoned and withdrawn from public delivery.'
-        : body.error || 'Tombstone failed.',
-    )
-    if (response.ok) {
-      setSelected((prev) => (prev ? { ...prev, ...body.media } : body.media))
-      refresh()
+    if (!response.ok) {
+      throw new Error(body.error || 'Tombstone failed.')
     }
+    setMessage('Media tombstoned and withdrawn from public delivery.')
+    setSelected((prev) => (prev ? { ...prev, ...body.media } : body.media))
+    refresh()
   }
 
   const remove = async () => {
-    if (
-      !selected ||
-      !window.confirm(
-        `Delete ${selected.title} permanently? This cannot be undone. Referenced media is protected.`,
-      )
-    )
-      return
+    if (!selected) return
     const response = await fetch(`/api/media/${selected.id}?siteId=${encodeURIComponent(siteId)}`, {
       method: 'DELETE',
     })
     const body = response.status === 204 ? {} : await response.json()
-    setMessage(response.ok ? 'Media deleted.' : body.error || 'Deletion failed.')
-    if (response.ok) {
-      setSelected(undefined)
-      setInspection(null)
-      refresh()
+    if (!response.ok) {
+      throw new Error(body.error || 'Deletion failed.')
     }
+    setMessage('Media deleted.')
+    setSelected(undefined)
+    setInspection(null)
+    refresh()
   }
 
   const previewReplacement = async () => {
@@ -805,12 +795,22 @@ export function MediaLibraryClient({
           </details>
 
           <div style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem' }}>
-            <button type="button" onClick={tombstone} data-testid="tombstone-media-button">
-              Tombstone / withdraw media
-            </button>
-            <button type="button" onClick={remove}>
-              Delete orphaned media
-            </button>
+            <ConfirmDestructive
+              key={`tombstone:${selected.id}:${selected.tombstoneLabel ?? ''}`}
+              triggerLabel="Tombstone / withdraw media"
+              scope={`Withdrawal of ${selected.title} from public delivery`}
+              consequence="Existing links may stop displaying this file."
+              confirmLabel="Withdraw this media"
+              onConfirm={tombstone}
+            />
+            <ConfirmDestructive
+              key={`delete:${selected.id}`}
+              triggerLabel="Delete orphaned media"
+              scope={`Permanent deletion of ${selected.title}`}
+              consequence="This cannot be undone. Referenced media is protected."
+              confirmLabel="Delete permanently"
+              onConfirm={remove}
+            />
           </div>
         </section>
       )}

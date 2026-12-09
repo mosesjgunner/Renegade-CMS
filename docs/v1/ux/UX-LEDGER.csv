@@ -45,7 +45,7 @@ area,name,family,rc4_status,provider_mode,surface_count,surface_ids,primary_ux_l
 44,Private messaging,Community,PASS,local,4,S054;S066;S067;S131,UX-11,,STATIC-ONLY,,
 45,Notification Center,Community,BLOCKED,local,4,S053;S057;S063;S089,UX-11,UX-04,STATIC-ONLY,,
 46,E-commerce engine,Commerce,BLOCKED,sandbox,14,S006;S007;S008;S011;S025;S027;S052;S061;S062;S071;S072;S074;S128;S139,UX-10,,BASELINED-WITH-FINDINGS,UXF-029 contrast instances (fixed),
-47,Payment gateway system,Commerce,BLOCKED,sandbox,8,S008;S025;S026;S027;S028;S029;S062;S128,UX-10,,BASELINED-WITH-FINDINGS,UXF-001 refund has no operator UI (UX-P1),
+47,Payment gateway system,Commerce,BLOCKED,sandbox,8,S008;S025;S026;S027;S028;S029;S062;S128,UX-10,,BASELINED-WITH-FINDINGS,UXF-001 refund operator UI shipped (closed by #208),
 48,Subscriptions & memberships,Commerce,BLOCKED,sandbox,1,S052,UX-10,UX-11,STATIC-ONLY,,
 49,Donations & crowdfunding,Commerce,BLOCKED,sandbox,3,S035;S036;S129,UX-10,,STATIC-ONLY,,
 50,Affiliate marketing,Commerce,BLOCKED,sandbox,4,S009;S018;S030;S065,UX-10,,STATIC-ONLY,,

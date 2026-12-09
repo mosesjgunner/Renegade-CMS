@@ -4,6 +4,7 @@ import { operatorPalette } from './operator-palette'
 import React, { useEffect, useState, useMemo, useCallback } from 'react'
 import Link from 'next/link'
 import EmailComposer from './EmailComposer'
+import { ConfirmDestructive } from './forms'
 import {
   AUDIENCE_METRIC_DICTIONARY,
   type AudienceCommandCenterHealth,
@@ -245,32 +246,28 @@ export default function AudienceCommandCenter() {
   }
 
   async function handleEraseSubject(subscriberId: string) {
-    if (
-      !confirm(
-        'Suppress and anonymize the subscriber address? CRM, delivery and consent history remain retained. This does not delete an account or all subject data.',
-      )
-    ) {
-      return
-    }
+    // Confirmation is the ConfirmDestructive dialog at the call site;
+    // failures throw so the dialog surfaces them instead of reporting
+    // success, with the same wording the status line used before.
+    let res: Response
     try {
-      const res = await fetch('/api/admin/audience/crm', {
+      res = await fetch('/api/admin/audience/crm', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action: 'erase-subject', subscriberId }),
       })
-      const body = await res.json()
-      if (res.ok) {
-        setStatusMessage('Audience subject erased and suppressed successfully.')
-        if (selectedContact) {
-          await inspectContact(selectedContact.contact.id)
-        }
-        await loadCommandCenter()
-      } else {
-        setStatusMessage(body.error || 'Erasure request failed.')
-      }
     } catch {
-      setStatusMessage('Network error submitting erasure.')
+      throw new Error('Network error submitting erasure.')
     }
+    const body = await res.json()
+    if (!res.ok) {
+      throw new Error(body.error || 'Erasure request failed.')
+    }
+    setStatusMessage('Audience subject erased and suppressed successfully.')
+    if (selectedContact) {
+      await inspectContact(selectedContact.contact.id)
+    }
+    await loadCommandCenter()
   }
 
   async function handleDownloadCsv() {
@@ -1010,22 +1007,13 @@ export default function AudienceCommandCenter() {
                 </div>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   {selectedContact.subscriber && (
-                    <button
-                      type="button"
-                      onClick={() => void handleEraseSubject(selectedContact.subscriber!.id)}
-                      style={{
-                        backgroundColor: '#450a0a',
-                        color: '#fca5a5',
-                        border: '1px solid #dc2626',
-                        borderRadius: '6px',
-                        padding: '6px 12px',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Anonymize Subscriber Address
-                    </button>
+                    <ConfirmDestructive
+                      triggerLabel="Anonymize Subscriber Address"
+                      scope="Suppress and anonymize the subscriber address"
+                      consequence="CRM, delivery and consent history remain retained. This does not delete an account or all subject data."
+                      confirmLabel="Suppress and anonymize"
+                      onConfirm={() => handleEraseSubject(selectedContact.subscriber!.id)}
+                    />
                   )}
                   <button
                     type="button"

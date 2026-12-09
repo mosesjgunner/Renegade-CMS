@@ -397,7 +397,7 @@ export default function GuidedOperationsPanel() {
             server command:{' '}
             <code>
               npm run backup:operational -- --output &quot;&lt;backup-folder&gt;&quot;
-              --maintenance-window-confirmed --maintenance-window-confirmed
+              --maintenance-window-confirmed
             </code>
           </p>
         </div>

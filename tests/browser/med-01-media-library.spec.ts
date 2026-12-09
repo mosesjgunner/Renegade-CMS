@@ -230,12 +230,14 @@ test('MED-01: publisher media library, chunk upload, media picker selection, and
   await expect(page.getByRole('button', { name: new RegExp(updatedTitle, 'i') })).toBeVisible()
   await expect(managementSection.getByRole('heading', { name: updatedTitle })).toBeVisible()
 
-  // 10. Exercise Delete Orphaned Media
-  page.once('dialog', (dialog) => dialog.dismiss())
+  // 10. Exercise Delete Orphaned Media (inline ConfirmDestructive flow:
+  // cancelling the inline confirmation keeps the asset; confirming runs
+  // the deletion)
   await managementSection.getByRole('button', { name: 'Delete orphaned media' }).click()
+  await managementSection.getByRole('button', { name: 'Cancel' }).click()
   await expect(managementSection.getByRole('heading', { name: updatedTitle })).toBeVisible()
-  page.once('dialog', (dialog) => dialog.accept())
   await managementSection.getByRole('button', { name: 'Delete orphaned media' }).click()
+  await managementSection.getByRole('button', { name: 'Delete permanently' }).click()
   await expect(page.getByText('Media deleted.')).toBeVisible()
 
   // Verify asset is removed from the picker list

@@ -79,6 +79,10 @@ export function DonationForm({
     }
   }
   const total = minor && !boundsError ? (BigInt(minor) + BigInt(fee)).toString() : '0'
+  // Client-side pre-validation only (the same pragmatic pattern the server
+  // uses); server validation stays authoritative.
+  const emailError =
+    email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? 'Enter a valid email address.' : ''
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -87,6 +91,7 @@ export function DonationForm({
       setError(boundsError || 'Enter a valid donation amount.')
       return
     }
+    if (emailError) return
     setBusy(true)
     try {
       const body = JSON.stringify({
@@ -254,8 +259,15 @@ export function DonationForm({
           autoComplete="email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
+          aria-invalid={emailError ? true : undefined}
+          aria-describedby={emailError ? 'donor-email-error' : undefined}
           required
         />
+        {emailError ? (
+          <span id="donor-email-error" role="alert">
+            {emailError}
+          </span>
+        ) : null}
       </label>
       <label>
         <input
@@ -279,7 +291,10 @@ export function DonationForm({
         <p key={index}>{disclosure}</p>
       ))}
       {error && <p role="alert">{error}</p>}
-      <button type="submit" disabled={busy || Boolean(boundsError) || !minor}>
+      <button
+        type="submit"
+        disabled={busy || Boolean(boundsError) || Boolean(emailError) || !minor}
+      >
         {busy ? 'Starting secure checkout…' : 'Continue to secure checkout'}
       </button>
     </form>
