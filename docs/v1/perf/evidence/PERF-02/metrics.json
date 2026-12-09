@@ -1,0 +1,132 @@
+{
+  "branch": "v1-perf-02-boundaries",
+  "budgetsStatus": "PROVISIONAL - ratification is the owner's act; budget line A3 (new prohibited module cycles = 0) satisfied: 0 new, 1 baseline cycle resolved",
+  "candidate": "76a47a3cddc552a3a77c746e7fc3cb036fea8954",
+  "crossDomain": {
+    "crossDomainValueEdges": 2127,
+    "domains": 49,
+    "internalEdgesBaselined": 130,
+    "internalEdgesWorkerA": 134,
+    "note": "shipped ratchet (repo buildImportGraph) is canonical: 130 internal / 2127 cross-domain; Worker A's analysis scanner counted 134 / 2126; every named worst target reproduces exactly; delta documented in BASELINE.md section 3",
+    "pairs": 299,
+    "publicSurfaceEdges": 1992,
+    "worstInternalTargets": {
+      "src/migrations/index.ts": 10,
+      "src/modules/podcast-studio/guests/service.ts": 9,
+      "src/modules/podcast-studio/intelligence/service.ts": 6,
+      "src/modules/portability/legacy-migration/access.ts": 7,
+      "src/modules/portability/legacy-migration/index.ts": 8
+    }
+  },
+  "cycles": {
+    "after": { "clusters": 8, "memberFiles": 32 },
+    "baseline": { "clusters": 9, "memberFiles": 36 },
+    "baselineVerdictAtBase": "IDENTICAL to RC4-14 baseline (check:import-cycles PASS; independent Tarjan agrees)",
+    "classification": {
+      "initializationImpactDemonstrated": 0,
+      "low": [
+        "R5 podcast production",
+        "R6 live-events",
+        "R7 presentation/document pair",
+        "R8 social provider-runtime/worker",
+        "R9 conversation-composer pair"
+      ],
+      "medium": [
+        "R1 community 9-file",
+        "R2 media/collaboration/editorial 7-file (only 3-domain SCC)"
+      ],
+      "mediumLow": ["R3 theme triangle", "R4 editorial/public hierarchy (RESOLVED this lane)"]
+    },
+    "r4Resolution": "assertSemanticPathAvailable + assertRecordSemanticPath extracted verbatim to src/modules/public/semantic-path-assertion.ts; editorial/hierarchy.ts imports the leaf; semantic-url-service.ts re-exports both (callers untouched); characterization tests written before the move (7, fake Payload, no DB); import-cycle baseline deliberately shrunk in the same change (9 -> 8 clusters, 36 -> 32 files, nothing added)",
+    "typeOnlyNote": "5 extra SCC groupings are purely type-assisted; src/payload-types.ts is in no SCC",
+    "typeOnlyUnionGraphSccs": 14
+  },
+  "enforcement": {
+    "boundaryRatchet": "scripts/check-boundaries.mjs + docs/v1/perf/boundary-baseline.json + tests/unit/perf02-boundary-ratchet.test.ts + npm run check:boundaries - PASS (130 accepted internal edges shrink-only; 0 direct client->server-only imports)",
+    "cycleRatchet": "existing RC4-14 ratchet (scripts/check-import-cycles.mjs) - PASS at 8 clusters / 32 files after deliberate baseline shrink",
+    "privilegedCallRatchet": "existing RC4-14 ratchet - PASS after deliberate baseline relocation (semantic-url-service.ts overrideAccess 13 -> 9; new leaf entry 4; surface unchanged)"
+  },
+  "findings": [
+    {
+      "id": "F-1",
+      "owningLane": "next payload-types regeneration / PERF-03",
+      "severity": "P3",
+      "summary": "7 registered collections + 2 tasks absent from src/payload-types.ts (checked-in artifact, autoGenerate:false, last regenerated RC4-13); typing-only; not regenerated here (known ~750-line local drift)"
+    },
+    {
+      "id": "F-2",
+      "owningLane": "PERF-07",
+      "severity": "P3",
+      "summary": "3 transitive client->node:crypto import candidates; bundler behavior unverified (no production build on this rig); watch items, not proven leaks"
+    },
+    {
+      "id": "F-3",
+      "owningLane": "PERF-05",
+      "severity": "info",
+      "summary": "module gating is a post-import filter over statically imported registrars; disabling modules saves zero import cost today (measured)"
+    }
+  ],
+  "gauntlet": {
+    "formatCheck": "PASS (repo-wide, pinned Prettier)",
+    "freshMigrations": "PASS (full chain, tip 20261206_100000_rc413_operations_backup)",
+    "integration": "PASS - targeted lane surfaces: 4 files / 24 tests (disc-06-discovery-pass-gate, discoverability-acceptance, rc404-discovery-journeys, sitemap-projection-parity)",
+    "lint": "PASS (eslint . --max-warnings=0, exit 0)",
+    "productionBuild": "NOT_RUN locally (VM ~6 GB build ceiling) - CI arbitrates after the owner's merge",
+    "seed": "PASS (ALLOW_FIXTURE_SEED=true)",
+    "typecheck": "PASS (exit 0; one-line type widening in the lane's new ratchet test was required and is in the commit)",
+    "unit": "PASS (427 files / 3576 tests; PERF-00 baseline was 425 / 3563; +13 tests are this lane's)",
+    "upgradeMigrations": "PASS (rc4-01 state -> current, zero data loss)"
+  },
+  "graph": {
+    "files": 1539,
+    "topFanIn": {
+      "src/modules/community/service.ts": 67,
+      "src/modules/core/config.ts": 135,
+      "src/modules/identity/member-identity.ts": 91,
+      "src/modules/media/workflow.ts": 67,
+      "src/modules/operations/operator-grants.ts": 113,
+      "src/modules/public/site-scope.ts": 76
+    },
+    "typeOnlyEdges": 424,
+    "valueEdges": 3394,
+    "valueStatements": 3439
+  },
+  "incidents": [
+    "VM replaced before lane start; PostgreSQL absent on this boot. The boot replay's apt-get update wedged ~80 min on the dead cogentco mirror (documented AGENTS.md failure mode); coordinator SIGKILLed the wedged group (replay then advanced and completed its next step), re-ran update with the documented timeout options, installed PostgreSQL 16.16, recreated role/DBs from 18b-mig.env on stock defaults (max_locks_per_transaction=64 verified, never raised)",
+    "First full unit run failed exactly one test (rc414 privileged-calls ratchet) on the R4 leaf's relocated overrideAccess calls; fixed by deliberate baseline regeneration (relocation only) plus a file-specific justification; full suite re-run green on the final tree",
+    "Upgrade-migration leg first failed on a missing UPGRADE_MIGRATION_DATABASE_URL env var (18b-mig.env does not define it); supplied via a temp env file pointing at the dedicated renegade_upgrade_acceptance DB; leg then passed. Env-file gap, not a repo defect",
+    "HARD-02 ran in parallel on the same VM; heavy legs were sequenced (its progress log checked before each); no suites or builds ran concurrently"
+  ],
+  "lane": "PERF-02",
+  "leaks": {
+    "barrels": {
+      "count": 16,
+      "maxFanIn": 8,
+      "maxReExports": 9,
+      "verdict": "no broad-barrel fan-in problem"
+    },
+    "clientFiles": 142,
+    "directServerOnlyLeaks": 0,
+    "transitiveCandidates": 3
+  },
+  "manifest": {
+    "database": "PostgreSQL 16.16, stock defaults (max_locks_per_transaction=64)",
+    "node": "v24.22.1"
+  },
+  "program": "V1-PERF-01",
+  "registration": {
+    "allModules": { "collections": 246, "globals": 2, "tasks": 47 },
+    "floorOptionalRecount": {
+      "floorCollections": 77,
+      "optionalCollections": 169,
+      "optionalGlobals": 1,
+      "optionalTasks": 22,
+      "verdict": "SETTLED - programmatic recount from executed registry composition (RENEGADE_MODULES + gatePayloadRegistrations, no DB)"
+    },
+    "fullComposition": { "collections": 246, "globals": 2, "tasks": 47 },
+    "gate": "tests/unit/module-registry.test.ts registration parity gate (V1-PERF-02) vs tests/fixtures/perf02-registration-golden.json - PASS; Lean lists are exact subsequences of the full order; Lean<->all difference equals exactly the OPTIONAL_MODULES-derived optional set",
+    "initCost": "compose ~1-2 ms, gate ~2-7 ms per composition; Lean vs all-modules import cost indistinguishable (gating is post-import); tsx import times (5.4-13.2 s) are transpile artifacts, not production startup",
+    "lean": { "collections": 77, "globals": 1, "tasks": 25 },
+    "threeSlugCaveat": "market-sellers (commerce), renegade-deliveries (network), extension-records (integrations): real registered collections, all-modules only, all absent from src/payload-types.ts - see F-1"
+  }
+}
