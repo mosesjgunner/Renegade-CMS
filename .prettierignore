@@ -53,3 +53,10 @@ tests/fixtures/cassiopeia-5.4.12/
 # walk journal, worker raw outputs) are immutable evidence; preserve the
 # raw bytes exactly as the harnesses produced them.
 docs/v1/ux/evidence/
+
+# V1-PERF-01 raw Knip reports are immutable evidence, byte-pinned by
+# SHA-256 in docs/v1/perf/evidence/PERF-01/REMOVAL-LEDGER.md (the
+# production report is byte-identical to the dots' PR #225 run);
+# preserve the raw bytes exactly as Knip produced them.
+docs/v1/perf/evidence/PERF-01/knip-analysis-configured.json
+docs/v1/perf/evidence/PERF-01/knip-analysis-production.json

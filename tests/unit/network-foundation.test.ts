@@ -1,6 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto'
-import { describe, expect, it, vi } from 'vitest'
-vi.mock('server-only', () => ({}))
+import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../../src/modules/core/config'
 import { safeFetch } from '../../src/modules/core/external-boundary'
 import {
