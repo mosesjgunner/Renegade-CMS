@@ -13,9 +13,10 @@ import type { Payload } from 'payload'
  * for the negative tests — the caller's provider/tool is never invoked.
  */
 
-type Pool = {
+export type RateLimitPool = {
   query: (sql: string, values: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>
 }
+type Pool = RateLimitPool
 const poolFor = (payload: Payload): Pool => (payload.db as typeof payload.db & { pool: Pool }).pool
 
 export const AI_RATE_WINDOW_MS = 60_000
@@ -44,16 +45,30 @@ export function parseRateLimitPerMinute(
     : { limit: count, windowMs: AI_RATE_WINDOW_MS }
 }
 
-/** Atomically consume one unit of `scopeKey`'s current one-minute window. */
-export async function consumeRateLimit(
-  payload: Payload,
+export type DbRateLimitResult = { allowed: boolean; retryAfter: number; remaining: number }
+
+/**
+ * The shared atomic consume behind every database-backed fixed-window
+ * limiter (AI dispatch here; member auth in identity/member-identity).
+ * One upsert against the shared windows table: the count increments only
+ * while below the limit, so independent processes sharing the database
+ * share one budget. Callers that cannot reach the database must fail
+ * closed — this seam throws and lets them decide.
+ */
+export async function consumeDbRateLimit(
+  pool: RateLimitPool,
   scopeKey: string,
   limitPerMinute: number,
   now = new Date(),
-): Promise<boolean> {
-  if (!Number.isSafeInteger(limitPerMinute) || limitPerMinute <= 0) return false
-  const windowStart = new Date(Math.floor(now.getTime() / AI_RATE_WINDOW_MS) * AI_RATE_WINDOW_MS)
-  const result = await poolFor(payload).query(
+): Promise<DbRateLimitResult> {
+  const windowStartMs = Math.floor(now.getTime() / AI_RATE_WINDOW_MS) * AI_RATE_WINDOW_MS
+  const retryAfter = Math.max(
+    1,
+    Math.ceil((windowStartMs + AI_RATE_WINDOW_MS - now.getTime()) / 1000),
+  )
+  if (!Number.isSafeInteger(limitPerMinute) || limitPerMinute <= 0)
+    return { allowed: false, retryAfter, remaining: 0 }
+  const result = await pool.query(
     `
     INSERT INTO ai_rate_windows (scope_key, window_start, count)
     VALUES ($1, $2, 1)
@@ -62,9 +77,27 @@ export async function consumeRateLimit(
       WHERE ai_rate_windows.count < $3
     RETURNING count
   `,
-    [scopeKey, windowStart.toISOString(), limitPerMinute],
+    [scopeKey, new Date(windowStartMs).toISOString(), limitPerMinute],
   )
-  return result.rows.length > 0
+  if (result.rows.length === 0) return { allowed: false, retryAfter, remaining: 0 }
+  const count = Number(result.rows[0].count)
+  return {
+    allowed: true,
+    retryAfter,
+    remaining: Number.isFinite(count) ? Math.max(0, limitPerMinute - count) : 0,
+  }
+}
+
+/** Atomically consume one unit of `scopeKey`'s current one-minute window. */
+export async function consumeRateLimit(
+  payload: Payload,
+  scopeKey: string,
+  limitPerMinute: number,
+  now = new Date(),
+): Promise<boolean> {
+  if (!Number.isSafeInteger(limitPerMinute) || limitPerMinute <= 0) return false
+  const result = await consumeDbRateLimit(poolFor(payload), scopeKey, limitPerMinute, now)
+  return result.allowed
 }
 
 /** A RateLimitConsumer bound to one payload instance (gateway/probe seams). */

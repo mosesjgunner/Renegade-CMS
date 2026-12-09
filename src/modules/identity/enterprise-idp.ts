@@ -142,7 +142,29 @@ export function enterpriseIdpKeyring(
 ): CredentialKeyring | null {
   const key = env.ENTERPRISE_IDP_CREDENTIAL_KEY_BASE64URL
   if (!key) return null
-  return { activeKeyId: 'v1', keys: { v1: key } }
+  // HARD-02 / HF-08: mirror the AI keyring pattern — the primary key
+  // stays `v1`; ENTERPRISE_IDP_KEYRING_JSON may add keys and
+  // ENTERPRISE_IDP_ACTIVE_KEY_ID selects the key for new envelopes.
+  // Malformed ring configuration fails closed (null = not configured).
+  const keys: Record<string, string> = { v1: key }
+  if (Buffer.from(key, 'base64url').length !== 32) return null
+  if (env.ENTERPRISE_IDP_KEYRING_JSON) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(env.ENTERPRISE_IDP_KEYRING_JSON)
+    } catch {
+      return null
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    for (const [keyId, encoded] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof encoded !== 'string' || Buffer.from(encoded, 'base64url').length !== 32)
+        return null
+      keys[keyId] = encoded
+    }
+  }
+  const activeKeyId = env.ENTERPRISE_IDP_ACTIVE_KEY_ID || 'v1'
+  if (!keys[activeKeyId]) return null
+  return { activeKeyId, keys }
 }
 
 export async function storeEnterpriseIdpSecret(

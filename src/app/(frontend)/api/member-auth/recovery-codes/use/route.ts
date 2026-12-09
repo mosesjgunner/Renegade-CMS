@@ -16,7 +16,13 @@ import { loadConfig } from '@/modules/core/config'
  * service burns the code and revokes the member's other sessions).
  */
 export async function POST(request: Request) {
-  const throttle = enforceAuthRateLimit(`member-recovery:${audienceClientKey(request.headers)}`)
+  const payload = await getPayload({ config })
+  // HARD-02: the throttle is database-backed (shared across processes) and
+  // fails closed when the pool is unavailable.
+  const throttle = await enforceAuthRateLimit(
+    payload,
+    `member-recovery:${audienceClientKey(request.headers)}`,
+  )
   if (!throttle.allowed) {
     return Response.json(
       { error: 'Too many requests. Try again shortly.' },
@@ -25,7 +31,6 @@ export async function POST(request: Request) {
   }
   const body = (await request.json().catch(() => ({}))) as { code?: string }
   if (!body.code) return Response.json({ error: 'A recovery code is required.' }, { status: 400 })
-  const payload = await getPayload({ config })
   const result = await consumeMemberRecoveryCode(payload as never, body.code)
   if (!result)
     return Response.json({ error: 'Invalid or already used recovery code.' }, { status: 400 })

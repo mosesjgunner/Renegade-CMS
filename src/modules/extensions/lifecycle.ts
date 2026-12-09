@@ -1,6 +1,7 @@
 import { gt, valid } from 'semver'
 
 import type { Capability, Iso8601Instant } from '../core/contracts'
+import { redact } from '../core/logging'
 import type { AgentToolRuntime, RegisteredTool } from './agent-runtime'
 import type { ExtensionManifest, ResourceBudget } from './contracts'
 import { validateEnable, validateExtensionManifest } from './registry'
@@ -448,5 +449,4 @@ export class ExtensionLifecycleService {
     return (this.environment.now ?? (() => new Date().toISOString()))()
   }
 }
-const safeError = (error: unknown) =>
-  String(error).replace(/(bearer|token|secret|password)[=: ]+[^\s,]+/gi, '$1=[REDACTED]')
+const safeError = (error: unknown) => redact(String(error)) as string

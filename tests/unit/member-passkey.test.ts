@@ -28,7 +28,26 @@ import {
   issueMemberRecoveryCodes,
 } from '../../src/modules/identity/member-identity'
 import { audienceClientKey } from '../../src/modules/audience/public-rate-limit'
-import { resetApiRateLimitsForTest } from '../../src/modules/integrations/rate-limit'
+
+/**
+ * In-memory stand-in for the shared `ai_rate_windows` table: implements the
+ * atomic upsert semantics of consumeDbRateLimit (increment only while below
+ * the limit) keyed by (scope, window). Two pool objects over one store model
+ * two web processes sharing one database.
+ */
+const fakeRateLimitPool = (store: Map<string, number>) => ({
+  query: async (_sql: string, values: unknown[]) => {
+    const [scopeKey, windowStart, limit] = values as [string, string, number]
+    const key = `${scopeKey}|${windowStart}`
+    const current = store.get(key) ?? 0
+    if (current >= limit) return { rows: [] }
+    store.set(key, current + 1)
+    return { rows: [{ count: current + 1 }] }
+  },
+})
+const payloadWithPool = (store: Map<string, number>) => ({
+  db: { pool: fakeRateLimitPool(store) },
+})
 
 class MemoryStore {
   records = new Map<string, Array<Record<string, unknown>>>()
@@ -332,23 +351,22 @@ describe('member recovery codes', () => {
 })
 
 describe('member auth throttle key', () => {
-  it('does not let rotating spoofed x-forwarded-for reset the bucket', () => {
-    resetApiRateLimitsForTest()
+  it('does not let rotating spoofed x-forwarded-for reset the bucket', async () => {
     const previous = process.env.PROXY_MODE
     delete process.env.PROXY_MODE
     try {
-      let last = { allowed: true, retryAfter: 0 }
+      const payload = payloadWithPool(new Map())
+      let last = { allowed: true, retryAfter: 0, remaining: 0 }
       for (let index = 0; index < 31; index++) {
         const headers = new Headers({ 'x-forwarded-for': `203.0.113.${index}` })
         const key = audienceClientKey(headers)
         expect(key).toBe('unknown')
-        last = enforceAuthRateLimit(`passkey-login:${key}`)
+        last = await enforceAuthRateLimit(payload, `passkey-login:${key}`)
       }
       expect(last.allowed).toBe(false)
     } finally {
       if (previous === undefined) delete process.env.PROXY_MODE
       else process.env.PROXY_MODE = previous
-      resetApiRateLimitsForTest()
     }
   })
 })

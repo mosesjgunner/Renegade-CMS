@@ -1,15 +1,14 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  createHmac,
-  randomBytes,
-  timingSafeEqual,
-} from 'node:crypto'
+  buildTextKeyring,
+  decryptTextEnvelope,
+  deriveTextKey,
+  encryptTextEnvelope,
+  LEGACY_KEY_ID,
+  reencryptTextEnvelope,
+  type TextKeyring,
+} from '../core/credential-envelope'
 
-const ALGORITHM = 'aes-256-gcm'
-const IV_LENGTH_BYTES = 12 // 96 bits standard for GCM
-const AUTH_TAG_LENGTH_BYTES = 16 // 128 bits
 const DEFAULT_FALLBACK_DEV_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 
 /**
@@ -33,6 +32,34 @@ export function getEncryptionKey(explicitKeyHex?: string): Buffer {
   return createHash('sha256').update(DEFAULT_FALLBACK_DEV_KEY).digest()
 }
 
+/**
+ * HARD-02 / HF-08: keyring for the social credential envelopes.
+ * `RENEGADE_ENCRYPTION_KEY` remains the legacy `v1` key;
+ * `RENEGADE_ENCRYPTION_KEYRING_JSON` may add keys
+ * (`{"v2": "<raw key>"}`) and `RENEGADE_ENCRYPTION_ACTIVE_KEY_ID`
+ * selects the key for new envelopes (default `v1`). Envelopes written
+ * under any key still in the ring remain decryptable; an envelope
+ * naming a key that has been removed fails closed. An explicit key
+ * argument keeps its historical single-key meaning.
+ */
+export function getEncryptionKeyring(explicitKeyHex?: string): TextKeyring {
+  if (explicitKeyHex) {
+    return { activeKeyId: LEGACY_KEY_ID, keys: { [LEGACY_KEY_ID]: deriveTextKey(explicitKeyHex) } }
+  }
+  const primaryRaw = process.env.RENEGADE_ENCRYPTION_KEY
+  if (!primaryRaw && !process.env.RENEGADE_ENCRYPTION_KEYRING_JSON) {
+    // Preserve the historical resolution exactly: production fails
+    // closed, non-production uses the development fallback as v1.
+    return { activeKeyId: LEGACY_KEY_ID, keys: { [LEGACY_KEY_ID]: getEncryptionKey() } }
+  }
+  return buildTextKeyring({
+    primaryRaw,
+    keyringJson: process.env.RENEGADE_ENCRYPTION_KEYRING_JSON,
+    activeKeyId: process.env.RENEGADE_ENCRYPTION_ACTIVE_KEY_ID,
+    label: 'RENEGADE_ENCRYPTION',
+  })
+}
+
 function resolveRequiredSecret(explicitSecret?: string): string {
   if (explicitSecret) return explicitSecret
   if (process.env.RENEGADE_ENCRYPTION_KEY) return process.env.RENEGADE_ENCRYPTION_KEY
@@ -48,42 +75,38 @@ function resolveRequiredSecret(explicitSecret?: string): string {
  */
 export function encryptSecret(plaintext: string, explicitKeyHex?: string): string {
   if (!plaintext) return ''
-  const key = getEncryptionKey(explicitKeyHex)
-  const iv = randomBytes(IV_LENGTH_BYTES)
-  const cipher = createCipheriv(ALGORITHM, key, iv, { authTagLength: AUTH_TAG_LENGTH_BYTES })
-
-  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
-  const tag = cipher.getAuthTag()
-
-  return `${iv.toString('base64url')}:${tag.toString('base64url')}:${encrypted.toString('base64url')}`
+  return encryptTextEnvelope(plaintext, getEncryptionKeyring(explicitKeyHex))
 }
 
 /**
  * Decrypts an AES-256-GCM encrypted package.
- * Expects format: base64url(iv):base64url(tag):base64url(ciphertext)
+ * Expects format: base64url(iv):base64url(tag):base64url(ciphertext);
+ * key-versioned envelopes carry their key id in the iv segment
+ * (`keyId.iv:tag:ciphertext`) and decrypt with that ring key only.
  */
 export function decryptSecret(ciphertextPackage: string, explicitKeyHex?: string): string {
   if (!ciphertextPackage) return ''
-  const parts = ciphertextPackage.split(':')
-  if (parts.length !== 3) {
-    throw new Error('Invalid encrypted secret format: expected iv:tag:ciphertext')
+  try {
+    return decryptTextEnvelope(ciphertextPackage, getEncryptionKeyring(explicitKeyHex))
+  } catch (error) {
+    // Keep the historical error for malformed packages.
+    if (ciphertextPackage.split(':').length !== 3)
+      throw new Error('Invalid encrypted secret format: expected iv:tag:ciphertext')
+    throw error
   }
+}
 
-  const [ivB64, tagB64, encryptedB64] = parts
-  const key = getEncryptionKey(explicitKeyHex)
-  const iv = Buffer.from(ivB64, 'base64url')
-  const tag = Buffer.from(tagB64, 'base64url')
-  const encrypted = Buffer.from(encryptedB64, 'base64url')
-
-  if (iv.length !== IV_LENGTH_BYTES || tag.length !== AUTH_TAG_LENGTH_BYTES) {
-    throw new Error('Corrupted encryption envelope parameters')
-  }
-
-  const decipher = createDecipheriv(ALGORITHM, key, iv, { authTagLength: AUTH_TAG_LENGTH_BYTES })
-  decipher.setAuthTag(tag)
-
-  const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()])
-  return decrypted.toString('utf8')
+/**
+ * HARD-02 / HF-08: re-encrypts one stored envelope onto the active
+ * keyring key (see `reencryptTextEnvelope`). Fails closed — and the
+ * caller must leave the stored envelope untouched — when the
+ * envelope's key is no longer in the ring.
+ */
+export function reencryptSecret(
+  ciphertextPackage: string,
+  explicitKeyHex?: string,
+): { envelope: string; rotated: boolean } {
+  return reencryptTextEnvelope(ciphertextPackage, getEncryptionKeyring(explicitKeyHex))
 }
 
 /**
@@ -199,7 +222,7 @@ export function sanitizeSocialLog(input: unknown): string {
 
   // Mask encrypted credential envelopes (SOC-SEC-1: the enc: envelope is
   // credential material and must not survive into a log line either)
-  text = text.replace(/enc:[A-Za-z0-9\-_]+:[A-Za-z0-9\-_]+:[A-Za-z0-9\-_]+/g, 'enc:[REDACTED]')
+  text = text.replace(/enc:[A-Za-z0-9\-_.]+:[A-Za-z0-9\-_]+:[A-Za-z0-9\-_]+/g, 'enc:[REDACTED]')
 
   // Mask authorization headers in JSON or text
   text = text.replace(/(["']?authorization["']?\s*:\s*["'])[^"']+([^"'])/gi, '$1[REDACTED]$2')

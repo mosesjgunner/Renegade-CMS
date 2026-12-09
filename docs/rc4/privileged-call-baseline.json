@@ -3149,8 +3149,8 @@
     {
       "file": "src/modules/commerce/pod-connection.ts",
       "class": "processEnv",
-      "count": 3,
-      "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (NODE_ENV, RENEGADE_ENCRYPTION_KEY, RENEGADE_POD_ENCRYPTION_KEY) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES)."
+      "count": 10,
+      "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (NODE_ENV, RENEGADE_ENCRYPTION_KEY, RENEGADE_POD_ENCRYPTION_KEY, and the HARD-02 keyring configuration RENEGADE_POD_KEYRING_JSON / RENEGADE_POD_ACTIVE_KEY_ID with shared-ring fallback RENEGADE_ENCRYPTION_KEYRING_JSON / RENEGADE_ENCRYPTION_ACTIVE_KEY_ID) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES)."
     },
     {
       "file": "src/modules/commerce/pod-operations.ts",
@@ -3437,8 +3437,8 @@
     {
       "file": "src/modules/social/security.ts",
       "class": "processEnv",
-      "count": 8,
-      "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (NODE_ENV, RENEGADE_ENCRYPTION_KEY, SOCIAL_LOCAL_ADAPTER_ORIGINS) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES)."
+      "count": 12,
+      "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (NODE_ENV, RENEGADE_ENCRYPTION_KEY, SOCIAL_LOCAL_ADAPTER_ORIGINS, and the HARD-02 keyring configuration RENEGADE_ENCRYPTION_KEYRING_JSON / RENEGADE_ENCRYPTION_ACTIVE_KEY_ID) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES)."
     },
     {
       "file": "src/payload.config.ts",

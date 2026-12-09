@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 
 import type {
   NotificationEventType,
@@ -139,11 +139,19 @@ export function verifyWebhookSignature(input: {
     }
   }
 
+  // Constant-time comparison: hash both sides to a fixed length first so a
+  // length mismatch can neither throw nor leak length through timing.
+  const signatureMatches = (expectedHex: string) => {
+    const expectedDigest = createHash('sha256').update(expectedHex).digest()
+    const presentedDigest = createHash('sha256').update(signature).digest()
+    return timingSafeEqual(expectedDigest, presentedDigest)
+  }
+
   // Check primary secret
   const primarySig = createHmac('sha256', input.primarySecret)
     .update(`${timestamp}.${input.rawPayload}`)
     .digest('hex')
-  if (primarySig === signature) {
+  if (signatureMatches(primarySig)) {
     return { valid: true, usedKey: 'primary' }
   }
 
@@ -152,7 +160,7 @@ export function verifyWebhookSignature(input: {
     const secondarySig = createHmac('sha256', input.secondarySecret)
       .update(`${timestamp}.${input.rawPayload}`)
       .digest('hex')
-    if (secondarySig === signature) {
+    if (signatureMatches(secondarySig)) {
       return { valid: true, usedKey: 'secondary' }
     }
   }
@@ -175,6 +183,24 @@ export function rotateSubscriptionSecret(
     secondarySecret: subscription.primarySecret, // Promote current primary to secondary
     primarySecret: newPrimarySecret,
     updatedAt: new Date().toISOString(),
+  }
+}
+
+/**
+ * The admin-facing shape of a subscription: metadata only, never the
+ * plaintext signing secrets. Responses report that secret material exists
+ * (and whether a rotation fallback is armed) without emitting it.
+ */
+export function publicSubscription(subscription: WebhookSubscription) {
+  const {
+    primarySecret: _primarySecret,
+    secondarySecret: _secondarySecret,
+    ...metadata
+  } = subscription
+  return {
+    ...metadata,
+    hasPrimarySecret: Boolean(subscription.primarySecret),
+    hasSecondarySecret: Boolean(subscription.secondarySecret),
   }
 }
 
