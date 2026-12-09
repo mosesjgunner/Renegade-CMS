@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import config from '@payload-config'
-import { getPayload } from 'payload'
+import { getPayload, type Payload } from 'payload'
 import { isDedicatedDatabase } from '@/scripts/verification-contract'
 import { bindPresentationSite } from './support/presentation-site'
 
@@ -17,6 +17,54 @@ test.beforeAll(() => {
     throw new Error('UX-14 fixtures require a disposable release-acceptance database.')
   }
 })
+
+// Earlier journeys can change the shared analytics publication and the host
+// mapping. Use our own public site with one active publication so the browser
+// and the fixture writer are guaranteed to be testing the same records.
+async function createPublicFixture(
+  payload: Payload,
+  baseURL: string | undefined,
+  name: string,
+  navigation?: unknown,
+) {
+  if (!baseURL) throw new Error('UX-14 requires a browser origin.')
+  const slug = `ux14-${randomUUID()}`
+  const site = await payload.create({
+    collection: 'sites',
+    data: { slug, name, lifecycle: 'active', visibility: 'public' },
+    overrideAccess: true,
+  } as never)
+  const publication = await payload.create({
+    collection: 'publications',
+    data: {
+      site: site.id,
+      slug,
+      name,
+      canonicalBasePath: '/',
+      status: 'active',
+      visibility: 'public',
+      navigation,
+    },
+    overrideAccess: true,
+  } as never)
+  const restoreOrigin = await bindPresentationSite(payload, site.id, baseURL)
+  return {
+    site,
+    publication,
+    async close() {
+      try {
+        await restoreOrigin()
+      } finally {
+        await payload.update({
+          collection: 'sites',
+          id: site.id,
+          data: { lifecycle: 'archived' },
+          overrideAccess: true,
+        })
+      }
+    },
+  }
+}
 
 async function expectReflow(page: Page) {
   const widths = await page.evaluate(() => ({
@@ -47,44 +95,21 @@ test('mobile navigation bypasses the header, wraps long labels and restores keyb
 }) => {
   test.setTimeout(120_000)
   const payload = await getPayload({ config })
-  const publication = (
-    await payload.find({
-      collection: 'publications',
-      where: { slug: { equals: 'analytics-e2e' } },
-      depth: 0,
-      limit: 1,
-      overrideAccess: true,
-    })
-  ).docs[0]
-  expect(publication).toBeTruthy()
-  const siteId = typeof publication.site === 'string' ? publication.site : publication.site?.id
-  if (!siteId || !baseURL) throw new Error('UX-14 needs a public fixture site and browser origin.')
-  const restoreOrigin = await bindPresentationSite(payload, siteId, baseURL)
-  // Local fixture only. Preserve the real publication's existing name and nav
-  // data, and avoid writing fixture versions into the editorial revision log.
   const siteName = 'IndependentPublication'.repeat(5)
   const longLabel = 'CommunityResources'.repeat(5)
+  const fixture = await createPublicFixture(payload, baseURL, siteName, {
+    primary: [
+      {
+        label: 'Read',
+        href: '/articles',
+        children: [{ label: longLabel, href: '/community' }],
+      },
+      { label: 'Find stories', href: '/search' },
+    ],
+    secondary: [{ label: 'Shop', href: '/store' }],
+    footer: [{ label: longLabel, href: '/community' }],
+  })
   try {
-    await payload.db.pool.query(
-      'UPDATE publications SET name = $1, navigation = $2 WHERE id = $3',
-      [
-        siteName,
-        JSON.stringify({
-          primary: [
-            {
-              label: 'Read',
-              href: '/articles',
-              children: [{ label: longLabel, href: '/community' }],
-            },
-            { label: 'Find stories', href: '/search' },
-          ],
-          secondary: [{ label: 'Shop', href: '/store' }],
-          footer: [{ label: longLabel, href: '/community' }],
-        }),
-        publication.id,
-      ],
-    )
-
     await page.setViewportSize({ width: 320, height: 580 })
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' })
     expect((await page.goto('/articles'))?.ok()).toBe(true)
@@ -136,18 +161,7 @@ test('mobile navigation bypasses the header, wraps long labels and restores keyb
     await expect(page).toHaveURL(/\/search$/)
     await expect(navigation).toBeHidden()
   } finally {
-    try {
-      await payload.db.pool.query(
-        'UPDATE publications SET name = $1, navigation = $2 WHERE id = $3',
-        [
-          publication.name,
-          publication.navigation == null ? null : JSON.stringify(publication.navigation),
-          publication.id,
-        ],
-      )
-    } finally {
-      await restoreOrigin()
-    }
+    await fixture.close()
   }
 })
 
@@ -157,68 +171,56 @@ test('public route sample stays reachable and reflows at 320 CSS pixels', async 
 }, info) => {
   test.setTimeout(240_000)
   const payload = await getPayload({ config })
-  const site = (
-    await payload.find({
-      collection: 'sites',
-      where: { slug: { equals: 'analytics-e2e' } },
-      limit: 1,
-    })
-  ).docs[0]
-  const publication = (
-    await payload.find({
-      collection: 'publications',
-      where: { slug: { equals: 'analytics-e2e' } },
-      limit: 1,
-      overrideAccess: true,
-    })
-  ).docs[0]
+  const settings = await payload.findGlobal({ slug: 'site-settings', overrideAccess: true })
+  const fixture = await createPublicFixture(payload, baseURL, 'UX-14 Reading Site')
+  const { site, publication } = fixture
   const slug = `ux14-reading-${randomUUID().slice(0, 8)}`
   const articlePath = `/articles/${slug}`
   const title = 'Reading on a narrow screen'
-  const content = await payload.create({
-    collection: 'content',
-    data: {
-      site: site.id,
-      publication: publication.id,
-      contentType: 'article',
-      title,
-      slug,
-      canonicalPath: articlePath,
-      summary: 'Public reading fixture for UX‑14.',
-      body: {
-        root: {
-          type: 'root',
-          version: 1,
-          direction: null,
-          format: '',
-          indent: 0,
-          children: [
-            {
-              type: 'paragraph',
-              version: 1,
-              children: [{ type: 'text', version: 1, text: 'An article published for this test.' }],
-            },
-          ],
-        },
-      },
-      status: 'published',
-      visibility: 'public',
-      commentsPolicy: 'open',
-      publicChangeHistoryPolicy: 'summary',
-      structuredDataMode: 'none',
-      knowledgeGraphProjectionStatus: 'disabled',
-      retentionMode: 'permanent',
-      retentionHold: 'none',
-      publishedAt: new Date().toISOString(),
-    },
-    overrideAccess: true,
-  })
-  const settings = await payload.findGlobal({ slug: 'site-settings', overrideAccess: true })
   const audit: Array<Record<string, unknown>> = []
-  let restoreOrigin: (() => Promise<void>) | undefined
+  let articleId: string | undefined
   try {
-    if (!baseURL) throw new Error('UX-14 needs the browser origin.')
-    restoreOrigin = await bindPresentationSite(payload, site.id, baseURL)
+    const content = await payload.create({
+      collection: 'content',
+      data: {
+        site: site.id,
+        publication: publication.id,
+        contentType: 'article',
+        title,
+        slug,
+        canonicalPath: articlePath,
+        summary: 'Public reading fixture for UX‑14.',
+        body: {
+          root: {
+            type: 'root',
+            version: 1,
+            direction: null,
+            format: '',
+            indent: 0,
+            children: [
+              {
+                type: 'paragraph',
+                version: 1,
+                children: [
+                  { type: 'text', version: 1, text: 'An article published for this test.' },
+                ],
+              },
+            ],
+          },
+        },
+        status: 'published',
+        visibility: 'public',
+        commentsPolicy: 'open',
+        publicChangeHistoryPolicy: 'summary',
+        structuredDataMode: 'none',
+        knowledgeGraphProjectionStatus: 'disabled',
+        retentionMode: 'permanent',
+        retentionHold: 'none',
+        publishedAt: new Date().toISOString(),
+      },
+      overrideAccess: true,
+    })
+    articleId = content.id
     await payload.updateGlobal({
       slug: 'site-settings',
       data: { themeId: 'neutral-starter', indexingMode: 'index', launchState: 'live' },
@@ -240,8 +242,12 @@ test('public route sample stays reachable and reflows at 320 CSS pixels', async 
     ]) {
       expect((await page.goto(path))?.status(), path).toBe(200)
       await expect(page.getByRole('main'), path).toBeVisible()
-      if (path === articlePath)
+      if (path === articlePath) {
+        await expect(
+          page.getByRole('banner').getByRole('link', { name: 'UX-14 Reading Site' }),
+        ).toBeVisible()
         await expect(page.getByRole('heading', { name: title })).toBeVisible()
+      }
       if (path === '/articles') {
         const feed = page.getByRole('link', { name: 'RSS feed' })
         await expect(feed).toHaveAttribute('href', '/feed.xml')
@@ -290,14 +296,16 @@ test('public route sample stays reachable and reflows at 320 CSS pixels', async 
         overrideAccess: true,
       })
       // A published fixture has revision history; use the supported retirement path.
-      await payload.update({
-        collection: 'content',
-        id: content.id,
-        data: { status: 'archived' },
-        overrideAccess: true,
-      })
+      if (articleId) {
+        await payload.update({
+          collection: 'content',
+          id: articleId,
+          data: { status: 'archived' },
+          overrideAccess: true,
+        })
+      }
     } finally {
-      await restoreOrigin?.()
+      await fixture.close()
     }
   }
 })
