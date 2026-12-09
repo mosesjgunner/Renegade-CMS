@@ -529,6 +529,16 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
 
   const hasPhysical = cart.items.some((i) => i.kind === 'physical' || i.kind === 'pod')
 
+  const proposalBlockReason = proposalLoading
+    ? ''
+    : !customerEmail && !termsAccepted
+      ? 'Enter your email and accept the terms to continue.'
+      : !customerEmail
+        ? 'Enter your email to continue.'
+        : !termsAccepted
+          ? 'Accept the terms to continue.'
+          : ''
+
   return (
     <main className="max-w-5xl mx-auto p-6 md:p-8 space-y-8">
       <div aria-live="polite" aria-atomic="true" className="sr-only">
@@ -986,10 +996,16 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                 <button
                   type="submit"
                   disabled={proposalLoading || !customerEmail || !termsAccepted}
+                  aria-describedby={proposalBlockReason ? 'proposal-submit-reason' : undefined}
                   className="w-full py-3 bg-primary text-primary-foreground font-bold rounded hover:opacity-90 disabled:opacity-50 text-sm transition-opacity"
                 >
                   {proposalLoading ? 'Preparing your order…' : 'Review your order'}
                 </button>
+                {proposalBlockReason ? (
+                  <p id="proposal-submit-reason" className="text-xs text-stone-500">
+                    {proposalBlockReason}
+                  </p>
+                ) : null}
               </fieldset>
             </form>
           ) : (

@@ -4,6 +4,8 @@ import { FormEvent, Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 
+import { postSignInPath } from '@/modules/identity/sign-in-return'
+
 export default function LoginPage() {
   return (
     <Suspense
@@ -83,7 +85,7 @@ function LoginForm() {
           body.error ?? (isRegistration ? 'Passkey enrollment failed.' : 'Passkey sign-in failed.'),
         )
       }
-      router.push('/admin')
+      router.push(postSignInPath(searchParams.get('next')))
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Passkey sign-in failed.')
     } finally {
@@ -105,7 +107,7 @@ function LoginForm() {
       if (!response.ok || body.status !== 'ok') {
         throw new Error(body.error ?? 'Recovery code sign-in failed.')
       }
-      router.push('/admin')
+      router.push(postSignInPath(searchParams.get('next')))
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Emergency recovery failed.')
     } finally {

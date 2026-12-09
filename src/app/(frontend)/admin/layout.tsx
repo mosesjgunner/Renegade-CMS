@@ -5,6 +5,7 @@ import config from '@payload-config'
 
 import { ActiveSiteIndicator } from '@/modules/admin/ActiveSiteIndicator'
 import { OperatorNav } from '@/modules/admin/OperatorNav'
+import { STAFF_SESSION_COOKIE_NAME, signInRequiredUrl } from '@/modules/identity/sign-in-return'
 import { resolveOperatorGrantContext } from '@/modules/operations/operator-grants'
 import { normalizeSiteVisibility } from '@/modules/public/site-visibility'
 
@@ -12,7 +13,13 @@ export default async function OperatorLayout({ children }: { children: React.Rea
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: await headers() })
   if (!user || !['owner', 'administrator', 'staff'].includes(String(user.role))) {
-    redirect('/login')
+    // UXF-047 session-expiry contract: a present-but-rejected staff
+    // session cookie means an expired session, so send the operator to
+    // the login page's sign-in-again notice with a validated return
+    // path; a request with no session cookie is a first visit and gets
+    // the plain login page.
+    const hadSessionCookie = Boolean((await cookies()).get(STAFF_SESSION_COOKIE_NAME)?.value)
+    redirect(hadSessionCookie ? signInRequiredUrl('/admin') : '/login')
   }
 
   // Shared site context (UXI-07): every frontend admin surface names

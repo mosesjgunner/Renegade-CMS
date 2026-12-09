@@ -7,6 +7,7 @@ import type {
   MediaAssetSummary,
 } from '../media/command-center'
 import { ImageEditorModal, type ImageEditorAsset } from '../media/image-editor'
+import { ConfirmDestructive } from './forms'
 
 type Tab = 'overview' | 'assets' | 'queue' | 'podcasts' | 'videos' | 'governance'
 
@@ -1032,33 +1033,17 @@ export function MediaCommandCenter({ siteId }: { siteId: string }) {
                       Archive Asset (Tombstone)
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            `Attempt deletion of ${selectedAsset.title}? This permanently deletes the file and cannot be undone. Referenced media is blocked.`,
-                          )
-                        ) {
-                          void executeAction('delete-orphan', { mediaId: selectedAsset.id }).then(
-                            () => {
-                              setSelectedAsset(null)
-                            },
-                          )
-                        }
-                      }}
+                    <ConfirmDestructive
+                      triggerLabel="Delete Orphaned Media"
+                      scope={`Deletion of ${selectedAsset.title}`}
+                      consequence="This permanently deletes the file and cannot be undone. Referenced media is blocked."
+                      confirmLabel="Delete the file permanently"
                       disabled={isActionInProgress}
-                      style={{
-                        padding: '0.4rem 0.8rem',
-                        backgroundColor: '#fee2e2',
-                        border: '1px solid #ef4444',
-                        color: '#991b1b',
-                        borderRadius: '4px',
-                        cursor: 'pointer',
+                      onConfirm={async () => {
+                        await executeAction('delete-orphan', { mediaId: selectedAsset.id })
+                        setSelectedAsset(null)
                       }}
-                    >
-                      Delete Orphaned Media
-                    </button>
+                    />
                   </div>
 
                   {/* Impact preview results */}

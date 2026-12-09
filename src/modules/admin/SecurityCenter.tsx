@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { ConfirmDestructive } from './forms'
 import StaffInvitations from './StaffInvitations'
 import { deriveSecurityWarnings } from './security-warnings'
 
@@ -126,34 +127,23 @@ export default function SecurityCenter() {
       setBusy(false)
     }
   }
-  async function remove(credentialId: string, name: string) {
-    if (
-      !window.confirm(`Remove the passkey \u201c${name}\u201d? You cannot sign in with it again.`)
-    )
-      return
-    try {
-      const response = await fetch('/api/auth/passkeys', {
-        method: 'DELETE',
-        headers: { 'content-type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ credentialId }),
-      })
-      if (!response.ok)
-        throw new Error(
-          ((await response.json()) as { error?: string }).error ?? 'Could not remove passkey.',
-        )
-      await load()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not remove passkey.')
-    }
+  // Confirmation for both actions is the ConfirmDestructive dialog at
+  // the call sites; failures throw so the dialog surfaces them instead
+  // of reporting success.
+  async function remove(credentialId: string) {
+    const response = await fetch('/api/auth/passkeys', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ credentialId }),
+    })
+    if (!response.ok)
+      throw new Error(
+        ((await response.json()) as { error?: string }).error ?? 'Could not remove passkey.',
+      )
+    await load()
   }
   async function rotateRecoveryCodes() {
-    if (
-      !window.confirm(
-        'Generate a new set of recovery codes? Your current unused codes stop working immediately, and other signed-in sessions are signed out. This session stays signed in.',
-      )
-    )
-      return
     setRotating(true)
     setError(undefined)
     try {
@@ -167,7 +157,7 @@ export default function SecurityCenter() {
       setRotatedCodes(body.recoveryCodes)
       setCodesCopied(false)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not generate new recovery codes.')
+      throw cause instanceof Error ? cause : new Error('Could not generate new recovery codes.')
     } finally {
       setRotating(false)
     }
@@ -248,12 +238,13 @@ export default function SecurityCenter() {
                 {passkey.last_used_at
                   ? `— last used ${new Date(passkey.last_used_at).toLocaleDateString()}`
                   : ''}{' '}
-                <button
-                  type="button"
-                  onClick={() => void remove(passkey.credential_id, passkey.name)}
-                >
-                  Remove
-                </button>
+                <ConfirmDestructive
+                  triggerLabel="Remove"
+                  scope={`The passkey “${passkey.name}”`}
+                  consequence="You cannot sign in with it again."
+                  confirmLabel="Remove this passkey"
+                  onConfirm={() => remove(passkey.credential_id)}
+                />
               </li>
             ))}
           </ul>
@@ -283,9 +274,14 @@ export default function SecurityCenter() {
           working immediately, other signed-in sessions are signed out, and the new codes are shown
           only once.
         </p>
-        <button type="button" onClick={() => void rotateRecoveryCodes()} disabled={rotating}>
-          {rotating ? 'Generating…' : 'Generate new recovery codes'}
-        </button>
+        <ConfirmDestructive
+          triggerLabel="Generate new recovery codes"
+          scope="A new set of recovery codes"
+          consequence="Your current unused codes stop working immediately, and other signed-in sessions are signed out. This session stays signed in."
+          confirmLabel="Generate new codes"
+          disabled={rotating}
+          onConfirm={rotateRecoveryCodes}
+        />
         {rotatedCodes ? (
           <div style={{ marginTop: 16 }}>
             <p role="status">

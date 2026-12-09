@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState, Suspense, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, Suspense, type FormEvent } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 
@@ -44,36 +44,70 @@ function MessagesContent() {
   const [groupTitle, setGroupTitle] = useState('')
   const [body, setBody] = useState('')
   const [status, setStatus] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [sending, setSending] = useState(false)
+  // Idempotency key held per payload (site + conversation + body): retries
+  // of the same message reuse it so the server dedupes them; a successful
+  // send clears it, and editing the payload mints a fresh one.
+  const sendKey = useRef<{ payload: string; key: string } | null>(null)
 
   const refresh = useCallback(async (site: string) => {
-    const response = await fetch(
-      `/api/community/conversations?siteId=${encodeURIComponent(site)}`,
-      { cache: 'no-store' },
-    )
-    if (!response.ok) return setStatus('Could not load conversations.')
-    const data = await response.json()
-    setConversations(data.conversations ?? [])
+    try {
+      const response = await fetch(
+        `/api/community/conversations?siteId=${encodeURIComponent(site)}`,
+        { cache: 'no-store' },
+      )
+      const data = (await response.json().catch(() => null)) as {
+        conversations?: Conversation[]
+      } | null
+      if (!response.ok || !data) return setLoadError('Could not load conversations.')
+      setLoadError('')
+      setConversations(data.conversations ?? [])
+    } catch {
+      setLoadError('Could not load conversations.')
+    }
   }, [])
 
   const loadMessages = useCallback(async (site: string, conversationId: string) => {
-    const query = new URLSearchParams({ siteId: site, conversationId })
-    const response = await fetch(`/api/community/messages?${query}`, { cache: 'no-store' })
-    if (!response.ok) return setStatus((await response.json()).error ?? 'Could not load messages.')
-    const data = await response.json()
-    setMessages(data.messages ?? [])
-    setSubmissionTarget(data.submissionTarget ?? '')
+    try {
+      const query = new URLSearchParams({ siteId: site, conversationId })
+      const response = await fetch(`/api/community/messages?${query}`, { cache: 'no-store' })
+      const data = (await response.json().catch(() => null)) as {
+        error?: string
+        messages?: Message[]
+        submissionTarget?: string
+      } | null
+      if (!response.ok || !data) {
+        return setLoadError(data?.error ?? 'Could not load messages.')
+      }
+      setLoadError('')
+      setMessages(data.messages ?? [])
+      setSubmissionTarget(data.submissionTarget ?? '')
+    } catch {
+      setLoadError('Could not load messages.')
+    }
   }, [])
 
   useEffect(() => {
-    void fetch('/api/member-auth/me').then(async (response) => {
-      if (!response.ok) return setStatus('Sign in to use messages.')
-      const data = await response.json()
-      const site = String(data.siteId ?? '')
-      if (!site) return setStatus('Choose an active site to use messages.')
-      setSiteId(site)
-      setCurrentMemberId(String(data.memberId ?? data.id ?? ''))
-      void refresh(site)
-    })
+    void (async () => {
+      try {
+        const response = await fetch('/api/member-auth/me')
+        if (!response.ok) return setStatus('Sign in to use messages.')
+        const data = (await response.json().catch(() => null)) as {
+          siteId?: string
+          memberId?: string
+          id?: string
+        } | null
+        if (!data) return setLoadError('Could not load messages.')
+        const site = String(data.siteId ?? '')
+        if (!site) return setStatus('Choose an active site to use messages.')
+        setSiteId(site)
+        setCurrentMemberId(String(data.memberId ?? data.id ?? ''))
+        void refresh(site)
+      } catch {
+        setLoadError('Could not load messages.')
+      }
+    })()
   }, [refresh])
 
   useEffect(() => {
@@ -86,16 +120,21 @@ function MessagesContent() {
     if (uuidPattern.test(trimmed)) return trimmed
 
     const cleanHandle = trimmed.replace(/^@/, '')
-    const res = await fetch(
-      `/api/community/directory?siteId=${encodeURIComponent(currentSiteId)}&q=${encodeURIComponent(cleanHandle)}`,
-    )
-    if (res.ok) {
-      const data = await res.json()
-      const found = (data.profiles ?? []).find(
-        (p: { handle?: string; memberId?: string }) =>
-          p.handle?.toLowerCase() === cleanHandle.toLowerCase(),
+    try {
+      const res = await fetch(
+        `/api/community/directory?siteId=${encodeURIComponent(currentSiteId)}&q=${encodeURIComponent(cleanHandle)}`,
       )
-      if (found?.memberId) return found.memberId
+      if (res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          profiles?: Array<{ handle?: string; memberId?: string }>
+        } | null
+        const found = (data?.profiles ?? []).find(
+          (p) => p.handle?.toLowerCase() === cleanHandle.toLowerCase(),
+        )
+        if (found?.memberId) return found.memberId
+      }
+    } catch {
+      // Directory lookup is best-effort; fall through with the raw input.
     }
     return trimmed
   }
@@ -111,58 +150,91 @@ function MessagesContent() {
 
     const resolvedIds = await Promise.all(rawIds.map((id) => resolveRecipient(id, siteId)))
     const group = resolvedIds.length > 1
-    const response = await fetch('/api/community/conversations', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...csrfHeader() },
-      body: JSON.stringify({
-        siteId,
-        kind: group ? 'group' : 'direct',
-        targetMemberId: resolvedIds[0],
-        memberIds: resolvedIds,
-        title: groupTitle,
-      }),
-    })
-    const result = await response.json()
-    if (!response.ok) return setStatus(result.error ?? 'Could not start conversation.')
-    setRecipients('')
-    setGroupTitle('')
-    setSelected(String(result.conversation.id))
-    setStatus('Conversation ready.')
-    void refresh(siteId)
+    try {
+      const response = await fetch('/api/community/conversations', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...csrfHeader() },
+        body: JSON.stringify({
+          siteId,
+          kind: group ? 'group' : 'direct',
+          targetMemberId: resolvedIds[0],
+          memberIds: resolvedIds,
+          title: groupTitle,
+        }),
+      })
+      const result = (await response.json().catch(() => null)) as {
+        error?: string
+        conversation?: { id: string }
+      } | null
+      if (!response.ok || !result?.conversation) {
+        return setStatus(result?.error ?? 'Could not start conversation.')
+      }
+      setRecipients('')
+      setGroupTitle('')
+      setSelected(String(result.conversation.id))
+      setStatus('Conversation ready.')
+      void refresh(siteId)
+    } catch {
+      setStatus('Could not start conversation.')
+    }
   }
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const response = await fetch('/api/community/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...csrfHeader() },
-      body: JSON.stringify({
-        siteId,
-        conversationId: selected,
-        body,
-        idempotencyKey: crypto.randomUUID(),
-      }),
-    })
-    const result = await response.json()
-    if (!response.ok) return setStatus(result.error ?? 'Could not send message.')
-    setBody('')
-    setStatus('Message sent.')
-    void loadMessages(siteId, selected)
-    void refresh(siteId)
+    if (sending) return
+    const payloadKey = JSON.stringify([siteId, selected, body])
+    if (!sendKey.current || sendKey.current.payload !== payloadKey) {
+      sendKey.current = { payload: payloadKey, key: crypto.randomUUID() }
+    }
+    setSending(true)
+    try {
+      const response = await fetch('/api/community/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...csrfHeader() },
+        body: JSON.stringify({
+          siteId,
+          conversationId: selected,
+          body,
+          idempotencyKey: sendKey.current.key,
+        }),
+      })
+      const result = (await response.json().catch(() => null)) as { error?: string } | null
+      if (!response.ok) {
+        // Preserve the typed body so the member can retry without retyping.
+        return setStatus(
+          result?.error ?? 'Could not send message. Your message is still here — try again.',
+        )
+      }
+      sendKey.current = null
+      setBody('')
+      setStatus('Message sent.')
+      void loadMessages(siteId, selected)
+      void refresh(siteId)
+    } catch {
+      setStatus('Could not send message. Your message is still here — try again.')
+    } finally {
+      setSending(false)
+    }
   }
 
   async function decideRequest(action: 'accept' | 'decline' | 'block_and_report') {
-    const res = await fetch('/api/community/message-requests', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...csrfHeader() },
-      body: JSON.stringify({
-        siteId,
-        conversationId: selected,
-        action,
-        reason: action === 'block_and_report' ? 'Unsolicited messages or spam' : undefined,
-      }),
-    })
-    const body = await res.json().catch(() => ({}))
+    let res: Response
+    let body: { error?: string }
+    try {
+      res = await fetch('/api/community/message-requests', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...csrfHeader() },
+        body: JSON.stringify({
+          siteId,
+          conversationId: selected,
+          action,
+          reason: action === 'block_and_report' ? 'Unsolicited messages or spam' : undefined,
+        }),
+      })
+      body = (await res.json().catch(() => null)) ?? {}
+    } catch {
+      return setStatus('Could not process message request decision.')
+    }
     if (!res.ok) {
       setStatus(body.error ?? 'Could not process message request decision.')
     } else {
@@ -189,6 +261,11 @@ function MessagesContent() {
       {status ? (
         <p role="status" className="mt-2 text-sm font-medium text-stone-600 dark:text-stone-300">
           {status}
+        </p>
+      ) : null}
+      {loadError ? (
+        <p role="alert" className="mt-2 text-sm font-medium text-red-600 dark:text-red-400">
+          {loadError}
         </p>
       ) : null}
       {siteId && (
@@ -366,8 +443,8 @@ function MessagesContent() {
                       onChange={(event) => setBody(event.target.value)}
                     />
                   </label>
-                  <button className="btn btn-primary mt-3" type="submit">
-                    Send message
+                  <button className="btn btn-primary mt-3" type="submit" disabled={sending}>
+                    {sending ? 'Sending…' : 'Send message'}
                   </button>
                 </form>
               )}
