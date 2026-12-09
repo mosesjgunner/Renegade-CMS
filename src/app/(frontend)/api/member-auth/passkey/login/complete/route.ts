@@ -13,9 +13,12 @@ import { audienceClientKey } from '@/modules/audience/public-rate-limit'
 import { loadConfig } from '@/modules/core/config'
 
 export async function POST(request: Request) {
+  const payload = await getPayload({ config })
   // RC4-12: completion was the unthrottled half of passkey login; throttle it
   // with the same member-auth limiter and declared-proxy-posture client key.
-  const throttle = enforceAuthRateLimit(
+  // HARD-02: the limiter is database-backed and fails closed.
+  const throttle = await enforceAuthRateLimit(
+    payload,
     `passkey-login-complete:${audienceClientKey(request.headers)}`,
   )
   if (!throttle.allowed) {
@@ -30,7 +33,6 @@ export async function POST(request: Request) {
   }
   if (!body.challengeToken || !body.credential)
     return Response.json({ error: 'A passkey sign-in challenge is required.' }, { status: 400 })
-  const payload = await getPayload({ config })
   try {
     const result = await completeMemberPasskeyLogin(payload as never, {
       challengeToken: body.challengeToken,

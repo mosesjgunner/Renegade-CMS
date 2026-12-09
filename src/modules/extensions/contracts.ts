@@ -1,4 +1,5 @@
 import type { Capability, Iso8601Instant, SemVer, SemVerRange } from '../core/contracts'
+import { redact } from '../core/logging'
 
 /** Stable, independently versioned boundaries used before an extension is loaded. */
 export const EXTENSION_CONTRACT_VERSION = 1
@@ -195,9 +196,10 @@ export function normalizeProviderError(error: unknown): NormalizedProviderError 
     )
       return candidate
   }
-  const message = (error instanceof Error ? error.message : String(error))
-    .replace(/(bearer|token|secret|password)[=: ]+[^\s,]+/gi, '$1=[REDACTED]')
-    .slice(0, 300)
+  const message = (redact(error instanceof Error ? error.message : String(error)) as string).slice(
+    0,
+    300,
+  )
   if (isCredentialProviderError(error))
     return { code: 'expired_credentials', message, retryable: false }
   return { code: 'unavailable', message, retryable: true }

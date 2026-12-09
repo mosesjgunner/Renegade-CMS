@@ -1,4 +1,12 @@
-import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'node:crypto'
+import {
+  buildTextKeyring,
+  decryptTextEnvelope,
+  deriveTextKey,
+  encryptTextEnvelope,
+  LEGACY_KEY_ID,
+  reencryptTextEnvelope,
+  type TextKeyring,
+} from '../core/credential-envelope'
 import type { PodProviderCapabilityMatrix, PodProviderAdapter } from './pod-contract'
 
 export type PodConnectionStatus = 'active' | 'degraded' | 'disabled'
@@ -60,35 +68,65 @@ function resolveKey(explicitKey?: string): Buffer {
     throw new Error('Configure RENEGADE_POD_ENCRYPTION_KEY before using POD credentials.')
   }
   const raw = configured || 'renegade-default-32-byte-secret-dev-key!!'
-  if (raw.length === 64 && /^[0-9a-fA-F]+$/.test(raw)) {
-    return Buffer.from(raw, 'hex')
+  return deriveTextKey(raw)
+}
+
+/**
+ * HARD-02 / HF-08: keyring for the POD credential envelopes. The
+ * resolved single key (`RENEGADE_POD_ENCRYPTION_KEY`, falling back to
+ * `RENEGADE_ENCRYPTION_KEY`) remains the legacy `v1` key;
+ * `RENEGADE_POD_KEYRING_JSON` (falling back to the shared
+ * `RENEGADE_ENCRYPTION_KEYRING_JSON`) may add keys and
+ * `RENEGADE_POD_ACTIVE_KEY_ID` (falling back to
+ * `RENEGADE_ENCRYPTION_ACTIVE_KEY_ID`) selects the key for new
+ * envelopes. An explicit key argument keeps its single-key meaning.
+ * Envelopes naming a key removed from the ring fail closed.
+ */
+export function resolveKeyring(explicitKey?: string): TextKeyring {
+  if (explicitKey) {
+    return { activeKeyId: LEGACY_KEY_ID, keys: { [LEGACY_KEY_ID]: deriveTextKey(explicitKey) } }
   }
-  return createHash('sha256').update(raw).digest()
+  const keyringJson =
+    process.env.RENEGADE_POD_KEYRING_JSON || process.env.RENEGADE_ENCRYPTION_KEYRING_JSON
+  const activeKeyId =
+    process.env.RENEGADE_POD_ACTIVE_KEY_ID || process.env.RENEGADE_ENCRYPTION_ACTIVE_KEY_ID
+  if (!keyringJson && !activeKeyId) {
+    return { activeKeyId: LEGACY_KEY_ID, keys: { [LEGACY_KEY_ID]: resolveKey() } }
+  }
+  const configured = process.env.RENEGADE_POD_ENCRYPTION_KEY || process.env.RENEGADE_ENCRYPTION_KEY
+  if (!configured && process.env.NODE_ENV === 'production') {
+    throw new Error('Configure RENEGADE_POD_ENCRYPTION_KEY before using POD credentials.')
+  }
+  return buildTextKeyring({
+    primaryRaw: configured || 'renegade-default-32-byte-secret-dev-key!!',
+    keyringJson,
+    activeKeyId,
+    label: 'RENEGADE_POD',
+  })
 }
 
 export function encryptCredential(plaintext: string, explicitKey?: string): string {
-  const key = resolveKey(explicitKey)
-  const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', key, iv)
-  const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
-  const tag = cipher.getAuthTag()
-  return `${iv.toString('base64url')}:${tag.toString('base64url')}:${ciphertext.toString('base64url')}`
+  return encryptTextEnvelope(plaintext, resolveKeyring(explicitKey))
 }
 
 export function decryptCredential(envelope: string, explicitKey?: string): string {
-  const parts = envelope.split(':')
-  if (parts.length !== 3) {
+  if (envelope.split(':').length !== 3) {
     throw new Error('Invalid encrypted credential format: expected iv:tag:ciphertext')
   }
-  const [ivB64, tagB64, cipherB64] = parts
-  const key = resolveKey(explicitKey)
-  const iv = Buffer.from(ivB64, 'base64url')
-  const tag = Buffer.from(tagB64, 'base64url')
-  const ciphertext = Buffer.from(cipherB64, 'base64url')
+  return decryptTextEnvelope(envelope, resolveKeyring(explicitKey))
+}
 
-  const decipher = createDecipheriv('aes-256-gcm', key, iv)
-  decipher.setAuthTag(tag)
-  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8')
+/**
+ * HARD-02 / HF-08: re-encrypts one stored envelope onto the active
+ * keyring key. Fails closed — and the caller must leave the stored
+ * envelope untouched — when the envelope's key is no longer in the
+ * ring.
+ */
+export function reencryptCredential(
+  envelope: string,
+  explicitKey?: string,
+): { envelope: string; rotated: boolean } {
+  return reencryptTextEnvelope(envelope, resolveKeyring(explicitKey))
 }
 
 export function createPodConnection(

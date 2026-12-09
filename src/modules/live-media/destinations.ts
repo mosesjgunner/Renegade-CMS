@@ -3,7 +3,9 @@ import type { Payload } from 'payload'
 import { roomIdPattern, roomQuery, roomTransaction } from '@/modules/community/rooms'
 import {
   destinationKey,
+  destinationKeyring,
   encryptDestination,
+  encryptDestinationWithKeyring,
   relayBitrateKbps,
   termsVersion,
   validateTarget,
@@ -121,7 +123,15 @@ export async function mutateDestination(viewer: Host, body: Record<string, unkno
       )
       await query(
         'INSERT INTO live_destination_credentials(destination_id,credential) VALUES ($1,$2)',
-        [id, encryptDestination(key, id, { ingest, key: streamKey })],
+        [
+          id,
+          destinationKeyring()
+            ? encryptDestinationWithKeyring(destinationKeyring()!, id, {
+                ingest,
+                key: streamKey,
+              })
+            : encryptDestination(key, id, { ingest, key: streamKey }),
+        ],
       )
       await audit(id, 'authorized')
       return { id }

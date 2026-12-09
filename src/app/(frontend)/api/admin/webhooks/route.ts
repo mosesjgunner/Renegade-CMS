@@ -2,7 +2,10 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 import { getLocalizationEngine } from '@/modules/editorial/localization/service'
-import { rotateSubscriptionSecret } from '@/modules/editorial/localization/webhooks'
+import {
+  publicSubscription,
+  rotateSubscriptionSecret,
+} from '@/modules/editorial/localization/webhooks'
 
 import { resolveOperatorGrantContext } from '@/modules/operations/operator-grants'
 
@@ -68,7 +71,8 @@ export async function POST(request: Request) {
 
         const rotated = rotateSubscriptionSecret(sub, body.newSecret)
         engine.webhookEngine.registerSubscription(rotated)
-        return NextResponse.json({ success: true, subscription: rotated })
+        // Never return plaintext signing secrets; report metadata only.
+        return NextResponse.json({ success: true, subscription: publicSubscription(rotated) })
       }
 
       case 'test-dispatch': {

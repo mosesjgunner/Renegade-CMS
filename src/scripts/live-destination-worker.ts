@@ -6,7 +6,9 @@ import { Client } from 'pg'
 import { safeSocketLookup } from '../modules/core/external-boundary'
 import {
   decryptDestination,
+  decryptDestinationWithKeyring,
   destinationKey,
+  destinationKeyring,
   relayBitrateKbps,
   termsVersion,
   validateTarget,
@@ -50,7 +52,10 @@ let exiting = false
 
 function targetFor(destination: Destination) {
   if (!key) throw new Error('Encryption unavailable')
-  const credential = decryptDestination(key, destination.destination_id, destination.credential)
+  const keyring = destinationKeyring()
+  const credential = keyring
+    ? decryptDestinationWithKeyring(keyring, destination.destination_id, destination.credential)
+    : decryptDestination(key, destination.destination_id, destination.credential)
   return validateTarget(destination.provider, credential.ingest, credential.key)
 }
 

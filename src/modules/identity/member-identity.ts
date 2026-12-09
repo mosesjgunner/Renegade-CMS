@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 
-import { consumeApiRateLimit } from '../integrations/rate-limit'
+import { consumeDbRateLimit, type RateLimitPool } from '../ai/rate-limit'
 import { exportCommunityData } from './community-export'
 import type { Payload } from 'payload'
 import { createLocalReq } from 'payload'
@@ -195,10 +195,35 @@ export function memberMayAuthenticate(member: Record<string, unknown>): boolean 
   return (status === 'active' || status === 'restricted') && !member.deletionRequestedAt
 }
 
-/** Process-local login/passkey/magic-link throttle keyed by IP or email hash. Enumeration-safe: always resolves. */
-export function enforceAuthRateLimit(clientKey: string): { allowed: boolean; retryAfter: number } {
-  const result = consumeApiRateLimit(`member-auth:${clientKey}`, true)
-  return { allowed: result.allowed, retryAfter: result.retryAfter }
+export const MEMBER_AUTH_RATE_LIMIT_PER_MINUTE = 30
+
+type PoolCarrier = { db?: { pool?: RateLimitPool } }
+
+/**
+ * Login/passkey/magic-link throttle keyed by IP or email hash, counted in
+ * the shared database windows table (the RC4-08 atomic consume) so the
+ * 30/min budget holds across web processes instead of multiplying per
+ * process. Fails CLOSED: with no reachable database pool an auth limiter
+ * must block rather than wave attempts through. Enumeration-safe: always
+ * resolves.
+ */
+export async function enforceAuthRateLimit(
+  source: unknown,
+  clientKey: string,
+  now = new Date(),
+): Promise<{ allowed: boolean; retryAfter: number; remaining: number }> {
+  const pool = (source as PoolCarrier | null | undefined)?.db?.pool
+  if (!pool) return { allowed: false, retryAfter: 60, remaining: 0 }
+  try {
+    return await consumeDbRateLimit(
+      pool,
+      `member-auth:${clientKey}:write`,
+      MEMBER_AUTH_RATE_LIMIT_PER_MINUTE,
+      now,
+    )
+  } catch {
+    return { allowed: false, retryAfter: 60, remaining: 0 }
+  }
 }
 
 export function issueCsrfToken(): string {

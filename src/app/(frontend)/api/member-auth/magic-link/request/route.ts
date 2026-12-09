@@ -13,15 +13,17 @@ import { boundaryFrom } from '@/modules/email/delivery'
 import { dispatchEmailIntent, enqueueEmailIntent } from '@/modules/email/outbox'
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as { email?: string }
+  const payload = await getPayload({ config })
   // RC4-12: declared-proxy-posture client key; raw x-forwarded-for is spoofable.
-  const throttle = enforceAuthRateLimit(audienceClientKey(request.headers))
+  // HARD-02: the throttle is database-backed (shared across processes) and
+  // fails closed when the pool is unavailable.
+  const throttle = await enforceAuthRateLimit(payload, audienceClientKey(request.headers))
   if (!throttle.allowed) {
     return Response.json(
       { status: 'Too many requests. Try again shortly.' },
       { status: 429, headers: { 'retry-after': String(throttle.retryAfter) } },
     )
   }
-  const payload = await getPayload({ config })
   const result = await issueMagicLink(payload as never, body.email ?? '')
   const runtime = loadConfig()
   const accountFrom = boundaryFrom('account', runtime)

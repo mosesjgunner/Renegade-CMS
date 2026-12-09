@@ -1,6 +1,7 @@
 import { satisfies, valid, validRange } from 'semver'
 
 import type { Capability, Iso8601Instant } from '../core/contracts'
+import { redact } from '../core/logging'
 import type {
   CapabilityKey,
   ConnectionRecord,
@@ -115,7 +116,7 @@ export class CapabilityRegistry {
   }
 }
 export function redactDiagnostic(error: unknown): string {
-  return String(error).replace(/(bearer|token|secret|password)[=: ]+[^\s,]+/gi, '$1=[REDACTED]')
+  return redact(String(error)) as string
 }
 export async function testConnection(
   adapter: ProviderAdapter,

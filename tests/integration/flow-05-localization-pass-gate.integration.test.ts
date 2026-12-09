@@ -292,8 +292,16 @@ describe('FLOW-05 Localization & Quality Pass Gate — Integration & API Suite',
     const rotateRes = await postWebhooks(rotateReq)
     expect(rotateRes.status).toBe(200)
     const rotateData = await rotateRes.json()
-    expect(rotateData.subscription.primarySecret).toBe('rotated-secret-67890')
-    expect(rotateData.subscription.secondarySecret).toBe('initial-secret-12345')
+    // HARD-02 / HF-10: the rotate response must never echo secret material.
+    // It reports presence flags only; that rotation actually took effect is
+    // proven by the signed test dispatch below succeeding against the
+    // rotated subscription.
+    expect(rotateData.subscription.primarySecret).toBeUndefined()
+    expect(rotateData.subscription.secondarySecret).toBeUndefined()
+    expect(rotateData.subscription.hasPrimarySecret).toBe(true)
+    expect(rotateData.subscription.hasSecondarySecret).toBe(true)
+    expect(JSON.stringify(rotateData)).not.toContain('rotated-secret-67890')
+    expect(JSON.stringify(rotateData)).not.toContain('initial-secret-12345')
 
     // Test dispatch
     const testDispatchReq = new Request('https://renegadeparty.org/api/admin/webhooks', {

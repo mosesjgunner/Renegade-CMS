@@ -1,5 +1,7 @@
-﻿const sensitiveKey = /authorization|cookie|database.?url|password|secret|token/i
-const inlineSecret = /(bearer\s+|(?:token|secret|password|authorization|cookie)[=: ]+)[^\s,;&]+/gi
+﻿const sensitiveKey =
+  /authorization|bearer|cookie|database.?url|password|passphrase|secret|token|credentials?|api[-_]?key|encryption[-_]?key|private[-_]?key|signing[-_]?key|access[-_]?key|session[-_]?key|\bjwt\b/i
+const inlineSecret =
+  /(bearer\s+|(?:client[-_]?secret|api[-_]?key|encryption[-_]?key|private[-_]?key|signing[-_]?key|access[-_]?key|session[-_]?key|token|secret|password|passphrase|authorization|cookie|credentials?)[=: "']+)[^\s,;&]+/gi
 
 export function configuredSecretValues(env: Record<string, string | undefined> = process.env) {
   return Object.entries(env)
