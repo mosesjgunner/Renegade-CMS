@@ -1,0 +1,526 @@
+{
+  "version": 1,
+  "description": "V1-PERF-02 boundary ratchet baseline: every cross-domain value-import edge whose target is internal to its domain (see scripts/check-boundaries.mjs for the domain map and public-surface definition), pinned at candidate 76a47a3. The set may only shrink: regenerate deliberately with `node scripts/check-boundaries.mjs --write-baseline` in the same change that removes edges. Client->server-only direct imports are zero-tolerance and are not baselined.",
+  "internalEdges": [
+    {
+      "source": "src/app/(frontend)/[...path]/page.tsx",
+      "target": "src/modules/community/components/CommentSection.tsx"
+    },
+    {
+      "source": "src/app/(frontend)/admin/migration/page.tsx",
+      "target": "src/modules/portability/legacy-migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/admin/migration/page.tsx",
+      "target": "src/modules/portability/legacy-migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/admin/integrations/route.ts",
+      "target": "src/modules/social/adapters/bluesky.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/admin/notifications/route.ts",
+      "target": "src/modules/editorial/localization/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/admin/public-exports/route.ts",
+      "target": "src/modules/provenance/ipfs/release.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/admin/social/accounts/route.ts",
+      "target": "src/modules/social/adapters/bluesky.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/admin/social/drafts/route.ts",
+      "target": "src/modules/social/adapters/youtube.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/admin/translations/route.ts",
+      "target": "src/modules/editorial/localization/completeness.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/admin/translations/route.ts",
+      "target": "src/modules/editorial/localization/content-bridge.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/admin/translations/route.ts",
+      "target": "src/modules/editorial/localization/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/admin/webhooks/route.ts",
+      "target": "src/modules/editorial/localization/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/admin/webhooks/route.ts",
+      "target": "src/modules/editorial/localization/webhooks.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/admin/workflow/command-center/route.ts",
+      "target": "src/modules/editorial/localization/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/layouts/[id]/conversion-review/route.ts",
+      "target": "src/modules/portability/legacy-migration/conversion-review.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/layouts/[id]/route.ts",
+      "target": "src/modules/portability/legacy-migration/conversion-review.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/activate/[runId]/route.ts",
+      "target": "src/modules/portability/legacy-migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/activate/[runId]/route.ts",
+      "target": "src/modules/portability/legacy-migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/execute/route.ts",
+      "target": "src/modules/portability/legacy-migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/execute/route.ts",
+      "target": "src/modules/portability/legacy-migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/inspect/route.ts",
+      "target": "src/modules/portability/legacy-migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/preflight/route.ts",
+      "target": "src/modules/portability/legacy-migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/preflight/route.ts",
+      "target": "src/modules/portability/legacy-migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/report/[runId]/route.ts",
+      "target": "src/modules/portability/legacy-migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/report/[runId]/route.ts",
+      "target": "src/modules/portability/legacy-migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/rollback/[runId]/route.ts",
+      "target": "src/modules/portability/legacy-migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/rollback/[runId]/route.ts",
+      "target": "src/modules/portability/legacy-migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/verify/[runId]/route.ts",
+      "target": "src/modules/portability/legacy-migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/legacy/verify/[runId]/route.ts",
+      "target": "src/modules/portability/legacy-migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/operations/diagnostics/route.ts",
+      "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/operations/guided/route.ts",
+      "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/operations/support-bundle/route.ts",
+      "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/edit-projects/[id]/render/route.ts",
+      "target": "src/modules/podcast-studio/edit/edl-engine.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/edit-projects/[id]/render/route.ts",
+      "target": "src/modules/podcast-studio/edit/projects-service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/edit-projects/[id]/render/route.ts",
+      "target": "src/modules/podcast-studio/render/render-service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/edit-projects/[id]/render/route.ts",
+      "target": "src/modules/podcast-studio/render/render.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/edit-projects/[id]/route.ts",
+      "target": "src/modules/podcast-studio/edit/projects-service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/edit-projects/route.ts",
+      "target": "src/modules/podcast-studio/edit/projects-service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/edit-projects/shared.ts",
+      "target": "src/modules/podcast-studio/edit/projects-service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/episodes/[episodeId]/assists/route.ts",
+      "target": "src/modules/podcast-studio/intelligence/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/episodes/[episodeId]/transcribe/route.ts",
+      "target": "src/modules/podcast-studio/intelligence/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/episodes/[episodeId]/transcribe/route.ts",
+      "target": "src/modules/podcast-studio/intelligence/transcription.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/guests/admit/route.ts",
+      "target": "src/modules/podcast-studio/guests/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/guests/chunks/route.ts",
+      "target": "src/modules/podcast-studio/guests/guest-chunk-upload.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/guests/chunks/route.ts",
+      "target": "src/modules/podcast-studio/recording/finalize.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/guests/clips/route.ts",
+      "target": "src/modules/podcast-studio/guests/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/guests/drop/route.ts",
+      "target": "src/modules/podcast-studio/guests/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/guests/invites/revoke/route.ts",
+      "target": "src/modules/podcast-studio/guests/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/guests/invites/route.ts",
+      "target": "src/modules/podcast-studio/guests/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/guests/join/route.ts",
+      "target": "src/modules/podcast-studio/guests/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/guests/shared.ts",
+      "target": "src/modules/podcast-studio/guests/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/guests/signalling/route.ts",
+      "target": "src/modules/podcast-studio/guests/peer-session.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/guests/signalling/route.ts",
+      "target": "src/modules/podcast-studio/guests/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/live/ingest/route.ts",
+      "target": "src/modules/podcast-studio/live/ingest-buffer.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/live/ingest/route.ts",
+      "target": "src/modules/podcast-studio/live/live-service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/live/route.ts",
+      "target": "src/modules/podcast-studio/live/live-service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/live/route.ts",
+      "target": "src/modules/podcast-studio/live/stream-profile.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/room-check/route.ts",
+      "target": "src/modules/podcast-studio/guests/service.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/podcast-studio/room-check/route.ts",
+      "target": "src/modules/podcast-studio/intelligence/room-check.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/setup/readiness/route.ts",
+      "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/community/bookmarks/page.tsx",
+      "target": "src/modules/community/components/BookmarkList.tsx"
+    },
+    {
+      "source": "src/app/(frontend)/community/page.tsx",
+      "target": "src/modules/community/components/CommunityFeed.tsx"
+    },
+    {
+      "source": "src/app/(frontend)/community/page.tsx",
+      "target": "src/modules/community/components/CommunitySearch.tsx"
+    },
+    {
+      "source": "src/app/(frontend)/community/page.tsx",
+      "target": "src/modules/community/components/Leaderboard.tsx"
+    },
+    {
+      "source": "src/app/(frontend)/health/ready/route.ts",
+      "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/layout.tsx",
+      "target": "src/modules/presentation/themes/identity.ts"
+    },
+    {
+      "source": "src/app/(frontend)/messages/page.tsx",
+      "target": "src/modules/community/components/ReactionPicker.tsx"
+    },
+    {
+      "source": "src/app/(frontend)/page.tsx",
+      "target": "src/modules/community/components/PlacedFeedSection.tsx"
+    },
+    {
+      "source": "src/app/(frontend)/podcasts/episodes/[slug]/page.tsx",
+      "target": "src/modules/podcast-studio/live/live-room.ts"
+    },
+    {
+      "source": "src/app/(frontend)/social-studio/page.tsx",
+      "target": "src/modules/presentation/themes/identity.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/CaptureDevicePanel.tsx",
+      "target": "src/modules/podcast-studio/capture/devices-browser.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/CaptureDevicePanel.tsx",
+      "target": "src/modules/podcast-studio/capture/devices.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/ControlSurfacePanel.tsx",
+      "target": "src/modules/podcast-studio/control/action-map.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/ControlSurfacePanel.tsx",
+      "target": "src/modules/podcast-studio/control/keyboard-browser.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/ControlSurfacePanel.tsx",
+      "target": "src/modules/podcast-studio/control/keyboard-map.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/ControlSurfacePanel.tsx",
+      "target": "src/modules/podcast-studio/control/midi-browser.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/ControlSurfacePanel.tsx",
+      "target": "src/modules/podcast-studio/control/midi.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/EditProjectPanel.tsx",
+      "target": "src/modules/podcast-studio/control/action-map.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/EditProjectPanel.tsx",
+      "target": "src/modules/podcast-studio/control/keyboard-browser.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/EditProjectPanel.tsx",
+      "target": "src/modules/podcast-studio/control/keyboard-map.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/EditProjectPanel.tsx",
+      "target": "src/modules/podcast-studio/edit/edl-engine.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/EditProjectPanel.tsx",
+      "target": "src/modules/podcast-studio/edit/project.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/EditProjectPanel.tsx",
+      "target": "src/modules/podcast-studio/players/waveform.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/HostStage.tsx",
+      "target": "src/modules/podcast-studio/guests/lobby.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/HostStage.tsx",
+      "target": "src/modules/podcast-studio/guests/stage-host.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/HostStage.tsx",
+      "target": "src/modules/podcast-studio/guests/stage-program.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/LiveIngestPanel.tsx",
+      "target": "src/modules/podcast-studio/live/ingest-browser.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/LiveSettingsPanel.tsx",
+      "target": "src/modules/admin/forms/index.tsx"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/LiveSettingsPanel.tsx",
+      "target": "src/modules/admin/forms/useSaveState.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/LiveSettingsPanel.tsx",
+      "target": "src/modules/podcast-studio/live/live-settings-form.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/StudioWorkspace.tsx",
+      "target": "src/modules/podcast-studio/control/action-map.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/StudioWorkspace.tsx",
+      "target": "src/modules/podcast-studio/control/keyboard-browser.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/StudioWorkspace.tsx",
+      "target": "src/modules/podcast-studio/control/keyboard-map.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/StudioWorkspace.tsx",
+      "target": "src/modules/podcast-studio/players/player-engine.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/[showId]/StudioWorkspace.tsx",
+      "target": "src/modules/podcast-studio/players/players-browser.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/guest/[token]/GuestJoinClient.tsx",
+      "target": "src/modules/podcast-studio/guests/stage-browser.ts"
+    },
+    {
+      "source": "src/app/(frontend)/studio/guest/[token]/GuestJoinClient.tsx",
+      "target": "src/modules/podcast-studio/recording/camera-tracks.ts"
+    },
+    {
+      "source": "src/collections/MediaPublishing.ts",
+      "target": "src/modules/podcast-studio/live/live-room.ts"
+    },
+    {
+      "source": "src/collections/MediaPublishing.ts",
+      "target": "src/modules/podcast-studio/live/stream-profile.ts"
+    },
+    {
+      "source": "src/collections/Social.ts",
+      "target": "src/modules/social/adapters/youtube.ts"
+    },
+    {
+      "source": "src/globals/SiteSettings.ts",
+      "target": "src/modules/presentation/themes/identity.ts"
+    },
+    {
+      "source": "src/modules/admin/CapabilityCenter.tsx",
+      "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/modules/admin/CommunityModerationCenter.tsx",
+      "target": "src/modules/community/components/CommunityActionReview.tsx"
+    },
+    {
+      "source": "src/modules/admin/MediaCommandCenter.tsx",
+      "target": "src/modules/media/image-editor/index.ts"
+    },
+    {
+      "source": "src/modules/admin/MediaEditActionField.tsx",
+      "target": "src/modules/media/image-editor/index.ts"
+    },
+    {
+      "source": "src/modules/admin/MediaLibraryClient.tsx",
+      "target": "src/modules/media/image-editor/index.ts"
+    },
+    {
+      "source": "src/modules/core/site-settings.ts",
+      "target": "src/modules/presentation/themes/identity.ts"
+    },
+    {
+      "source": "src/modules/creator-studio/capture-browser.ts",
+      "target": "src/modules/podcast-studio/capture/levels.ts"
+    },
+    {
+      "source": "src/modules/creator-studio/edit-portability.ts",
+      "target": "src/modules/podcast-studio/intelligence/caption-codec.ts"
+    },
+    {
+      "source": "src/modules/creator-studio/media-edit-captions.ts",
+      "target": "src/modules/podcast-studio/intelligence/service.ts"
+    },
+    {
+      "source": "src/modules/creator-studio/media-edit-captions.ts",
+      "target": "src/modules/podcast-studio/intelligence/transcription.ts"
+    },
+    {
+      "source": "src/modules/creator-studio/media-edit-render.ts",
+      "target": "src/modules/podcast-studio/intelligence/caption-codec.ts"
+    },
+    {
+      "source": "src/modules/creator-studio/media-edit-render.ts",
+      "target": "src/modules/podcast-studio/intelligence/cleanup.ts"
+    },
+    {
+      "source": "src/modules/creator-studio/MediaEditWorkspace.tsx",
+      "target": "src/modules/media/image-editor/ImageEditorModal.tsx"
+    },
+    {
+      "source": "src/modules/creator-studio/MediaEditWorkspace.tsx",
+      "target": "src/modules/podcast-studio/intelligence/caption-codec.ts"
+    },
+    {
+      "source": "src/modules/creator-studio/synthetic-dub.ts",
+      "target": "src/modules/podcast-studio/intelligence/service.ts"
+    },
+    {
+      "source": "src/modules/creator-studio/transcript-assist.ts",
+      "target": "src/modules/podcast-studio/intelligence/service.ts"
+    },
+    {
+      "source": "src/modules/media/tasks.ts",
+      "target": "src/modules/podcast-studio/intelligence/service.ts"
+    },
+    {
+      "source": "src/modules/media/tasks.ts",
+      "target": "src/modules/podcast-studio/intelligence/transcription.ts"
+    },
+    {
+      "source": "src/modules/media/tasks.ts",
+      "target": "src/modules/podcast-studio/recording/conform-service.ts"
+    },
+    {
+      "source": "src/modules/media/tasks.ts",
+      "target": "src/modules/podcast-studio/recording/finalize.ts"
+    },
+    {
+      "source": "src/modules/media/tasks.ts",
+      "target": "src/modules/podcast-studio/render/render-service.ts"
+    },
+    {
+      "source": "src/modules/operations/installation.ts",
+      "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/modules/public/page-builder.tsx",
+      "target": "src/modules/presentation/themes/components.tsx"
+    },
+    {
+      "source": "src/modules/releases/artifact-scope.ts",
+      "target": "src/modules/social/adapters/youtube.ts"
+    },
+    {
+      "source": "src/payload.config.ts",
+      "target": "src/modules/provenance/ipfs/task.ts"
+    },
+    {
+      "source": "src/scripts/verify-commerce-migrations.ts",
+      "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/scripts/verify-fresh-migration.ts",
+      "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/scripts/verify-upgrade-migration.ts",
+      "target": "src/migrations/20260923_090000_events_required_entitlement.ts"
+    },
+    {
+      "source": "src/scripts/verify-upgrade-migration.ts",
+      "target": "src/migrations/index.ts"
+    }
+  ]
+}

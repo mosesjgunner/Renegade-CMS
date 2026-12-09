@@ -2469,6 +2469,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/public/semantic-path-assertion.ts",
+      "class": "overrideAccess",
+      "count": 4,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). These 4 calls are the verbatim relocation of assertSemanticPathAvailable/assertRecordSemanticPath out of semantic-url-service.ts (whose entry drops 13 -> 9) by V1-PERF-02 to break the editorial/public import cycle; the privileged surface is unchanged, only the file moved."
+    },
+    {
       "file": "src/modules/public/semantic-url-backfill.ts",
       "class": "overrideAccess",
       "count": 5,
@@ -2477,7 +2483,7 @@
     {
       "file": "src/modules/public/semantic-url-service.ts",
       "class": "overrideAccess",
-      "count": 13,
+      "count": 9,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {

@@ -7,7 +7,7 @@ import type {
   PayloadRequest,
 } from 'payload'
 import { validatePublicPath } from '../public/semantic-url'
-import { assertRecordSemanticPath } from '../public/semantic-url-service'
+import { assertRecordSemanticPath } from '../public/semantic-path-assertion'
 import { transactionPayload } from '../core/transaction-payload'
 
 export class HierarchyError extends APIError {

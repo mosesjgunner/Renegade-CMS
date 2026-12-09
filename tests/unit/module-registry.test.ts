@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import { describe, expect, it, vi } from 'vitest'
 
 import { loadConfig } from '../../src/modules/core/config'
@@ -224,6 +228,104 @@ describe('progressive module registry', () => {
     )
     expect(parseEnabledModules('all').size).toBe(OPTIONAL_MODULES.length)
     expect(() => parseEnabledModules('commerce,bogus')).toThrow(/Unknown RENEGADE_MODULES/i)
+  })
+
+  // V1-PERF-02: registration golden snapshot + Lean/all-modules parity gate.
+  // Composition is pure config-object construction — no database is needed
+  // or used. The golden file (tests/fixtures/perf02-registration-golden.json)
+  // pins the ordered slug lists executed at candidate 76a47a3; a deliberate
+  // registry change updates it in the same change.
+  describe('registration parity gate (V1-PERF-02)', () => {
+    const golden = JSON.parse(
+      readFileSync(
+        join(
+          dirname(fileURLToPath(import.meta.url)),
+          '..',
+          'fixtures',
+          'perf02-registration-golden.json',
+        ),
+        'utf8',
+      ),
+    ) as {
+      lean: { collections: string[]; globals: string[]; tasks: string[] }
+      all: { collections: string[]; globals: string[]; tasks: string[] }
+    }
+
+    const slugs = (registrations: ReturnType<typeof gatePayloadRegistrations>) => ({
+      collections: registrations.collections.map((entry) => entry.slug),
+      globals: registrations.globals.map((entry) => entry.slug),
+      tasks: registrations.tasks.map((entry) => entry.slug),
+    })
+
+    const isSubsequence = (sub: string[], full: string[]): boolean => {
+      let cursor = 0
+      for (const slug of sub) {
+        const found = full.indexOf(slug, cursor)
+        if (found < 0) return false
+        cursor = found + 1
+      }
+      return true
+    }
+
+    it('matches the golden snapshot exactly: Lean 77/1/25, all-modules 246/2/47', () => {
+      const full = fullRegistrations()
+      const lean = slugs(gatePayloadRegistrations(full, { enabled: new Set() }))
+      const all = slugs(
+        gatePayloadRegistrations(full, { enabled: parseEnabledModules('all'), warn: () => {} }),
+      )
+
+      expect(lean.collections).toHaveLength(77)
+      expect(lean.globals).toHaveLength(1)
+      expect(lean.tasks).toHaveLength(25)
+      expect(all.collections).toHaveLength(246)
+      expect(all.globals).toHaveLength(2)
+      expect(all.tasks).toHaveLength(47)
+
+      expect(lean).toEqual(golden.lean)
+      expect(all).toEqual(golden.all)
+      // All-modules gated output is exactly the full composition.
+      expect(all.collections).toEqual(full.collections.map((entry) => entry.slug))
+      expect(all.globals).toEqual(full.globals.map((entry) => entry.slug))
+      expect(all.tasks).toEqual(full.tasks.map((entry) => entry.slug))
+    })
+
+    it("keeps Lean's ordered lists as exact subsequences of the full order", () => {
+      const full = fullRegistrations()
+      const lean = slugs(gatePayloadRegistrations(full, { enabled: new Set() }))
+      const all = slugs(
+        gatePayloadRegistrations(full, { enabled: parseEnabledModules('all'), warn: () => {} }),
+      )
+      expect(isSubsequence(lean.collections, all.collections)).toBe(true)
+      expect(isSubsequence(lean.globals, all.globals)).toBe(true)
+      expect(isSubsequence(lean.tasks, all.tasks)).toBe(true)
+    })
+
+    it('makes the Lean/all difference exactly the optional set declared in module-registry.ts', () => {
+      const full = fullRegistrations()
+      const lean = slugs(gatePayloadRegistrations(full, { enabled: new Set() }))
+      const all = slugs(
+        gatePayloadRegistrations(full, { enabled: parseEnabledModules('all'), warn: () => {} }),
+      )
+      // The optional set is derived from the registry's own declarations
+      // (OPTIONAL_MODULES in src/modules/module-registry.ts), not hard-coded.
+      const declared = {
+        collections: new Set(OPTIONAL_MODULES.flatMap((entry) => [...entry.collections])),
+        globals: new Set(OPTIONAL_MODULES.flatMap((entry) => [...(entry.globals ?? [])])),
+        tasks: new Set(OPTIONAL_MODULES.flatMap((entry) => [...(entry.tasks ?? [])])),
+      }
+      const difference = {
+        collections: new Set(all.collections.filter((slug) => !lean.collections.includes(slug))),
+        globals: new Set(all.globals.filter((slug) => !lean.globals.includes(slug))),
+        tasks: new Set(all.tasks.filter((slug) => !lean.tasks.includes(slug))),
+      }
+      expect(difference.collections).toEqual(declared.collections)
+      expect(difference.globals).toEqual(declared.globals)
+      expect(difference.tasks).toEqual(declared.tasks)
+      // Nothing is in Lean that is absent from all-modules.
+      for (const slug of lean.collections) expect(all.collections).toContain(slug)
+      for (const slug of lean.globals) expect(all.globals).toContain(slug)
+      for (const slug of lean.tasks) expect(all.tasks).toContain(slug)
+    })
   })
 
   it('registers identical floor collections in both Lean and Standard deployment profiles', () => {

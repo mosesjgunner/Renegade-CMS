@@ -53,15 +53,6 @@
     },
     {
       "members": [
-        "src/modules/editorial/hierarchy.ts",
-        "src/modules/public/discovery.ts",
-        "src/modules/public/hierarchy.ts",
-        "src/modules/public/semantic-url-service.ts"
-      ],
-      "justification": "Editorial/public hierarchy and discovery cluster (RC2-DEBT-12 finding): public/hierarchy builds on editorial/hierarchy, editorial/hierarchy uses public/semantic-url-service, and semantic-url-service plus public/discovery close the loop through public/hierarchy. Runtime-only calls; accepted and ratcheted."
-    },
-    {
-      "members": [
         "src/modules/podcast-studio/intelligence/service.ts",
         "src/modules/podcast-studio/production.ts",
         "src/modules/podcast-studio/promotion.ts",
