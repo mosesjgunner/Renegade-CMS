@@ -100,6 +100,8 @@ describe('PERF-04: publicSiteForHost issues no count(*) against sites', () => {
           name: `PERF-04 Probe ${index} ${suffix}`,
           slug: `perf04-probe-${index}-${suffix}`,
           lifecycle: 'active',
+          communityRegistrationPolicy: 'open',
+          commentReactionCodes: ['thumbs_up', 'heart', 'insightful', 'applause'],
         },
         overrideAccess: true,
       })
