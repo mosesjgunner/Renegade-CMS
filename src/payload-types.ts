@@ -73,6 +73,7 @@ export interface Config {
     'execution-events': ExecutionEvent;
     'api-clients': ApiClient;
     'api-request-records': ApiRequestRecord;
+    'extension-records': ExtensionRecord;
     'webhook-subscriptions': WebhookSubscription;
     'webhook-deliveries': WebhookDelivery;
     'integration-audit-events': IntegrationAuditEvent;
@@ -88,6 +89,7 @@ export interface Config {
     'identity-audit-events': IdentityAuditEvent;
     'enterprise-idp-connections': EnterpriseIdpConnection;
     'enterprise-idp-credentials': EnterpriseIdpCredential;
+    'renegade-id-trusted-issuers': RenegadeIdTrustedIssuer;
     'member-site-roles': MemberSiteRole;
     profiles: Profile;
     spaces: Space;
@@ -192,6 +194,7 @@ export interface Config {
     'network-audit-events': NetworkAuditEvent;
     'renegade-peer-links': RenegadePeerLink;
     'syndicated-items': SyndicatedItem;
+    'renegade-deliveries': RenegadeDelivery;
     'form-definitions': FormDefinition;
     'form-schemas': FormSchema;
     'form-submissions': FormSubmission;
@@ -291,6 +294,10 @@ export interface Config {
     'pod-connections': PodConnection;
     'pod-jobs': PodJob;
     'manual-fulfillment-packages': ManualFulfillmentPackage;
+    'market-sellers': MarketSeller;
+    'market-listings': MarketListing;
+    'market-fees': MarketFee;
+    'market-catalog-submissions': MarketCatalogSubmission;
     'monetization-profiles': MonetizationProfile;
     'provider-connections': ProviderConnection;
     'external-revenue-evidence': ExternalRevenueEvidence;
@@ -320,6 +327,7 @@ export interface Config {
     'execution-events': ExecutionEventsSelect<false> | ExecutionEventsSelect<true>;
     'api-clients': ApiClientsSelect<false> | ApiClientsSelect<true>;
     'api-request-records': ApiRequestRecordsSelect<false> | ApiRequestRecordsSelect<true>;
+    'extension-records': ExtensionRecordsSelect<false> | ExtensionRecordsSelect<true>;
     'webhook-subscriptions': WebhookSubscriptionsSelect<false> | WebhookSubscriptionsSelect<true>;
     'webhook-deliveries': WebhookDeliveriesSelect<false> | WebhookDeliveriesSelect<true>;
     'integration-audit-events': IntegrationAuditEventsSelect<false> | IntegrationAuditEventsSelect<true>;
@@ -335,6 +343,7 @@ export interface Config {
     'identity-audit-events': IdentityAuditEventsSelect<false> | IdentityAuditEventsSelect<true>;
     'enterprise-idp-connections': EnterpriseIdpConnectionsSelect<false> | EnterpriseIdpConnectionsSelect<true>;
     'enterprise-idp-credentials': EnterpriseIdpCredentialsSelect<false> | EnterpriseIdpCredentialsSelect<true>;
+    'renegade-id-trusted-issuers': RenegadeIdTrustedIssuersSelect<false> | RenegadeIdTrustedIssuersSelect<true>;
     'member-site-roles': MemberSiteRolesSelect<false> | MemberSiteRolesSelect<true>;
     profiles: ProfilesSelect<false> | ProfilesSelect<true>;
     spaces: SpacesSelect<false> | SpacesSelect<true>;
@@ -439,6 +448,7 @@ export interface Config {
     'network-audit-events': NetworkAuditEventsSelect<false> | NetworkAuditEventsSelect<true>;
     'renegade-peer-links': RenegadePeerLinksSelect<false> | RenegadePeerLinksSelect<true>;
     'syndicated-items': SyndicatedItemsSelect<false> | SyndicatedItemsSelect<true>;
+    'renegade-deliveries': RenegadeDeliveriesSelect<false> | RenegadeDeliveriesSelect<true>;
     'form-definitions': FormDefinitionsSelect<false> | FormDefinitionsSelect<true>;
     'form-schemas': FormSchemasSelect<false> | FormSchemasSelect<true>;
     'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
@@ -538,6 +548,10 @@ export interface Config {
     'pod-connections': PodConnectionsSelect<false> | PodConnectionsSelect<true>;
     'pod-jobs': PodJobsSelect<false> | PodJobsSelect<true>;
     'manual-fulfillment-packages': ManualFulfillmentPackagesSelect<false> | ManualFulfillmentPackagesSelect<true>;
+    'market-sellers': MarketSellersSelect<false> | MarketSellersSelect<true>;
+    'market-listings': MarketListingsSelect<false> | MarketListingsSelect<true>;
+    'market-fees': MarketFeesSelect<false> | MarketFeesSelect<true>;
+    'market-catalog-submissions': MarketCatalogSubmissionsSelect<false> | MarketCatalogSubmissionsSelect<true>;
     'monetization-profiles': MonetizationProfilesSelect<false> | MonetizationProfilesSelect<true>;
     'provider-connections': ProviderConnectionsSelect<false> | ProviderConnectionsSelect<true>;
     'external-revenue-evidence': ExternalRevenueEvidenceSelect<false> | ExternalRevenueEvidenceSelect<true>;
@@ -611,6 +625,7 @@ export interface Config {
       'audio-recipe-task': TaskAudioRecipeTask;
       'social-publish': TaskSocialPublish;
       'network-delivery': TaskNetworkDelivery;
+      'renegade-delivery': TaskRenegadeDelivery;
       'audience-email-delivery': TaskAudienceEmailDelivery;
       'audience-newsletter-dispatch': TaskAudienceNewsletterDispatch;
       'audience-form-intake': TaskAudienceFormIntake;
@@ -619,6 +634,7 @@ export interface Config {
       'audience-telecom-delivery': TaskAudienceTelecomDelivery;
       'audience-telecom-dispatch': TaskAudienceTelecomDispatch;
       'analytics-retention-cleanup': TaskAnalyticsRetentionCleanup;
+      'analytics-rollup-aggregation': TaskAnalyticsRollupAggregation;
       'quality-scan': TaskQualityScan;
       'commerce-abandon-checkouts': TaskCommerceAbandonCheckouts;
       'commerce-process-payment-event': TaskCommerceProcessPaymentEvent;
@@ -1757,6 +1773,85 @@ export interface ApiRequestRecord {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "extension-records".
+ */
+export interface ExtensionRecord {
+  id: string;
+  key: string;
+  manifest:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  source: string;
+  state:
+    | 'discovered'
+    | 'compatible'
+    | 'incompatible'
+    | 'installed'
+    | 'disabled'
+    | 'enabled'
+    | 'degraded'
+    | 'update-available'
+    | 'failed';
+  diagnostics:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  permissionsReviewed:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  grantedPermissions:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  appliedMigrationVersions:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  installedVersion?: string | null;
+  restartRequired?: boolean | null;
+  health?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  installedAt?: string | null;
+  updatedVersion?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "webhook-subscriptions".
  */
 export interface WebhookSubscription {
@@ -2114,6 +2209,27 @@ export interface EnterpriseIdpCredential {
     | number
     | boolean
     | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "renegade-id-trusted-issuers".
+ */
+export interface RenegadeIdTrustedIssuer {
+  id: string;
+  issuer: string;
+  audience: string;
+  allowedScopes:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  status: 'active' | 'disabled';
   updatedAt: string;
   createdAt: string;
 }
@@ -3237,11 +3353,27 @@ export interface MediaUploadSession {
     | number
     | boolean
     | null;
-  chunkManifest?: Record<string, unknown> | null;
+  chunkManifest?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   creatorKey?: string | null;
   creatorTarget?: string | null;
   reviewStatus?: string | null;
-  creatorDetails?: Record<string, unknown> | null;
+  creatorDetails?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   stagingClearedAt?: string | null;
   state: 'open' | 'finalizing' | 'completed' | 'cancelled' | 'aborted' | 'failed' | 'expired';
   asset?: (string | null) | MediaAsset;
@@ -3450,7 +3582,16 @@ export interface Product {
   summary?: string | null;
   slug: string;
   canonicalPath: string;
-  kind: 'physical' | 'digital' | 'pod-reference' | 'subscription' | 'membership' | 'donation' | 'affiliate' | 'service' | 'license';
+  kind:
+    | 'physical'
+    | 'digital'
+    | 'pod-reference'
+    | 'subscription'
+    | 'membership'
+    | 'donation'
+    | 'affiliate'
+    | 'service'
+    | 'license';
   state: 'draft' | 'review' | 'approved' | 'published' | 'archived';
   publishedAt?: string | null;
   /**
@@ -3851,6 +3992,7 @@ export interface PayloadJob {
           | 'audio-recipe-task'
           | 'social-publish'
           | 'network-delivery'
+          | 'renegade-delivery'
           | 'audience-email-delivery'
           | 'audience-newsletter-dispatch'
           | 'audience-form-intake'
@@ -3859,6 +4001,7 @@ export interface PayloadJob {
           | 'audience-telecom-delivery'
           | 'audience-telecom-dispatch'
           | 'analytics-retention-cleanup'
+          | 'analytics-rollup-aggregation'
           | 'quality-scan'
           | 'commerce-abandon-checkouts'
           | 'commerce-process-payment-event'
@@ -3931,6 +4074,7 @@ export interface PayloadJob {
         | 'audio-recipe-task'
         | 'social-publish'
         | 'network-delivery'
+        | 'renegade-delivery'
         | 'audience-email-delivery'
         | 'audience-newsletter-dispatch'
         | 'audience-form-intake'
@@ -3939,6 +4083,7 @@ export interface PayloadJob {
         | 'audience-telecom-delivery'
         | 'audience-telecom-dispatch'
         | 'analytics-retention-cleanup'
+        | 'analytics-rollup-aggregation'
         | 'quality-scan'
         | 'commerce-abandon-checkouts'
         | 'commerce-process-payment-event'
@@ -4624,7 +4769,7 @@ export interface PodcastEpisode {
   liveEndAt?: string | null;
   liveStreamUrl?: string | null;
   /**
-   * POD-16 audience room binding (data only): { "roomId": "…", "access": "public" | "members" }. The community rooms machinery is not in this tree yet — this binding is the reference it will consume; see docs/podcast-studio/LIVE.md.
+   * Canonical Community Rooms reference. Use { "roomId": "<room conversation ID>", "access": "public" | "members" }.
    */
   liveRoom?:
     | {
@@ -7793,6 +7938,14 @@ export interface RenegadePeerLink {
   peerOrigin: string;
   site: string | Site;
   peerPublicKey: string;
+  peerPublicKeys?:
+    | {
+        keyId: string;
+        publicKeyPem: string;
+        status: 'active' | 'retiring' | 'retired';
+        id?: string | null;
+      }[]
+    | null;
   state: 'active' | 'revoked';
   establishedAt?: string | null;
   revokedAt?: string | null;
@@ -7816,6 +7969,50 @@ export interface SyndicatedItem {
   sourceUrl?: string | null;
   state: 'received' | 'withdrawn';
   receivedAt: string;
+  lastSequence?: number | null;
+  deliveryIds?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  provenanceOrigin?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "renegade-deliveries".
+ */
+export interface RenegadeDelivery {
+  id: string;
+  link: string | RenegadePeerLink;
+  sourceItemId: string;
+  kind: 'item' | 'withdraw';
+  envelope:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  status: 'queued' | 'sending' | 'delivered' | 'failed';
+  attempts: number;
+  receipt?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  lastError?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -10436,7 +10633,7 @@ export interface PaymentIntent {
     | boolean
     | null;
   /**
-   * RC3-20 BTCPay rail: the frozen FX quote (MoneySnapshot) behind a crypto invoice — rate, quote source, quote time, and the buyer's confirmed conversion. Settlement is verified server-side from BTCPay only; this record is evidence, never the source of truth.
+   * RC3-20 frozen FX quote for crypto rails (MoneySnapshot: fiat amount/currency, quotedAt, quoteSource, buyerConfirmedConversion) plus the quoted exact atomic amount. Frozen at intent creation; an expired unpaid intent is re-quoted as a new intent, never silently re-priced.
    */
   fxQuote?:
     | {
@@ -11784,6 +11981,10 @@ export interface PodJob {
     | null;
   attemptCount: number;
   externalOrderId?: string | null;
+  trackingCarrier?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  shippedAt?: string | null;
   holdExpiresAt?: string | null;
   releasedAt?: string | null;
   auditTrail?:
@@ -11871,6 +12072,138 @@ export interface ManualFulfillmentPackage {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-sellers".
+ */
+export interface MarketSeller {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  displayName: string;
+  status: 'pending' | 'active' | 'suspended';
+  hostingMode: 'hosted' | 'self-hosted';
+  /**
+   * How this shop stocks: its own inventory, an affiliate storefront, or a dropshipping supplier. One storefront and one checkout either way.
+   */
+  stockingModes: ('own-inventory' | 'affiliate' | 'dropship')[];
+  city?: string | null;
+  region?: string | null;
+  country?: string | null;
+  /**
+   * Shop location for local-centric discovery (nearest shops first).
+   */
+  latitude?: number | null;
+  longitude?: number | null;
+  /**
+   * Key id of the seller catalog signing key (RSA-SHA256).
+   */
+  catalogKeyId?: string | null;
+  /**
+   * Public key that verifies this seller’s signed catalog submissions. Public material only — never a private key.
+   */
+  catalogPublicKeyPem?: string | null;
+  enrolledAt?: string | null;
+  suspensionReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-listings".
+ */
+export interface MarketListing {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  seller: string | MarketSeller;
+  sourceProduct?: (string | null) | Product;
+  /**
+   * The seller’s own reference for items accepted from a signed catalog.
+   */
+  externalRef?: string | null;
+  title: string;
+  priceAmountMinor: string;
+  currency: string;
+  stockingMode: 'own-inventory' | 'affiliate' | 'dropship';
+  status: 'listed' | 'delisted' | 'taken-down';
+  takedownReason?: string | null;
+  catalogChecksum?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-fees".
+ */
+export interface MarketFee {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  seller: string | MarketSeller;
+  order: string | Order;
+  orderNumber: string;
+  grossAmountMinor: string;
+  feeAmountMinor: string;
+  currency: string;
+  basis: 'hosted-free' | 'flat-plus-percent';
+  status: 'accrued' | 'reversed';
+  explanation: string;
+  reversedAt?: string | null;
+  reversalReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-catalog-submissions".
+ */
+export interface MarketCatalogSubmission {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  seller: string | MarketSeller;
+  checksum: string;
+  keyId: string;
+  status: 'accepted' | 'rejected';
+  rejectionReason?: string | null;
+  itemCount: number;
+  submittedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "monetization-profiles".
  */
 export interface MonetizationProfile {
@@ -11929,29 +12262,6 @@ export interface MonetizationProfile {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "monetization-profiles_select".
- */
-export interface MonetizationProfilesSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  status?: T;
-  sellerOfRecordMode?: T;
-  railsEnabled?: T;
-  preferences?: T;
-  categoryExclusions?: T;
-  maxAdLoadPercent?: T;
-  networkOptIn?: T;
-  taxDisclosureVersion?: T;
-  consentVersion?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "provider-connections".
@@ -12001,31 +12311,6 @@ export interface ProviderConnection {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "provider-connections_select".
- */
-export interface ProviderConnectionsSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  providerId?: T;
-  accountRef?: T;
-  credentialReference?: T;
-  status?: T;
-  grantedScopes?: T;
-  evidenceByCapability?: T;
-  lastSuccessAt?: T;
-  expiresAt?: T;
-  revokedAt?: T;
-  authorizedPurpose?: T;
-  lastError?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "external-revenue-evidence".
@@ -12088,40 +12373,6 @@ export interface ExternalRevenueEvidence {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "external-revenue-evidence_select".
- */
-export interface ExternalRevenueEvidenceSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  providerId?: T;
-  accountRef?: T;
-  programRef?: T;
-  providerEventId?: T;
-  sourceHash?: T;
-  sourceType?: T;
-  status?: T;
-  originalStatus?: T;
-  currency?: T;
-  grossMinor?: T;
-  commissionMinor?: T;
-  feesMinor?: T;
-  netMinor?: T;
-  isEstimated?: T;
-  reversalRef?: T;
-  payoutRef?: T;
-  mappingVersion?: T;
-  sourceTimestamp?: T;
-  importedAt?: T;
-  lastConfirmedAt?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "sponsor-advertisers".
@@ -12147,26 +12398,6 @@ export interface SponsorAdvertiser {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "sponsor-advertisers_select".
- */
-export interface SponsorAdvertisersSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  name?: T;
-  contactName?: T;
-  contactEmail?: T;
-  website?: T;
-  status?: T;
-  notes?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "sponsor-inventory".
@@ -12217,32 +12448,6 @@ export interface SponsorInventory {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "sponsor-inventory_select".
- */
-export interface SponsorInventorySelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  name?: T;
-  surface?: T;
-  placementKey?: T;
-  unitsTotal?: T;
-  rateMinor?: T;
-  currency?: T;
-  pricingModel?: T;
-  availableFrom?: T;
-  availableTo?: T;
-  status?: T;
-  audienceSnapshot?: T;
-  exclusions?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "sponsor-bookings".
@@ -12318,37 +12523,6 @@ export interface SponsorBooking {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "sponsor-bookings_select".
- */
-export interface SponsorBookingsSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  inventory?: T;
-  advertiser?: T;
-  state?: T;
-  priceMinor?: T;
-  currency?: T;
-  ioVersion?: T;
-  creativeVersions?: T;
-  creativeStatus?: T;
-  proof?: T;
-  invoiceState?: T;
-  collectedMinor?: T;
-  representationAgreement?: T;
-  agencyFeeMinor?: T;
-  startsAt?: T;
-  endsAt?: T;
-  holdExpiresAt?: T;
-  notes?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "representation-agreements".
@@ -12402,30 +12576,6 @@ export interface RepresentationAgreement {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "representation-agreements_select".
- */
-export interface RepresentationAgreementsSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  version?: T;
-  status?: T;
-  commissionBasisBps?: T;
-  carveouts?: T;
-  exclusions?: T;
-  territory?: T;
-  signedAt?: T;
-  revokedAt?: T;
-  startsAt?: T;
-  endsAt?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "ad-placements".
@@ -12475,34 +12625,6 @@ export interface AdPlacement {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "ad-placements_select".
- */
-export interface AdPlacementsSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  name?: T;
-  slot?: T;
-  kind?: T;
-  booking?: T;
-  providerId?: T;
-  tagReference?: T;
-  content?: T;
-  startsAt?: T;
-  endsAt?: T;
-  frequencyCapPerDay?: T;
-  categoryExclusions?: T;
-  excludePaidContent?: T;
-  requiresConsent?: T;
-  status?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "ad-deliveries".
@@ -12536,26 +12658,6 @@ export interface AdDelivery {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "ad-deliveries_select".
- */
-export interface AdDeliveriesSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  placement?: T;
-  slot?: T;
-  kind?: T;
-  reason?: T;
-  context?: T;
-  deliveredAt?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "rights-records".
@@ -12618,31 +12720,6 @@ export interface RightsRecord {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "rights-records_select".
- */
-export interface RightsRecordsSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  mediaAsset?: T;
-  fingerprint?: T;
-  basis?: T;
-  holders?: T;
-  releases?: T;
-  grantable?: T;
-  restrictions?: T;
-  status?: T;
-  expiresAt?: T;
-  aiTdmOptIn?: T;
-  aiTdmTermsVersion?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "license-offers".
@@ -12681,28 +12758,6 @@ export interface LicenseOffer {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "license-offers_select".
- */
-export interface LicenseOffersSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  rightsRecord?: T;
-  product?: T;
-  name?: T;
-  terms?: T;
-  priceMinor?: T;
-  currency?: T;
-  status?: T;
-  agreementVersion?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "license-grants".
@@ -12742,32 +12797,6 @@ export interface LicenseGrant {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "license-grants_select".
- */
-export interface LicenseGrantsSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  offer?: T;
-  order?: T;
-  buyerName?: T;
-  buyerEmail?: T;
-  agreementVersion?: T;
-  fingerprint?: T;
-  termsSnapshot?: T;
-  status?: T;
-  issuedAt?: T;
-  deliveredAt?: T;
-  expiresAt?: T;
-  deliveryTokenHash?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "service-slots".
@@ -12794,27 +12823,6 @@ export interface ServiceSlot {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "service-slots_select".
- */
-export interface ServiceSlotsSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  product?: T;
-  startsAt?: T;
-  endsAt?: T;
-  timezone?: T;
-  capacity?: T;
-  bookedCount?: T;
-  status?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "service-bookings".
@@ -12842,28 +12850,6 @@ export interface ServiceBooking {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "service-bookings_select".
- */
-export interface ServiceBookingsSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  slot?: T;
-  product?: T;
-  order?: T;
-  buyerName?: T;
-  buyerEmail?: T;
-  seats?: T;
-  state?: T;
-  notes?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "distribution-submissions".
@@ -12890,27 +12876,6 @@ export interface DistributionSubmission {
   updatedAt: string;
   createdAt: string;
 }
-
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "distribution-submissions_select".
- */
-export interface DistributionSubmissionsSelect<T extends boolean = true> {
-  site?: T;
-  publication?: T;
-  space?: T;
-  owner?: T;
-  providerId?: T;
-  rightsRecord?: T;
-  contentRef?: T;
-  exportChecksum?: T;
-  status?: T;
-  submittedAt?: T;
-  notes?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
@@ -13353,6 +13318,27 @@ export interface ApiRequestRecordsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "extension-records_select".
+ */
+export interface ExtensionRecordsSelect<T extends boolean = true> {
+  key?: T;
+  manifest?: T;
+  source?: T;
+  state?: T;
+  diagnostics?: T;
+  permissionsReviewed?: T;
+  grantedPermissions?: T;
+  appliedMigrationVersions?: T;
+  installedVersion?: T;
+  restartRequired?: T;
+  health?: T;
+  installedAt?: T;
+  updatedVersion?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "webhook-subscriptions_select".
  */
 export interface WebhookSubscriptionsSelect<T extends boolean = true> {
@@ -13423,6 +13409,7 @@ export interface AiConnectionsSelect<T extends boolean = true> {
   monthlyUsd?: T;
   maxInputTokens?: T;
   maxOutputTokens?: T;
+  requestsPerMinute?: T;
   inputUsdPer1k?: T;
   outputUsdPer1k?: T;
   budgetMonth?: T;
@@ -13616,6 +13603,18 @@ export interface EnterpriseIdpConnectionsSelect<T extends boolean = true> {
 export interface EnterpriseIdpCredentialsSelect<T extends boolean = true> {
   connection?: T;
   envelope?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "renegade-id-trusted-issuers_select".
+ */
+export interface RenegadeIdTrustedIssuersSelect<T extends boolean = true> {
+  issuer?: T;
+  audience?: T;
+  allowedScopes?: T;
+  status?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -16106,6 +16105,14 @@ export interface RenegadePeerLinksSelect<T extends boolean = true> {
   peerOrigin?: T;
   site?: T;
   peerPublicKey?: T;
+  peerPublicKeys?:
+    | T
+    | {
+        keyId?: T;
+        publicKeyPem?: T;
+        status?: T;
+        id?: T;
+      };
   state?: T;
   establishedAt?: T;
   revokedAt?: T;
@@ -16128,6 +16135,25 @@ export interface SyndicatedItemsSelect<T extends boolean = true> {
   sourceUrl?: T;
   state?: T;
   receivedAt?: T;
+  lastSequence?: T;
+  deliveryIds?: T;
+  provenanceOrigin?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "renegade-deliveries_select".
+ */
+export interface RenegadeDeliveriesSelect<T extends boolean = true> {
+  link?: T;
+  sourceItemId?: T;
+  kind?: T;
+  envelope?: T;
+  status?: T;
+  attempts?: T;
+  receipt?: T;
+  lastError?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -18265,6 +18291,10 @@ export interface PodJobsSelect<T extends boolean = true> {
   costSnapshot?: T;
   attemptCount?: T;
   externalOrderId?: T;
+  trackingCarrier?: T;
+  trackingNumber?: T;
+  trackingUrl?: T;
+  shippedAt?: T;
   holdExpiresAt?: T;
   releasedAt?: T;
   auditTrail?: T;
@@ -18292,6 +18322,433 @@ export interface ManualFulfillmentPackagesSelect<T extends boolean = true> {
   acknowledgement?: T;
   externalFulfillment?: T;
   auditTrail?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-sellers_select".
+ */
+export interface MarketSellersSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  displayName?: T;
+  status?: T;
+  hostingMode?: T;
+  stockingModes?: T;
+  city?: T;
+  region?: T;
+  country?: T;
+  latitude?: T;
+  longitude?: T;
+  catalogKeyId?: T;
+  catalogPublicKeyPem?: T;
+  enrolledAt?: T;
+  suspensionReason?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-listings_select".
+ */
+export interface MarketListingsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  seller?: T;
+  sourceProduct?: T;
+  externalRef?: T;
+  title?: T;
+  priceAmountMinor?: T;
+  currency?: T;
+  stockingMode?: T;
+  status?: T;
+  takedownReason?: T;
+  catalogChecksum?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-fees_select".
+ */
+export interface MarketFeesSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  seller?: T;
+  order?: T;
+  orderNumber?: T;
+  grossAmountMinor?: T;
+  feeAmountMinor?: T;
+  currency?: T;
+  basis?: T;
+  status?: T;
+  explanation?: T;
+  reversedAt?: T;
+  reversalReason?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-catalog-submissions_select".
+ */
+export interface MarketCatalogSubmissionsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  seller?: T;
+  checksum?: T;
+  keyId?: T;
+  status?: T;
+  rejectionReason?: T;
+  itemCount?: T;
+  submittedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "monetization-profiles_select".
+ */
+export interface MonetizationProfilesSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  status?: T;
+  sellerOfRecordMode?: T;
+  railsEnabled?: T;
+  preferences?: T;
+  categoryExclusions?: T;
+  maxAdLoadPercent?: T;
+  networkOptIn?: T;
+  taxDisclosureVersion?: T;
+  consentVersion?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "provider-connections_select".
+ */
+export interface ProviderConnectionsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  providerId?: T;
+  accountRef?: T;
+  credentialReference?: T;
+  status?: T;
+  grantedScopes?: T;
+  evidenceByCapability?: T;
+  lastSuccessAt?: T;
+  expiresAt?: T;
+  revokedAt?: T;
+  authorizedPurpose?: T;
+  lastError?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "external-revenue-evidence_select".
+ */
+export interface ExternalRevenueEvidenceSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  providerId?: T;
+  accountRef?: T;
+  programRef?: T;
+  providerEventId?: T;
+  sourceHash?: T;
+  sourceType?: T;
+  status?: T;
+  originalStatus?: T;
+  currency?: T;
+  grossMinor?: T;
+  commissionMinor?: T;
+  feesMinor?: T;
+  netMinor?: T;
+  isEstimated?: T;
+  reversalRef?: T;
+  payoutRef?: T;
+  mappingVersion?: T;
+  sourceTimestamp?: T;
+  importedAt?: T;
+  lastConfirmedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "sponsor-advertisers_select".
+ */
+export interface SponsorAdvertisersSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  name?: T;
+  contactName?: T;
+  contactEmail?: T;
+  website?: T;
+  status?: T;
+  notes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "sponsor-inventory_select".
+ */
+export interface SponsorInventorySelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  name?: T;
+  surface?: T;
+  placementKey?: T;
+  unitsTotal?: T;
+  rateMinor?: T;
+  currency?: T;
+  pricingModel?: T;
+  availableFrom?: T;
+  availableTo?: T;
+  status?: T;
+  audienceSnapshot?: T;
+  exclusions?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "sponsor-bookings_select".
+ */
+export interface SponsorBookingsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  inventory?: T;
+  advertiser?: T;
+  state?: T;
+  priceMinor?: T;
+  currency?: T;
+  ioVersion?: T;
+  creativeVersions?: T;
+  creativeStatus?: T;
+  proof?: T;
+  invoiceState?: T;
+  collectedMinor?: T;
+  representationAgreement?: T;
+  agencyFeeMinor?: T;
+  startsAt?: T;
+  endsAt?: T;
+  holdExpiresAt?: T;
+  notes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "representation-agreements_select".
+ */
+export interface RepresentationAgreementsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  version?: T;
+  status?: T;
+  commissionBasisBps?: T;
+  carveouts?: T;
+  exclusions?: T;
+  territory?: T;
+  signedAt?: T;
+  revokedAt?: T;
+  startsAt?: T;
+  endsAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ad-placements_select".
+ */
+export interface AdPlacementsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  name?: T;
+  slot?: T;
+  kind?: T;
+  booking?: T;
+  providerId?: T;
+  tagReference?: T;
+  content?: T;
+  startsAt?: T;
+  endsAt?: T;
+  frequencyCapPerDay?: T;
+  categoryExclusions?: T;
+  excludePaidContent?: T;
+  requiresConsent?: T;
+  status?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ad-deliveries_select".
+ */
+export interface AdDeliveriesSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  placement?: T;
+  slot?: T;
+  kind?: T;
+  reason?: T;
+  context?: T;
+  deliveredAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "rights-records_select".
+ */
+export interface RightsRecordsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  mediaAsset?: T;
+  fingerprint?: T;
+  basis?: T;
+  holders?: T;
+  releases?: T;
+  grantable?: T;
+  restrictions?: T;
+  status?: T;
+  expiresAt?: T;
+  aiTdmOptIn?: T;
+  aiTdmTermsVersion?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "license-offers_select".
+ */
+export interface LicenseOffersSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  rightsRecord?: T;
+  product?: T;
+  name?: T;
+  terms?: T;
+  priceMinor?: T;
+  currency?: T;
+  status?: T;
+  agreementVersion?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "license-grants_select".
+ */
+export interface LicenseGrantsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  offer?: T;
+  order?: T;
+  buyerName?: T;
+  buyerEmail?: T;
+  agreementVersion?: T;
+  fingerprint?: T;
+  termsSnapshot?: T;
+  status?: T;
+  issuedAt?: T;
+  deliveredAt?: T;
+  expiresAt?: T;
+  deliveryTokenHash?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "service-slots_select".
+ */
+export interface ServiceSlotsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  product?: T;
+  startsAt?: T;
+  endsAt?: T;
+  timezone?: T;
+  capacity?: T;
+  bookedCount?: T;
+  status?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "service-bookings_select".
+ */
+export interface ServiceBookingsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  slot?: T;
+  product?: T;
+  order?: T;
+  buyerName?: T;
+  buyerEmail?: T;
+  seats?: T;
+  state?: T;
+  notes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "distribution-submissions_select".
+ */
+export interface DistributionSubmissionsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  providerId?: T;
+  rightsRecord?: T;
+  contentRef?: T;
+  exportChecksum?: T;
+  status?: T;
+  submittedAt?: T;
+  notes?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -18846,7 +19303,6 @@ export interface TaskOperationsForcedFailure {
   };
   output?: unknown;
 }
-
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "TaskOperations-backup".
@@ -18855,9 +19311,9 @@ export interface TaskOperationsBackup {
   input?: unknown;
   output: {
     status: string;
-    backupRoot?: string;
-    message?: string;
-    totalBytes?: number;
+    backupRoot?: string | null;
+    message?: string | null;
+    totalBytes?: number | null;
   };
 }
 /**
@@ -19374,6 +19830,16 @@ export interface TaskNetworkDelivery {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskRenegade-delivery".
+ */
+export interface TaskRenegadeDelivery {
+  input: {
+    deliveryId: string;
+  };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "TaskAudience-email-delivery".
  */
 export interface TaskAudienceEmailDelivery {
@@ -19440,6 +19906,18 @@ export interface TaskAnalyticsRetentionCleanup {
   input?: unknown;
   output: {
     deleted: number;
+    observedAt: string;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskAnalytics-rollup-aggregation".
+ */
+export interface TaskAnalyticsRollupAggregation {
+  input?: unknown;
+  output: {
+    sitesProcessed: number;
+    rollupsWritten: number;
     observedAt: string;
   };
 }
