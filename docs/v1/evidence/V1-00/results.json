@@ -1,0 +1,72 @@
+{
+  "packet": "V1-00",
+  "status": "BLOCKED",
+  "local_contract": "PASS (machine reconciliation and focused local baseline)",
+  "baseline": {
+    "release_tag": "refs/tags/rc4",
+    "release_tag_sha": "acb6a245f567c7b96855515b5c578a14a23eacf2",
+    "tested_sha": "acb6a245f567c7b96855515b5c578a14a23eacf2",
+    "main_at_start": "acb6a245f567c7b96855515b5c578a14a23eacf2",
+    "main_at_handoff": "76a47a3cddc552a3a77c746e7fc3cb036fea8954",
+    "handoff_base_delta": [
+      "docs/rc4/privileged-call-baseline.json",
+      "docs/v1/hard/evidence/HARD-00/RESULT.md",
+      "docs/v1/hard/evidence/HARD-00/STATE-OF-RECORD.md",
+      "docs/v1/hard/evidence/HARD-00/THREAT-MODEL.md",
+      "docs/v1/hard/evidence/HARD-00/control-ledger.csv"
+    ],
+    "historical_freeze_base": "9f336ca42c8bb8b55490ca2980c1593b1021ffe8",
+    "environment": {
+      "node": "24.22.3",
+      "npm": "11.21.3",
+      "postgres": "17.6",
+      "fixture": "fresh dedicated PostgreSQL; no credentials or remote provider calls"
+    }
+  },
+  "validation": {
+    "unique_areas": 90,
+    "v1_ids": 40,
+    "producer_lanes": 50,
+    "inventory_ids": 18,
+    "provider_register_legs": 26,
+    "operator_anchors": 16,
+    "candidate_status_parity": true,
+    "cycles_or_unresolved_v1_dependencies": 0
+  },
+  "original_status_counts": {
+    "PASS": 63,
+    "BLOCKED": 26,
+    "IN PROGRESS": 1
+  },
+  "repo_source_hashes": {
+    "docs/rc4/RC4-90-AREA-LEDGER.csv": "8772dc49fe7bb72b82a924ef0a8b3eeb62ac420a767e979781334835390881bd",
+    "docs/rc4/PROVIDER-ACCEPTANCE.csv": "cde134f3d0770e02fa450a42bfd36dbf93c89ec17174146e06c9476474235bed",
+    "docs/v1/ux/UX-LEDGER.csv": "74dd5688bd0d887964e66bc6341ebded4a4f678803433c9caf4e382762440ce2",
+    "docs/rc4/evidence/RC4-16/FREEZE.md": "c27af7d242e65586cf5c40279a2de8ba6cabb00338669839fc6582b1021734a0",
+    "docs/rc4/evidence/RC4-16/RESULT.md": "95ed3dfdafd874e506bfc533325bb6b92cfcfb51fce870f845bb939c64e0a97a",
+    "docs/rc4/evidence/RC4-16/results.json": "b2486b7aef10e91389b20f15941be12ff9ea30e208fbc9e7e8ea54a26ab324e8",
+    "docs/rc4/evidence/RC4-00/RESULT.md": "495ff8f0418ce1eb619927ab39b5b93c1e4c149cdc33b8ba928d96f9caadb05b",
+    "docs/v1/hard/evidence/HARD-00/RESULT.md": "87a2e08faa85cd6d4fb06947a834fa33e9653d950a5695655ef3115a7029a078",
+    "docs/execution/admin-operator-map.md": "975623a2b07307dce98f5abd98e26f01c529dbf15e6d5815f9226e830ee8a558",
+    "package-lock.json": "f205bed852f3cef7d57b91ed92add015340c0fe7db51cc5ac6a70fee6540d059"
+  },
+  "checks": {
+    "fresh": {
+      "exit": 0,
+      "log_sha256": "4ac3f05ca06cfe4ecd0bc7bc671d5f5def5b9ed2aaa5de850654fd884cd11dbc"
+    },
+    "rc4ledger": {
+      "exit": 0,
+      "log_sha256": "46b99342e25a5d82178d87eb48efc729fd118e634310e9576275cfec5d0da16e"
+    },
+    "imports": {
+      "exit": 0,
+      "log_sha256": "44240afc5556e428f53282703b241d0be0a85978f8e33179e26e22f4fa78194b"
+    }
+  },
+  "blockers": [
+    "independent review",
+    "standalone V1-BUG-01 not recovered",
+    "required external and same-candidate producer evidence not assumed"
+  ]
+}

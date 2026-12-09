@@ -1,0 +1,28 @@
+# V1-00 baseline
+
+| Identity                             | Observed Dec 9, 2026 UTC                                                                                        | Evidence                                                                                                                                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RC4 tag / focused test source        | `acb6a245f567c7b96855515b5c578a14a23eacf2`                                                                      | `git ls-remote --tags origin` and clean detached-equivalent checkout of this commit                                                                                                      |
+| Main at start                        | Same SHA, merge #218                                                                                            | [#218](https://github.com/mosesjgunner/Renegade-CMS/pull/218); its [PR CI](https://github.com/mosesjgunner/Renegade-CMS/actions/runs/48202377179) passed                                 |
+| Main moved during pass               | `76a47a3cddc552a3a77c746e7fc3cb036fea8954`, merge #219                                                          | [#219](https://github.com/mosesjgunner/Renegade-CMS/pull/219) adds HARD-00 evidence and a privileged-call baseline change only; `git diff --name-only` checked, no runtime or test delta |
+| Latest main canonical push at lookup | [Run 48276523473](https://github.com/mosesjgunner/Renegade-CMS/actions/runs/48276523473), in progress at lookup | Distinct from the green PR run and the tag commit's own runs                                                                                                                             |
+| Historical RC4-16 freeze             | Base `9f336ca42c8bb8b55490ca2980c1593b1021ffe8` plus Phase A, recorded in `docs/rc4/evidence/RC4-16/FREEZE.md`  | Not the tag. Freeze audit recorded **63 E3 / 26 blocked / 1 in progress** and **gate open**, not a current verdict.                                                                      |
+
+Both the test source and the docs branch started clean. Node 24.22.3, npm 11.21.3, locked Next.js 16.4.5, Payload 3.90.2 and PostgreSQL 17.6 in a fresh dedicated test database. The package-lock SHA-256 and source-document hashes are in [results.json](results.json). Dependency install passed with a workspace npm cache; the default cache path was unwritable. The ordinary tsx CLI could not open its control socket here, so the same fresh migration script ran through Node's tsx import hook. No customer data, deployed services, remote credentials or hosted provider calls were used.
+
+## What is actually proven
+
+- The original RC4 ledger check passed: IDs 1–90 unique, MD and CSV agree, original split claims 16/59/68/74 remain intact. The new [area crosswalk](area-crosswalk.csv) joins 90 primary owners, UX evidence, and the 26 provider-register legs without rewriting historical status.
+- The RC4-16 freeze is ancestral to the tag; the diff includes the UX and release-repair merges. No statuses are promoted on ancestry alone. The checkout's docs show HARD-00 is merged at the new main, not that HARD-01/02/05 passed. Import-cycle ratchet passed against RC4, not a substitute for PERF-02.
+- UX completion is owner-reported. Source-level results and #218's exact PR browser gate are useful receipts; no independent UX-17 acceptance record was found in the checked-in evidence. Missing proofs are labeled rather than reopening the UX program.
+- Neither a tag nor a green check establishes a live restore, production VPS envelope, a second installation, real-provider interoperability or commercial pilot acceptance. See the original provider register for exact owners and unblockers.
+
+## Residuals carried forward
+
+| Historical residual                                            | Current disposition                                                                          | Evidence                                                     |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Job claim recheck                                              | Code fixed post-freeze; do not duplicate; no independent producer sign-off claimed           | `src/modules/operations/job-runner.ts`; HARD-00 RESULT       |
+| Member recovery/rate limiting                                  | Carried to HARD-01; no replay here                                                           | HARD-00 state of record; V1 evidence alias V1-01             |
+| Comms control/receipt gaps                                     | Carried to HARD-03 / V1-35 without declaring closure                                         | RC4-07 result, HARD-00 state of record and provider register |
+| Browser/coupled fixtures                                       | UX-14 isolation passed on #218's PR run; old runs and their failures are retained in history | #215–218                                                     |
+| Resource envelope, off-host restore, signed/attested artifacts | Not independently re-proven on this candidate                                                | PERF-00/12–15 and HARD-09/10/13/15                           |

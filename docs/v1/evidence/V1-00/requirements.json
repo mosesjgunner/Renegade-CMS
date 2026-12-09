@@ -1,0 +1,1178 @@
+{
+  "sources": {
+    "V1-CORE-01": {
+      "name": "V1-CORE-01-CORE-ARCHITECTURE-AND-BASELINE-MASTER-PLAN.md",
+      "text_sha256": "17f2f06a61fcb746d64ed51f38e10edea875dcdc4bfb2363fdc6ec5d6889ca17",
+      "rendered_lines": 531
+    },
+    "V1-SITE-01": {
+      "name": "V1-SITE-01-WEBSITE-BUILDING-AND-PUBLISHING-MASTER-PLAN.md",
+      "text_sha256": "ffce2a8a3095ead8fd978c63a45f4594fddfef3f5101c778f2389ee24ac19649",
+      "rendered_lines": 323
+    },
+    "V1-MIG-01": {
+      "name": "V1-MIG-01-PROJECT-JAILBREAK-AND-TEMPLATE-CONVERSION-MASTER-PLAN.md",
+      "text_sha256": "69e22fc4c74f1bb04b4a78b0ec69ac1f6cc861306af350dd39a840eed01d776a",
+      "rendered_lines": 704
+    },
+    "V1-CREATOR-01": {
+      "name": "V1-CREATOR-01-CREATOR-PODCAST-AND-COMMUNITY-PLATFORM-MASTER-PLAN.md",
+      "text_sha256": "66286aa145394bf10b893d28315c478874a88f3ab2b0a3cdfa686f530b02cc8f",
+      "rendered_lines": 695
+    },
+    "V1-MARKETING-01": {
+      "name": "V1-MARKETING-01-EMAIL-CRM-FUNNELS-AND-MARKETING-MASTER-PLAN.md",
+      "text_sha256": "aecd11659f55aeac4a3739041d1632409fcac714595b7e3870f96b37bd7de084",
+      "rendered_lines": 413
+    },
+    "V1-COMMERCE-01": {
+      "name": "V1-COMMERCE-01-COMMERCE-SERVICES-AND-INTEROPERABILITY-MASTER-PLAN.md",
+      "text_sha256": "57d97310d9d40dd9241799129f98ee06937a4da979aab342e64d432aff66bf3a",
+      "rendered_lines": 570
+    },
+    "V1-HOST-01": {
+      "name": "V1-HOST-01-MANAGED-HOSTING-AND-COMMERCIAL-OPERATIONS-MASTER-PLAN.md",
+      "text_sha256": "764eb7b7171f244bd3bda38182e4094b56d92095fbd512b132436043d364ec3d",
+      "rendered_lines": 476
+    },
+    "V1-RELEASE-01": {
+      "name": "V1-RELEASE-01-INTEGRATED-ACCEPTANCE-AND-COMMERCIAL-LAUNCH-MASTER-PLAN.md",
+      "text_sha256": "cd4582a622a4d469c3ccf5cae34e8db9ac799320ceae24a401210fe5a2a2fb8d",
+      "rendered_lines": 551
+    },
+    "V1-HARDENING-MASTER-PLAN": {
+      "name": "V1-HARDENING-MASTER-PLAN.md",
+      "text_sha256": "7a44ed366e1c02ae13398d8bb86980d75c86e8b14efeb0d731fddf57771c7d88",
+      "rendered_lines": 286
+    },
+    "V1-UX-MASTER-PLAN": {
+      "name": "V1-UX-MASTER-PLAN.md",
+      "text_sha256": "d14f8a5d5154f376e6ade5da7749dd7b2b0c95aced0b11d0ff5deefd8f53c917",
+      "rendered_lines": 365
+    },
+    "V1-PERFORMANCE-MASTER-PLAN": {
+      "name": "V1-PERFORMANCE-MASTER-PLAN.md",
+      "text_sha256": "8728f0407a0dc2149668276249ee4ee12179e5eb5655b717f1005a4af3613cf9",
+      "rendered_lines": 658
+    },
+    "Renegade-Admin-Panel-Execution-Pass": {
+      "name": "Renegade-Admin-Panel-Execution-Pass.md",
+      "text_sha256": "fdcea378abd456f520de314020833587676f0274c188508af1dd7512204d350f",
+      "rendered_lines": 55
+    },
+    "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT": {
+      "name": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT.md",
+      "text_sha256": "c30a8dfa75416871e7f7d7f1b81e8764b2a561a0b2b31373fbc4c2b92b20f6a6",
+      "rendered_lines": 279
+    },
+    "RENEGADE-V1-DUAL-TRACK-WORK-PLAN-V2": {
+      "name": "RENEGADE-V1-DUAL-TRACK-WORK-PLAN-V2.md",
+      "text_sha256": "38e85b8f240b2eed62c83d491c028ce0d5e0237263984a35e6ff6c3b70f3d7e0",
+      "rendered_lines": 330
+    },
+    "RENEGADE_RC3_CREATOR_EARNINGS_FULL_PASS": {
+      "name": "RENEGADE_RC3_CREATOR_EARNINGS_FULL_PASS.md",
+      "text_sha256": "844e0035fbcd5219322524488ca68f9cab35372afb8f8f43870aea51621da2c7",
+      "rendered_lines": 1119
+    },
+    "CREATOR-EARNINGS-RND-v1.1": {
+      "name": "RENEGADE_CREATOR_EARNINGS_ENGINE_MASTER_RND_v1_1_2026-11-22.md",
+      "text_sha256": "8485263b096e6eb1a5a5175c2cf0f012bf4c9f2c2180de89ca9118594493ae56",
+      "rendered_lines": 1557
+    }
+  },
+  "requirements": {
+    "V1-00": {
+      "id": "V1-00",
+      "title": "Baseline and executable charter",
+      "source": "V1-CORE-01:71",
+      "owner": "Harbor",
+      "priority": "required for adopted scope",
+      "dependencies": [],
+      "inherited_gates": "V1-START / RC4 accepted baseline; use loaded programs as producers",
+      "acceptance": "Every original area 1–90 appears exactly once in ownership map; every new requirement has source, priority, acceptance and dependencies. Detect duplicate IDs, cycles, orphan requirements and unexplained status changes. Report live/current CI and candidate SHA separately from historical evidence."
+    },
+    "V1-04": {
+      "id": "V1-04",
+      "title": "Module, API and developer contracts",
+      "source": "V1-CORE-01:119",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-00", "V1-01"],
+      "inherited_gates": "HARD-01/02/05; PERF-02",
+      "acceptance": "Install module then disable/re-enable/upgrade with data intact; incompatible package rejected before mutation; unprivileged API calls denied; example extension works on clean install; export/import across supported versions."
+    },
+    "V1-06": {
+      "id": "V1-06",
+      "title": "Publishing and editorial workflow",
+      "source": "V1-SITE-01:77",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-00", "V1-02", "V1-04"],
+      "inherited_gates": "HARD-01/06/07; PERF-05",
+      "acceptance": "Two editors create competing revisions, review/publish scheduled release, recover disconnected draft, verify public content/history and scoped search. Test unpublished/private content never leaks to search or preview."
+    },
+    "V1-07": {
+      "id": "V1-07",
+      "title": "Visual site builder",
+      "source": "V1-SITE-01:134",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-04", "V1-05"],
+      "inherited_gates": "HARD-05/06; PERF-07/08",
+      "acceptance": "Build homepage/service page/archive on desktop and mobile; save/reopen and compare native block trees, preview then publish, undo edits, verify permissions. Native editability and no overflow at 375/768/1440px; accessibility regression."
+    },
+    "V1-08": {
+      "id": "V1-08",
+      "title": "Themes and starter sites",
+      "source": "V1-SITE-01:176",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-04", "V1-07"],
+      "inherited_gates": "HARD-05/06/09",
+      "acceptance": "Fresh install each starter renders meaningful content and navigation. Retry/cancel has no orphan media or duplicates; switch themes then switch back without losing content. Owner can edit all sample sections and remove demo data."
+    },
+    "V1-09": {
+      "id": "V1-09",
+      "title": "SEO, search quality and site intelligence",
+      "source": "V1-SITE-01:218",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-06", "V1-07"],
+      "inherited_gates": "HARD-01/05; PERF-04/06",
+      "acceptance": "Seed known broken links, duplicates, wrong canonical/noindex and missing alt; report exact faults with reproducible evidence, avoid false positives. Fix and rescan; valid sitemap/schema; search relevance corpus, redirects and public performance checks."
+    },
+    "V1-10": {
+      "id": "V1-10",
+      "title": "Site administration and ownership",
+      "source": "V1-SITE-01:261",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-05", "V1-07", "V1-08", "V1-09"],
+      "inherited_gates": "HARD-01/02/10; UX baseline",
+      "acceptance": "Owner edits branding/navigation/redirects and recovers a failed configuration without a terminal; site works with optional modules off and control plane unavailable; export settings without exposing secrets."
+    },
+    "V1-11": {
+      "id": "V1-11",
+      "title": "Universal migration core (Project Jailbreak)",
+      "source": "V1-MIG-01:62",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-00", "V1-04", "V1-07"],
+      "inherited_gates": "HARD-01/02/05/06/07/09; PERF-12 (bounds)",
+      "acceptance": "Two heterogeneous synthetic sources map into same native IR and importer; dry run has zero writes; rerun stable counts; invalid archive/script/SSRF fixtures rejected. Every discovered object accounted as exact, approximate, unsupported, skipped or blocked; rollback restores pre-import state."
+    },
+    "V1-12": {
+      "id": "V1-12",
+      "title": "WordPress full migration",
+      "source": "V1-MIG-01:120",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-11", "V1-07", "V1-08", "V1-06", "V1-09", "V1-20", "V1-27"],
+      "inherited_gates": "HARD-05/06/09; PERF-07/08",
+      "acceptance": "Run blog/business/store/membership fixtures with known counts and screenshots; edit native sections, submit form, test checkout/access where supported, replay import and delta. URL inventory reconciles, no critical unapproved exceptions at cutover, rollback tested. Document source versions and plugin coverage."
+    },
+    "V1-13": {
+      "id": "V1-13",
+      "title": "Wix, Squarespace, Webflow, Framer reconstruction",
+      "source": "V1-MIG-01:175",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-11", "V1-07", "V1-08", "V1-09", "V1-20", "V1-27", "V1-29"],
+      "inherited_gates": "HARD-05/07; PERF-12",
+      "acceptance": "At least one owner-authorized or synthetic representative site per platform with declared coverage. Compare screenshot, text/link/asset inventory and native editable components; replace form with actual local submit; no hidden dependence on source host for required behavior. Unsupported booking/store behavior goes into review queue."
+    },
+    "V1-14": {
+      "id": "V1-14",
+      "title": "Creator, audience, commerce and community imports",
+      "source": "V1-MIG-01:222",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-11", "V1-16", "V1-20", "V1-21", "V1-23", "V1-27"],
+      "inherited_gates": "HARD-01/03/06/09",
+      "acceptance": "Golden fixtures preserve source IDs, timestamp/author, media hashes, consent/suppression, member access and episode GUIDs. Unknown consent quarantined; no imported automation sends until review; payment refs reconcile without charging twice; delta idempotency and exception report."
+    },
+    "V1-15": {
+      "id": "V1-15",
+      "title": "Migration workstation and cutover",
+      "source": "V1-MIG-01:267",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-12", "V1-13", "V1-14", "V1-09", "V1-32", "V1-36"],
+      "inherited_gates": "HARD-01/02/09/10",
+      "acceptance": "Operator migrates a representative authorized site with source remaining intact until approval; cutover dry-run and controlled staging DNS test, forced rollback, content/order consistency and redirects checked. Only mark fully escaped when required source dependencies gone; exception report signed off by owner."
+    },
+    "V1-16": {
+      "id": "V1-16",
+      "title": "Creator career catalog",
+      "source": "V1-CREATOR-01:76",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-04", "V1-06", "V1-08"],
+      "inherited_gates": "HARD-01/06/07",
+      "acceptance": "Import representative 20-year synthetic career with multiple shows and hundreds of items; filter/search, edit, publish and verify visibility/access; content appears in site, feeds and relevant offers without duplicate canonical records."
+    },
+    "V1-17": {
+      "id": "V1-17",
+      "title": "Podcast production, hosting and migration",
+      "source": "V1-CREATOR-01:143",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-02", "V1-04", "V1-16", "V1-27"],
+      "inherited_gates": "HARD-01/02/07; PERF-10/11",
+      "acceptance": "Two remote participants record while one network disconnects; recover original tracks and align output; independent listen check. Publish episode, validate feed and media range requests; demonstrate old-feed redirect and stable GUIDs; record real directory acceptance or BLOCKED."
+    },
+    "V1-18": {
+      "id": "V1-18",
+      "title": "Media and livestream production",
+      "source": "V1-CREATOR-01:201",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-02", "V1-04", "V1-16"],
+      "inherited_gates": "HARD-05/07/11; PERF-10",
+      "acceptance": "Interrupt upload/transcode, restart, verify exact original hash and one derivative; private media inaccessible to stranger; generate captions/graphics and publish. Test mixed workload with media limits. Live stream real authorized receipt or BLOCKED, no synthetic live claim."
+    },
+    "V1-19": {
+      "id": "V1-19",
+      "title": "Creator monetization and touring",
+      "source": "V1-CREATOR-01:258",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-16", "V1-17", "V1-20", "V1-27", "V1-29"],
+      "inherited_gates": "HARD-01/03/06",
+      "acceptance": "Comedian posts special, creates membership, sells merch, publishes tour and sends targeted consented announcement; purchase/refund changes access correctly; private feed revocation works; no claims of attendee location without opt-in."
+    },
+    "V1-20": {
+      "id": "V1-20",
+      "title": "Community and fan experiences",
+      "source": "V1-CREATOR-01:305",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-04", "V1-05", "V1-02", "V1-27"],
+      "inherited_gates": "HARD-01/05/06/07; PERF-11",
+      "acceptance": "Public/private/paid room scenarios; nonmember cannot read or post; blocked user and unsubscribed member receive no forbidden notifications; replay moderation audit; two users chat/reconnect, poll once, recover durable history. Validate attachment handling and consented external digest legs."
+    },
+    "V1-21": {
+      "id": "V1-21",
+      "title": "Audience and CRM",
+      "source": "V1-MARKETING-01:78",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-04", "V1-01"],
+      "inherited_gates": "HARD-01/03/06",
+      "acceptance": "Import messy CSV twice, reconcile exact counts; unknown consent cannot send; merge duplicate contact without losing suppression or order linkage. Submit form, lead appears in CRM and scoped segment; export/delete and site isolation proven."
+    },
+    "V1-22": {
+      "id": "V1-22",
+      "title": "Email Studio",
+      "source": "V1-MARKETING-01:124",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-21", "V1-05"],
+      "inherited_gates": "HARD-03/05; PERF-08",
+      "acceptance": "Compose campaign from article/podcast, preview HTML/text, review eligible/excluded count, send to authorized test recipients; opt-out after snapshot stops send, duplicate retry no duplicate accepted send. Verify headers and provider receipt in live acceptance; otherwise BLOCKED."
+    },
+    "V1-23": {
+      "id": "V1-23",
+      "title": "Visual automation and trigger closure",
+      "source": "V1-MARKETING-01:167",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-02", "V1-21", "V1-22"],
+      "inherited_gates": "HARD-03/06/07; PERF-11",
+      "acceptance": "Prove each adopted trigger from real source action, not direct helper calls; welcome, abandoned cart, purchase, membership, lead and re-engagement scenarios. Race/restart/duplicate event and opt-out tests; failed action can resume safely, graph validation rejects invalid loops or cross-site links."
+    },
+    "V1-24": {
+      "id": "V1-24",
+      "title": "Funnel engine and conversion",
+      "source": "V1-MARKETING-01:224",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-07", "V1-21", "V1-23", "V1-27", "V1-26"],
+      "inherited_gates": "HARD-01/03/06",
+      "acceptance": "Landing→lead→sequence→checkout→receipt→membership journey; first/last touch windows defined, no double counting, unsubscribed contacts excluded, cross-site/consent-denied traffic cannot pollute reports. Operator sees per-step counts, denominators and revenue reconciliation."
+    },
+    "V1-25": {
+      "id": "V1-25",
+      "title": "Campaigns, social and multichannel orchestration",
+      "source": "V1-MARKETING-01:267",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-02", "V1-22", "V1-23", "V1-24"],
+      "inherited_gates": "HARD-02/03/07; PERF-11",
+      "acceptance": "One campaign schedules multiple channels; injected destination failure does not undo successful sends; retry failed only, unknown reconciled before reissue. Per-channel and global halt work; supported live app/carrier receipts required; RCS unsupported stays explicit."
+    },
+    "V1-26": {
+      "id": "V1-26",
+      "title": "Analytics, experiments, AI and localization",
+      "source": "V1-MARKETING-01:342",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-04", "V1-09", "V1-21"],
+      "inherited_gates": "HARD-01/04/05; PERF-04",
+      "acceptance": "Synthetic known cohort matches computed funnel/revenue; consent withdrawal purges relevant event data; deterministic A/B assignment and no cross-site data. Real authorized AI/translation calls produce usage records or BLOCKED; agents cannot publish/spend or leak secrets without approval."
+    },
+    "V1-27": {
+      "id": "V1-27",
+      "title": "Commerce and money correctness",
+      "source": "V1-COMMERCE-01:75",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-01", "V1-02", "V1-04"],
+      "inherited_gates": "HARD-01/02/06/07/08",
+      "acceptance": "Concurrent final-stock purchase cannot oversell; duplicate/out-of-order webhooks, declined payment, partial refund and cancellation reconcile exact totals and entitlements. Real payment/recurring legs require receipts; no double charge or activation on unknown payment."
+    },
+    "V1-28": {
+      "id": "V1-28",
+      "title": "Fulfillment, marketplace and affiliate workflows",
+      "source": "V1-COMMERCE-01:122",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-27", "V1-04"],
+      "inherited_gates": "HARD-02/06/07",
+      "acceptance": "Order sent once, duplicate webhook deduped, fulfillment failures retry or reconcile; refund/return linked to order. Marketplace seller discovery and approved transaction flow tested under adopted scope. Real Printful/affiliate acceptance or explicit BLOCKED."
+    },
+    "V1-29": {
+      "id": "V1-29",
+      "title": "Service businesses, bookings and invoices",
+      "source": "V1-COMMERCE-01:189",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-04", "V1-21", "V1-27"],
+      "inherited_gates": "HARD-01/06/07",
+      "acceptance": "Two simultaneous clients cannot reserve one slot; DST transition correct; deposit/cancel/refund updates booking and order; staff sees private calendar, customer only own appointments. Complete barber/photographer fixture and verify consented reminders."
+    },
+    "V1-30": {
+      "id": "V1-30",
+      "title": "Specialist network and interoperability",
+      "source": "V1-COMMERCE-01:230",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-01", "V1-04", "V1-02", "V1-27"],
+      "inherited_gates": "HARD-01/02/05/06/07",
+      "acceptance": "Two independent HTTPS installations and authorized public peer exercise signed assertions, publish/reply/delete/block/syndication; wallet challenge/revoke and public CID independently verified. No token or external-service requirement for self-hosting. Block unavailable provider legs without downgrading original ledger."
+    },
+    "V1-31": {
+      "id": "V1-31",
+      "title": "Supplier procurement and infrastructure proof",
+      "source": "V1-HOST-01:68",
+      "owner": "Dots lead + owner",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-00"],
+      "inherited_gates": "HARD-02; PERF-00/12 for sizing claims",
+      "acceptance": "Reproduce create/read/list/reboot/delete semantics in conformance fixture; after approval deploy real test VPS with tagged resources and teardown, record bill and provider IDs redacted. Prove default/production Compose and actual runtime profile; otherwise BLOCKED with exact next action."
+    },
+    "V1-32": {
+      "id": "V1-32",
+      "title": "Managed hosting control plane and provisioning",
+      "source": "V1-HOST-01:122",
+      "owner": "Dots lead + Muse HOST-02 appliance subtask",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-31", "V1-01", "V1-02", "V1-04", "V1-34"],
+      "inherited_gates": "HARD-01/02/05/07/10; HOST-02 appliance proof",
+      "acceptance": "Customer test purchase creates exactly one isolated instance despite duplicate payment/webhook and provider timeout. TLS and domain readiness verified; failed provisioning cleans or quarantines resources; outage of control plane leaves customer site serving. No cross-customer credentials."
+    },
+    "V1-33": {
+      "id": "V1-33",
+      "title": "Managed operations and disaster recovery",
+      "source": "V1-HOST-01:178",
+      "owner": "Dots lead + Muse operations hooks",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-32", "V1-02", "V1-03"],
+      "inherited_gates": "HARD-09/10/11/12; PERF-12/13",
+      "acceptance": "Destroy disposable VPS and restore on replacement using only independent backup+authorized keys; verify DB/media hashes, login/checkout/content, record RPO/RTO. Failed upgrade, full disk, expired certificate simulation and control-plane outage recover; customer export restores independently."
+    },
+    "V1-34": {
+      "id": "V1-34",
+      "title": "Resource-based pricing, ledger and billing",
+      "source": "V1-HOST-01:245",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-00", "V1-01", "V1-02", "V1-31"],
+      "inherited_gates": "HARD-01/02/06/07/08",
+      "acceptance": "Replay metering events and concurrent sends; balances never negative or double-debited; provider timeout marked pending until reconciled; explicit policy for accepted/bounced/failed sends and unused credits. Invoice exact totals; cap stops new spend, critical transactional mail protected. Test subscription renewal/cancel/export."
+    },
+    "V1-35": {
+      "id": "V1-35",
+      "title": "Renegade Mail and production deliverability",
+      "source": "V1-HOST-01:287",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-01", "V1-21", "V1-22", "V1-31", "V1-34"],
+      "inherited_gates": "HARD-02/03/07/12; PERF-11",
+      "acceptance": "Authorized test recipients across mail providers, inspect auth headers and receipts, bounce/complaint simulation, marketing customer halted while protected unrelated reset succeeds; reconcile credits to acceptance; prove account-level isolation limits, no claim of guaranteed inbox. Live leg BLOCKED if approval absent."
+    },
+    "V1-36": {
+      "id": "V1-36",
+      "title": "Support, assisted migration and agency operations",
+      "source": "V1-HOST-01:355",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-01", "V1-21", "V1-32", "V1-34", "V1-11"],
+      "inherited_gates": "HARD-01/02/05/12",
+      "acceptance": "Two customers see only own tickets; scoped support token expires/revokes and audit identifies actions. Customer requests migration, operator repairs staging, obtains approval and closes ticket; prove quote/exceptions and time accounting. Agency client cannot access other client's data."
+    },
+    "V1-37": {
+      "id": "V1-37",
+      "title": "Integrated production acceptance laboratory",
+      "source": "V1-RELEASE-01:59",
+      "owner": "Dots lead / available builder",
+      "priority": "required for adopted scope",
+      "dependencies": [
+        "V1-01",
+        "V1-02",
+        "V1-03",
+        "V1-04",
+        "V1-05",
+        "V1-06",
+        "V1-07",
+        "V1-08",
+        "V1-09",
+        "V1-10",
+        "V1-11",
+        "V1-12",
+        "V1-13",
+        "V1-14",
+        "V1-15",
+        "V1-16",
+        "V1-17",
+        "V1-18",
+        "V1-19",
+        "V1-20",
+        "V1-21",
+        "V1-22",
+        "V1-23",
+        "V1-24",
+        "V1-25",
+        "V1-26",
+        "V1-27",
+        "V1-28",
+        "V1-29",
+        "V1-30",
+        "V1-31",
+        "V1-32",
+        "V1-33",
+        "V1-34",
+        "V1-35",
+        "V1-36"
+      ],
+      "inherited_gates": "HARD-14; PERF-14; TPL-05; HOST-08",
+      "acceptance": "Each fixture has initial state, trace, final assertions and independent reviewer; restore/replay representative journeys. No required skipped/blocked tests relabeled PASS. Full CI on real production artifact; report gaps by owner and pass."
+    },
+    "V1-38": {
+      "id": "V1-38",
+      "title": "Independent pilots and commercial launch readiness",
+      "source": "V1-RELEASE-01:114",
+      "owner": "Dots lead + owner",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-37", "V1-32", "V1-33", "V1-34", "V1-35", "V1-36"],
+      "inherited_gates": "HARD/PERF candidate safety gates; HOST-08; UX regression",
+      "acceptance": "Independent operator buys, launches and operates; authorized real migrations signed off; measured actual pilot economics include labor, fees and reserves. Customer can leave using export/restore. Record pilot counts and unresolved gaps; owner ratifies minimum release pilot evidence and terms."
+    },
+    "V1-39": {
+      "id": "V1-39",
+      "title": "Frozen v1.0 release and independent audit",
+      "source": "V1-RELEASE-01:168",
+      "owner": "Independent reviewer + Harbor",
+      "priority": "required for adopted scope",
+      "dependencies": ["V1-37", "V1-38", "V1-03", "V1-30", "V1-35"],
+      "inherited_gates": "HARD-15, PERF-15, TPL-06, HOST-10, UX-17 impacted replay on same candidate",
+      "acceptance": "90/90 required E3 and every adopted new gate accepted (or explicit owner-approved scope amendment before freeze, never silently waived). Zero unresolved release-blocking defects; verified signed artifacts and independent restore. Produce GO/HOLD with exact SHA, evidence, exclusions; owner alone approves publication/tag and commercial launch."
+    },
+    "V1-01": {
+      "id": "V1-01",
+      "title": "Evidence alias only",
+      "source": "V1-CORE-01:218",
+      "owner": "Muse / Harbor evidence",
+      "priority": "inherited, not a new build",
+      "dependencies": ["V1-00"],
+      "inherited_gates": "HARD-01; HARD-02; HARD-05; HARD-06; HARD-14",
+      "acceptance": "Two simultaneous recovery attempts: only one consumes code. Cross-process rate limit and cross-site forbidden tests. Webhook old/new secret behavior matches approved rotation policy; credentials absent from responses/logs. Privacy export/erase and consent withdrawal regression; independent adversarial review."
+    },
+    "V1-02": {
+      "id": "V1-02",
+      "title": "Evidence alias only",
+      "source": "V1-CORE-01:243",
+      "owner": "Muse / Harbor evidence",
+      "priority": "inherited, not a new build",
+      "dependencies": ["V1-00"],
+      "inherited_gates": "HARD-06; HARD-07; HARD-08; HARD-12; PERF-11",
+      "acceptance": "Kill worker during a claim, rerun two independent workers and replay identical signed event; no duplicate orders/sends or stranded jobs. Unknown external outcome never blindly retries; reconcile or surface intervention. Run impacted integration suites together, not only solo."
+    },
+    "V1-03": {
+      "id": "V1-03",
+      "title": "Evidence alias only",
+      "source": "V1-CORE-01:266",
+      "owner": "Muse / Harbor evidence",
+      "priority": "inherited, not a new build",
+      "dependencies": ["V1-00"],
+      "inherited_gates": "PERF-00–14; PERF-15 at final freeze",
+      "acceptance": "Repeat same workload before/after on pinned artifacts; report p50/p95/p99, throughput, errors, peak RSS and OOM events. Mixed media + checkout + publish + mail soak shows isolation; no correctness regression. Ratify budgets with owner, then rerun at final freeze."
+    },
+    "V1-05": {
+      "id": "V1-05",
+      "title": "Evidence alias only",
+      "source": "V1-CORE-01:291",
+      "owner": "Harbor / UX evidence",
+      "priority": "inherited, not a new build",
+      "dependencies": ["V1-00"],
+      "inherited_gates": "UX-00–17 (owner-reported); targeted regression",
+      "acceptance": "Independent operator creates/publishes site without coaching; browser journeys at mobile/desktop; axe checks, keyboard/focus and human screen-reader spot checks. No false-green placeholders or decorative-alt bypasses. Record actual coverage."
+    }
+  },
+  "lanes": [
+    {
+      "id": "HARD-00",
+      "source": "V1-HARDENING-MASTER-PLAN:83",
+      "title": "Baseline, risk register and traceability",
+      "state": "INSPECTED",
+      "owner": "Muse",
+      "evidence": "docs/v1/hard/evidence/HARD-00/RESULT.md"
+    },
+    {
+      "id": "HARD-01",
+      "source": "V1-HARDENING-MASTER-PLAN:95",
+      "title": "Identity, authorization and tenant boundaries",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-02",
+      "source": "V1-HARDENING-MASTER-PLAN:105",
+      "title": "Secrets, credentials and provider trust",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-03",
+      "source": "V1-HARDENING-MASTER-PLAN:115",
+      "title": "Communications safety (RC4-07 closure)",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-04",
+      "source": "V1-HARDENING-MASTER-PLAN:126",
+      "title": "AI execution governance (RAI-00 / RC4-08)",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-05",
+      "source": "V1-HARDENING-MASTER-PLAN:137",
+      "title": "Application and integration attack surface",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-06",
+      "source": "V1-HARDENING-MASTER-PLAN:147",
+      "title": "Data integrity, commerce and high-impact mutations",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-07",
+      "source": "V1-HARDENING-MASTER-PLAN:157",
+      "title": "Worker durability, resource and abuse controls",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-08",
+      "source": "V1-HARDENING-MASTER-PLAN:167",
+      "title": "Stock PostgreSQL, migration and lock resilience",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-09",
+      "source": "V1-HARDENING-MASTER-PLAN:177",
+      "title": "Backup, restore, portability and disaster recovery",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-10",
+      "source": "V1-HARDENING-MASTER-PLAN:187",
+      "title": "Installation, upgrades, rollback and recovery",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-11",
+      "source": "V1-HARDENING-MASTER-PLAN:197",
+      "title": "Infrastructure resilience and resource exhaustion",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-12",
+      "source": "V1-HARDENING-MASTER-PLAN:207",
+      "title": "Observability, audit and incident response",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-13",
+      "source": "V1-HARDENING-MASTER-PLAN:217",
+      "title": "Supply chain, branch protection and release integrity",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-14",
+      "source": "V1-HARDENING-MASTER-PLAN:227",
+      "title": "Adversarial and operational regression automation",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "HARD-15",
+      "source": "V1-HARDENING-MASTER-PLAN:237",
+      "title": "Independent final security and operations gate",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "UX-00",
+      "source": "V1-UX-MASTER-PLAN:111",
+      "title": "Full-product experience inventory and baseline",
+      "state": "INSPECTED",
+      "owner": "Harbor / UX evidence (owner reports complete)",
+      "evidence": "docs/v1/ux/evidence/UX-00/RESULT.md"
+    },
+    {
+      "id": "UX-01",
+      "source": "V1-UX-MASTER-PLAN:121",
+      "title": "Information architecture and navigation",
+      "state": "INSPECTED",
+      "owner": "Harbor / UX evidence (owner reports complete)",
+      "evidence": "docs/v1/ux/evidence/UX-01/RESULT.md"
+    },
+    {
+      "id": "UX-02",
+      "source": "V1-UX-MASTER-PLAN:131",
+      "title": "First-run setup and time to first value",
+      "state": "INSPECTED",
+      "owner": "Harbor / UX evidence (owner reports complete)",
+      "evidence": "docs/v1/ux/evidence/UX-02/RESULT.md"
+    },
+    {
+      "id": "UX-03",
+      "source": "V1-UX-MASTER-PLAN:141",
+      "title": "Identity, access, roles and recovery experience",
+      "state": "INSPECTED",
+      "owner": "Harbor / UX evidence (owner reports complete)",
+      "evidence": "docs/v1/ux/evidence/UX-03/RESULT.md"
+    },
+    {
+      "id": "UX-04",
+      "source": "V1-UX-MASTER-PLAN:150",
+      "title": "Workspace, dashboard and task-centered workflow",
+      "state": "NOT RUN (owner reports completion; no independent exact-candidate receipt cited here)",
+      "owner": "Harbor / UX evidence (owner reports complete)"
+    },
+    {
+      "id": "UX-05",
+      "source": "V1-UX-MASTER-PLAN:160",
+      "title": "Design system and reusable interaction primitives",
+      "state": "INSPECTED",
+      "owner": "Harbor / UX evidence (owner reports complete)",
+      "evidence": "docs/v1/ux/evidence/UX-05/RESULT.md"
+    },
+    {
+      "id": "UX-06",
+      "source": "V1-UX-MASTER-PLAN:170",
+      "title": "Forms, validation, feedback and error prevention",
+      "state": "NOT RUN (owner reports completion; no independent exact-candidate receipt cited here)",
+      "owner": "Harbor / UX evidence (owner reports complete)"
+    },
+    {
+      "id": "UX-07",
+      "source": "V1-UX-MASTER-PLAN:180",
+      "title": "Publishing, editing, revisions and site building",
+      "state": "NOT RUN (owner reports completion; no independent exact-candidate receipt cited here)",
+      "owner": "Harbor / UX evidence (owner reports complete)"
+    },
+    {
+      "id": "UX-08",
+      "source": "V1-UX-MASTER-PLAN:190",
+      "title": "Media library, creator production and podcast workflows",
+      "state": "INSPECTED",
+      "owner": "Harbor / UX evidence (owner reports complete)",
+      "evidence": "docs/v1/ux/evidence/UX-08/RESULT.md"
+    },
+    {
+      "id": "UX-09",
+      "source": "V1-UX-MASTER-PLAN:200",
+      "title": "Audience, newsletters, social and communications",
+      "state": "INSPECTED",
+      "owner": "Harbor / UX evidence (owner reports complete)",
+      "evidence": "docs/v1/ux/evidence/UX-09/RESULT.md"
+    },
+    {
+      "id": "UX-10",
+      "source": "V1-UX-MASTER-PLAN:210",
+      "title": "Commerce, payments, subscriptions and customer experience",
+      "state": "INSPECTED",
+      "owner": "Harbor / UX evidence (owner reports complete)",
+      "evidence": "docs/v1/ux/evidence/UX-10/RESULT.md"
+    },
+    {
+      "id": "UX-11",
+      "source": "V1-UX-MASTER-PLAN:220",
+      "title": "Community, membership and moderation",
+      "state": "INSPECTED",
+      "owner": "Harbor / UX evidence (owner reports complete)",
+      "evidence": "docs/v1/ux/evidence/UX-11/RESULT.md"
+    },
+    {
+      "id": "UX-12",
+      "source": "V1-UX-MASTER-PLAN:230",
+      "title": "AI, integrations, discovery and capability transparency",
+      "state": "INSPECTED",
+      "owner": "Harbor / UX evidence (owner reports complete)",
+      "evidence": "docs/v1/ux/evidence/UX-12/RESULT.md"
+    },
+    {
+      "id": "UX-13",
+      "source": "V1-UX-MASTER-PLAN:240",
+      "title": "Operator settings, import/export, backups and recovery",
+      "state": "NOT RUN (owner reports completion; no independent exact-candidate receipt cited here)",
+      "owner": "Harbor / UX evidence (owner reports complete)"
+    },
+    {
+      "id": "UX-14",
+      "source": "V1-UX-MASTER-PLAN:250",
+      "title": "Public site, visitor experience, responsive design and accessibility",
+      "state": "INSPECTED",
+      "owner": "Harbor / UX evidence (owner reports complete)",
+      "evidence": "docs/v1/ux/evidence/UX-14/public-accessibility.md"
+    },
+    {
+      "id": "UX-15",
+      "source": "V1-UX-MASTER-PLAN:260",
+      "title": "Performance perception and interruption resilience",
+      "state": "NOT RUN (owner reports completion; no independent exact-candidate receipt cited here)",
+      "owner": "Harbor / UX evidence (owner reports complete)"
+    },
+    {
+      "id": "UX-16",
+      "source": "V1-UX-MASTER-PLAN:270",
+      "title": "Usability testing, design regression and documentation",
+      "state": "NOT RUN (owner reports completion; no independent exact-candidate receipt cited here)",
+      "owner": "Harbor / UX evidence (owner reports complete)"
+    },
+    {
+      "id": "UX-17",
+      "source": "V1-UX-MASTER-PLAN:280",
+      "title": "Independent whole-product UX acceptance",
+      "state": "NOT RUN (owner reports completion; no independent exact-candidate receipt cited here)",
+      "owner": "Harbor / UX evidence (owner reports complete)"
+    },
+    {
+      "id": "PERF-00",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:185",
+      "title": "Whole-system inventory and baseline",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-01",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:201",
+      "title": "Dead code and dependency elimination",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-02",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:215",
+      "title": "Architectural boundaries and circular dependencies",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-03",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:230",
+      "title": "TypeScript and source-code refinement",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-04",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:245",
+      "title": "PostgreSQL query and index optimization",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-05",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:261",
+      "title": "Payload lifecycle, access control and initialization",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-06",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:276",
+      "title": "Next.js rendering, caching and request lifecycle",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-07",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:291",
+      "title": "JavaScript bundles and lazy loading",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-08",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:305",
+      "title": "React rendering and responsiveness",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-09",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:320",
+      "title": "Unified UI, CSS and design-system refinement",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-10",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:335",
+      "title": "Media processing and creator tools",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-11",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:350",
+      "title": "Durable jobs, real-time systems and integrations",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-12",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:365",
+      "title": "Memory, CPU and low-resource deployment",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-13",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:380",
+      "title": "Build, Docker, installation and developer efficiency",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-14",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:395",
+      "title": "Load testing and permanent regression infrastructure",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    },
+    {
+      "id": "PERF-15",
+      "source": "V1-PERFORMANCE-MASTER-PLAN:411",
+      "title": "Independent release acceptance audit",
+      "state": "NOT RUN (inherited producer; no exact-candidate acceptance receipt cited here)",
+      "owner": "Muse"
+    }
+  ],
+  "inventory": [
+    {
+      "id": "INV-01",
+      "title": "Integration API content-by-ID",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:67",
+      "priority": "P1",
+      "primary": "V1-04",
+      "shared_with": [],
+      "acceptance_via": "V1-04",
+      "status": "PASS (focused, local)"
+    },
+    {
+      "id": "INV-02",
+      "title": "Event RSVP and waitlist",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:78",
+      "priority": "P1",
+      "primary": "V1-16",
+      "shared_with": [],
+      "acceptance_via": "V1-16",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-03",
+      "title": "Inbound SMS compliance",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:89",
+      "priority": "P1",
+      "primary": "V1-35",
+      "shared_with": [],
+      "acceptance_via": "V1-35",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-04",
+      "title": "Audience frequency caps",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:100",
+      "priority": "P1",
+      "primary": "V1-35",
+      "shared_with": ["V1-21", "HARD-03"],
+      "acceptance_via": "V1-35",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-05",
+      "title": "Audience automation triggers",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:111",
+      "priority": "P1",
+      "primary": "V1-23",
+      "shared_with": [],
+      "acceptance_via": "V1-23",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-06",
+      "title": "Legacy campaigns collection",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:122",
+      "priority": "P2",
+      "primary": "V1-25",
+      "shared_with": [],
+      "acceptance_via": "V1-25",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-07",
+      "title": "Schedule Health Center",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:133",
+      "priority": "P2",
+      "primary": "V1-33",
+      "shared_with": [],
+      "acceptance_via": "V1-33",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-08",
+      "title": "Affiliate Referral Dashboard",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:144",
+      "priority": "P2",
+      "primary": "V1-28",
+      "shared_with": [],
+      "acceptance_via": "V1-28",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-09",
+      "title": "POD Mapping Center",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:155",
+      "priority": "P2",
+      "primary": "V1-28",
+      "shared_with": [],
+      "acceptance_via": "V1-28",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-10",
+      "title": "Creator catalog import/export",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:166",
+      "priority": "P2",
+      "primary": "V1-16",
+      "shared_with": [],
+      "acceptance_via": "V1-16",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-11",
+      "title": "Interview capture/approval/export",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:177",
+      "priority": "P2",
+      "primary": "V1-17",
+      "shared_with": [],
+      "acceptance_via": "V1-17",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-12",
+      "title": "Editorial repurposing handler",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:188",
+      "priority": "P2",
+      "primary": "V1-25",
+      "shared_with": [],
+      "acceptance_via": "V1-25",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-13",
+      "title": "Segment personalization",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:199",
+      "priority": "P2",
+      "primary": "V1-26",
+      "shared_with": [],
+      "acceptance_via": "V1-26",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-14",
+      "title": "Social automation readiness",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:210",
+      "priority": "P2",
+      "primary": "V1-25",
+      "shared_with": [],
+      "acceptance_via": "V1-25",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-15",
+      "title": "Hosted translation and AI",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:221",
+      "priority": "P2",
+      "primary": "V1-26",
+      "shared_with": [],
+      "acceptance_via": "V1-26",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-16",
+      "title": "Queued article rescheduling and source routing",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:232",
+      "priority": "P3",
+      "primary": "V1-06",
+      "shared_with": [],
+      "acceptance_via": "V1-06",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-17",
+      "title": "Recent fixes absent from a consolidated operator map",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:243",
+      "priority": "P3",
+      "primary": "V1-10",
+      "shared_with": [],
+      "acceptance_via": "V1-10",
+      "status": "NOT RUN (routed; not reopened)"
+    },
+    {
+      "id": "INV-18",
+      "title": "Browser-only podcast helpers",
+      "source": "RENEGADE-CMS-INVENTORY-AND-BUG-AUDIT:254",
+      "priority": "P3",
+      "primary": "V1-18",
+      "shared_with": [],
+      "acceptance_via": "V1-18",
+      "status": "NOT RUN (routed; not reopened)"
+    }
+  ],
+  "inherited_id_ranges": [
+    ["CE-", 0, 13, "RENEGADE_RC3_CREATOR_EARNINGS_FULL_PASS"],
+    ["CE-T", 1, 32, "RENEGADE_RC3_CREATOR_EARNINGS_FULL_PASS"],
+    ["ADMIN-", 0, 7, "Renegade-Admin-Panel-Execution-Pass"],
+    ["HOST-", 0, 10, "RENEGADE-V1-DUAL-TRACK-WORK-PLAN-V2"],
+    ["TPL-", 0, 6, "RENEGADE-V1-DUAL-TRACK-WORK-PLAN-V2"]
+  ],
+  "supplemental_crosswalk": [
+    {
+      "id": "CE-00",
+      "owner": "V1-00",
+      "priority": "Required inherited baseline",
+      "acceptance": "Match canonical ownership, routes and provider blockers; preserve CE-T01–32 without running all rails.",
+      "source": "RENEGADE_RC3_CREATOR_EARNINGS_FULL_PASS.md §2.1, §6, §8",
+      "dependencies": []
+    },
+    {
+      "id": "ADMIN-00",
+      "owner": "V1-00",
+      "priority": "Required inherited baseline",
+      "acceptance": "Verify current operator route registrations, profile entry and receipt status; do not overwrite historical audit.",
+      "source": "Renegade-Admin-Panel-Execution-Pass.md §ADMIN-00",
+      "dependencies": []
+    },
+    {
+      "id": "V1-BUG-01",
+      "owner": "V1-00",
+      "priority": "Unconfirmed separate artifact",
+      "acceptance": "Recover original and reconcile uncovered requirements only; all 18 recovered INV IDs retained separately.",
+      "source": "V1-CORE-01 §1 and §V1-00",
+      "dependencies": []
+    },
+    {
+      "id": "EXT-REPLAY",
+      "owner": "V1-04",
+      "priority": "Blocking V1-04 acceptance gap",
+      "acceptance": "Interrupted upgrade and restart retain data without repeating a completed durable effect.",
+      "source": "V1-CORE-01 §V1-04",
+      "dependencies": ["V1-00", "V1-01"]
+    },
+    {
+      "id": "GRAPH-POLICY",
+      "owner": "V1-04",
+      "priority": "Owner decision",
+      "acceptance": "PostgreSQL-only install and all required flows remain functional; no default graph requirement.",
+      "source": "V1-CORE-01 §V1-04; docs/rc4/PASS-PLAN.md",
+      "dependencies": ["V1-00", "V1-01"]
+    },
+    {
+      "id": "APP-00A–E",
+      "owner": "V1-39",
+      "priority": "Non-gating research",
+      "acceptance": "No APP runtime requirement or claim is added to 1.0 from this pass.",
+      "source": "V1-CORE-01 §1; V1 dual-track work plan §8",
+      "dependencies": ["V1-37", "V1-38", "V1-03", "V1-30", "V1-35"]
+    }
+  ],
+  "dependency_order": [
+    "V1-00",
+    "V1-01",
+    "V1-02",
+    "V1-03",
+    "V1-05",
+    "V1-31",
+    "V1-04",
+    "V1-34",
+    "V1-06",
+    "V1-07",
+    "V1-21",
+    "V1-27",
+    "V1-32",
+    "V1-08",
+    "V1-09",
+    "V1-11",
+    "V1-20",
+    "V1-22",
+    "V1-28",
+    "V1-29",
+    "V1-30",
+    "V1-33",
+    "V1-10",
+    "V1-12",
+    "V1-13",
+    "V1-16",
+    "V1-23",
+    "V1-26",
+    "V1-35",
+    "V1-36",
+    "V1-14",
+    "V1-17",
+    "V1-18",
+    "V1-24",
+    "V1-15",
+    "V1-19",
+    "V1-25",
+    "V1-37",
+    "V1-38",
+    "V1-39"
+  ],
+  "dependency_scope_note": "Edges are explicit V1 hard prerequisites. Evidence aliases point to V1-00 for state-of-record bookkeeping only; producer prerequisites are preserved as named gate labels, not recast as extra implementations.",
+  "source_notes": {
+    "plan_hashes": "SHA-256 of UTF-8 LF-normalized rendered text, not original attachment bytes.",
+    "archive_reconciliation": "Original bug inventory, CE and admin recovered; standalone V1-BUG-01 not found. Child IDs retained, without silently adopting archived pricing or overriding the consolidated pass.",
+    "legacy_ids": "Ranges identify original owners and receipts, not new builds; read original source for criteria."
+  },
+  "app_research": {
+    "ids": ["APP-00A", "APP-00B", "APP-00C", "APP-00D", "APP-00E"],
+    "evidence_only": true
+  }
+}
