@@ -42,7 +42,12 @@ export const twilioProviderCapabilities: TelecomProviderCapabilities = {
     messagesPerSecond: 10,
     maxBurst: 50,
   },
-  supportsInboundKeywords: false,
+  // HARD-03: the provider webhook route now exists
+  // (api/telecom/webhook/twilio, X-Twilio-Signature authenticated) and
+  // feeds processInboundTelecomMessage, so inbound keywords do reach
+  // the processor. Live carrier proof remains owner-side (their
+  // Twilio account/console webhook configuration).
+  supportsInboundKeywords: true,
   supportsDeliveryReceipts: false,
   supportsReconciliation: false,
 }
