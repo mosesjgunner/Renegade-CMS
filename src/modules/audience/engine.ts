@@ -195,3 +195,21 @@ export function deliverySafety(input: {
   if (!input.providerSupports) return 'provider-capability'
   return null
 }
+
+/**
+ * HARD-03 / RC4-07 req 8: the frequency window and per-subscriber cap
+ * the delivery task enforces through deliverySafety(). Until HARD-03,
+ * deliverySafety() had no production caller, so the frequency verdict
+ * existed only as a unit-tested pure function. The window is a rolling
+ * 24 hours; the cap counts accepted/sent/delivered marketing deliveries
+ * to one subscriber on one site. The default is a lane-declared core
+ * bound (managed tiers may set their own policy through the env
+ * override); it is a ceiling on machinery behavior, not a sending
+ * target.
+ */
+export const MARKETING_SEND_WINDOW_HOURS = 24
+
+export function marketingSubscriberDailyCap(env: NodeJS.ProcessEnv = process.env): number {
+  const parsed = Number.parseInt(env.AUDIENCE_MARKETING_SUBSCRIBER_DAILY_CAP ?? '', 10)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 4
+}

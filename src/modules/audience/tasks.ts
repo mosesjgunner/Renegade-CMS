@@ -12,6 +12,7 @@ import { withExecutionLock } from '../operations/execution-lock'
 import { isDeliveryTerminal, isMarketingMessage, type EmailBlock } from './contracts'
 import { audienceTransportKey, reviewAudienceTransport } from './campaign-review'
 import { renderEmailDesign } from './email-composer'
+import { deliverySafety, marketingSubscriberDailyCap, MARKETING_SEND_WINDOW_HOURS } from './engine'
 import {
   canDeliverToSubscriber,
   issueAudienceAccessToken,
@@ -192,6 +193,159 @@ export const emailDeliveryTask = {
                     pauseScope: String(pause?.scope),
                   }),
             },
+          },
+          overrideAccess: true,
+        })
+        return { output: {} }
+      }
+      // HARD-03 / RC4-07 req 8: deliverySafety() is now consulted on
+      // the send path with real inputs. Until this lane it was a
+      // unit-tested pure function with no production caller, so its
+      // frequency-cap and address-health verdicts were never enforced.
+      // Consent/suppression for marketing were already proven by the
+      // eligibility gate above (a fresh suppression read here also
+      // closes the race between that gate and dispatch); suppression
+      // remains a marketing-scope control, so transactional traffic
+      // passes suppressed=false by design, while address health — a
+      // deliverability fact, not a preference — applies to both.
+      const safetySubscriber = delivery.subscriber as Doc | undefined
+      const safetySuppression =
+        safetySubscriber?.emailHash && delivery.subscriber
+          ? await subscriberSuppressionReason(
+              req.payload,
+              siteId,
+              String(safetySubscriber.emailHash),
+            )
+          : null
+      const addressHealthy = !(
+        safetySuppression &&
+        (safetySuppression.reason === 'bounce' || safetySuppression.reason === 'invalid')
+      )
+      const windowStart = new Date(
+        Date.now() - MARKETING_SEND_WINDOW_HOURS * 3_600_000,
+      ).toISOString()
+      const cap = marketingSubscriberDailyCap()
+      let sentInWindow = 0
+      let oldestInWindow: string | undefined
+      if (category === 'marketing') {
+        const subscriberId = delivery.subscriber
+          ? String((delivery.subscriber as Doc).id ?? delivery.subscriber)
+          : undefined
+        // email-deliveries carries no site field; the count is scoped
+        // by the subscriber (a site-bound record by construction) or,
+        // for subscriber-less deliveries, by this site's message ids
+        // plus the recipient address.
+        let identityFilter: Doc
+        if (subscriberId) {
+          identityFilter = { subscriber: { equals: subscriberId } }
+        } else {
+          const siteMessages = await req.payload.find({
+            collection: 'email-messages',
+            where: { site: { equals: siteId } },
+            limit: 500,
+            depth: 0,
+            overrideAccess: true,
+          })
+          identityFilter = {
+            and: [
+              { recipientEmail: { equals: delivery.recipientEmail } },
+              {
+                message: {
+                  in: siteMessages.docs.map((doc: Doc) => String(doc.id)),
+                },
+              },
+            ],
+          }
+        }
+        const recent = await req.payload.find({
+          collection: 'email-deliveries',
+          where: {
+            ...identityFilter,
+            status: { in: ['accepted', 'sent', 'delivered'] },
+            acceptedAt: { greater_than: windowStart },
+          },
+          sort: 'acceptedAt',
+          limit: 1,
+          depth: 0,
+          overrideAccess: true,
+        })
+        sentInWindow = recent.totalDocs
+        oldestInWindow = recent.docs[0]?.acceptedAt ? String(recent.docs[0].acceptedAt) : undefined
+      }
+      const safetyVerdict = deliverySafety({
+        consent: category === 'marketing' ? eligible : true,
+        suppressed: category === 'marketing' ? safetySuppression != null : false,
+        addressHealthy,
+        sentInWindow,
+        cap: category === 'marketing' ? cap : Number.POSITIVE_INFINITY,
+        providerSupports: adapter.capabilities.includes(category),
+      })
+      if (safetyVerdict === 'consent-withdrawn' || safetyVerdict === 'suppressed') {
+        await req.payload.update({
+          collection: 'email-deliveries',
+          id: delivery.id,
+          data: {
+            status: 'cancelled',
+            outcome: {
+              code: 'suppressed-before-send',
+              governingSuppression: safetySuppression ?? {
+                reason: safetyVerdict,
+                source: 'delivery-safety',
+              },
+            },
+          },
+          overrideAccess: true,
+        })
+        return { output: {} }
+      }
+      if (safetyVerdict === 'address-unhealthy') {
+        await req.payload.update({
+          collection: 'email-deliveries',
+          id: delivery.id,
+          data: {
+            status: 'cancelled',
+            outcome: {
+              code: 'address-unhealthy',
+              governingSuppression: safetySuppression,
+            },
+          },
+          overrideAccess: true,
+        })
+        return { output: {} }
+      }
+      if (safetyVerdict === 'frequency-capped') {
+        const retryAt = oldestInWindow
+          ? new Date(
+              Date.parse(oldestInWindow) + MARKETING_SEND_WINDOW_HOURS * 3_600_000,
+            ).toISOString()
+          : new Date(Date.now() + 3_600_000).toISOString()
+        await req.payload.update({
+          collection: 'email-deliveries',
+          id: delivery.id,
+          data: {
+            status: 'queued',
+            leaseUntil: null,
+            nextAttemptAt: retryAt,
+            outcome: {
+              ...(delivery.outcome ?? {}),
+              code: 'frequency-capped',
+              sentInWindow,
+              cap,
+              windowHours: MARKETING_SEND_WINDOW_HOURS,
+            },
+          },
+          overrideAccess: true,
+        })
+        return { output: {} }
+      }
+      if (safetyVerdict === 'provider-capability') {
+        await req.payload.update({
+          collection: 'email-deliveries',
+          id: delivery.id,
+          data: {
+            status: 'failed',
+            leaseUntil: null,
+            outcome: { code: 'email_capability_disabled', category },
           },
           overrideAccess: true,
         })

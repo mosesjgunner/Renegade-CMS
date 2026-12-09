@@ -64,12 +64,13 @@ export const httpsmsProviderCapabilities: TelecomProviderCapabilities = {
     messagesPerSecond: 1,
   },
   // httpSMS itself forwards received messages via webhooks
-  // (message.phone.received), and processInboundTelecomMessage is
-  // ready to handle STOP/START/HELP — but Renegade has no telecom
-  // webhook route yet, so through this adapter today inbound keywords
-  // do NOT reach the processor. Declared false, like Twilio, until
-  // that route exists; claiming true would overstate the system.
-  supportsInboundKeywords: false,
+  // (message.phone.received), and processInboundTelecomMessage handles
+  // STOP/START/HELP. HARD-03 built the missing route
+  // (api/telecom/webhook/httpsms, authenticated by the account API key
+  // in the x-api-key header), so inbound keywords now reach the
+  // processor. Live carrier proof remains owner-side (their httpSMS
+  // account and webhook configuration).
+  supportsInboundKeywords: true,
   // The message entity carries sent/delivered/failed/expired states
   // and httpSMS emits matching webhook events.
   supportsDeliveryReceipts: true,

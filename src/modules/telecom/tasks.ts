@@ -10,11 +10,66 @@ import { disabledTelecomAdapter, type MessagingProviderAdapter } from './deliver
 import { createTwilioTelecomAdapter } from './real-provider'
 import { createHttpsmsTelecomAdapter } from './httpsms-provider'
 import { messagingHalted } from '../core/messaging-halt'
+import { consumeRateLimit, FixedWindowRateLimiter } from '../ai/rate-limit'
+import { decryptSecret } from '../social/security'
 import { withExecutionLock } from '../operations/execution-lock'
 import { eventNotificationEnabled } from '../community/event-notification-preferences'
 
 type DeliveryInput = { deliveryId: string }
 type Doc = Record<string, any>
+
+/**
+ * HARD-03 / RC4-07 req 1: a provider secret may be supplied encrypted as
+ * `<NAME>_ENC` holding `'enc:' + encryptSecret(secret)` (AES-256-GCM
+ * envelope from ../social/security). The _ENC form takes precedence over
+ * the plaintext var, and any decryption error fails closed: the secret
+ * resolves to undefined so the caller falls back to the disabled adapter
+ * — never to the plaintext var, which may be stale or attacker-planted
+ * alongside a tampered envelope.
+ */
+function resolveTelecomSecret(
+  env: Record<string, string | undefined>,
+  encName: string,
+  plainName: string,
+): string | undefined {
+  const encrypted = env[encName]
+  if (encrypted) {
+    try {
+      return decryptSecret(encrypted.startsWith('enc:') ? encrypted.slice(4) : encrypted)
+    } catch {
+      return undefined
+    }
+  }
+  return env[plainName]
+}
+
+/** HARD-03: per-recipient daily cap for marketing telecom sends. */
+export function telecomMarketingRecipientDailyCap(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const parsed = Number.parseInt(env.TELECOM_MARKETING_RECIPIENT_DAILY_CAP ?? '', 10)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 6
+}
+
+/**
+ * The provider rate limit is enforced through the atomic DB limiter
+ * (consumeRateLimit). Non-database Payload doubles (contract tests, the
+ * same convention as withExecutionLock) have no pool and no cross-process
+ * window to share, so they fall back to the in-memory limiter exported
+ * from the same module; production payloads always carry a pool.
+ */
+const telecomFallbackRateLimiter = new FixedWindowRateLimiter()
+
+async function consumeTelecomRateLimit(
+  payload: any,
+  scopeKey: string,
+  limitPerMinute: number,
+): Promise<boolean> {
+  if ((payload?.db as { pool?: unknown } | undefined)?.pool) {
+    return consumeRateLimit(payload, scopeKey, limitPerMinute)
+  }
+  return telecomFallbackRateLimiter.consume(scopeKey, limitPerMinute)
+}
 
 export function selectTelecomAdapter(): MessagingProviderAdapter {
   const env = process.env
@@ -27,10 +82,11 @@ export function selectTelecomAdapter(): MessagingProviderAdapter {
   }
 
   if (mode === 'real' || mode === 'twilio') {
-    if (env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN) {
+    const authToken = resolveTelecomSecret(env, 'TWILIO_AUTH_TOKEN_ENC', 'TWILIO_AUTH_TOKEN')
+    if (env.TWILIO_ACCOUNT_SID && authToken) {
       return createTwilioTelecomAdapter({
         accountSid: env.TWILIO_ACCOUNT_SID,
-        authToken: env.TWILIO_AUTH_TOKEN,
+        authToken,
         fromNumber: env.TWILIO_FROM_NUMBER,
         messagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID,
         allowOutboundLiveSend: env.TELECOM_ALLOW_OUTBOUND === 'true',
@@ -39,9 +95,10 @@ export function selectTelecomAdapter(): MessagingProviderAdapter {
   }
 
   if (mode === 'httpsms') {
-    if (env.HTTPSMS_API_KEY) {
+    const apiKey = resolveTelecomSecret(env, 'HTTPSMS_API_KEY_ENC', 'HTTPSMS_API_KEY')
+    if (apiKey) {
       return createHttpsmsTelecomAdapter({
-        apiKey: env.HTTPSMS_API_KEY,
+        apiKey,
         fromNumber: env.HTTPSMS_FROM_NUMBER,
         apiBaseUrl: env.HTTPSMS_API_BASE_URL,
         allowOutboundLiveSend: env.TELECOM_ALLOW_OUTBOUND === 'true',
@@ -339,6 +396,119 @@ export const telecomDeliveryTask = {
         return { output: {} }
       }
 
+      // 5b. HARD-03 REQ-2: sender readiness gate. Every adapter declares
+      // senderReadiness but nothing consulted it, so a delivery could be
+      // dispatched from an unconfigured or carrier-blocked sender and
+      // fail opaquely at the provider. 'unconfigured' and
+      // 'carrier-blocked' are terminal: persist 'failed' and return
+      // without sending or throwing (no job retry can fix them).
+      // 'ready' and 'degraded' proceed — the live adapters honestly
+      // report 'degraded' (registration pending) once configured, so
+      // gating on 'ready' alone would block every real send.
+      const sender = { from: String(snapshot.from || 'Renegade'), type: 'longcode' as const }
+      const readiness = await adapter.senderReadiness(sender)
+      if (readiness.status === 'unconfigured' || readiness.status === 'carrier-blocked') {
+        await req.payload.update({
+          collection: 'telecom-deliveries',
+          id: delivery.id,
+          data: {
+            status: 'failed',
+            outcome: {
+              code: 'sender_not_ready',
+              readinessStatus: readiness.status,
+              reason: readiness.reason ?? null,
+            },
+          },
+          overrideAccess: true,
+        })
+        return { output: {} }
+      }
+
+      // 5c. HARD-03 REQ-8: per-recipient frequency cap for marketing
+      // sends — at most `cap` accepted/sent/delivered messages to the
+      // same phone hash on this site in a rolling 24h window.
+      // Transactional and alerts purposes are exempt: they are
+      // user-initiated or expected traffic (codes, receipts, alarms),
+      // not campaign volume a recipient never asked to throttle.
+      if (purpose === 'marketing') {
+        const cap = telecomMarketingRecipientDailyCap()
+        const windowStart = new Date(Date.now() - 24 * 3_600_000).toISOString()
+        const recent = await req.payload.find({
+          collection: 'telecom-deliveries',
+          where: {
+            site: { equals: siteId },
+            recipientPhoneHash: { equals: phoneHash },
+            status: { in: ['accepted', 'sent', 'delivered'] },
+            acceptedAt: { greater_than: windowStart },
+          },
+          limit: 1,
+          depth: 0,
+          overrideAccess: true,
+        })
+        const sentInWindow = Number(recent.totalDocs ?? recent.docs?.length ?? 0)
+        if (sentInWindow >= cap) {
+          await req.payload.update({
+            collection: 'telecom-deliveries',
+            id: delivery.id,
+            data: {
+              status: 'failed',
+              outcome: {
+                code: 'frequency_cap_exceeded',
+                sentInWindow,
+                cap,
+                windowHours: 24,
+              },
+            },
+            overrideAccess: true,
+          })
+          return { output: {} }
+        }
+      }
+
+      // 5d. HARD-03 REQ-3: enforce the adapter's declared provider rate
+      // limit (contracts rateLimits.messagesPerSecond) through the
+      // atomic DB limiter, scoped per provider + site. The limiter's
+      // fixed one-minute windows make maxBurst advisory only: a window
+      // may burst up to the per-minute cap, which is exactly the
+      // declared messagesPerSecond budget enforced atomically across
+      // processes. On refusal, mirror the quiet-hours deferral: stay
+      // 'queued', reschedule to the start of the next minute + 2s, and
+      // re-queue the job instead of dropping or failing the delivery.
+      const messagesPerSecond = adapter.contract.rateLimits.messagesPerSecond
+      if (messagesPerSecond > 0) {
+        const limitPerMinute = messagesPerSecond * 60
+        const allowed = await consumeTelecomRateLimit(
+          req.payload,
+          `telecom:${adapter.id}:${siteId}`,
+          limitPerMinute,
+        )
+        if (!allowed) {
+          const nowMs = Date.now()
+          const scheduledFor = new Date(Math.floor(nowMs / 60_000) * 60_000 + 60_000 + 2_000)
+          await req.payload.update({
+            collection: 'telecom-deliveries',
+            id: delivery.id,
+            data: {
+              status: 'queued',
+              scheduledFor: scheduledFor.toISOString(),
+              outcome: {
+                code: 'provider_rate_limited',
+                provider: adapter.id,
+                limitPerMinute,
+              },
+            },
+            overrideAccess: true,
+          })
+          await req.payload.jobs.queue({
+            task: 'audience-telecom-delivery',
+            input: { deliveryId: String(delivery.id) },
+            queue: 'operations',
+            waitUntil: scheduledFor,
+          })
+          return { output: {} }
+        }
+      }
+
       // 6. Transition to sending
       await req.payload.update({
         collection: 'telecom-deliveries',
@@ -377,7 +547,14 @@ export const telecomDeliveryTask = {
             segments: result.segments,
             acceptedAt: new Date().toISOString(),
             actualCost: result.estimatedCost,
-            outcome: { acceptedAt: new Date().toISOString(), delivery: 'not-observed' },
+            outcome: {
+              acceptedAt: new Date().toISOString(),
+              delivery: 'not-observed',
+              senderReadiness: readiness.status,
+              ...(readiness.registrationStatus
+                ? { registrationStatus: readiness.registrationStatus }
+                : {}),
+            },
           },
           overrideAccess: true,
         })
