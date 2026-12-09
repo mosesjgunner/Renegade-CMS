@@ -1,0 +1,113 @@
+{
+  "base_sha": "da7bb8a11b372086b0deb1965f08801db7176213",
+  "perf00_merge_sha": "1457c8578a698821d9e050a4d5944f8766dba398",
+  "tools": {
+    "node": "24.22.3",
+    "npm": "11.21.3",
+    "knip": "6.54.0"
+  },
+  "scans": {
+    "default": {
+      "exit": 2,
+      "receipt_hash": "49228019db7442cb327b8b737dab35b78927fcd10d55f1e791da1e3e9f1e425d",
+      "findings": {
+        "binaries": 3,
+        "catalog": 0,
+        "catalogReferences": 0,
+        "dependencies": 3,
+        "devDependencies": 1,
+        "duplicates": 3,
+        "enumMembers": 0,
+        "exports": 578,
+        "files": 408,
+        "namespaceMembers": 0,
+        "optionalPeerDependencies": 0,
+        "subpaths": 0,
+        "types": 519,
+        "unlisted": 20,
+        "unresolved": 0
+      }
+    },
+    "configured": {
+      "exit": 1,
+      "receipt_hash": "0e0a66407fad95e62562df4667ff367c840a493a3dae52f6e2d51f22e625b179",
+      "findings": {
+        "binaries": 23,
+        "catalog": 0,
+        "catalogReferences": 0,
+        "dependencies": 3,
+        "devDependencies": 1,
+        "duplicates": 6,
+        "enumMembers": 0,
+        "exports": 561,
+        "files": 55,
+        "namespaceMembers": 0,
+        "optionalPeerDependencies": 0,
+        "subpaths": 0,
+        "types": 508,
+        "unlisted": 86,
+        "unresolved": 3
+      }
+    },
+    "configured_production": {
+      "exit": 1,
+      "receipt_hash": "0bc9b52f0ec0c4cbb685eac3a6f909d427ea567f1cc646a7f8e59f5fe0918bce",
+      "findings": {
+        "binaries": 4,
+        "dependencies": 19,
+        "duplicates": 3,
+        "enumMembers": 0,
+        "exports": 0,
+        "files": 0,
+        "namespaceMembers": 0,
+        "optionalPeerDependencies": 0,
+        "types": 0,
+        "unlisted": 13,
+        "unresolved": 0
+      }
+    }
+  },
+  "default_limit": "Payload configuration not loaded; unconfigured run is only an orientation comparator.",
+  "package_tree": {
+    "exit": 0,
+    "sha256": "c41ad0fef5cbcb2f4539027de06dd0c1ffea944bd59284b48c6ce499112a1fc6"
+  },
+  "packages": {
+    "runtime": 30,
+    "development": 16,
+    "non_root_lock_entries": 1015,
+    "names_with_multiple_versions": 40,
+    "lock_unchanged": true,
+    "lock_sha256": "f205bed852f3cef7d57b91ed92add015340c0fe7db51cc5ac6a70fee6540d059"
+  },
+  "before_after_generation": {
+    "result": "byte-identical tool outputs; pre-existing tracked drift left untouched",
+    "types_sha256": "d0d740b21aeb30ade260659b55d7191e9516afe0816d16a1f901af2832b6a5f2",
+    "importmap_sha256": "0a4a4155e353f2cdaff5d167b7121f1791090d8d090f60844c50846e6a2eeee2"
+  },
+  "deletion": {
+    "files": 2,
+    "lines": 33,
+    "source_bytes": 1037,
+    "client_bundle_savings": "NOT MEASURED",
+    "production_artifact_savings": "NOT MEASURED",
+    "latency_gain": "NOT CLAIMED"
+  },
+  "proof": {
+    "clean_npm_ci": {
+      "exit": 0,
+      "log_sha256": "48e7ca2247f894532e802e67a8c66decb4b99f5e656829a13e276c535837c483"
+    },
+    "typecheck": {
+      "exit": 0,
+      "log_sha256": "c794a262edad16ecfe04ce4851165b8c3dd59c278e6d603c0b499385d03d0f88"
+    },
+    "focused": {
+      "exit": 0,
+      "test_files": 7,
+      "tests": 79,
+      "log_sha256": "1d1548733830b55599eae31352ff8c02548eaf6984783b75ca5e34784cdca8bd"
+    },
+    "full_release_ci": "pending at branch preparation; verify exact head before merge"
+  }
+}

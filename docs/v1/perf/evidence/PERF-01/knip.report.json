@@ -1,0 +1,30 @@
+{
+  "entry": [
+    "src/app/**/{page,route,layout,template,loading,error,global-error,not-found,default,robots,sitemap,manifest,icon,apple-icon,opengraph-image,twitter-image}.{ts,tsx,js,jsx}!",
+    "src/{proxy,middleware,instrumentation,instrumentation-client,payload.config}.{ts,tsx,js}!",
+    "src/app/**/importMap.{ts,js}!",
+    "src/migrations/index.ts!",
+    "src/scripts/**/*.{ts,mjs,js}!",
+    "scripts/**/*.{ts,mjs,js,cjs}!",
+    "docker/**/*.{ts,mjs,js,cjs}!",
+    "packages/*/src/{index,cli}.{ts,mts,js,mjs}!",
+    "theme-packages/**/*.{tsx,ts,mjs,js}!",
+    "public/**/*.{mjs,js}!",
+    "tests/**/*.{spec,test,integration.test}.{ts,tsx,js,mjs}",
+    "tests/{smoke,rc1-*,perf-*,rc4-*}/**/*.{ts,tsx,js,mjs}",
+    "tests/browser/global-setup.ts",
+    "postcss.config.mjs!",
+    "packages/*/scripts/**/*.{ts,mjs,js,cjs}!",
+    "tests/**/*.{mjs,cjs}"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx,js,mjs}",
+    "tests/**/*.{ts,tsx,js,mjs}",
+    "scripts/**/*.{ts,js,mjs,cjs}",
+    "packages/*/src/**/*.{ts,mts,js,mjs}",
+    "theme-packages/**/*.{tsx,ts,mjs,js}",
+    "docker/**/*.{ts,mjs,js,cjs}",
+    "public/**/*.{mjs,js}"
+  ],
+  "ignore": ["src/payload-types.ts", "packages/*/dist/**", ".next*/**", "scratch/**"]
+}
