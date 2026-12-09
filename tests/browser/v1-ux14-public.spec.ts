@@ -34,17 +34,24 @@ async function createPublicFixture(
     data: { slug, name, lifecycle: 'active', visibility: 'public' },
     overrideAccess: true,
   } as never)
-  const publication = await payload.create({
+  // The site creation hook already provisions the site's first publication.
+  const publication = (
+    await payload.find({
+      collection: 'publications',
+      where: { and: [{ site: { equals: site.id } }, { slug: { equals: slug } }] },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    })
+  ).docs[0]
+  expect(publication, 'the new site must have a public publication').toMatchObject({
+    status: 'active',
+    visibility: 'public',
+  })
+  await payload.update({
     collection: 'publications',
-    data: {
-      site: site.id,
-      slug,
-      name,
-      canonicalBasePath: '/',
-      status: 'active',
-      visibility: 'public',
-      navigation,
-    },
+    id: publication.id,
+    data: { canonicalBasePath: '/', ...(navigation === undefined ? {} : { navigation }) },
     overrideAccess: true,
   } as never)
   const restoreOrigin = await bindPresentationSite(payload, site.id, baseURL)
