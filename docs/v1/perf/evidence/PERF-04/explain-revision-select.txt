@@ -1,0 +1,206 @@
+=== SEED WORLD (1 revision row) ===
+                  id                  |              article_id              | sequence | doc_bytes 
+--------------------------------------+--------------------------------------+----------+-----------
+ 7cd154e9-3670-4ceb-9614-6e633062f156 | 07b4eb6b-4c27-47b7-bb5e-746cc05dd58a |        1 |       591
+(1 row)
+
+--- Shape A: by-id IN, order by created_at desc (44 calls in window) ---
+                                                                    QUERY PLAN                                                                     
+---------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=43.73..44.50 rows=310 width=229) (actual time=0.120..0.122 rows=1 loops=1)
+   Sort Key: revision_records.created_at DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=5
+   ->  Hash Join  (cost=16.98..30.90 rows=310 width=229) (actual time=0.077..0.079 rows=1 loops=1)
+         Hash Cond: (revision_records.id = revision_records_1.id)
+         Buffers: shared hit=2
+         ->  Seq Scan on revision_records  (cost=0.00..13.10 rows=310 width=229) (actual time=0.028..0.029 rows=1 loops=1)
+               Buffers: shared hit=1
+         ->  Hash  (cost=13.10..13.10 rows=310 width=16) (actual time=0.016..0.016 rows=1 loops=1)
+               Buckets: 1024  Batches: 1  Memory Usage: 9kB
+               Buffers: shared hit=1
+               ->  Seq Scan on revision_records revision_records_1  (cost=0.00..13.10 rows=310 width=16) (actual time=0.003..0.004 rows=1 loops=1)
+                     Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=134
+ Planning Time: 0.764 ms
+ Execution Time: 0.212 ms
+(18 rows)
+
+--- Shape B: by-id =, order by created_at desc, limit (33 calls in window) ---
+                                                                      QUERY PLAN                                                                      
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=8.22..8.22 rows=1 width=229) (actual time=0.022..0.023 rows=1 loops=1)
+   Buffers: shared hit=3
+   InitPlan 1 (returns $0)
+     ->  Limit  (cost=0.00..0.04 rows=1 width=16) (actual time=0.007..0.007 rows=1 loops=1)
+           Buffers: shared hit=1
+           ->  Seq Scan on revision_records revision_records_1  (cost=0.00..13.10 rows=310 width=16) (actual time=0.006..0.007 rows=1 loops=1)
+                 Buffers: shared hit=1
+   ->  Sort  (cost=8.18..8.18 rows=1 width=229) (actual time=0.021..0.021 rows=1 loops=1)
+         Sort Key: revision_records.created_at DESC
+         Sort Method: quicksort  Memory: 26kB
+         Buffers: shared hit=3
+         ->  Index Scan using revision_records_pkey on revision_records  (cost=0.15..8.17 rows=1 width=229) (actual time=0.015..0.016 rows=1 loops=1)
+               Index Cond: (id = $0)
+               Buffers: shared hit=3
+ Planning Time: 0.179 ms
+ Execution Time: 0.063 ms
+(16 rows)
+
+--- Shape C: loadBundleByArticleId (persistence.ts:353-363): article_id =, order by sequence, limit 100 ---
+                                                                  QUERY PLAN                                                                   
+-----------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=9.56..9.56 rows=2 width=229) (actual time=0.033..0.035 rows=1 loops=1)
+   Buffers: shared hit=6
+   InitPlan 1 (returns $0)
+     ->  Limit  (cost=0.00..0.04 rows=1 width=16) (actual time=0.003..0.004 rows=1 loops=1)
+           Buffers: shared hit=1
+           ->  Seq Scan on revision_records revision_records_1  (cost=0.00..13.10 rows=310 width=16) (actual time=0.003..0.003 rows=1 loops=1)
+                 Buffers: shared hit=1
+   ->  Sort  (cost=9.51..9.52 rows=2 width=229) (actual time=0.033..0.033 rows=1 loops=1)
+         Sort Key: revision_records.sequence
+         Sort Method: quicksort  Memory: 26kB
+         Buffers: shared hit=6
+         ->  Bitmap Heap Scan on revision_records  (cost=4.16..9.50 rows=2 width=229) (actual time=0.021..0.022 rows=1 loops=1)
+               Recheck Cond: (article_id = $0)
+               Heap Blocks: exact=1
+               Buffers: shared hit=3
+               ->  Bitmap Index Scan on article_sequence_idx  (cost=0.00..4.16 rows=2 width=0) (actual time=0.018..0.018 rows=1 loops=1)
+                     Index Cond: (article_id = $0)
+                     Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=10
+ Planning Time: 0.158 ms
+ Execution Time: 0.060 ms
+(22 rows)
+
+
+=== CONTROLLED VOLUME: +2000 revisions for the seeded article (single transaction, ROLLBACK) ===
+BEGIN
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain.sql:16: ERROR:  column "r.article_id" must appear in the GROUP BY clause or be used in an aggregate function
+LINE 2: SELECT gen_random_uuid(), r.article_id, NULL, NULL, r.sequen...
+                                  ^
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain.sql:17: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain.sql:18: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+--- Shape A at volume (by-id IN over 100 ids) ---
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain.sql:20: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+--- Shape C at volume (article_id =, order by sequence, limit 100) ---
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain.sql:22: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+--- Shape C variant at volume: FULL bundle read (limit 100 covers 100 of 2001 rows; check tail cost with offset 1900) ---
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain.sql:24: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ROLLBACK
+ rows_after_rollback 
+---------------------
+                   1
+(1 row)
+
+
+=== CONTROLLED VOLUME (corrected run): +2000 revisions for the seeded article (single transaction, ROLLBACK) ===
+Note: the first volume attempt (above) failed on a SQL aggregate error in the INSERT and was rolled back; this corrected run replaces it. Seed-world EXPLAINs above are unaffected.
+BEGIN
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain-volume.sql:9: ERROR:  invalid input value for enum enum_revision_records_reason: "perf04-volume-test"
+LINE 4: ...ad.doc, md5(random()::text), md5(random()::text), 'perf04-vo...
+                                                             ^
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain-volume.sql:10: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain-volume.sql:11: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain-volume.sql:12: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+--- Shape A at volume (by-id IN over 100 ids) ---
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain-volume.sql:14: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+--- Shape C at volume (article_id =, order by sequence, limit 100) ---
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain-volume.sql:16: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+--- Shape C tail at volume (offset 1900, limit 100) ---
+psql:/home/hatch/workspace/rc3-wave3-logs/perf04-explain-volume.sql:18: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ROLLBACK
+ rows_after_rollback 
+---------------------
+                   1
+(1 row)
+
+
+=== CONTROLLED VOLUME (corrected run 2): +2000 revisions for the seeded article (single transaction, ROLLBACK) ===
+Note: the first volume attempt (above) failed on a SQL aggregate error in the INSERT and was rolled back; this corrected run replaces it. Seed-world EXPLAINs above are unaffected.
+BEGIN
+INSERT 0 2000
+ rows_in_txn 
+-------------
+        2001
+(1 row)
+
+ sample_doc_bytes 
+------------------
+              509
+(1 row)
+
+ANALYZE
+--- Shape A at volume (by-id IN over 100 ids) ---
+                                                                         QUERY PLAN                                                                          
+-------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=207.29..207.54 rows=100 width=681) (actual time=0.904..0.914 rows=100 loops=1)
+   Sort Key: revision_records.created_at DESC
+   Sort Method: quicksort  Memory: 90kB
+   Buffers: shared hit=176
+   ->  Hash Semi Join  (cost=10.60..203.97 rows=100 width=681) (actual time=0.077..0.847 rows=100 loops=1)
+         Hash Cond: (revision_records.id = revision_records_1.id)
+         Buffers: shared hit=176
+         ->  Seq Scan on revision_records  (cost=0.00..187.01 rows=2001 width=681) (actual time=0.006..0.475 rows=2001 loops=1)
+               Buffers: shared hit=167
+         ->  Hash  (cost=9.35..9.35 rows=100 width=16) (actual time=0.056..0.057 rows=100 loops=1)
+               Buckets: 1024  Batches: 1  Memory Usage: 13kB
+               Buffers: shared hit=9
+               ->  Limit  (cost=0.00..9.35 rows=100 width=16) (actual time=0.004..0.038 rows=100 loops=1)
+                     Buffers: shared hit=9
+                     ->  Seq Scan on revision_records revision_records_1  (cost=0.00..187.01 rows=2001 width=16) (actual time=0.003..0.026 rows=100 loops=1)
+                           Buffers: shared hit=9
+ Planning:
+   Buffers: shared hit=192
+ Planning Time: 0.819 ms
+ Execution Time: 0.950 ms
+(20 rows)
+
+--- Shape C at volume (article_id =, order by sequence, limit 100) ---
+                                                                      QUERY PLAN                                                                      
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.37..23.90 rows=100 width=681) (actual time=0.020..0.052 rows=100 loops=1)
+   Buffers: shared hit=12
+   InitPlan 1 (returns $0)
+     ->  Limit  (cost=0.00..0.09 rows=1 width=16) (actual time=0.005..0.006 rows=1 loops=1)
+           Buffers: shared hit=1
+           ->  Seq Scan on revision_records revision_records_1  (cost=0.00..187.01 rows=2001 width=16) (actual time=0.005..0.005 rows=1 loops=1)
+                 Buffers: shared hit=1
+   ->  Index Scan using article_sequence_idx on revision_records  (cost=0.28..471.17 rows=2001 width=681) (actual time=0.019..0.040 rows=100 loops=1)
+         Index Cond: (article_id = $0)
+         Buffers: shared hit=12
+ Planning:
+   Buffers: shared hit=6
+ Planning Time: 0.143 ms
+ Execution Time: 0.077 ms
+(14 rows)
+
+--- Shape C tail at volume (offset 1900, limit 100) ---
+                                                                   QUERY PLAN                                                                    
+-------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=306.58..306.83 rows=100 width=546) (actual time=4.122..4.141 rows=100 loops=1)
+   Buffers: shared hit=168
+   InitPlan 1 (returns $0)
+     ->  Limit  (cost=0.00..0.09 rows=1 width=16) (actual time=0.003..0.004 rows=1 loops=1)
+           Buffers: shared hit=1
+           ->  Seq Scan on revision_records revision_records_1  (cost=0.00..187.01 rows=2001 width=16) (actual time=0.002..0.003 rows=1 loops=1)
+                 Buffers: shared hit=1
+   ->  Sort  (cost=301.73..306.73 rows=2001 width=546) (actual time=3.902..4.024 rows=2000 loops=1)
+         Sort Key: revision_records.sequence
+         Sort Method: quicksort  Memory: 2065kB
+         Buffers: shared hit=168
+         ->  Seq Scan on revision_records  (cost=0.00..192.01 rows=2001 width=546) (actual time=0.011..0.760 rows=2001 loops=1)
+               Filter: (article_id = $0)
+               Buffers: shared hit=168
+ Planning Time: 0.105 ms
+ Execution Time: 4.164 ms
+(16 rows)
+
+ROLLBACK
+ rows_after_rollback 
+---------------------
+                   1
+(1 row)
+
