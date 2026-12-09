@@ -21,7 +21,27 @@ const mockAi: any[] = []
 const mockAiCredentials: any[] = []
 const mockAuditEvents: any[] = []
 
+// HARD-04: the AI reconcile path consumes a DB-backed rate-limit meter
+// (dbRateLimitConsumer -> consumeDbRateLimit) before it may probe. The real
+// seam upserts into ai_rate_windows, incrementing only while the count is
+// below the limit and returning no row once the window is exhausted. This
+// in-memory pool emulates that exact contract for the mocked payload; a
+// payload without db.pool makes the seam throw, which the route correctly
+// reports as a failed probe.
+const mockRateWindows = new Map<string, number>()
+const mockRateLimitPool = {
+  query: async (_sql: string, values: unknown[]) => {
+    const [scopeKey, windowStart, limit] = values as [string, string, number]
+    const key = `${scopeKey}|${windowStart}`
+    const count = mockRateWindows.get(key) ?? 0
+    if (count >= limit) return { rows: [] as Array<Record<string, unknown>> }
+    mockRateWindows.set(key, count + 1)
+    return { rows: [{ count: count + 1 }] }
+  },
+}
+
 const mockPayload = {
+  db: { pool: mockRateLimitPool },
   auth: vi.fn(),
   find: vi.fn(async (args: any) => {
     switch (args.collection) {
@@ -113,6 +133,7 @@ describe('Operational Admin API (/api/admin/integrations)', () => {
     mockAi.length = 0
     mockAiCredentials.length = 0
     mockAuditEvents.length = 0
+    mockRateWindows.clear()
 
     mockPayload.auth.mockResolvedValue({
       user: { id: 'admin-1', role: 'owner' },
@@ -460,6 +481,12 @@ describe('Operational Admin API (/api/admin/integrations)', () => {
       expect(audit.subject.probePerformed).toBe(true)
       expect(audit.subject.dryRun).toBe(false)
       expect(audit.outcome).toBe('allowed')
+
+      // HARD-04: the probe consumed one unit of its DB-backed meter under
+      // the reconcile scope before any provider egress happened.
+      expect(
+        [...mockRateWindows.keys()].some((key) => key.startsWith('ai-probe:reconcile:ai-1:')),
+      ).toBe(true)
     })
 
     it('records an observed AI probe failure as degraded and never claims success', async () => {
