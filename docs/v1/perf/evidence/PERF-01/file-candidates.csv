@@ -1,0 +1,56 @@
+path,disposition,reason
+src/app/(frontend)/studio/[showId]/LiveIngestPanel.tsx,DEFER,Creator workflow/engines or barrels; trusted dynamic/browser usage or planned mounts need owner verification.
+src/modules/admin/PodMappingCenter.tsx,DEFER,Prior inventory treated as possibly unwired operator functionality; route/feature decision is not dead-code proof.
+src/modules/admin/ScheduleHealthCenter.tsx,DEFER,Prior inventory treated as possibly unwired operator functionality; route/feature decision is not dead-code proof.
+src/modules/admin/UnavailableWorkspace.tsx,REMOVE,No consumers: the historical fulfillment placeholder was superseded by the live FulfillmentCommandCenter.
+src/modules/core/errors.ts,REMOVE,"No import, symbol reference outside the defining file, registry entry or published SDK export."
+src/modules/podcast-studio/capture/journal-opfs.ts,DEFER,Creator workflow/engines or barrels; trusted dynamic/browser usage or planned mounts need owner verification.
+src/modules/podcast-studio/capture/upload-transport.ts,DEFER,Creator workflow/engines or barrels; trusted dynamic/browser usage or planned mounts need owner verification.
+src/modules/podcast-studio/control/index.ts,DEFER,Creator workflow/engines or barrels; trusted dynamic/browser usage or planned mounts need owner verification.
+src/modules/podcast-studio/guests/guest-recording-browser.ts,DEFER,Creator workflow/engines or barrels; trusted dynamic/browser usage or planned mounts need owner verification.
+src/modules/podcast-studio/guests/peer-browser.ts,DEFER,Creator workflow/engines or barrels; trusted dynamic/browser usage or planned mounts need owner verification.
+src/modules/podcast-studio/intelligence/index.ts,DEFER,Creator workflow/engines or barrels; trusted dynamic/browser usage or planned mounts need owner verification.
+src/modules/podcast-studio/recording/camera-browser.ts,DEFER,Creator workflow/engines or barrels; trusted dynamic/browser usage or planned mounts need owner verification.
+src/modules/podcast-studio/recording/recording-browser.ts,DEFER,Creator workflow/engines or barrels; trusted dynamic/browser usage or planned mounts need owner verification.
+src/modules/podcast-studio/render/index.ts,DEFER,Creator workflow/engines or barrels; trusted dynamic/browser usage or planned mounts need owner verification.
+src/modules/public/seo.ts,RETAIN,Documented canonical-discovery compatibility alias.
+src/modules/telecom/index.ts,DEFER,No deletion based on graph output alone; ownership and indirect call paths unresolved.
+tests/beta-gui01b/editor-journey.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/helpers/job-restart-process.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/helpers/rc3-08-restart-probe.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/helpers/rc415-claim-process.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/integration/helpers/ai-restart-reader.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/perf05/stale-claim-acceptance.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/perf05/stale-claim-loop-acceptance.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/perf05/stale-claim-terminal-hold.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/playwright/playwright.01b.config.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/playwright/playwright.01c.config.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/playwright/playwright.disc03.config.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/playwright/playwright.production.config.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/playwright/playwright.r01b.config.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/playwright/playwright.r01b.local.config.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/playwright/playwright.rc01.config.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/playwright/playwright.rc02.config.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/playwright/playwright.rc03.config.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/playwright/playwright.rc04.config.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/playwright/playwright.rc08b.config.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/playwright/playwright.rc1.config.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h05/list-tasks.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h05/read-job.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h05/seed-job.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h06/seed-jobs.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h08/create-target-site.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h08/d01-space-fact-probe.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h08/d01-upload.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h08/i02-delete-hollow.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h08/i02-export.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h08/i02-lean-probe.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h08/i02-target.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h08/make-backup-manifest.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc2-h08/plant-and-export.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc3-05/backup-bundle.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc3-05/capture-manifest.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc3-05/restore-bundle.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc3-05/seed-instance.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc3-23/portability-roundtrip.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
+tests/rc3-23/worker-proof.ts,RETAIN,"Historical evidence, verification or script candidate; no runtime removal decision."
