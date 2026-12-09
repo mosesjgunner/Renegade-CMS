@@ -23,6 +23,7 @@ import {
   rotateAiCredentialEnvelopes,
   testAiProvider,
 } from '@/modules/ai/connections'
+import { AI_PROBE_REQUESTS_PER_MINUTE, dbRateLimitConsumer } from '@/modules/ai/rate-limit'
 import { credentialsForSocialAccount } from '@/modules/social/provider-runtime'
 import { blueskyAdapter } from '@/modules/social/adapters/bluesky'
 import { sanitizeSocialLog } from '@/modules/social/security'
@@ -1057,12 +1058,19 @@ export async function POST(request: Request) {
           const testedAt = new Date().toISOString()
           try {
             const apiKey = await connectionCredential(payload, String(body.connectionId))
-            const result = await testAiProvider({
-              providerKey: (existing as any).providerKey as 'ai.ollama' | 'ai.openai-compatible',
-              endpoint: String((existing as any).endpoint),
-              apiKey,
-              model: String((existing as any).model),
-            })
+            const result = await testAiProvider(
+              {
+                providerKey: (existing as any).providerKey as 'ai.ollama' | 'ai.openai-compatible',
+                endpoint: String((existing as any).endpoint),
+                apiKey,
+                model: String((existing as any).model),
+              },
+              {
+                scopeKey: `ai-probe:reconcile:${String(body.connectionId)}:${grant.user.id}`,
+                limitPerMinute: AI_PROBE_REQUESTS_PER_MINUTE,
+                consume: dbRateLimitConsumer(payload),
+              },
+            )
             probe = { performed: true, succeeded: true }
             effectiveStatus = 'active'
             await payload.update({

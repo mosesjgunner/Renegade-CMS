@@ -184,13 +184,10 @@ export async function POST(request: Request) {
         siteId: target.siteId,
         publicationId: target.publicationId ?? undefined,
         actorId: auth.user.id,
-        rateLimit:
-          adapter && connection
-            ? {
-                requestsPerMinute: Number(connection.requestsPerMinute ?? 60),
-                consume: dbRateLimitConsumer(payload),
-              }
-            : undefined,
+        rateLimit: {
+          requestsPerMinute: Number(connection?.requestsPerMinute ?? 60),
+          consume: dbRateLimitConsumer(payload),
+        },
         model: String(connection?.model ?? ''),
         task,
         context: target.context,

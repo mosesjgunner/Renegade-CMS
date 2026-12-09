@@ -304,31 +304,40 @@ export class AiGateway {
     // RC4-08 / RAI-00: the declared per-connection rate limit is enforced
     // here, at the dispatch seam, after every cheaper refusal (scope,
     // allowlist, budget) and before the adapter is invoked. A rejected
-    // call produces no provider request at all.
-    if (input.rateLimit) {
-      const scopeKey = [
-        'ai',
-        input.connection.id,
-        input.siteId ?? input.connection.siteId,
-        input.actorId ?? 'unattributed',
-        input.task,
-      ].join(':')
-      let allowed = false
-      try {
-        allowed = await input.rateLimit.consume(scopeKey, input.rateLimit.requestsPerMinute)
-      } catch {
-        allowed = false
+    // call produces no provider request at all. The limiter is required:
+    // an execution without one (e.g. a JS caller bypassing the type) is
+    // refused here, fail closed, with no provider request.
+    if (!input.rateLimit)
+      return {
+        status: 'rate-limited',
+        task: input.task,
+        original,
+        output: null,
+        contextPreview: preview,
+        audit,
       }
-      if (!allowed)
-        return {
-          status: 'rate-limited',
-          task: input.task,
-          original,
-          output: null,
-          contextPreview: preview,
-          audit,
-        }
+    const scopeKey = [
+      'ai',
+      input.connection.id,
+      input.siteId ?? input.connection.siteId,
+      input.actorId ?? 'unattributed',
+      input.task,
+    ].join(':')
+    let allowed = false
+    try {
+      allowed = await input.rateLimit.consume(scopeKey, input.rateLimit.requestsPerMinute)
+    } catch {
+      allowed = false
     }
+    if (!allowed)
+      return {
+        status: 'rate-limited',
+        task: input.task,
+        original,
+        output: null,
+        contextPreview: preview,
+        audit,
+      }
     const timeout = AbortSignal.timeout(
       Number.isFinite(input.timeoutMs) && (input.timeoutMs ?? 0) > 0
         ? Math.min(task.timeoutMs, input.timeoutMs!)

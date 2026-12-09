@@ -122,4 +122,47 @@ describe('Prompt 12 integration boundary', () => {
       ).run.status,
     ).toBe('denied')
   })
+  it('scopes the in-memory rate-limit window to site and actor, not the run', async () => {
+    const manifest = {
+      name: 'test.cross-run',
+      version: 1,
+      input: {},
+      output: {},
+      permission: 'test.cross',
+      dataSensitivity: 'staff' as const,
+      rateLimit: '1/min',
+      idempotency: 'none' as const,
+      approval: 'never' as const,
+      timeoutMs: 100,
+      audit: 'required' as const,
+      rollback: 'none' as const,
+    }
+    const runFor = (id: string) => ({
+      id,
+      siteId: 'site-a',
+      publicationId: 'pub-a',
+      spaceId: null,
+      status: 'completed' as const,
+      audit: [],
+    })
+    let calls = 0
+    const invoke = (runId: string, actorId: string) =>
+      invokeIntegrationAgentTool({
+        run: runFor(runId),
+        manifest,
+        tool: manifest.name,
+        target: { siteId: 'site-a', publicationId: 'pub-a' },
+        grants: [manifest.permission],
+        actorId,
+        completed: new Map<string, Record<string, unknown>>(),
+        execute: async () => ({ call: ++calls }),
+      })
+    expect((await invoke('run-1', 'actor-1')).run.status).toBe('completed')
+    // A fresh run id does not reset the window for the same site + actor.
+    expect((await invoke('run-2', 'actor-1')).run.status).toBe('denied')
+    expect(calls).toBe(1)
+    // A different actor on the same site has its own window.
+    expect((await invoke('run-3', 'actor-2')).run.status).toBe('completed')
+    expect(calls).toBe(2)
+  })
 })

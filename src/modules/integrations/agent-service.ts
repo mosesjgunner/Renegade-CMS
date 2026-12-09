@@ -61,7 +61,12 @@ async function invokeInMemoryAgentTool(
     if (!parsed) return { run: { ...preflight, status: 'denied' as const }, output: null, rollback }
     if (
       !legacyLimiter.consume(
-        toolRateLimitScope(input.manifest, `${input.run.siteId}:${input.run.id}`),
+        // Scoped site + actor, mirroring the durable seam: a fresh run
+        // must not reset the declared window (HARD-04 F-3).
+        toolRateLimitScope(
+          input.manifest,
+          `${input.run.siteId}:${input.actorId ?? 'unattributed'}`,
+        ),
         parsed.limit,
         parsed.windowMs,
       )

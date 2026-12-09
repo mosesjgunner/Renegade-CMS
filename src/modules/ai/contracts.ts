@@ -193,10 +193,12 @@ export type AiExecution = {
    * RC4-08 / RAI-00: the declared per-connection request rate limit and the
    * consumer that enforces it. The gateway refuses dispatch when the
    * consumer reports the window exhausted — the adapter is never called.
+   * This field is required: the gateway refuses dispatch without a
+   * consumer, including for callers that bypass the type at runtime.
    * Callers with a database pass `dbRateLimitConsumer(payload)`; the limit
    * itself comes from the connection record, never from the request body.
    */
-  rateLimit?: {
+  rateLimit: {
     requestsPerMinute: number
     consume: (scopeKey: string, limitPerMinute: number) => Promise<boolean>
   }

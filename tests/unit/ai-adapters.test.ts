@@ -16,6 +16,16 @@ import {
   validateConnectionInput,
   validateDiscoveryInput,
 } from '../../src/modules/ai/connections'
+import { FixedWindowRateLimiter } from '../../src/modules/ai/rate-limit'
+
+const probeMeter = (scopeKey = 'ai-probe:test:unit') => {
+  const limiter = new FixedWindowRateLimiter()
+  return {
+    scopeKey,
+    limitPerMinute: 10,
+    consume: async (key: string, limit: number) => limiter.consume(key, limit),
+  }
+}
 
 beforeEach(() => mocks.safeFetch.mockReset())
 
@@ -64,23 +74,29 @@ describe('tested AI provider HTTP contracts', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ response: 'Text proposal' })))
       .mockResolvedValueOnce(new Response(JSON.stringify({ response: 'Not JSON' })))
     expect(
-      await testAiProvider({
-        providerKey: 'ai.ollama',
-        endpoint: 'http://127.0.0.1:11434',
-        apiKey: '',
-        model: 'text-only',
-      }),
+      await testAiProvider(
+        {
+          providerKey: 'ai.ollama',
+          endpoint: 'http://127.0.0.1:11434',
+          apiKey: '',
+          model: 'text-only',
+        },
+        probeMeter(),
+      ),
     ).toEqual({ models: ['text-only'], capabilities: ['ai.text.rewrite'] })
   })
   it('rejects bad credentials before granting any capability and never echoes provider content', async () => {
     mocks.safeFetch.mockResolvedValue(new Response('secret echoed by upstream', { status: 401 }))
     await expect(
-      testAiProvider({
-        providerKey: 'ai.openai-compatible',
-        endpoint: 'https://provider.example/v1',
-        apiKey: 'secret',
-        model: 'model',
-      }),
+      testAiProvider(
+        {
+          providerKey: 'ai.openai-compatible',
+          endpoint: 'https://provider.example/v1',
+          apiKey: 'secret',
+          model: 'model',
+        },
+        probeMeter(),
+      ),
     ).rejects.toThrow('Model discovery failed (401). Check the endpoint and credentials.')
     expect(mocks.safeFetch).toHaveBeenCalledTimes(1)
   })
@@ -94,12 +110,31 @@ describe('tested AI provider HTTP contracts', () => {
       apiKey: '',
       model: 'model',
     }
-    await expect(testAiProvider(input)).rejects.toThrow('not advertised')
+    await expect(testAiProvider(input, probeMeter())).rejects.toThrow('not advertised')
     expect(mocks.safeFetch).toHaveBeenCalledTimes(1)
     mocks.safeFetch
       .mockResolvedValueOnce(new Response(JSON.stringify({ models: [{ name: 'model' }] })))
       .mockResolvedValueOnce(new Response(JSON.stringify({ response: '' })))
-    await expect(testAiProvider(input)).rejects.toThrow('returned no text')
+    await expect(testAiProvider(input, probeMeter())).rejects.toThrow('returned no text')
+  })
+  it('over-limit probe negative test: refuses before any provider egress when the meter is exhausted', async () => {
+    await expect(
+      testAiProvider(
+        {
+          providerKey: 'ai.ollama',
+          endpoint: 'http://127.0.0.1:11434',
+          apiKey: '',
+          model: 'model',
+        },
+        {
+          scopeKey: 'ai-probe:test:over-limit',
+          limitPerMinute: 10,
+          consume: async () => false,
+        },
+      ),
+    ).rejects.toThrow('Provider probe rate limit reached. Wait a minute and retry.')
+    expect(mocks.safeFetch).not.toHaveBeenCalled()
+    expect(mocks.safeFetch.mock.calls).toHaveLength(0)
   })
   it('uses authenticated OpenAI-compatible chat completions and JSON mode', async () => {
     mocks.safeFetch.mockResolvedValue(
