@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- Payload documents are runtime-shaped at this boundary. */
 /**
  * POD-04 (POD-REQ-09, POD-REQ-10, POD-REQ-37): podcast production
  * management + the publish path.
@@ -114,11 +113,70 @@ export class PodcastGuestConsentError extends PodcastProductionError {
   }
 }
 
+export type ProductionStoreArgs = Record<string, unknown> & {
+  collection: string
+}
+
+/** Broad Payload document snapshot for the collections this module reads:
+ * episodes, shows, media assets, approvals, appearances and calendar
+ * entries. Every field is optional and relations stay `unknown` (they are
+ * ids or populated documents at runtime; `relationId` narrows them). */
+export type ProductionDocument = {
+  id?: unknown
+  productionState?: unknown
+  membersOnly?: unknown
+  show?: unknown
+  audio?: unknown
+  publishedAt?: unknown
+  status?: unknown
+  site?: unknown
+  publication?: unknown
+  space?: unknown
+  owner?: unknown
+  title?: unknown
+  promotion?: {
+    socialOptIn?: unknown
+    socialStatus?: unknown
+    socialDraftId?: unknown
+    socialEnqueuedAt?: unknown
+    socialError?: unknown
+  } | null
+  approver?: unknown
+  note?: unknown
+  decidedAt?: unknown
+  consentBy?: unknown
+  consentScope?: unknown
+  name?: unknown
+  guid?: unknown
+  enclosureBytes?: unknown
+  enclosureMimeType?: unknown
+  endsAt?: unknown
+  timeZone?: unknown
+  feedVisibility?: unknown
+  guestConsentPolicy?: unknown
+  publicPolicy?: unknown
+  sizeBytes?: unknown
+  mimeType?: unknown
+  decision?: unknown
+  episode?: unknown
+  consentAt?: unknown
+  structuredData?: { kind?: unknown; episodeId?: unknown } | null
+  startsAt?: unknown
+}
+
 export type ProductionStore = {
-  find(args: any): Promise<{ docs: any[] }>
-  findByID(args: any): Promise<any>
-  create(args: any): Promise<any>
-  update(args: any): Promise<any>
+  find(args: ProductionStoreArgs): Promise<{ docs: ProductionRecordInput[] }>
+  findByID(args: ProductionStoreArgs): Promise<ProductionRecordInput>
+  create(args: ProductionStoreArgs): Promise<ProductionRecordInput>
+  update(args: ProductionStoreArgs): Promise<ProductionRecordInput>
+}
+
+/** Looser input shape for caller-supplied records (e.g. generated Payload
+ * documents, whose `promotion` is a JSON value rather than the parsed
+ * object shape `ProductionDocument` describes). */
+export type ProductionRecordInput = Omit<ProductionDocument, 'promotion' | 'structuredData'> & {
+  promotion?: unknown
+  structuredData?: unknown
 }
 
 const relationId = (value: unknown): string =>
@@ -128,7 +186,10 @@ const relationId = (value: unknown): string =>
       ? String((value as { id: unknown }).id ?? '')
       : ''
 
-const loadEpisode = async (payload: ProductionStore, episodeId: string): Promise<any> => {
+const loadEpisode = async (
+  payload: ProductionStore,
+  episodeId: string,
+): Promise<ProductionRecordInput> => {
   const episode = await payload
     .findByID({
       collection: 'podcast-episodes',
@@ -146,7 +207,7 @@ const loadEpisode = async (payload: ProductionStore, episodeId: string): Promise
   return episode
 }
 
-const episodeState = (episode: any): ProductionState =>
+const episodeState = (episode: ProductionRecordInput): ProductionState =>
   isProductionState(episode.productionState) ? episode.productionState : 'idea'
 
 /**
@@ -155,10 +216,15 @@ const episodeState = (episode: any): ProductionState =>
  * in member-feeds.ts (kept local so this module does not take on the
  * member-feed module's commerce imports).
  */
-async function episodeIsMembersOnly(payload: ProductionStore, episode: any): Promise<boolean> {
+async function episodeIsMembersOnly(
+  payload: ProductionStore,
+  episode: ProductionRecordInput,
+): Promise<boolean> {
   if (episode.membersOnly) return true
   const embeddedVisibility =
-    episode.show && typeof episode.show === 'object' ? episode.show.feedVisibility : undefined
+    episode.show && typeof episode.show === 'object'
+      ? (episode.show as { feedVisibility?: unknown }).feedVisibility
+      : undefined
   if (embeddedVisibility !== undefined) return embeddedVisibility === 'members'
   const showId = relationId(episode.show)
   if (!showId) return false
@@ -186,8 +252,8 @@ async function episodeIsMembersOnly(payload: ProductionStore, episode: any): Pro
  */
 export async function assertMembersOnlyAudioNotPublic(
   payload: ProductionStore,
-  episode: any,
-  asset: any,
+  episode: ProductionRecordInput,
+  asset: ProductionRecordInput | null,
 ): Promise<void> {
   if (!(await episodeIsMembersOnly(payload, episode))) return
   if (!asset) {
@@ -204,7 +270,10 @@ export async function assertMembersOnlyAudioNotPublic(
   }
 }
 
-const loadAudioAsset = async (payload: ProductionStore, episode: any): Promise<any> =>
+const loadAudioAsset = async (
+  payload: ProductionStore,
+  episode: ProductionRecordInput,
+): Promise<ProductionRecordInput | null> =>
   payload
     .findByID({
       collection: 'media-assets',
@@ -223,7 +292,7 @@ const loadAudioAsset = async (payload: ProductionStore, episode: any): Promise<a
  */
 export async function assertEpisodePublishable(
   payload: ProductionStore,
-  episode: any,
+  episode: ProductionRecordInput,
 ): Promise<void> {
   const state = episodeState(episode)
   if (state !== 'review' && state !== 'scheduled') {
@@ -251,7 +320,7 @@ export async function assertEpisodePublishable(
 export async function latestEpisodeApproval(
   payload: ProductionStore,
   episodeId: string,
-): Promise<any | null> {
+): Promise<ProductionRecordInput | null> {
   const result = await payload.find({
     collection: PODCAST_EPISODE_APPROVAL_COLLECTION,
     where: { episode: { equals: episodeId } },
@@ -273,7 +342,7 @@ export async function recordEpisodeApproval(
     note?: string
     decidedAt?: string
   },
-): Promise<any> {
+): Promise<ProductionRecordInput> {
   await loadEpisode(payload, input.episodeId)
   if (!input.approver) {
     throw new PodcastProductionError(
@@ -296,9 +365,9 @@ export async function recordEpisodeApproval(
 
 async function applyProductionState(
   payload: ProductionStore,
-  episode: any,
+  episode: ProductionRecordInput,
   to: ProductionState,
-): Promise<any> {
+): Promise<ProductionRecordInput> {
   const data: Record<string, unknown> = {
     productionState: to,
     status: publicStatusForProductionState(to),
@@ -329,7 +398,7 @@ export async function transitionProductionState(
   episodeId: string,
   to: ProductionState,
   _options: { by?: string } = {},
-): Promise<any> {
+): Promise<ProductionRecordInput> {
   if (!isProductionState(to)) {
     throw new PodcastProductionError(
       'PODCAST_PRODUCTION_STATE_UNKNOWN',
@@ -371,10 +440,10 @@ export async function publishEpisode(
     socialAccountIds?: string[]
     origin?: string
   } = {},
-): Promise<any> {
+): Promise<ProductionDocument> {
   const episode = await loadEpisode(payload, episodeId)
   const from = episodeState(episode)
-  if (from === 'published') return episode
+  if (from === 'published') return episode as ProductionDocument
   if (!canTransitionProduction(from, 'published')) {
     throw new PodcastProductionError(
       'PODCAST_PRODUCTION_TRANSITION_INVALID',
@@ -384,8 +453,13 @@ export async function publishEpisode(
   await assertEpisodePublishable(payload, episode)
   void options.by
   const published = await applyProductionState(payload, episode, 'published')
-  const promoteSocial = options.promoteSocial ?? episode.promotion?.socialOptIn === true
-  if (!promoteSocial) return published
+  const promotion = episode.promotion
+  const promoteSocial =
+    options.promoteSocial ??
+    (promotion && typeof promotion === 'object'
+      ? (promotion as { socialOptIn?: unknown }).socialOptIn === true
+      : false)
+  if (!promoteSocial) return published as ProductionDocument
   // POD-18: enqueue episode promotion through the EXISTING social
   // distribution system (promotion.ts adapter over social-drafts /
   // social-network-variants). A promotion failure never unpublishes
@@ -432,7 +506,7 @@ export async function replaceEpisodeAudio(
   payload: ProductionStore,
   episodeId: string,
   mediaAssetId: string,
-): Promise<any> {
+): Promise<ProductionRecordInput> {
   const episode = await loadEpisode(payload, episodeId)
   const asset = await payload
     .findByID({
@@ -484,7 +558,7 @@ export async function withdrawEpisode(
   payload: ProductionStore,
   episodeId: string,
   _options: { by?: string } = {},
-): Promise<any> {
+): Promise<ProductionRecordInput> {
   const episode = await loadEpisode(payload, episodeId)
   const from = episodeState(episode)
   if (from === 'withdrawn') return episode
@@ -502,7 +576,7 @@ export async function restoreEpisode(
   payload: ProductionStore,
   episodeId: string,
   _options: { by?: string } = {},
-): Promise<any> {
+): Promise<ProductionRecordInput> {
   const episode = await loadEpisode(payload, episodeId)
   const from = episodeState(episode)
   if (from !== 'withdrawn') {
@@ -527,7 +601,7 @@ export async function productionBoard(
 ): Promise<{
   showId: string
   counts: Record<ProductionState, number>
-  byState: Record<ProductionState, any[]>
+  byState: Record<ProductionState, ProductionRecordInput[]>
 }> {
   const result = await payload.find({
     collection: 'podcast-episodes',
@@ -538,8 +612,8 @@ export async function productionBoard(
     overrideAccess: true,
   } as never)
   const byState = Object.fromEntries(
-    PRODUCTION_STATES.map((state) => [state, [] as any[]]),
-  ) as Record<ProductionState, any[]>
+    PRODUCTION_STATES.map((state) => [state, [] as ProductionRecordInput[]]),
+  ) as Record<ProductionState, ProductionRecordInput[]>
   for (const episode of result.docs) {
     byState[episodeState(episode)].push(episode)
   }
@@ -565,7 +639,7 @@ export async function scheduleRecordingSession(
     title?: string
     actorId?: string
   },
-): Promise<any> {
+): Promise<ProductionRecordInput> {
   const episode = await loadEpisode(payload, input.episodeId)
   const timeZone = input.timeZone ?? 'UTC'
   assertIanaTimeZone(timeZone)
@@ -616,7 +690,7 @@ export async function scheduleRecordingSession(
 export async function listRecordingSessions(
   payload: ProductionStore,
   episodeId: string,
-): Promise<any[]> {
+): Promise<ProductionRecordInput[]> {
   // The episode link lives in the entry's structuredData JSON; filter
   // in memory so the query shape does not depend on JSON-path support.
   const all = await payload.find({
@@ -625,12 +699,13 @@ export async function listRecordingSessions(
     depth: 0,
     overrideAccess: true,
   } as never)
-  return (all.docs as any[])
-    .filter(
-      (entry) =>
-        entry.structuredData?.kind === 'recording-session' &&
-        String(entry.structuredData?.episodeId ?? '') === episodeId,
-    )
+  return all.docs
+    .filter((entry) => {
+      const data = entry.structuredData
+      if (!data || typeof data !== 'object') return false
+      const link = data as { kind?: unknown; episodeId?: unknown }
+      return link.kind === 'recording-session' && String(link.episodeId ?? '') === episodeId
+    })
     .sort((a, b) => String(b.startsAt).localeCompare(String(a.startsAt)))
 }
 
@@ -646,7 +721,7 @@ export async function createPodcastGuest(
     links?: unknown
     authorId?: string
   },
-): Promise<any> {
+): Promise<ProductionRecordInput> {
   if (!input.name?.trim()) {
     throw new PodcastProductionError('PODCAST_GUEST_NAME_REQUIRED', 'A guest needs a name.')
   }
@@ -675,7 +750,7 @@ export async function addGuestAppearance(
     prepNotes?: string
     questions?: unknown
   },
-): Promise<any> {
+): Promise<ProductionRecordInput> {
   const guest = await payload
     .findByID({
       collection: PODCAST_GUEST_COLLECTION,
@@ -715,7 +790,7 @@ export async function recordGuestConsent(
   payload: ProductionStore,
   appearanceId: string,
   input: { consentBy: string; consentScope: string; releaseUrl?: string; consentAt?: string },
-): Promise<any> {
+): Promise<ProductionRecordInput> {
   if (!input.consentBy || !input.consentScope) {
     throw new PodcastProductionError(
       'PODCAST_CONSENT_FIELDS_REQUIRED',
@@ -752,7 +827,7 @@ export type GuestAdmission = {
  */
 export function evaluateGuestAdmission(
   policy: unknown,
-  appearances: Array<{ id: string; consentAt?: unknown }>,
+  appearances: Array<{ id?: unknown; consentAt?: unknown }>,
 ): GuestAdmission {
   const resolved = policy === 'off' || policy === 'block' ? policy : 'warn'
   const missingAppearanceIds = appearances
@@ -786,7 +861,7 @@ export function evaluateGuestAdmission(
 /** Loads and evaluates a guest's admission for a show, without throwing. */
 export async function getGuestAdmission(
   payload: ProductionStore,
-  show: any,
+  show: ProductionRecordInput,
   guestId: string,
 ): Promise<GuestAdmission> {
   const episodes = await payload.find({
@@ -796,7 +871,7 @@ export async function getGuestAdmission(
     depth: 0,
     overrideAccess: true,
   } as never)
-  const episodeIds = new Set(episodes.docs.map((episode: any) => String(episode.id)))
+  const episodeIds = new Set(episodes.docs.map((episode) => String(episode.id)))
   const appearances = await payload.find({
     collection: PODCAST_GUEST_APPEARANCE_COLLECTION,
     where: { guest: { equals: guestId } },
@@ -804,7 +879,7 @@ export async function getGuestAdmission(
     depth: 0,
     overrideAccess: true,
   } as never)
-  const onShow = (appearances.docs as any[]).filter((appearance) =>
+  const onShow = appearances.docs.filter((appearance) =>
     episodeIds.has(relationId(appearance.episode)),
   )
   return evaluateGuestAdmission(show.guestConsentPolicy, onShow)
@@ -812,7 +887,7 @@ export async function getGuestAdmission(
 
 export async function assertGuestAdmissionReady(
   payload: ProductionStore,
-  show: any,
+  show: ProductionRecordInput,
   guestId: string,
 ): Promise<GuestAdmission> {
   const admission = await getGuestAdmission(payload, show, guestId)

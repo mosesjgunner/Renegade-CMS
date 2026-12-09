@@ -1,5 +1,16 @@
 import { assertIanaTimeZone } from './contracts'
 
+const requiredPartValue = (
+  parts: Intl.DateTimeFormatPart[],
+  type: Intl.DateTimeFormatPartTypes,
+): string => {
+  const part = parts.find((p) => p.type === type)
+  if (!part) {
+    throw new Error(`Missing "${type}" part in formatted date parts.`)
+  }
+  return part.value
+}
+
 export class DSTNonexistentTimeError extends Error {
   constructor(localTime: string, timeZone: string) {
     super(
@@ -79,13 +90,13 @@ export function convertLocalToUtc(
     })
 
     const parts = formatter.formatToParts(d)
-    const yearP = parseInt(parts.find((p) => p.type === 'year')!.value, 10)
-    const monthP = parseInt(parts.find((p) => p.type === 'month')!.value, 10) - 1
-    const dayP = parseInt(parts.find((p) => p.type === 'day')!.value, 10)
-    let hourP = parseInt(parts.find((p) => p.type === 'hour')!.value, 10)
+    const yearP = parseInt(requiredPartValue(parts, 'year'), 10)
+    const monthP = parseInt(requiredPartValue(parts, 'month'), 10) - 1
+    const dayP = parseInt(requiredPartValue(parts, 'day'), 10)
+    let hourP = parseInt(requiredPartValue(parts, 'hour'), 10)
     if (hourP === 24) hourP = 0
-    const minuteP = parseInt(parts.find((p) => p.type === 'minute')!.value, 10)
-    const secondP = parseInt(parts.find((p) => p.type === 'second')!.value, 10)
+    const minuteP = parseInt(requiredPartValue(parts, 'minute'), 10)
+    const secondP = parseInt(requiredPartValue(parts, 'second'), 10)
 
     const localEpoch = Date.UTC(yearP, monthP, dayP, hourP, minuteP, secondP)
     return Math.round((localEpoch - epochMs) / 60000)
@@ -110,13 +121,13 @@ export function convertLocalToUtc(
       hour12: false,
     })
     const p = f.formatToParts(d)
-    const y = parseInt(p.find((item) => item.type === 'year')!.value, 10)
-    const m = parseInt(p.find((item) => item.type === 'month')!.value, 10) - 1
-    const dy = parseInt(p.find((item) => item.type === 'day')!.value, 10)
-    let hr = parseInt(p.find((item) => item.type === 'hour')!.value, 10)
+    const y = parseInt(requiredPartValue(p, 'year'), 10)
+    const m = parseInt(requiredPartValue(p, 'month'), 10) - 1
+    const dy = parseInt(requiredPartValue(p, 'day'), 10)
+    let hr = parseInt(requiredPartValue(p, 'hour'), 10)
     if (hr === 24) hr = 0
-    const mn = parseInt(p.find((item) => item.type === 'minute')!.value, 10)
-    const sc = parseInt(p.find((item) => item.type === 'second')!.value, 10)
+    const mn = parseInt(requiredPartValue(p, 'minute'), 10)
+    const sc = parseInt(requiredPartValue(p, 'second'), 10)
 
     return y === year && m === month && dy === day && hr === hour && mn === minute && sc === second
   }
@@ -182,13 +193,13 @@ export function formatUtcInTimeZone(utcIsoString: string, timeZone: string): str
   })
 
   const p = formatter.formatToParts(d)
-  const y = p.find((item) => item.type === 'year')!.value
-  const m = p.find((item) => item.type === 'month')!.value
-  const dy = p.find((item) => item.type === 'day')!.value
-  let hr = p.find((item) => item.type === 'hour')!.value
+  const y = requiredPartValue(p, 'year')
+  const m = requiredPartValue(p, 'month')
+  const dy = requiredPartValue(p, 'day')
+  let hr = requiredPartValue(p, 'hour')
   if (hr === '24') hr = '00'
-  const mn = p.find((item) => item.type === 'minute')!.value
-  const sc = p.find((item) => item.type === 'second')!.value
+  const mn = requiredPartValue(p, 'minute')
+  const sc = requiredPartValue(p, 'second')
 
   return `${y}-${m}-${dy} ${hr}:${mn}:${sc} (${timeZone})`
 }

@@ -43,6 +43,8 @@ type Details = {
 const details = (session: MediaUploadSession) => (session.creatorDetails ?? {}) as Details
 const chunks = (session: MediaUploadSession) =>
   Array.isArray(session.receivedChunks) ? (session.receivedChunks as number[]) : []
+const chunkManifest = (session: MediaUploadSession) =>
+  (session.chunkManifest ?? {}) as Record<string, string>
 const openStates = ['open', 'failed', 'finalizing']
 const actorWhere = (actor: SubmissionActor): Where[] => [
   { site: { equals: actor.siteId } },
@@ -252,7 +254,7 @@ export async function writeSubmissionChunk(
     const row = await owned(payload, actor, id, true)
     if (!['open', 'failed'].includes(row.state) || row.reviewStatus === 'quarantined')
       throw new MediaWorkflowError('Upload is not accepting chunks.', 409)
-    const manifest = row.chunkManifest ?? {}
+    const manifest = chunkManifest(row)
     if (manifest[index] && sha256(body) !== manifest[index])
       throw new MediaWorkflowError('Chunk retry bytes do not match the original chunk.', 409)
     const hash = await stageUploadChunk(uploadDirectory(config, id), index, body)
@@ -306,7 +308,7 @@ export async function finalizeSubmission(
         directory,
         row.expectedSize,
         row.chunkSize,
-        row.chunkManifest ?? {},
+        chunkManifest(row),
         true,
         creatorAssetDirectory(config, id),
       )
