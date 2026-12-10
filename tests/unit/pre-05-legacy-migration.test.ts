@@ -385,6 +385,38 @@ describe('PRE-05 Legacy Site Migration Unit Tests', () => {
   })
 
   describe('6. Full Pipeline: Inspect, Preflight, Execute, Verify, Activate, Rollback', () => {
+    it('keeps repeated WXR preflights read-only with stable projected counts and routes', async () => {
+      const { wxrXml, themeMapping } = await loadFixtures()
+      const pkg: LegacySitePackage = { wxr: wxrXml, themeMapping }
+      const memory = new MemoryLegacyMigrationStore()
+      const calls: string[] = []
+      const readOnlyStore = new Proxy(memory, {
+        get(target, name, receiver) {
+          const member: unknown = Reflect.get(target, name, receiver)
+          if (typeof member !== 'function') return member
+          return (...args: unknown[]) => {
+            calls.push(String(name))
+            if (name !== 'findSite')
+              throw new Error(`Preflight called an unexpected store method: ${String(name)}`)
+            return Reflect.apply(member, target, args)
+          }
+        },
+      })
+      const options = { newSiteSlug: 'jailbreak-preflight', remoteMediaDownloadAllowed: false }
+      const first = await dryRunPreflight(pkg, readOnlyStore, options)
+      const second = await dryRunPreflight(pkg, readOnlyStore, options)
+
+      expect(calls).toEqual(['findSite', 'findSite'])
+      expect(first.stage).toBe('dry-run')
+      expect(first.reconciliation.created.content).toBeGreaterThan(0)
+      expect(second.reconciliation).toEqual(first.reconciliation)
+      expect(second.checksums.sourceWxr).toBe(first.checksums.sourceWxr)
+      expect(second.redirectPlan).toEqual(first.redirectPlan)
+      expect(second.proposedSiteSlug).toBe(first.proposedSiteSlug)
+      expect(second.acceptanceChecklist.mediaChecksumsVerified).toBe(false)
+      expect(second.acceptanceChecklist.idempotencyVerified).toBe(false)
+    })
+
     it('executes full pipeline idempotently and rolls back cleanly in memory store', async () => {
       const { wxrXml, themeMapping } = await loadFixtures()
       const pkg: LegacySitePackage = {
