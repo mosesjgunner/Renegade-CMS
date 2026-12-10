@@ -28,6 +28,15 @@ function extractColorsFromText(text?: string): {
   }
 }
 
+function parseAbsoluteUrl(value: string | undefined): URL | undefined {
+  if (!value) return undefined
+  try {
+    return new URL(value)
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Derives and reconstructs a safe Renegade presentation layout:
  * - Design tokens derived from theme mapping or captured HTML
@@ -42,12 +51,14 @@ export function reconstructPresentation(
   themeMapping: LegacyThemeMapping | undefined,
   capturedHtml: Record<string, string> | undefined,
   menus: NormalizedMenu[],
-  siteInfo: { title: string; description?: string },
+  siteInfo: { title: string; description?: string; link?: string; baseBlogUrl?: string },
   pages: NormalizedItem[],
   themeId = 'neutral-starter',
   conversionOptions?: WordpressConversionOptions,
 ): PresentationReconstruction {
   const resolved = resolveTheme(themeId)
+  const sourceOrigin =
+    parseAbsoluteUrl(siteInfo.link)?.origin ?? parseAbsoluteUrl(siteInfo.baseBlogUrl)?.origin
 
   // 1. Derive Theme Tokens
   const sampleHtml = capturedHtml ? Object.values(capturedHtml).join('\n') : ''
@@ -71,13 +82,15 @@ export function reconstructPresentation(
   if (primaryMenu && primaryMenu.items.length > 0) {
     for (const item of primaryMenu.items) {
       let href = item.url
-      if (href && (href.startsWith('http://') || href.startsWith('https://'))) {
-        try {
-          const parsed = new URL(href)
-          href = parsed.pathname
-        } catch {
-          // Keep as is
-        }
+      const absolute = /^https?:\/\//i.test(href) ? parseAbsoluteUrl(href) : undefined
+      if (
+        absolute &&
+        absolute.origin === sourceOrigin &&
+        !absolute.username &&
+        !absolute.password &&
+        !absolute.pathname.startsWith('//')
+      ) {
+        href = absolute.pathname + absolute.search + absolute.hash
       }
       navigationLinks.push({
         label: item.title || 'Link',
