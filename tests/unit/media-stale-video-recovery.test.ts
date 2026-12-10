@@ -83,3 +83,98 @@ describe('recoverStaleVideoJobs', () => {
     expect(queue).toHaveBeenCalledTimes(2)
   })
 })
+
+/**
+ * HARD-07 F7-1: the stranded payload-jobs row itself must be reset —
+ * its constant concurrency key (`media.video-process:global`) otherwise
+ * excludes every replacement job from Payload's claim query forever.
+ */
+describe('recoverStaleVideoJobs payload-job claim reset (F7-1)', () => {
+  function stubWithJobs(assets: Doc[], jobs: Doc[]) {
+    const find = vi.fn(async (args: Record<string, unknown>) => ({
+      docs: args.collection === 'payload-jobs' ? jobs : assets,
+    }))
+    const findByID = vi.fn(async (args: Record<string, unknown>) => {
+      const doc = assets.find((item) => String(item.id) === String(args.id))
+      if (!doc) throw new Error('not found')
+      return doc
+    })
+    const update = vi.fn(async (_args: Record<string, unknown>) => ({}))
+    const queue = vi.fn(async (args: Record<string, unknown>) => ({ id: 'queued-1', ...args }))
+    const payload = {
+      find,
+      findByID,
+      update,
+      jobs: { queue },
+      collections: { 'payload-jobs': {} },
+    } as never
+    return { payload, find, update, queue }
+  }
+
+  const strandedJob = (over: Doc = {}): Doc => ({
+    id: 'job-stranded',
+    taskSlug: 'video-process',
+    processing: true,
+    totalTried: 1,
+    updatedAt: new Date(Date.now() - 60 * 60_000).toISOString(),
+    input: { videoAssetId: 'video-asset-1' },
+    ...over,
+  })
+
+  it('resets the stranded processing job with an attempt consumed, then queues the replacement', async () => {
+    const { payload, update, queue } = stubWithJobs([staleVideoAsset()], [strandedJob()])
+    const before = Date.now()
+    await recoverStaleVideoJobs(payload, 60_000)
+    const jobUpdate = update.mock.calls.find(
+      (call) => (call[0] as Doc).collection === 'payload-jobs',
+    )
+    expect(jobUpdate).toBeTruthy()
+    const data = (jobUpdate![0] as Doc).data as Doc
+    expect(data.processing).toBe(false)
+    expect(data.totalTried).toBe(2)
+    expect(new Date(String(data.waitUntil)).getTime()).toBeGreaterThanOrEqual(before + 2_000)
+    expect(queue).toHaveBeenCalledTimes(1)
+  })
+
+  it('marks a stranded job at budget hasError and queues no replacement for that claim', async () => {
+    const { payload, update, queue } = stubWithJobs(
+      [staleVideoAsset()],
+      [strandedJob({ totalTried: 4 })],
+    )
+    await recoverStaleVideoJobs(payload, 60_000)
+    const jobUpdate = update.mock.calls.find(
+      (call) => (call[0] as Doc).collection === 'payload-jobs',
+    )
+    const data = (jobUpdate![0] as Doc).data as Doc
+    expect(data.processing).toBe(false)
+    expect(data.hasError).toBe(true)
+    expect((data.error as Doc).name).toBe('StaleClaimRecoveryExhausted')
+    expect(queue).not.toHaveBeenCalled()
+  })
+
+  it('leaves a live processing job younger than the threshold untouched', async () => {
+    // The reconciler's find is server-filtered by updatedAt; emulate the
+    // filter outcome: a young claim never reaches the reset loop.
+    const young = strandedJob({ updatedAt: new Date().toISOString() })
+    const { payload, find, update, queue } = stubWithJobs([staleVideoAsset()], [])
+    // Re-run with a find that honours the threshold like Postgres does.
+    ;(find as ReturnType<typeof vi.fn>).mockImplementation(
+      async (args: Record<string, unknown>) => {
+        if (args.collection !== 'payload-jobs') return { docs: [staleVideoAsset()] }
+        const where = JSON.stringify(args.where)
+        expect(where).toContain('video-process')
+        expect(where).toContain('"processing":{"equals":true}')
+        const cutoff = Date.now() - 60_000
+        return {
+          docs: [young].filter((job) => new Date(String(job.updatedAt)).getTime() <= cutoff),
+        }
+      },
+    )
+    await recoverStaleVideoJobs(payload, 60_000)
+    const jobUpdates = update.mock.calls.filter(
+      (call) => (call[0] as Doc).collection === 'payload-jobs',
+    )
+    expect(jobUpdates).toHaveLength(0)
+    expect(queue).toHaveBeenCalledTimes(1)
+  })
+})

@@ -180,23 +180,38 @@ const task = (slug: string, label: string): TaskConfig<MediaTask> => ({
  * backoff as waitUntil), and a job that exhausts the budget is marked
  * hasError — terminal in Payload's claim query — instead of looping.
  */
-export async function recoverStaleMediaVariantJobs(
-  payload: {
-    find: (...args: never[]) => Promise<{ docs: Record<string, unknown>[] }>
-    update: (...args: never[]) => Promise<unknown>
-    collections?: Record<string, unknown>
+export type StaleClaimRecoveryPayload = {
+  find: (...args: never[]) => Promise<{ docs: Record<string, unknown>[] }>
+  update: (...args: never[]) => Promise<unknown>
+  collections?: Record<string, unknown>
+}
+
+/**
+ * HARD-07 F7-2: the shared stale-claim reconciler body, parameterised by
+ * (taskSlug, maxAttempts, staleMs). One stranded `processing=true` row is
+ * reset with one attempt consumed (exponential `waitUntil`), or marked
+ * `hasError` (`StaleClaimRecoveryExhausted`) once its budget is spent —
+ * the exact semantics of the original variant reconciler below and of
+ * `recoverStaleOperationsJobs`, so every family recovers identically.
+ */
+export async function recoverStalePayloadJobsForTask(
+  payload: StaleClaimRecoveryPayload,
+  options: {
+    taskSlug: string
+    maxAttempts: number
+    staleMs?: number
+    exhaustedMessage: string
   },
-  staleMs = 15 * 60_000,
 ): Promise<number> {
   if (!payload.collections?.['payload-jobs']) return 0
-  const maxAttempts = 4 // mirrors the media task retries config above
+  const staleMs = options.staleMs ?? 15 * 60_000
   const threshold = new Date(Date.now() - staleMs).toISOString()
   const stale = await payload
     .find({
       collection: 'payload-jobs',
       where: {
         and: [
-          { taskSlug: { equals: 'media-variant-generate' } },
+          { taskSlug: { equals: options.taskSlug } },
           { processing: { equals: true } },
           { updatedAt: { less_than_equal: threshold } },
           { completedAt: { exists: false } },
@@ -219,14 +234,13 @@ export async function recoverStaleMediaVariantJobs(
         collection: 'payload-jobs',
         id: job.id,
         data:
-          totalTried >= maxAttempts
+          totalTried >= options.maxAttempts
             ? {
                 processing: false,
                 hasError: true,
                 error: {
                   name: 'StaleClaimRecoveryExhausted',
-                  message:
-                    'Media variant job abandoned: the worker died mid-run and the stale-claim recovery budget is exhausted.',
+                  message: options.exhaustedMessage,
                 },
               }
             : {
@@ -241,6 +255,64 @@ export async function recoverStaleMediaVariantJobs(
     // Only count recoveries that actually landed — a swallowed update
     // failure would otherwise masquerade as a working reconciler.
     if (updated) recovered++
+  }
+  return recovered
+}
+
+export async function recoverStaleMediaVariantJobs(
+  payload: StaleClaimRecoveryPayload,
+  staleMs = 15 * 60_000,
+): Promise<number> {
+  return recoverStalePayloadJobsForTask(payload, {
+    taskSlug: 'media-variant-generate',
+    maxAttempts: 4, // mirrors the media task retries config above
+    staleMs,
+    exhaustedMessage:
+      'Media variant job abandoned: the worker died mid-run and the stale-claim recovery budget is exhausted.',
+  })
+}
+
+/**
+ * HARD-07 F7-2: every other task family queued on the `media` queue that
+ * lacked a stale-claim path. `maxAttempts` mirrors each task's declared
+ * `retries.attempts`; `minStaleMs` is a per-family floor at least as
+ * large as the family's longest legitimate handler runtime (the
+ * operations reconciler's backup carve-out is the precedent) — the
+ * caller's threshold applies when it is larger. `podcast-render` is
+ * covered separately by `recoverStalePodcastRenderJobs`
+ * (render-service.ts), wired beside this sweep in the worker.
+ */
+export const MEDIA_QUEUE_STALE_CLAIM_FAMILIES: ReadonlyArray<{
+  taskSlug: string
+  maxAttempts: number
+  minStaleMs: number
+}> = [
+  { taskSlug: 'media-import', maxAttempts: 4, minStaleMs: 30 * 60_000 },
+  { taskSlug: 'media-render', maxAttempts: 4, minStaleMs: 30 * 60_000 },
+  { taskSlug: 'media-transcribe', maxAttempts: 4, minStaleMs: 30 * 60_000 },
+  { taskSlug: 'media-tts', maxAttempts: 4, minStaleMs: 30 * 60_000 },
+  { taskSlug: 'podcast-import-media', maxAttempts: 3, minStaleMs: 30 * 60_000 },
+  { taskSlug: 'podcast-recording-finalize', maxAttempts: 3, minStaleMs: 30 * 60_000 },
+  { taskSlug: 'podcast-conform-track', maxAttempts: 3, minStaleMs: 30 * 60_000 },
+  { taskSlug: 'media-peaks', maxAttempts: 3, minStaleMs: 15 * 60_000 },
+  { taskSlug: 'audio-recipe-task', maxAttempts: 3, minStaleMs: 15 * 60_000 },
+  { taskSlug: 'media-usage-reconcile', maxAttempts: 3, minStaleMs: 15 * 60_000 },
+  { taskSlug: 'podcast-recording-cleanup', maxAttempts: 2, minStaleMs: 15 * 60_000 },
+]
+
+export async function recoverStaleMediaQueueJobs(
+  payload: StaleClaimRecoveryPayload,
+  staleMs = 15 * 60_000,
+): Promise<number> {
+  if (!payload.collections?.['payload-jobs']) return 0
+  let recovered = 0
+  for (const family of MEDIA_QUEUE_STALE_CLAIM_FAMILIES) {
+    recovered += await recoverStalePayloadJobsForTask(payload, {
+      taskSlug: family.taskSlug,
+      maxAttempts: family.maxAttempts,
+      staleMs: Math.max(staleMs, family.minStaleMs),
+      exhaustedMessage: `Media job (${family.taskSlug}) abandoned: the worker died mid-run and the stale-claim recovery budget is exhausted.`,
+    })
   }
   return recovered
 }

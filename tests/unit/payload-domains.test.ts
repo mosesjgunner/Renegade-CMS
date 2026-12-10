@@ -50,6 +50,7 @@ describe('Payload domain registration', () => {
     expect(registrations.tasks.map(({ slug }) => slug).sort()).toEqual(
       [
         'operations-heartbeat',
+        'operations-jobs-retention',
         'operations-forced-failure',
         'operations-backup',
         'execution-outbox-dispatch',

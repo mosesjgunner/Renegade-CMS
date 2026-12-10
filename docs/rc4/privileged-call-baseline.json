@@ -1535,8 +1535,8 @@
     {
       "file": "src/modules/analytics/tasks.ts",
       "class": "overrideAccess",
-      "count": 7,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 9,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). HARD-07 F7-4: +2 for recoverStaleAnalyticsJobs (stale-claim reconciler: queue-scoped find + per-row reset/terminate updates on payload-jobs)."
     },
     {
       "file": "src/modules/audience/automation-executor.ts",
@@ -2135,8 +2135,8 @@
     {
       "file": "src/modules/media/video-workflow.ts",
       "class": "overrideAccess",
-      "count": 12,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 14,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). HARD-07 F7-1: +2 for the video-process stranded-claim reset inside recoverStaleVideoJobs (find + reset/terminate update on payload-jobs)."
     },
     {
       "file": "src/modules/media/workflow.ts",
@@ -2205,6 +2205,18 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/operations/job-actions.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "HARD-07 F7-6: operator job cancel/requeue service for payload-jobs (cancelByID + requeue update). The calling route gates on isOperator (owner role) before the service runs and both actions audit-log the acting operator id and job id; the service itself runs server-side with no request user."
+    },
+    {
+      "file": "src/modules/operations/job-admission.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "HARD-07 F7-8: jobs-collection beforeChange admission hook counts pending payload-jobs rows for the job's queue; it runs inside the collection create with no request user by design (the hook is itself the admission control being enforced)."
+    },
+    {
       "file": "src/modules/operations/job-runner.ts",
       "class": "overrideAccess",
       "count": 1,
@@ -2243,8 +2255,8 @@
     {
       "file": "src/modules/operations/tasks.ts",
       "class": "overrideAccess",
-      "count": 8,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). RC4-16: +2 for recoverStaleOperationsJobs (#83 stale-claim reconciler: queue-scoped find + per-row reset/terminate updates on payload-jobs, mirroring the media-family reconciler)."
+      "count": 10,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). RC4-16: +2 for recoverStaleOperationsJobs (#83 stale-claim reconciler: queue-scoped find + per-row reset/terminate updates on payload-jobs, mirroring the media-family reconciler). HARD-07 F7-10: +2 for pruneExpiredPayloadJobs (payload-jobs retention sweep: batched find + delete of expired terminal rows)."
     },
     {
       "file": "src/modules/podcast-studio/edit/projects-service.ts",
@@ -2509,6 +2521,12 @@
       "class": "overrideAccess",
       "count": 31,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/quality/tasks.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). HARD-07 F7-9: the quality-scan handler looks up its scan record; a deleted record now completes with an empty summary instead of burning the framework retry ladder."
     },
     {
       "file": "src/modules/releases/artifact-scope.ts",
@@ -3377,8 +3395,8 @@
     {
       "file": "src/modules/operations/tasks.ts",
       "class": "processEnv",
-      "count": 1,
-      "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (APP_VERSION) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES)."
+      "count": 2,
+      "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (APP_VERSION) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES). HARD-07 F7-10: +1 for the payload-jobs retention window knobs (JOBS_RETENTION_COMPLETED_DAYS / JOBS_RETENTION_ERRORED_DAYS)."
     },
     {
       "file": "src/modules/podcast-studio/production.ts",

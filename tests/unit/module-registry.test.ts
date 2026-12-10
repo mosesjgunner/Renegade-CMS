@@ -267,7 +267,7 @@ describe('progressive module registry', () => {
       return true
     }
 
-    it('matches the golden snapshot exactly: Lean 77/1/25, all-modules 246/2/47', () => {
+    it('matches the golden snapshot exactly: Lean 77/1/26, all-modules 246/2/48', () => {
       const full = fullRegistrations()
       const lean = slugs(gatePayloadRegistrations(full, { enabled: new Set() }))
       const all = slugs(
@@ -276,10 +276,10 @@ describe('progressive module registry', () => {
 
       expect(lean.collections).toHaveLength(77)
       expect(lean.globals).toHaveLength(1)
-      expect(lean.tasks).toHaveLength(25)
+      expect(lean.tasks).toHaveLength(26)
       expect(all.collections).toHaveLength(246)
       expect(all.globals).toHaveLength(2)
-      expect(all.tasks).toHaveLength(47)
+      expect(all.tasks).toHaveLength(48)
 
       expect(lean).toEqual(golden.lean)
       expect(all).toEqual(golden.all)

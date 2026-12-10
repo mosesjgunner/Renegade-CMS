@@ -600,6 +600,7 @@ export interface Config {
       'execution-outbox-dispatch': TaskExecutionOutboxDispatch;
       'execution-outbox-handle': TaskExecutionOutboxHandle;
       'webhook-delivery-dispatch': TaskWebhookDeliveryDispatch;
+      'operations-jobs-retention': TaskOperationsJobsRetention;
       'creator-media-export': TaskCreatorMediaExport;
       'creator-transcript-assist': TaskCreatorTranscriptAssist;
       'creator-synthetic-dub': TaskCreatorSyntheticDub;
@@ -3967,6 +3968,7 @@ export interface PayloadJob {
           | 'execution-outbox-dispatch'
           | 'execution-outbox-handle'
           | 'webhook-delivery-dispatch'
+          | 'operations-jobs-retention'
           | 'creator-media-export'
           | 'creator-transcript-assist'
           | 'creator-synthetic-dub'
@@ -4049,6 +4051,7 @@ export interface PayloadJob {
         | 'execution-outbox-dispatch'
         | 'execution-outbox-handle'
         | 'webhook-delivery-dispatch'
+        | 'operations-jobs-retention'
         | 'creator-media-export'
         | 'creator-transcript-assist'
         | 'creator-synthetic-dub'
@@ -19341,6 +19344,18 @@ export interface TaskExecutionOutboxHandle {
 export interface TaskWebhookDeliveryDispatch {
   input?: unknown;
   output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskOperations-jobs-retention".
+ */
+export interface TaskOperationsJobsRetention {
+  input?: unknown;
+  output: {
+    completedDeleted: number;
+    erroredDeleted: number;
+    observedAt: string;
+  };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
