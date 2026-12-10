@@ -1,0 +1,13 @@
+{
+  "classes": {
+    "app": null,
+    "builder": null,
+    "builder-preview": null,
+    "payload-admin": null,
+    "public": null,
+    "rooms": null
+  },
+  "note": "Per-route / per-class initial-JS budgets for scripts/verify-presentation-bundles.mjs (V1-PERF-07). Values are maximum gzip-estimate bytes summed over the JS chunks a route's client-reference manifest references (raw/decoded sizes are reported alongside by the gate). null = unset: the gate reports sizes without enforcing. Budgets are PROVISIONAL until the owner ratifies the PERF budget package, and they ratchet DOWN deliberately in the same change that earns the reduction — never raise a value to make a failing gate pass without recording why in the PERF-07 evidence. All values are null in this first landing because no valid production build could be completed on the local rig to measure from (see docs/v1/perf/evidence/PERF-07/BENCH.md); populate them from the first full build's gate report (CI verify:release build or `next analyze`) and shrink from there.",
+  "routes": {},
+  "version": 1
+}
