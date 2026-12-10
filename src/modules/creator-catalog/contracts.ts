@@ -128,6 +128,8 @@ export function itemChecksum(item: ManifestItem): string {
     workRef: item.workRef ?? null,
     transcript: item.transcript ?? null,
     variants: item.variants ?? [],
+    listingPolicy: item.listingPolicy ?? 'listed',
+    accessPolicy: item.accessPolicy ?? 'free',
     rightsStatus: item.rightsStatus ?? 'owned',
     consentStatus: item.consentStatus ?? 'not-required',
   })
@@ -147,7 +149,7 @@ const worst = (a: ItemVerdictState, b: ItemVerdictState): ItemVerdictState =>
  */
 export function classifyCatalogManifest(
   manifest: CatalogManifest,
-  existingTitles: readonly string[] = [],
+  existingTitles: readonly (string | { title: string; durableKey: string })[] = [],
 ): CatalogClassification {
   if (!manifest || typeof manifest !== 'object')
     throw new Error('Catalog manifest must be an object.')
@@ -157,8 +159,12 @@ export function classifyCatalogManifest(
     )
   if (!Array.isArray(manifest.series)) throw new Error('Catalog manifest requires a series list.')
 
-  const seenTitles = new Map<string, string>()
-  for (const title of existingTitles) seenTitles.set(title.trim().toLowerCase(), 'existing catalog')
+  const seenTitles = new Map<string, { source: string; durableKey?: string }>()
+  for (const existing of existingTitles) {
+    const title = typeof existing === 'string' ? existing : existing.title
+    const durableKey = typeof existing === 'string' ? undefined : existing.durableKey
+    seenTitles.set(title.trim().toLowerCase(), { source: 'existing catalog', durableKey })
+  }
   const items: ItemVerdict[] = []
   const seriesVerdicts: SeriesVerdict[] = []
 
@@ -215,11 +221,15 @@ export function classifyCatalogManifest(
       if (state !== 'blocked') {
         const titleKey = String(item.title).trim().toLowerCase()
         const prior = seenTitles.get(titleKey)
-        if (prior)
+        if (prior && prior.durableKey !== key)
           state = review(
-            `duplicate title "${item.title}" (also in ${prior}); confirm which work it names`,
+            `duplicate title "${item.title}" (also in ${prior.source}); confirm which work it names`,
           )
-        else seenTitles.set(titleKey, `series ${String(series?.sourceId ?? '')}`)
+        else
+          seenTitles.set(titleKey, {
+            source: `series ${String(series?.sourceId ?? '')}`,
+            durableKey: key,
+          })
         if (item.rightsStatus === 'unknown')
           state = review('rights status unverified; confirm ownership or licence')
       }
