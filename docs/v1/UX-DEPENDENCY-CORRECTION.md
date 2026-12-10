@@ -2,13 +2,15 @@
 
 This corrects the Dec 8 premise across the active plans. Historical snapshots record what was believed at the time; they are not current UX acceptance. This change does not reassign Muse's lanes, remove any required proof, or report new product test results. V1-05 remains an evidence alias, not a new implementation pass.
 
-## What runs next
+## UX work status and acceptance evidence
+
+Latest owner update (Dec 9, Central time): **UX-16 is the only UX work item still undone.** Other UX implementation is owner-reported done; this is not an independent pass on the frozen release candidate. This status supersedes the earlier snapshot shipped with the refreshed plans.
 
 | Lane | Current state | Deciding evidence |
 | --- | --- | --- |
-| UX-15 | Open; scoped engineering checks can start | Measure time to useful action alongside PERF on an identified candidate. Exercise mobile throttling, offline/reconnect, reload, multiple tabs and resource pressure. Verify saved work and authoritative status survive. |
-| UX-16 | Open; automated regression and help/docs work can move | Human validation is **BLOCKED / NOT RUN** until consenting representative participants and a staging candidate are available. Use neutral tasks, report actual assistance and errors, and retest P0/P1. Automation never counts as human evidence. |
-| UX-17 | Blocked for final acceptance | Independent reviewer replays the required high-risk journeys and accessibility checks on the frozen artifact and reviews UX-15/16 receipts. No applicable unproven mandatory journey can be marked PASS. |
+| UX-15 | Done per owner; exact-candidate receipt not verified here | Measure time to useful action alongside PERF on an identified candidate. Exercise mobile throttling, offline/reconnect, reload, multiple tabs and resource pressure. Verify saved work and authoritative status survive. |
+| UX-16 | **Undone**; automated regression and help/docs work can move | Human validation is **BLOCKED / NOT RUN** until consenting representative participants and a staging candidate are available. Use neutral tasks, report actual assistance and errors, and retest P0/P1. Automation never counts as human evidence. |
+| UX-17 | Done per owner as a work item; final independent acceptance not verified | Independent reviewer replays the required high-risk journeys and accessibility checks on the frozen artifact and reviews UX-15/16 receipts. No applicable unproven mandatory journey can be marked PASS. |
 
 ## Four V1-05 consumers
 
