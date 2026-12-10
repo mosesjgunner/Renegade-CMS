@@ -61,6 +61,11 @@ const fetchServing =
       bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
   })
 
+// HARD-05 / F-2: downloads go through safeFetch, which resolves DNS
+// before fetching; the stubbed network supplies a public resolution
+// for the fixture hosts (upload.wikimedia.org, images.example.test).
+const publicResolve = async () => [{ address: '93.184.216.34' }]
+
 const commonsResult = (overrides: Partial<OpenMediaResult> = {}): OpenMediaResult => ({
   provider: 'wikimedia',
   providerId: '4242',
@@ -105,7 +110,7 @@ describe('RC4-06 WS-7 open-media import', () => {
       payload,
       appConfig,
       { result: commonsResult(), user, scope },
-      { fetchImpl: fetchServing(png) },
+      { fetchImpl: fetchServing(png), resolve: publicResolve },
     )
     expect(asset.id).toBeTruthy()
     expect(asset.title).toContain('RC406 Open Media Lake')
@@ -140,7 +145,7 @@ describe('RC4-06 WS-7 open-media import', () => {
         user,
         scope,
       },
-      { fetchImpl: fetchServing(png) },
+      { fetchImpl: fetchServing(png), resolve: publicResolve },
     )
     expect(asset.licenseType).toBe('public-domain')
     expect(asset.source).toBe('Openverse')
@@ -163,7 +168,7 @@ describe('RC4-06 WS-7 open-media import', () => {
           user,
           scope,
         },
-        { fetchImpl: fetchServing(png) },
+        { fetchImpl: fetchServing(png), resolve: publicResolve },
       ),
     ).rejects.toThrow(/not a Creative Commons or public-domain license/)
     const after = (await payload.find({
@@ -186,7 +191,7 @@ describe('RC4-06 WS-7 open-media import', () => {
           user,
           scope,
         },
-        { fetchImpl: fetchServing(html) },
+        { fetchImpl: fetchServing(html), resolve: publicResolve },
       ),
     ).rejects.toThrow(/Unsupported or corrupt/)
   })

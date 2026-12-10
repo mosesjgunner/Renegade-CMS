@@ -17,6 +17,26 @@ import { serializeJsonLd } from '../../src/modules/public/schema'
 import { getEncryptionKey } from '../../src/modules/social/security'
 import { DiscordAdapter } from '../../src/modules/social/adapters/discord'
 
+// HARD-05 / F-3: socialFetch now resolves DNS through the shared
+// safeFetch boundary. This VM's resolver is a fake-IP resolver
+// (every public name -> 198.18.x.x, which the boundary correctly
+// treats as private), so stub resolution to a public fixture
+// address; IP literals pass through unchanged, so the
+// metadata/loopback refusal tests below still exercise the real
+// boundary. Same pattern as dist-02-core-adapters.
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const actual = (await importOriginal()) as typeof import('node:dns/promises')
+  return {
+    ...actual,
+    lookup: async (hostname: string) => {
+      if (hostname === 'localhost' || hostname === '127.0.0.1')
+        return [{ address: '127.0.0.1', family: 4 }]
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(hostname)) return [{ address: hostname, family: 4 }]
+      return [{ address: '93.184.216.34', family: 4 }]
+    },
+  }
+})
+
 const env = process.env as Record<string, string | undefined>
 
 const stubLookup =
@@ -179,7 +199,8 @@ describe('Discord deletePost dispatch boundary', () => {
     } as never)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe('http://127.0.0.1:39177/discord/hook/messages/4242')
+    // safeFetch hands fetch a URL object, not a string (HARD-05 / F-3).
+    expect(String(url)).toBe('http://127.0.0.1:39177/discord/hook/messages/4242')
     expect(init.method).toBe('DELETE')
   })
 

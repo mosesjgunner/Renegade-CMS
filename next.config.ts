@@ -19,7 +19,35 @@ const nextConfig: NextConfig = {
   experimental: { webpackMemoryOptimizations: true },
   async headers() {
     const noindexHeader = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]
+    // HARD-05 / F-4: conservative global security-header baseline.
+    // Deliberately NOT a blanket CSP: no default-src/script-src is set
+    // here, because the Payload admin and the Puck editor legitimately
+    // load inline/dynamic resources a global policy would break, and
+    // user-content responses already carry their own sandboxed CSP
+    // per route (those response headers are unaffected — this baseline
+    // only adds the three headers below). Frame protection uses CSP
+    // frame-ancestors instead of X-Frame-Options so it composes with
+    // the per-route CSP headers: same-origin framing (admin previews,
+    // the editor) keeps working, cross-origin clickjacking framing is
+    // refused. The one surface designed to be framed by third parties
+    // — the podcast episode embed player — gets an explicit exception
+    // rule after the global one; when two rules set the same header
+    // key for a path, the later rule wins.
+    const baselineHeaders = [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+    ]
     return [
+      { source: '/:path*', headers: baselineHeaders },
+      {
+        source: '/podcasts/episodes/:slug/embed',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Content-Security-Policy', value: 'frame-ancestors *' },
+        ],
+      },
       { source: '/login', headers: noindexHeader },
       { source: '/enroll', headers: noindexHeader },
       { source: '/setup', headers: noindexHeader },

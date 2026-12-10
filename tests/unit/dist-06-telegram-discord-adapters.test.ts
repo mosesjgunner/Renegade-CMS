@@ -3,6 +3,24 @@ import { TelegramAdapter } from '@/modules/social/adapters/telegram'
 import { DiscordAdapter } from '@/modules/social/adapters/discord'
 import { type AuthContext, type SocialVariant } from '@/modules/social/contracts'
 
+// HARD-05 / F-3: socialFetch now resolves DNS through the shared
+// safeFetch boundary before dispatching. This suite stubs fetch to
+// keep the network fake; the resolver is stubbed to match — public
+// fixture addresses for public hostnames, loopback for loopback —
+// so the SSRF preflight sees the same fake network fetch does.
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const actual = (await importOriginal()) as typeof import('node:dns/promises')
+  return {
+    ...actual,
+    lookup: async (hostname: string) => {
+      if (hostname === 'localhost' || hostname === '127.0.0.1')
+        return [{ address: '127.0.0.1', family: 4 }]
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(hostname)) return [{ address: hostname, family: 4 }]
+      return [{ address: '93.184.216.34', family: 4 }]
+    },
+  }
+})
+
 describe('TelegramAdapter', () => {
   let adapter: TelegramAdapter
   const origFetch = global.fetch
@@ -302,6 +320,9 @@ describe('DiscordAdapter', () => {
     vi.mocked(global.fetch).mockResolvedValueOnce({
       ok: true,
       status: 200,
+      // HARD-05 / F-3: safeFetch reads response headers; real fetch
+      // responses always carry them.
+      headers: new Headers(),
       json: async () => ({
         id: '123456789012345678',
         channel_id: '987654321098765432',
@@ -338,13 +359,17 @@ describe('DiscordAdapter', () => {
       expect(result.remoteUrl).toContain('123456789012345678')
     }
 
-    expect(global.fetch).toHaveBeenCalledWith(
-      expect.stringContaining('wait=true'),
-      expect.objectContaining({
-        method: 'POST',
-        body: expect.stringContaining('"content":"New announcement for Discord community!"'),
-      }),
-    )
+    // HARD-05 / F-3: safeFetch hands fetch a URL object, not a string;
+    // the call's target and init are asserted on the recorded calls.
+    const publishCalls = vi.mocked(global.fetch).mock.calls
+    expect(publishCalls.some(([url]) => String(url).includes('wait=true'))).toBe(true)
+    expect(
+      publishCalls.some(
+        ([, init]) =>
+          init?.method === 'POST' &&
+          String(init?.body).includes('"content":"New announcement for Discord community!"'),
+      ),
+    ).toBe(true)
   })
 
   it('handles Discord 429 rate-limit with retry_after and reset headers', async () => {
@@ -398,11 +423,15 @@ describe('DiscordAdapter', () => {
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
+        // HARD-05 / F-3: safeFetch reads response headers; real fetch
+        // responses always carry them.
+        headers: new Headers(),
         json: async () => ({ id: 'msg-999', channel_id: 'chan-555', guild_id: 'guild-777' }),
       } as unknown as Response)
       .mockResolvedValueOnce({
         ok: true,
         status: 204,
+        headers: new Headers(),
         json: async () => ({}),
       } as unknown as Response)
 
@@ -430,9 +459,13 @@ describe('DiscordAdapter', () => {
     expect(editReceipt.remoteUrl).toBe('https://discord.com/channels/guild-777/chan-555/msg-999')
 
     await expect(adapter.deletePost('msg-999', auth)).resolves.not.toThrow()
-    expect(global.fetch).toHaveBeenCalledWith(
-      expect.stringContaining('/messages/msg-999'),
-      expect.objectContaining({ method: 'DELETE' }),
-    )
+    // HARD-05 / F-3: safeFetch hands fetch a URL object, not a string.
+    expect(
+      vi
+        .mocked(global.fetch)
+        .mock.calls.some(
+          ([url, init]) => String(url).includes('/messages/msg-999') && init?.method === 'DELETE',
+        ),
+    ).toBe(true)
   })
 })

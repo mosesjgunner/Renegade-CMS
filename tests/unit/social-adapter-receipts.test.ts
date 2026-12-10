@@ -9,6 +9,24 @@ import { TelegramAdapter } from '@/modules/social/adapters/telegram'
 import { XAdapter } from '@/modules/social/adapters/x'
 import type { AuthContext, MediaResolver, SocialVariant } from '@/modules/social/contracts'
 
+// HARD-05 / F-3: socialFetch now resolves DNS through the shared
+// safeFetch boundary before dispatching. This suite stubs fetch to
+// keep the network fake; the resolver is stubbed to match — public
+// fixture addresses for public hostnames, loopback for loopback —
+// so the SSRF preflight sees the same fake network fetch does.
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const actual = (await importOriginal()) as typeof import('node:dns/promises')
+  return {
+    ...actual,
+    lookup: async (hostname: string) => {
+      if (hostname === 'localhost' || hostname === '127.0.0.1')
+        return [{ address: '127.0.0.1', family: 4 }]
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(hostname)) return [{ address: hostname, family: 4 }]
+      return [{ address: '93.184.216.34', family: 4 }]
+    },
+  }
+})
+
 /**
  * RC3-SOC: receipt honesty for the five adapters flagged by the
  * 2026-11-26 social-adapter audit (2 DEFECT, 3 SUSPECT). The rule,
@@ -125,10 +143,13 @@ describe('DiscordAdapter receipt honesty (DEFECT fix)', () => {
     expect(post.remoteUrl).toBe('https://discord.com/channels/guild-777/chan-555/msg-42')
     expect(post.text).toBe('hello from discord')
     expect(post.publishedAt.toISOString()).toBe('2026-11-26T12:00:00.000Z')
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/channels/chan-555/messages/msg-42'),
-      expect.objectContaining({ method: 'GET' }),
-    )
+    // HARD-05 / F-3: safeFetch hands fetch a URL object, not a string.
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) =>
+          String(url).includes('/channels/chan-555/messages/msg-42') && init?.method === 'GET',
+      ),
+    ).toBe(true)
   })
 
   it('fetchPost throws honestly when no destination is configured', async () => {

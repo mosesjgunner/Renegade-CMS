@@ -13,6 +13,25 @@ import {
 } from '@/modules/social/models'
 import { type AuthContext, type SocialNetwork } from '@/modules/social/contracts'
 
+// HARD-05 / F-3: socialFetch now resolves DNS through the shared
+// safeFetch boundary. This VM's resolver is a fake-IP resolver
+// (every public name -> 198.18.x.x, which the boundary correctly
+// treats as private), so stub resolution to a public fixture
+// address; the stubbed fetch below still decides each dispatch's
+// outcome. Same pattern as dist-02-core-adapters.
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const actual = (await importOriginal()) as typeof import('node:dns/promises')
+  return {
+    ...actual,
+    lookup: async (hostname: string) => {
+      if (hostname === 'localhost' || hostname === '127.0.0.1')
+        return [{ address: '127.0.0.1', family: 4 }]
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(hostname)) return [{ address: hostname, family: 4 }]
+      return [{ address: '93.184.216.34', family: 4 }]
+    },
+  }
+})
+
 describe('SocialQueueWorker Engine', () => {
   const origFetch = global.fetch
 
@@ -152,6 +171,7 @@ describe('SocialQueueWorker Engine', () => {
         .mockResolvedValueOnce({
           ok: true,
           status: 200,
+          headers: new Headers(),
           json: async () => ({
             ok: true,
             result: { message_id: 101, chat: { id: -100123, username: 'renegade_feed' } },
@@ -160,6 +180,7 @@ describe('SocialQueueWorker Engine', () => {
         .mockResolvedValueOnce({
           ok: false,
           status: 400,
+          headers: new Headers(),
           json: async () => ({ message: 'Invalid payload structure', code: 50006 }),
         } as unknown as Response)
 

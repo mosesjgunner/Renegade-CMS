@@ -19,6 +19,24 @@ import {
 import { executeDatabaseStep } from '../../src/modules/releases/saga'
 import { type Payload } from 'payload'
 
+// HARD-05 / F-3: socialFetch now resolves DNS through the shared
+// safeFetch boundary before dispatching. This suite stubs fetch to
+// keep the network fake; the resolver is stubbed to match — public
+// fixture addresses for public hostnames, loopback for loopback —
+// so the SSRF preflight sees the same fake network fetch does.
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const actual = (await importOriginal()) as typeof import('node:dns/promises')
+  return {
+    ...actual,
+    lookup: async (hostname: string) => {
+      if (hostname === 'localhost' || hostname === '127.0.0.1')
+        return [{ address: '127.0.0.1', family: 4 }]
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(hostname)) return [{ address: hostname, family: 4 }]
+      return [{ address: '93.184.216.34', family: 4 }]
+    },
+  }
+})
+
 describe('Pass DIST-02: Open Protocols, Core 5 Adapters & Media Adaptation Pipeline', () => {
   const originalFetch = globalThis.fetch
 
