@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Payload documents and candidate collections are runtime-shaped. */
+import { cache } from 'react'
 import type { Metadata, MetadataRoute } from 'next'
 import type { Payload } from 'payload'
 import { publicContentHierarchyTrail } from './hierarchy'
@@ -690,7 +691,7 @@ const byCreationOrder = (a: RedirectCandidate, b: RedirectCandidate) =>
  * to "no rules", matching the tolerance the page and discovery loaders
  * already had.
  */
-export async function resolveRedirectForSite(
+async function resolveRedirectForSiteUncached(
   payload: Payload,
   siteId: string,
   pathname: string,
@@ -782,6 +783,41 @@ export async function resolveRedirectForSite(
       }
   }
   return { resolution: { error: 'hop-limit' }, matchedRules }
+}
+
+/**
+ * Per-request dedupe for redirect resolution (PERF-06, following the
+ * `site-scope.ts` / `site-settings.ts` pattern). One public request
+ * resolves the same (siteId, path, query) redirect up to three times —
+ * in the proxy, in the page, and inside every discovery resolution —
+ * and each execution re-reads the candidate rules. React `cache`
+ * scopes the memo to one request render, so the phases of one request
+ * share one read while separate requests, route handlers and
+ * worker/CLI calls (no request store) resolve fresh exactly as
+ * before: an edited rule is honored by the next request. This caches
+ * the READ only — redirect hit-count writes stay with the page caller,
+ * outside this function, and still run once per request from the
+ * returned `matchedRules`.
+ */
+const resolveRedirectForSiteCached = cache(
+  async (
+    payload: Payload,
+    siteId: string,
+    pathname: string,
+    query: string,
+    maxHops: number,
+  ): Promise<{ resolution: RedirectResolution | null; matchedRules: RedirectCandidate[] }> =>
+    resolveRedirectForSiteUncached(payload, siteId, pathname, query, maxHops),
+)
+
+export async function resolveRedirectForSite(
+  payload: Payload,
+  siteId: string,
+  pathname: string,
+  query = '',
+  maxHops = 8,
+): Promise<{ resolution: RedirectResolution | null; matchedRules: RedirectCandidate[] }> {
+  return resolveRedirectForSiteCached(payload, siteId, pathname, query, maxHops)
 }
 
 /** Introduce a dedicated service only after 10k public documents or p95 local search >250ms for seven days. */
@@ -952,7 +988,7 @@ export type DiscoveryResolveInput = {
   preloadedPublishedRevision?: Record<string, unknown> | null
 }
 
-export async function resolveDiscoveryDocument(
+async function resolveDiscoveryDocumentUncached(
   payload: Payload,
   input: DiscoveryResolveInput,
 ): Promise<DiscoveryDocument> {
@@ -1837,6 +1873,88 @@ export async function resolveDiscoveryDocument(
   }
   notFoundDoc.issues = auditDiscoveryDocument(notFoundDoc)
   return notFoundDoc
+}
+
+/**
+ * Per-request dedupe for discovery resolution (PERF-06, following the
+ * `site-scope.ts` / `site-settings.ts` pattern). The metadata phase
+ * and the page phase of one public request resolve the SAME discovery
+ * document (same path/slug/collection/id/site/query), and each
+ * uncached resolution re-runs the full settings/redirect/record/
+ * family/revision/taxonomy chain. The cached inner function below is
+ * keyed ONLY on stable scalars extracted from the input — path, slug,
+ * collection, id, siteId, query — never on the mutable `record`
+ * object and never on a `now` value:
+ *
+ * - Calls carrying a caller-loaded `record`, an explicit `now`, or
+ *   batch-preloaded family/revision inputs bypass the cache and run
+ *   the uncached resolver, exactly as before (callers that hold a
+ *   record thread it through the `preloaded*` inputs or the record
+ *   itself; their semantics are per-call, not per-request).
+ * - Scalar-only calls share one execution per request render. React
+ *   `cache` scopes the memo to that one request, so separate requests,
+ *   route handlers and worker/CLI calls (no request store) resolve
+ *   fresh: publish/unpublish/rollback/visibility changes are honored
+ *   by the next request, by construction.
+ *
+ * The preloaded family/revision ids are part of the scalar key when
+ * present so a preloaded call can never be served a document resolved
+ * without (or with different) preloads.
+ */
+const resolveDiscoveryDocumentCached = cache(
+  async (
+    payload: Payload,
+    path: string,
+    slug: string,
+    collection: string,
+    id: string,
+    siteId: string,
+    query: string,
+    preloadedFamilyId: string,
+    preloadedRevisionId: string,
+    preloadedArticleFamily: Record<string, unknown> | null | undefined,
+    preloadedPublishedRevision: Record<string, unknown> | null | undefined,
+  ): Promise<DiscoveryDocument> =>
+    resolveDiscoveryDocumentUncached(payload, {
+      path: path || undefined,
+      slug: slug || undefined,
+      collection: collection || undefined,
+      id: id || undefined,
+      siteId: siteId || undefined,
+      query: query || undefined,
+      preloadedArticleFamily,
+      preloadedPublishedRevision,
+    }),
+)
+
+export async function resolveDiscoveryDocument(
+  payload: Payload,
+  input: DiscoveryResolveInput,
+): Promise<DiscoveryDocument> {
+  if (input.record !== undefined || input.now !== undefined) {
+    return resolveDiscoveryDocumentUncached(payload, input)
+  }
+  return resolveDiscoveryDocumentCached(
+    payload,
+    input.path ?? '',
+    input.slug ?? '',
+    input.collection ?? '',
+    input.id ?? '',
+    input.siteId ?? '',
+    input.query ?? '',
+    input.preloadedArticleFamily === undefined
+      ? '<load>'
+      : input.preloadedArticleFamily === null
+        ? '<absent>'
+        : idOf(input.preloadedArticleFamily),
+    input.preloadedPublishedRevision === undefined
+      ? '<load>'
+      : input.preloadedPublishedRevision === null
+        ? '<absent>'
+        : idOf(input.preloadedPublishedRevision),
+    input.preloadedArticleFamily,
+    input.preloadedPublishedRevision,
+  )
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -3419,7 +3537,7 @@ export function discoveryToSitemapEntry(
 }
 
 /** Queries all indexable discovery documents across the site for sitemap.xml and feeds. */
-export async function getAllIndexableDiscoveryDocuments(
+async function getAllIndexableDiscoveryDocumentsUncached(
   payload: Payload,
   siteId?: string,
 ): Promise<DiscoveryDocument[]> {
@@ -3665,6 +3783,29 @@ export async function getAllIndexableDiscoveryDocuments(
         pathCounts.get(document.canonicalPath) === 1 && urlCounts.get(document.canonicalUrl) === 1,
     )
     .sort((a, b) => a.canonicalUrl.localeCompare(b.canonicalUrl))
+}
+
+/**
+ * Per-request dedupe for the indexable-document sweep (PERF-06, same
+ * pattern as above). The sweep resolves discovery for every content
+ * record on the site, so one execution is the most expensive loader
+ * on the articles archive; the archive page and the feed/sitemap
+ * handlers previously each paid it in full. Keyed on (siteId) only —
+ * the sweep is a pure function of the site's published rows. React
+ * `cache` scopes the memo to one request render, so separate requests
+ * resolve fresh and a publish/unpublish is honored by the next
+ * request, by construction.
+ */
+const getAllIndexableDiscoveryDocumentsCached = cache(
+  async (payload: Payload, siteId: string): Promise<DiscoveryDocument[]> =>
+    getAllIndexableDiscoveryDocumentsUncached(payload, siteId || undefined),
+)
+
+export async function getAllIndexableDiscoveryDocuments(
+  payload: Payload,
+  siteId?: string,
+): Promise<DiscoveryDocument[]> {
+  return getAllIndexableDiscoveryDocumentsCached(payload, siteId ?? '')
 }
 
 /** Queries all search documents projected from canonical discovery documents. */

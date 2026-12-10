@@ -47,6 +47,7 @@ import { currentMember, readMemberSession } from '@/modules/identity/member-iden
 import { canReadEvent } from '@/modules/events/public'
 import { isSafeSemanticRequestPath } from '@/modules/public/semantic-url'
 import { ComingSoonPage } from '@/modules/public/ComingSoonPage'
+import { loadPublicPublication } from '@/modules/public/publications'
 import { resolvePublicSiteAccess } from '@/modules/public/site-visibility'
 
 type Args = {
@@ -155,21 +156,10 @@ export default async function CanonicalPublicPage({ params, searchParams }: Args
     return <ComingSoonPage siteName={siteAccess.siteName} visibility={siteAccess.visibility} />
   }
 
-  const publications = await payload.find({
-    collection: 'publications',
-    where: {
-      and: [
-        { site: { equals: siteId } },
-        { status: { equals: 'active' } },
-        { visibility: { equals: 'public' } },
-      ],
-    },
-    sort: '-createdAt',
-    limit: 1,
-    depth: 0,
-    overrideAccess: true,
-  } as never)
-  const publication = publications.docs[0] as unknown as Record<string, unknown> | undefined
+  // PERF-06: shared request-scoped publications loader (was an
+  // inline copy of the same find in the layout, home page and this
+  // page).
+  const publication = await loadPublicPublication(payload, siteId)
   if (!publication) notFound()
 
   const { resolution, matchedRules } = await resolveRedirectForSite(
@@ -305,7 +295,15 @@ export default async function CanonicalPublicPage({ params, searchParams }: Args
         notFound()
     }
     const settings = await resolveSiteSettings(payload)
-    const discovery = await resolveDiscoveryDocument(payload, { path, siteId })
+    // PERF-06 (F7): thread the article family / published revision the
+    // presentation bundle already loaded into discovery via its
+    // preloaded inputs, instead of letting discovery re-read both.
+    const discovery = await resolveDiscoveryDocument(payload, {
+      path,
+      siteId,
+      preloadedArticleFamily: editorialArticle.discoveryPreloaded?.articleFamily,
+      preloadedPublishedRevision: editorialArticle.discoveryPreloaded?.publishedRevision,
+    })
     return (
       <>
         <script

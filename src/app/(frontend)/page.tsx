@@ -22,6 +22,7 @@ import { PublicExperiment } from '@/modules/experiences/PublicExperiment'
 import { resolvePublicUrl } from '@/modules/public/semantic-url'
 import { headers } from 'next/headers'
 import { publicSiteForHost } from '@/modules/public/site-scope'
+import { loadPublicPublication } from '@/modules/public/publications'
 import { ComingSoonPage } from '@/modules/public/ComingSoonPage'
 import { resolvePublicSiteAccess } from '@/modules/public/site-visibility'
 
@@ -81,25 +82,12 @@ export default async function HomePage() {
     />
   )
 
-  const pubWhere = resolvedSiteId
-    ? {
-        and: [
-          { site: { equals: resolvedSiteId } },
-          { status: { equals: 'active' } },
-          { visibility: { equals: 'public' } },
-        ],
-      }
-    : { and: [{ status: { equals: 'active' } }, { visibility: { equals: 'public' } }] }
-
-  const publications = await payload.find({
-    collection: 'publications',
-    where: pubWhere as never,
-    sort: '-createdAt',
-    limit: 1,
-    depth: 0,
-    overrideAccess: true,
-  })
-  const publication = publications.docs[0] as unknown as Record<string, unknown> | undefined
+  // PERF-06: shared request-scoped publications loader (was an
+  // inline copy of the same find in the layout, home page and
+  // catch-all page). `resolvedSiteId` is always set here — the page
+  // 404s above without one — so the loader's site-scoped query is the
+  // branch the old inline `pubWhere` always took on this path.
+  const publication = await loadPublicPublication(payload, resolvedSiteId)
   const siteId =
     typeof publication?.site === 'string'
       ? publication.site

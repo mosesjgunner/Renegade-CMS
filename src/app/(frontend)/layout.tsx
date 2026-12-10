@@ -18,6 +18,7 @@ import { resolveSiteSettings } from '@/modules/core/site-settings'
 import { canRenderPublic } from '@/modules/public/contracts'
 import { headers } from 'next/headers'
 import { publicSiteForHost } from '@/modules/public/site-scope'
+import { loadPublicPublication } from '@/modules/public/publications'
 import { requestTheme } from '@/modules/presentation/request-theme'
 
 // Public navigation and branding are PostgreSQL-backed. They must be read at
@@ -71,25 +72,11 @@ export default async function FrontendLayout({ children }: { children: ReactNode
     } catch {}
     const resolvedSiteId = await publicSiteForHost(payload, host)
 
-    const pubWhere = resolvedSiteId
-      ? {
-          and: [
-            { site: { equals: resolvedSiteId } },
-            { status: { equals: 'active' } },
-            { visibility: { equals: 'public' } },
-          ],
-        }
-      : { id: { exists: false } }
-
-    const publications = await payload.find({
-      collection: 'publications',
-      where: pubWhere as never,
-      depth: 1,
-      sort: '-createdAt',
-      limit: 1,
-      overrideAccess: true,
-    } as never)
-    const publication = publications.docs[0] as unknown as Record<string, unknown> | undefined
+    // PERF-06: shared request-scoped publications loader (was an
+    // inline copy of the same find in the layout, home page and
+    // catch-all page). No site resolved → no publication, as the
+    // previous `id: { exists: false }` where guaranteed.
+    const publication = await loadPublicPublication(payload, resolvedSiteId)
     if (publication) {
       if (typeof publication.name === 'string' && publication.name.trim()) {
         siteName = publication.name.trim()

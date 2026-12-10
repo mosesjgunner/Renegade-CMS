@@ -1,0 +1,537 @@
+{
+  "lane": "PERF-06",
+  "base": "c6a90d3",
+  "unit": "sql calls/rows per 11 requests (1 cold + 10 warm), pg_stat_statements windows, next dev port 3120",
+  "profiles": {
+    "all-modules": {
+      "public-home": {
+        "before": {
+          "callsPer11": 375,
+          "callsPerReq": 34.1,
+          "rowsPer11": 221,
+          "rowsPerReq": 20.1,
+          "warmP50Ms": 486.6,
+          "warmP95Ms": 599.3,
+          "warmBytes": 35255,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 320,
+          "callsPerReq": 29.1,
+          "rowsPer11": 188,
+          "rowsPerReq": 17.1,
+          "warmP50Ms": 689.3,
+          "warmP95Ms": 3796.8,
+          "warmBytes": 35253,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": -55,
+          "callsPerReq": -5.0,
+          "rowsPer11": -33
+        }
+      },
+      "public-articles": {
+        "before": {
+          "callsPer11": 859,
+          "callsPerReq": 78.1,
+          "rowsPer11": 639,
+          "rowsPerReq": 58.1,
+          "warmP50Ms": 753.9,
+          "warmP95Ms": 1174.6,
+          "warmBytes": 35179,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 815,
+          "callsPerReq": 74.1,
+          "rowsPer11": 639,
+          "rowsPerReq": 58.1,
+          "warmP50Ms": 800.7,
+          "warmP95Ms": 1084.8,
+          "warmBytes": 35067,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": -44,
+          "callsPerReq": -4.0,
+          "rowsPer11": 0
+        }
+      },
+      "public-article": {
+        "before": {
+          "callsPer11": 1365,
+          "callsPerReq": 124.1,
+          "rowsPer11": 1332,
+          "rowsPerReq": 121.1,
+          "warmP50Ms": 2311.9,
+          "warmP95Ms": 3306.3,
+          "warmBytes": 45667,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 1233,
+          "callsPerReq": 112.1,
+          "rowsPer11": 1244,
+          "rowsPerReq": 113.1,
+          "warmP50Ms": 2211.5,
+          "warmP95Ms": 2808.7,
+          "warmBytes": 45304,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": -132,
+          "callsPerReq": -12.0,
+          "rowsPer11": -88
+        }
+      },
+      "public-events": {
+        "before": {
+          "callsPer11": 221,
+          "callsPerReq": 20.1,
+          "rowsPer11": 155,
+          "rowsPerReq": 14.1,
+          "warmP50Ms": 257.8,
+          "warmP95Ms": 908.2,
+          "warmBytes": 23529,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 221,
+          "callsPerReq": 20.1,
+          "rowsPer11": 155,
+          "rowsPerReq": 14.1,
+          "warmP50Ms": 272.6,
+          "warmP95Ms": 921,
+          "warmBytes": 23529,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": 0,
+          "callsPerReq": 0.0,
+          "rowsPer11": 0
+        }
+      },
+      "public-store": {
+        "before": {
+          "callsPer11": 298,
+          "callsPerReq": 27.1,
+          "rowsPer11": 188,
+          "rowsPerReq": 17.1,
+          "warmP50Ms": 349.1,
+          "warmP95Ms": 1089.9,
+          "warmBytes": 24948,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 298,
+          "callsPerReq": 27.1,
+          "rowsPer11": 188,
+          "rowsPerReq": 17.1,
+          "warmP50Ms": 316.9,
+          "warmP95Ms": 1136.4,
+          "warmBytes": 24948,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": 0,
+          "callsPerReq": 0.0,
+          "rowsPer11": 0
+        }
+      },
+      "admin-shell": {
+        "before": {
+          "callsPer11": 45,
+          "callsPerReq": 4.1,
+          "rowsPer11": 45,
+          "rowsPerReq": 4.1,
+          "warmP50Ms": 2195.7,
+          "warmP95Ms": 2291.6,
+          "warmBytes": 61499,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 45,
+          "callsPerReq": 4.1,
+          "rowsPer11": 45,
+          "rowsPerReq": 4.1,
+          "warmP50Ms": 2368.4,
+          "warmP95Ms": 4170,
+          "warmBytes": 61499,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": 0,
+          "callsPerReq": 0.0,
+          "rowsPer11": 0
+        }
+      },
+      "admin-api-schedule-health": {
+        "before": {
+          "callsPer11": 465,
+          "callsPerReq": 42.3,
+          "rowsPer11": 278,
+          "rowsPerReq": 25.3,
+          "warmP50Ms": 129,
+          "warmP95Ms": 593.6,
+          "warmBytes": 235,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 465,
+          "callsPerReq": 42.3,
+          "rowsPer11": 278,
+          "rowsPerReq": 25.3,
+          "warmP50Ms": 118.8,
+          "warmP95Ms": 158.5,
+          "warmBytes": 235,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": 0,
+          "callsPerReq": 0.0,
+          "rowsPer11": 0
+        }
+      },
+      "rest-content-read": {
+        "before": {
+          "callsPer11": 441,
+          "callsPerReq": 40.1,
+          "rowsPer11": 463,
+          "rowsPerReq": 42.1,
+          "warmP50Ms": 161.6,
+          "warmP95Ms": 293.4,
+          "warmBytes": 18971,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 441,
+          "callsPerReq": 40.1,
+          "rowsPer11": 463,
+          "rowsPerReq": 42.1,
+          "warmP50Ms": 201.6,
+          "warmP95Ms": 1440,
+          "warmBytes": 18971,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": 0,
+          "callsPerReq": 0.0,
+          "rowsPer11": 0
+        }
+      },
+      "rest-social-queue-list": {
+        "before": {
+          "callsPer11": 56,
+          "callsPerReq": 5.1,
+          "rowsPer11": 45,
+          "rowsPerReq": 4.1,
+          "warmP50Ms": 74.1,
+          "warmP95Ms": 816.1,
+          "warmBytes": 149,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 56,
+          "callsPerReq": 5.1,
+          "rowsPer11": 45,
+          "rowsPerReq": 4.1,
+          "warmP50Ms": 80.6,
+          "warmP95Ms": 576.5,
+          "warmBytes": 149,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": 0,
+          "callsPerReq": 0.0,
+          "rowsPer11": 0
+        }
+      }
+    },
+    "lean": {
+      "public-home": {
+        "before": {
+          "callsPer11": 375,
+          "callsPerReq": 34.1,
+          "rowsPer11": 221,
+          "rowsPerReq": 20.1,
+          "warmP50Ms": 473.3,
+          "warmP95Ms": 630.4,
+          "warmBytes": 35255,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 320,
+          "callsPerReq": 29.1,
+          "rowsPer11": 188,
+          "rowsPerReq": 17.1,
+          "warmP50Ms": 422.2,
+          "warmP95Ms": 452.5,
+          "warmBytes": 35199,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": -55,
+          "callsPerReq": -5.0,
+          "rowsPer11": -33
+        }
+      },
+      "public-articles": {
+        "before": {
+          "callsPer11": 683,
+          "callsPerReq": 62.1,
+          "rowsPer11": 551,
+          "rowsPerReq": 50.1,
+          "warmP50Ms": 707.5,
+          "warmP95Ms": 880.7,
+          "warmBytes": 35053,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 639,
+          "callsPerReq": 58.1,
+          "rowsPer11": 551,
+          "rowsPerReq": 50.1,
+          "warmP50Ms": 729.5,
+          "warmP95Ms": 904.5,
+          "warmBytes": 35053,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": -44,
+          "callsPerReq": -4.0,
+          "rowsPer11": 0
+        }
+      },
+      "public-article": {
+        "before": {
+          "callsPer11": 1321,
+          "callsPerReq": 120.1,
+          "rowsPer11": 1310,
+          "rowsPerReq": 119.1,
+          "warmP50Ms": 2441.9,
+          "warmP95Ms": 6141.9,
+          "warmBytes": 45778,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 1189,
+          "callsPerReq": 108.1,
+          "rowsPer11": 1222,
+          "rowsPerReq": 111.1,
+          "warmP50Ms": 2244.3,
+          "warmP95Ms": 2353.2,
+          "warmBytes": 45302,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": -132,
+          "callsPerReq": -12.0,
+          "rowsPer11": -88
+        }
+      },
+      "public-events": {
+        "before": {
+          "callsPer11": 199,
+          "callsPerReq": 18.1,
+          "rowsPer11": 144,
+          "rowsPerReq": 13.1,
+          "warmP50Ms": 269.2,
+          "warmP95Ms": 298.3,
+          "warmBytes": 20216,
+          "coldStatus": 404,
+          "warmStatuses": [404]
+        },
+        "after": {
+          "callsPer11": 199,
+          "callsPerReq": 18.1,
+          "rowsPer11": 144,
+          "rowsPerReq": 13.1,
+          "warmP50Ms": 279.3,
+          "warmP95Ms": 1462,
+          "warmBytes": 20216,
+          "coldStatus": 404,
+          "warmStatuses": [404]
+        },
+        "delta": {
+          "callsPer11": 0,
+          "callsPerReq": 0.0,
+          "rowsPer11": 0
+        }
+      },
+      "public-store": {
+        "before": {
+          "callsPer11": 199,
+          "callsPerReq": 18.1,
+          "rowsPer11": 144,
+          "rowsPerReq": 13.1,
+          "warmP50Ms": 280.2,
+          "warmP95Ms": 330.8,
+          "warmBytes": 22200,
+          "coldStatus": 404,
+          "warmStatuses": [404]
+        },
+        "after": {
+          "callsPer11": 199,
+          "callsPerReq": 18.1,
+          "rowsPer11": 144,
+          "rowsPerReq": 13.1,
+          "warmP50Ms": 264.5,
+          "warmP95Ms": 321.4,
+          "warmBytes": 22200,
+          "coldStatus": 404,
+          "warmStatuses": [404]
+        },
+        "delta": {
+          "callsPer11": 0,
+          "callsPerReq": 0.0,
+          "rowsPer11": 0
+        }
+      },
+      "admin-shell": {
+        "before": {
+          "callsPer11": 1,
+          "callsPerReq": 0.1,
+          "rowsPer11": 1,
+          "rowsPerReq": 0.1,
+          "warmP50Ms": 925.8,
+          "warmP95Ms": 1796.6,
+          "warmBytes": 61228,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 1,
+          "callsPerReq": 0.1,
+          "rowsPer11": 1,
+          "rowsPerReq": 0.1,
+          "warmP50Ms": 999.1,
+          "warmP95Ms": 1545.9,
+          "warmBytes": 61224,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": 0,
+          "callsPerReq": 0.0,
+          "rowsPer11": 0
+        }
+      },
+      "admin-api-schedule-health": {
+        "before": {
+          "callsPer11": 265,
+          "callsPerReq": 24.1,
+          "rowsPer11": 254,
+          "rowsPerReq": 23.1,
+          "warmP50Ms": 91.1,
+          "warmP95Ms": 104.9,
+          "warmBytes": 235,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 269,
+          "callsPerReq": 24.5,
+          "rowsPer11": 258,
+          "rowsPerReq": 23.5,
+          "warmP50Ms": 119,
+          "warmP95Ms": 229.5,
+          "warmBytes": 235,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": 4,
+          "callsPerReq": 0.4,
+          "rowsPer11": 4
+        }
+      },
+      "rest-content-read": {
+        "before": {
+          "callsPer11": 441,
+          "callsPerReq": 40.1,
+          "rowsPer11": 463,
+          "rowsPerReq": 42.1,
+          "warmP50Ms": 187.6,
+          "warmP95Ms": 241.1,
+          "warmBytes": 18952,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "after": {
+          "callsPer11": 441,
+          "callsPerReq": 40.1,
+          "rowsPer11": 463,
+          "rowsPerReq": 42.1,
+          "warmP50Ms": 164.2,
+          "warmP95Ms": 274.2,
+          "warmBytes": 18952,
+          "coldStatus": 200,
+          "warmStatuses": [200]
+        },
+        "delta": {
+          "callsPer11": 0,
+          "callsPerReq": 0.0,
+          "rowsPer11": 0
+        }
+      },
+      "rest-social-queue-list": {
+        "before": {
+          "callsPer11": 23,
+          "callsPerReq": 2.1,
+          "rowsPer11": 23,
+          "rowsPerReq": 2.1,
+          "warmP50Ms": 26.2,
+          "warmP95Ms": 77,
+          "warmBytes": 57,
+          "coldStatus": 404,
+          "warmStatuses": [404]
+        },
+        "after": {
+          "callsPer11": 23,
+          "callsPerReq": 2.1,
+          "rowsPer11": 23,
+          "rowsPerReq": 2.1,
+          "warmP50Ms": 27.1,
+          "warmP95Ms": 79.9,
+          "warmBytes": 57,
+          "coldStatus": 404,
+          "warmStatuses": [404]
+        },
+        "delta": {
+          "callsPer11": 0,
+          "callsPerReq": 0.0,
+          "rowsPer11": 0
+        }
+      }
+    }
+  },
+  "parity": {
+    "statuses": "identical before/after on all 9 routes in both profiles",
+    "html": "script-stripped HTML (all markup, head metadata, JSON-LD) byte-identical before/after for public-home, public-articles, public-article; raw byte deltas are dev-mode flight/chunk-id noise (same-state captures differ by the same mechanism)"
+  }
+}
