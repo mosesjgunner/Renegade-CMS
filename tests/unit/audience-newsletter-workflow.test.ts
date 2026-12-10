@@ -5,7 +5,11 @@ import {
   signEmailWebhook,
   verifyEmailWebhookSignature,
 } from '../../src/modules/audience/contracts'
-import { queueNewsletterDeliveries, requestDoubleOptIn } from '../../src/modules/audience/service'
+import {
+  previewAudienceCsv,
+  queueNewsletterDeliveries,
+  requestDoubleOptIn,
+} from '../../src/modules/audience/service'
 
 describe('newsletter snapshot acceptance boundaries', () => {
   it('creates and queues exactly one confirmation delivery for a pending double opt-in replay', async () => {
@@ -131,6 +135,73 @@ describe('newsletter snapshot acceptance boundaries', () => {
     expect(deliveries).toHaveLength(1001)
     await expect(queueNewsletterDeliveries(payload, 'message-1')).resolves.toBe(0)
     expect(deliveries).toHaveLength(1001)
+  })
+
+  it('does not queue unverified CSV contacts even when a stale snapshot includes them', async () => {
+    const site = 'site-1'
+    const unverifiedEmail = 'unknown-consent@example.test'
+    const approvedEmail = 'confirmed@example.test'
+    const csv = `email,status\n${unverifiedEmail},active`
+    expect(previewAudienceCsv(csv, site)).toMatchObject({
+      accepted: 0,
+      quarantined: 1,
+      rows: [{ email: unverifiedEmail, action: 'quarantine' }],
+    })
+    expect(
+      previewAudienceCsv(csv, site, { basis: 'explicit opt-in', source: 'import' }),
+    ).toMatchObject({
+      accepted: 1,
+      quarantined: 0,
+      rows: [{ email: unverifiedEmail, action: 'review' }],
+    })
+
+    const subscriber = (id: string, email: string, status: 'active' | 'pending') => ({
+      id,
+      email,
+      site,
+      status,
+      emailHash: audienceDigest(email),
+    })
+    const pending = subscriber('pending', unverifiedEmail, 'pending')
+    const active = subscriber('active', approvedEmail, 'active')
+    const deliveries: string[] = []
+    const jobs: string[] = []
+    const payload = {
+      findByID: async ({ collection, id }: { collection: string; id: string }) => {
+        if (collection === 'email-messages') {
+          return {
+            id,
+            site,
+            status: 'scheduled',
+            scheduledFor: new Date(0).toISOString(),
+            recipientSnapshot: 'snapshot-1',
+          }
+        }
+        if (collection === 'recipient-snapshots') {
+          return { recipients: [{ subscriberId: pending.id }, { subscriberId: active.id }] }
+        }
+        if (collection === 'subscribers') {
+          if (id === pending.id) return pending
+          if (id === active.id) return active
+        }
+        throw new Error(`Unexpected lookup: ${collection} ${id}`)
+      },
+      find: async () => ({ docs: [] }),
+      create: async ({ data }: { data: { subscriber: string; recipientEmail: string } }) => {
+        deliveries.push(data.recipientEmail)
+        return { id: data.subscriber }
+      },
+      update: async () => ({}),
+      jobs: {
+        queue: async ({ input }: { input: { deliveryId: string } }) => {
+          jobs.push(input.deliveryId)
+          return {}
+        },
+      },
+    }
+    await expect(queueNewsletterDeliveries(payload, 'message-1')).resolves.toBe(1)
+    expect(deliveries).toEqual([approvedEmail])
+    expect(jobs).toEqual([active.id])
   })
 
   it('verifies exact raw-body HMAC signatures', () => {
