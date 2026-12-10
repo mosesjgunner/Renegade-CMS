@@ -101,14 +101,13 @@ describe('V1-11 offline source accounting', () => {
   })
 })
 
-const twoColumns = (left: string, right: string) => {
-  const column = (text: string) =>
-    `<!-- wp:column --><div class="wp-block-column"><!-- wp:paragraph --><p>${text}</p><!-- /wp:paragraph --></div><!-- /wp:column -->`
-  return `<!-- wp:columns --><div class="wp-block-columns">${column(left)}${column(right)}</div><!-- /wp:columns -->`
-}
+const column = (text: string) =>
+  `<!-- wp:column --><div class="wp-block-column"><!-- wp:paragraph --><p>${text}</p><!-- /wp:paragraph --></div><!-- /wp:column -->`
+const columns = (...children: string[]) =>
+  `<!-- wp:columns --><div class="wp-block-columns">${children.join('')}</div><!-- /wp:columns -->`
 
-describe('V1-11 WordPress column wrapper accounting gap', () => {
-  const source = twoColumns('Saturday', 'Sunday')
+describe('V1-11 WordPress column wrapper accounting', () => {
+  const source = columns(column('Saturday'), column('Sunday'))
 
   it('retains both paragraphs as editable native column children', () => {
     const result = convertWordpressBlocks(source)
@@ -122,12 +121,56 @@ describe('V1-11 WordPress column wrapper accounting gap', () => {
     expect(nativeIds(result.blocks)).toHaveLength(3)
   })
 
-  // Known failure, not an acceptance pass. Remove .fails with the fix.
-  it.fails('reports every parsed node, including both column wrappers', () => {
-    expect(
-      convertWordpressBlocks(source)
-        .report.map((region) => region.location)
-        .sort(),
-    ).toEqual(parsedLocations(source))
+  it.each([
+    { label: 'two native slots', input: source, outcome: 'converted', wrappers: 2 },
+    {
+      label: 'three flattened columns',
+      input: columns(column('A'), column('B'), column('C')),
+      outcome: 'approximated',
+      wrappers: 3,
+    },
+    {
+      label: 'flattened mixed children',
+      input: columns(column('A'), '<!-- wp:paragraph --><p>B</p><!-- /wp:paragraph -->'),
+      outcome: 'approximated',
+      wrappers: 1,
+    },
+    {
+      label: 'two slots flattened because one contains a nested layout',
+      input: columns(
+        `<!-- wp:column --><div class="wp-block-column">${source}</div><!-- /wp:column -->`,
+        column('Third paragraph'),
+      ),
+      outcome: 'approximated',
+      wrappers: 2,
+    },
+  ])('reports each original wrapper and actual path for $label', ({ input, outcome, wrappers }) => {
+    const result = convertWordpressBlocks(input)
+    expect(result.report.map((region) => region.location).sort()).toEqual(parsedLocations(input))
+    expect(result.coverage.unaccounted).toBe(0)
+    const outerWrappers = result.report.filter(
+      (region) =>
+        region.blockName === 'core/column' &&
+        /^blocks\[0\]\.innerBlocks\[\d+\]$/.test(region.location),
+    )
+    expect(outerWrappers).toHaveLength(wrappers)
+    const targets = new Set(nativeIds(result.blocks))
+    for (const wrapper of outerWrappers) {
+      expect(wrapper.outcome).toBe(outcome)
+      expect(wrapper.reason).toBeTruthy()
+      expect(wrapper.targetIds.length).toBeGreaterThan(0)
+      expect(wrapper.targetIds.every((id) => targets.has(id))).toBe(true)
+    }
+  })
+
+  it('counts an unreported child inside a quarantined wrapper instead of claiming full coverage', () => {
+    const input =
+      '<!-- wp:example/widget --><div><!-- wp:paragraph --><p>Example copy</p><!-- /wp:paragraph --></div><!-- /wp:example/widget -->'
+    const result = convertWordpressBlocks(input)
+    expect(parsedLocations(input)).toHaveLength(2)
+    expect(result.report).toHaveLength(1)
+    expect(result.report[0]?.outcome).toBe('quarantined')
+    expect(result.coverage.unaccounted).toBe(1)
+    expect(result.blocks).toEqual([])
   })
 })
