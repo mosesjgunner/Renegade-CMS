@@ -1,0 +1,170 @@
+{
+  "program": "V1-CREATOR-01",
+  "packet": "V1-16",
+  "sourceSha": "5e690b05ae9f44c824026e4196fa6db89adb01b9",
+  "branch": "v1-creator-01-local",
+  "sourceDirty": false,
+  "status": "BLOCKED",
+  "productCodeChanged": false,
+  "requirements": [
+    {
+      "id": "INV-02",
+      "status": "PASS",
+      "mode": "local",
+      "scope": "Existing RSVP suite only, seven DB/handler tests"
+    },
+    {
+      "id": "INV-02",
+      "status": "BLOCKED",
+      "mode": "inspected",
+      "scope": "Public RSVP controls and operator list acceptance"
+    },
+    {
+      "id": "INV-10",
+      "status": "PASS",
+      "mode": "prototype",
+      "scope": "240-work service import, export, scoped search, bounded apply and retry"
+    },
+    {
+      "id": "INV-10",
+      "status": "FAIL",
+      "mode": "prototype",
+      "scope": "Persisted free-to-member policy-only edit",
+      "actual": {
+        "verdict": "review",
+        "updated": 0,
+        "anonymousResults": 1
+      },
+      "expected": {
+        "anonymousResults": 0
+      }
+    },
+    {
+      "id": "INV-10",
+      "status": "BLOCKED",
+      "mode": "inspected",
+      "scope": "Integrated catalog edit/publication journey and ordinary operator entry points"
+    },
+    {
+      "id": "CE-12",
+      "status": "PASS",
+      "mode": "local",
+      "scope": "Existing opt-in discovery and synthetic 10-show calculation"
+    },
+    {
+      "id": "CE-12",
+      "status": "NOT RUN",
+      "mode": "inspected",
+      "scope": "Full two-site operator, multi-show membership and revocation journey"
+    },
+    {
+      "id": "V1-17",
+      "status": "BLOCKED",
+      "mode": "inspected",
+      "scope": "Integrated packet, external directory and audio acceptance"
+    },
+    {
+      "id": "V1-18",
+      "status": "BLOCKED",
+      "mode": "inspected",
+      "scope": "Integrated packet, adopted timeline scope and authorized live peer"
+    },
+    {
+      "id": "V1-19",
+      "status": "BLOCKED",
+      "mode": "inspected",
+      "scope": "Integrated commerce/community and external provider gates"
+    },
+    {
+      "id": "V1-20",
+      "status": "BLOCKED",
+      "mode": "inspected",
+      "scope": "Integrated room, UX and entitlement journey"
+    }
+  ],
+  "checks": [
+    {
+      "command": "npm ci --no-audit --no-fund",
+      "platform": "Windows",
+      "exit": 0
+    },
+    {
+      "command": "npm run test:migrations:fresh",
+      "platform": "Windows, Docker PostgreSQL 17.6",
+      "exit": 0,
+      "migrations": 194,
+      "idempotentReapply": true
+    },
+    {
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/rc3-12-creator-catalog.test.ts tests/unit/monetization-network.test.ts tests/unit/podcast-studio-import.test.ts tests/unit/creator-studio-transitions.test.ts tests/unit/comm-00-community-policy.test.ts tests/unit/rc3-15b-groups-rooms.test.ts",
+      "platform": "Windows",
+      "exit": 0,
+      "passed": 49
+    },
+    {
+      "command": "npm test -- rc3-12-creator-catalog monetization-network podcast-studio-import creator-studio-transitions comm-00-community-policy rc3-15b-groups-rooms",
+      "platform": "Windows",
+      "exit": 1,
+      "passed": 3767,
+      "failed": 16,
+      "skipped": 19,
+      "unhandledErrors": 1,
+      "scope": "Arguments left the default tests/unit directory in the filter set, so the invocation ran the full unit suite."
+    },
+    {
+      "command": "npm run test:integration -- tests/integration/rc312-creator-catalog.integration.test.ts tests/integration/rc406-events-rsvp.integration.test.ts tests/integration/rc3ce-ads-rights.integration.test.ts tests/integration/rc406-interviews-consent.integration.test.ts tests/integration/pod10-guests.integration.test.ts tests/integration/pod11-guest-conform.integration.test.ts tests/integration/pod02-podcast-import-media.integration.test.ts tests/integration/podcast-studio-l1.integration.test.ts tests/integration/rc406-podcast-privacy.integration.test.ts tests/integration/rc406-dam-folders.integration.test.ts tests/integration/rc406-open-media.integration.test.ts tests/integration/rc406-graphics-studio.integration.test.ts tests/integration/cre08-live-media.integration.test.ts tests/integration/rc3ce-earn-core.integration.test.ts tests/integration/rc3ce-sponsorship.integration.test.ts tests/integration/rc315b-groups-rooms.integration.test.ts tests/integration/rc415-composite-community-offline.integration.test.ts tests/integration/cre07-rooms.integration.test.ts tests/integration/v1-16-isolated-catalog-probe.integration.test.ts",
+      "platform": "Windows, Docker PostgreSQL 17.6",
+      "exit": 1,
+      "passed": 96,
+      "failed": 1,
+      "skipped": 4,
+      "logSha256": "b2fa44ca19f649349bf191b3e51091037cfdff0bb8366b746eba25258a7a181b"
+    },
+    {
+      "command": "npm run typecheck",
+      "platform": "Windows",
+      "exit": 0,
+      "logSha256": "216d66866365191716b6b29c94953399e88ecf58902a0f3cf3970aebc922dbe8"
+    },
+    {
+      "command": "npm test",
+      "platform": "Linux Alpine, initial Windows-exported snapshot",
+      "exit": 1,
+      "failedFiles": 6,
+      "passed": 3790,
+      "failed": 2,
+      "skipped": 10,
+      "logSha256": "bdd5787494267fbef9071b1c336cf5980d98f3f8bcbc537e0876802efc9d774",
+      "scope": "Windows CRLF archive conversion and missing xz in the disposable runner. Targeted correction below."
+    },
+    {
+      "command": "node node_modules/vitest/vitest.mjs run tests/unit/ffmpeg-bundle-install.test.ts tests/unit/perf02-boundary-ratchet.test.ts tests/unit/perf07-bundle-gate.test.ts tests/unit/rc414-import-cycle-ratchet.test.ts tests/unit/rc414-privileged-calls.test.ts tests/unit/grammar-deep.test.ts",
+      "platform": "Linux Alpine, LF archive for affected source and xz/curl/coreutils installed",
+      "exit": 0,
+      "passed": 51,
+      "scope": "Targeted rerun of all six files that failed in the initial Linux full run."
+    },
+    {
+      "command": "npm run test:integration -- tests/integration/pod11-guest-conform.integration.test.ts tests/integration/rc406-clip-render.integration.test.ts",
+      "platform": "Linux Alpine, FFmpeg 8.1.4 and disposable PostgreSQL 17.6",
+      "exit": 0,
+      "passed": 6,
+      "logSha256": "04993b46c5cb61d45c11086f76dd498f476d28840358d348bae0f92259bfc39b"
+    }
+  ],
+  "artifacts": {
+    "windowsLockfileSha256": "36f397c27a472164065a2780468ca90616373e4406306c17474a8125b1607576",
+    "catalogProbeSha256": "96646c18acd58f8b702e0cded73e6e5acae1ee3e7d52b0356d94e2bab88357a5"
+  },
+  "notRun": [
+    "Browser deciding journeys and production build/image",
+    "Independent review",
+    "Connected provider acceptance"
+  ],
+  "environment": {
+    "linuxImageId": "sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8",
+    "postgresImageId": "sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94",
+    "linuxNode": "24.22.2",
+    "linuxFFmpeg": "8.1.4"
+  }
+}

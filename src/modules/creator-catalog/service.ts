@@ -118,10 +118,11 @@ export async function stageCatalogImport(
         replayed: true,
       }
     const existingTitles = (
-      await query<{ title: string }>('SELECT title FROM creator_catalog_items WHERE site_id=$1', [
-        input.siteId,
-      ])
-    ).rows.map((row) => row.title)
+      await query<{ title: string; durable_key: string }>(
+        'SELECT title, durable_key FROM creator_catalog_items WHERE site_id=$1',
+        [input.siteId],
+      )
+    ).rows.map((row) => ({ title: row.title, durableKey: row.durable_key }))
     const classification = classifyCatalogManifest(input.manifest, existingTitles)
     const run = (
       await query<{ id: string }>(
