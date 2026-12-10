@@ -94,7 +94,15 @@ test('PRE-05: Legacy Site Migration & Presentation Reconstruction review UI, sid
     await page.goto('/admin/migration')
     const source = page.getByRole('textbox', { name: 'WordPress XML content' })
     await source.fill(wxrContent)
-    await page.getByRole('button', { name: /dry-run preflight/i }).click()
+    const [preflight] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/api/migration/legacy/preflight',
+      ),
+      page.getByRole('button', { name: /dry-run preflight/i }).click(),
+    ])
+    expect(preflight.ok(), await preflight.text()).toBe(true)
     const reviewImport = page.getByRole('button', { name: 'Review import into an isolated site' })
     await expect(reviewImport).toBeVisible()
     await reviewImport.click()
