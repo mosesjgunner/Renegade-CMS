@@ -1433,7 +1433,7 @@
     {
       "file": "src/collections/Commerce.ts",
       "class": "overrideAccess",
-      "count": 6,
+      "count": 7,
       "justification": "Collection-layer code executed inside Payload's own server-side operations (hooks and helpers); the triggering operation's access control has already run, and nested local-API calls use overrideAccess to complete that operation."
     },
     {
@@ -1667,7 +1667,7 @@
     {
       "file": "src/modules/commerce/refund-execution.ts",
       "class": "overrideAccess",
-      "count": 22,
+      "count": 23,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {

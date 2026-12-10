@@ -422,6 +422,9 @@ async function handlePATCH(request: Request) {
     }
 
     const currentVersion = Number(cartDoc.version ?? 1)
+    // HARD-06 F6-8: validateCartMutation now requires expectedVersion
+    // for every state-changing PATCH (400 when missing); a present but
+    // stale version is a conflict.
     if (expectedVersion !== undefined && expectedVersion !== currentVersion) {
       return NextResponse.json(
         { error: 'Cart was modified in another tab or window. Please refresh.' },

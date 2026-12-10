@@ -1503,8 +1503,13 @@ export async function POST(request: Request) {
           manifest,
           tool: 'content.draft.read',
           target,
+          // HARD-06 F6-1: bind any future idempotency key on this tool
+          // to the record it read, so a key can never be replayed
+          // against a different content record.
+          toolInput: { contentId },
           grants,
           completed: new Map(),
+          completedBindings: new Map(),
           // RC4-08 / #60: production dispatch goes through the durable
           // agent store (persisted run/call rows, database rate limit,
           // durable idempotency) instead of a per-request in-memory map.

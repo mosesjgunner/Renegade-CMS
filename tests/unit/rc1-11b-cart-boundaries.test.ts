@@ -31,6 +31,27 @@ describe('11B customer purchase choices', () => {
       validateCartMutation({ productId: 'p', variantSku: 's', quantity: 2 }, 'POST'),
     ).toBeNull()
   })
+  it('requires expectedVersion for state-changing PATCHes (HARD-06 F6-8)', () => {
+    // Missing version on a state-changing mutation: rejected (route: 400).
+    expect(validateCartMutation({ lineId: 'line', quantity: 2 }, 'PATCH')).toBe(
+      'expectedVersion is required.',
+    )
+    expect(validateCartMutation({ appliedCouponCodes: ['SAVE5'] }, 'PATCH')).toBe(
+      'expectedVersion is required.',
+    )
+    expect(validateCartMutation({ selectedShippingRateId: 'rate-1' }, 'PATCH')).toBe(
+      'expectedVersion is required.',
+    )
+    // Present and well-formed: accepted (the route 409s only on a
+    // version mismatch against the stored cart).
+    expect(
+      validateCartMutation({ lineId: 'line', quantity: 2, expectedVersion: 3 }, 'PATCH'),
+    ).toBeNull()
+    // A PATCH carrying only the version changes nothing and stays allowed.
+    expect(validateCartMutation({ expectedVersion: 3 }, 'PATCH')).toBeNull()
+    // Malformed field errors keep precedence over the version requirement.
+    expect(validateCartMutation({ quantity: -1 }, 'PATCH')).toBe('Invalid cart quantity.')
+  })
   it('rejects malformed coupon lists and donation money', () => {
     expect(validateCartMutation({ appliedCouponCodes: [5] }, 'PATCH')).toBe('Invalid coupon codes.')
     expect(validateCartMutation({ donationAmountMinor: '-100' }, 'POST')).toBe(

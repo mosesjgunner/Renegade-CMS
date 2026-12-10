@@ -101,6 +101,10 @@ export async function PATCH(request: Request) {
       action: 'request-review' | 'approve' | 'publish' | 'archive'
       revision?: string
       redirectTo?: string
+      /** HARD-06 F6-8: the updatedAt the operator's screen saw; a
+       * product saved since then conflicts (409) instead of being
+       * silently overwritten. */
+      expectedUpdatedAt?: string
     }
     const current = (await payload.findByID({
       collection: 'products',
@@ -170,7 +174,10 @@ export async function PATCH(request: Request) {
         ],
       },
       depth: 1,
-      context: { catalogWorkflow: true },
+      context: {
+        catalogWorkflow: true,
+        ...(body.expectedUpdatedAt ? { expectedUpdatedAt: body.expectedUpdatedAt } : {}),
+      },
       overrideAccess: true,
     } as never)
     if (body.action === 'archive') await retainArchiveRedirect(payload, current, body.redirectTo)
@@ -186,7 +193,8 @@ export async function PATCH(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Catalog transition failed.' },
-      { status: 400 },
+      // HARD-06 F6-8: a stale expectedUpdatedAt surfaces as 409, not 400.
+      { status: (error as { status?: unknown })?.status === 409 ? 409 : 400 },
     )
   }
 }

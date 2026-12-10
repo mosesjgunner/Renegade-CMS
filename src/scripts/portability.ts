@@ -29,8 +29,11 @@ const command = args[0],
   siteId = value(command === 'export' ? '--site-id' : '--target-site-id')
 if (!['export', 'import', 'preflight'].includes(command ?? '') || !file || !key)
   throw new Error(
-    'Usage: portability <export|import|preflight> --file <archive.json> --key <64-hex-character-key> [--apply] [--checkpoint <file>]',
+    'Usage: portability <export|import|preflight> --file <archive.json> --key <64-hex-character-key> [--apply] [--checkpoint <file>] [--on-collision <abort|skip>] [--expect-preflight <fingerprint>]',
   )
+const onCollision = value('--on-collision')
+if (onCollision !== undefined && onCollision !== 'abort' && onCollision !== 'skip')
+  throw new Error('--on-collision must be abort or skip.')
 if (!/^[a-fA-F0-9]{64}$/.test(key))
   throw new Error('--key must be a separately-held 32-byte hex key.')
 if (!siteId)
@@ -245,6 +248,10 @@ if (command === 'export') {
       })
       .catch(() => null)) as (Record<string, unknown> & { id: unknown }) | null
   const payloadStore: PortableStore = {
+    // HARD-06 F6-7: the id a source record was written under, from
+    // this store's own source->actual id map, so the import report
+    // can state the full remap explicitly.
+    writtenId: (_collection, id) => idMap.get(id),
     read: async (collection, id) =>
       collection === 'site-settings' ? null : ((await findImported(collection, id)) as never),
     write: async (collection, id, data) => {
@@ -420,6 +427,14 @@ if (command === 'export') {
       dryRun: !has('--apply'),
       checkpoint,
       runId: value('--run-id') ?? `portable-${manifest.createdAt}`,
+      // HARD-06 F6-6: collision policy for the apply path (default
+      // abort — a colliding record is never silently overwritten),
+      // and the optional stale-preflight guard: --expect-preflight
+      // carries the targetFingerprint of the preflight report the
+      // operator decided from; execution refuses before any write
+      // when the target state has moved since.
+      onCollision: onCollision === 'skip' ? 'skip' : 'abort',
+      ...(value('--expect-preflight') ? { expectPreflight: value('--expect-preflight') } : {}),
     })
     // Only an --apply run persists a checkpoint: a dry run wrote
     // nothing, so its checkpoint must never become a resumable file

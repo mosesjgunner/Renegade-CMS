@@ -48,5 +48,23 @@ export function validateCartMutation(body: unknown, method: string): string | nu
     (typeof data.donationAmountMinor !== 'string' || !/^\d{1,12}$/.test(data.donationAmountMinor))
   )
     return 'Invalid donation amount.'
+  // HARD-06 F6-8: the cart version check is no longer opt-in. A
+  // state-changing PATCH (line quantity, variant, coupon, address or
+  // rate change) must carry the version the client saw, so a stale
+  // tab cannot silently overwrite another tab's cart; the route 409s
+  // on a version mismatch. A PATCH carrying only `expectedVersion`
+  // changes nothing and stays allowed.
+  if (method === 'PATCH' && data.expectedVersion === undefined) {
+    const stateChanging = [
+      'lineId',
+      'variantSku',
+      'quantity',
+      'appliedCouponCodes',
+      'shippingAddress',
+      'billingAddress',
+      'selectedShippingRateId',
+    ].some((field) => data[field] !== undefined)
+    if (stateChanging) return 'expectedVersion is required.'
+  }
   return null
 }

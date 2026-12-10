@@ -2,6 +2,11 @@ import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { createStripeTestAdapter } from '../../src/modules/commerce/payment-provider'
 import { createSettlementBatch } from '../../src/modules/commerce/settlement-service'
+import {
+  applyNormalizedPaymentEvent,
+  type PaymentAttemptSnapshot,
+} from '../../src/modules/commerce/payment-operations'
+import type { NormalizedPaymentEvent } from '../../src/modules/commerce/payment-provider'
 import { resolveBtcpayApiKey } from '../../src/modules/commerce/adapters'
 import { encryptCredential } from '../../src/modules/commerce/pod-connection'
 import { settleSubscriptionOrder } from '../../src/modules/commerce/subscription-order'
@@ -262,5 +267,108 @@ describe('RC4-09 subscription renewal orders', () => {
       evidence: {},
     })
     expect(payload.orders).toHaveLength(1)
+  })
+})
+
+describe('HARD-06 F6-4 payment reducer terminal-state guard', () => {
+  const attempt = (overrides: Partial<PaymentAttemptSnapshot> = {}): PaymentAttemptSnapshot => ({
+    id: 'attempt-1',
+    checkoutSessionId: 'session-1',
+    proposalId: 'proposal-1',
+    customerKey: 'customer-1',
+    siteId: 'site-1',
+    amountMinor: '500',
+    currency: 'USD',
+    attempt: 1,
+    state: 'processing',
+    providerReference: 'provider-ref',
+    refundedAmountMinor: '0',
+    processedEventIds: [],
+    ...overrides,
+  })
+  const event = (overrides: Partial<NormalizedPaymentEvent> = {}): NormalizedPaymentEvent => ({
+    providerEventId: `evt-${Math.random().toString(36).slice(2)}`,
+    providerReference: 'provider-ref',
+    kind: 'succeeded',
+    amountMinor: '500',
+    currency: 'USD',
+    occurredAt: '2026-12-09T12:00:00.000Z',
+    sanitizedEvidence: {},
+    ...overrides,
+  })
+
+  it('keeps a refunded attempt refunded when a late partially-refunded event arrives', () => {
+    const next = applyNormalizedPaymentEvent(
+      attempt({ state: 'refunded', processedEventIds: ['evt-refund'] }),
+      event({ kind: 'partially-refunded' }),
+    )
+    expect(next.state).toBe('refunded')
+    expect(next.processedEventIds).toContain('evt-refund')
+    expect(next.processedEventIds).toHaveLength(2)
+  })
+
+  it('keeps a refunded attempt refunded when a late failed event arrives', () => {
+    const next = applyNormalizedPaymentEvent(
+      attempt({ state: 'refunded' }),
+      event({ kind: 'failed', amountMinor: undefined }),
+    )
+    expect(next.state).toBe('refunded')
+  })
+
+  it('keeps a disputed attempt disputed when late processing/failed events arrive', () => {
+    for (const kind of ['processing', 'failed'] as const) {
+      const next = applyNormalizedPaymentEvent(
+        attempt({ state: 'disputed' }),
+        event({ kind, amountMinor: undefined }),
+      )
+      expect(next.state).toBe('disputed')
+    }
+  })
+
+  it('still allows the legitimate succeeded -> partially-refunded -> refunded path', () => {
+    const partial = applyNormalizedPaymentEvent(
+      attempt({ state: 'succeeded' }),
+      event({ kind: 'partially-refunded', occurredAt: '2026-12-09T12:05:00.000Z' }),
+    )
+    expect(partial.state).toBe('partially-refunded')
+    const full = applyNormalizedPaymentEvent(
+      partial,
+      event({ kind: 'refunded', occurredAt: '2026-12-09T12:10:00.000Z' }),
+    )
+    expect(full.state).toBe('refunded')
+  })
+
+  it('records an out-of-order older succeeded event without rewinding a refunded-chain state', () => {
+    const next = applyNormalizedPaymentEvent(
+      attempt({
+        state: 'partially-refunded',
+        lastEventOccurredAt: '2026-12-09T12:10:00.000Z',
+        processedEventIds: ['evt-partial'],
+      }),
+      event({ kind: 'succeeded', occurredAt: '2026-12-09T12:00:00.000Z' }),
+    )
+    expect(next.state).toBe('partially-refunded')
+    expect(next.processedEventIds).toHaveLength(2)
+  })
+
+  it('preserves the pinned behaviours: duplicate no-op, mismatch -> unknown, terminal-success conflict -> unknown', () => {
+    const base = attempt({ state: 'succeeded', processedEventIds: ['evt-dup'] })
+    expect(applyNormalizedPaymentEvent(base, event({ providerEventId: 'evt-dup' }))).toBe(base)
+    const mismatch = applyNormalizedPaymentEvent(
+      attempt({ state: 'processing' }),
+      event({ kind: 'succeeded', amountMinor: '499' }),
+    )
+    expect(mismatch.state).toBe('unknown')
+    const conflict = applyNormalizedPaymentEvent(
+      attempt({ state: 'failed' }),
+      event({ kind: 'succeeded' }),
+    )
+    expect(conflict.state).toBe('unknown')
+    const staleSequence = applyNormalizedPaymentEvent(
+      attempt({ state: 'processing', lastProviderSequence: 10 }),
+      event({ kind: 'failed', sequence: 3, amountMinor: undefined }),
+    )
+    expect(staleSequence.state).toBe('processing')
+    expect(staleSequence.processedEventIds).toHaveLength(1)
   })
 })
