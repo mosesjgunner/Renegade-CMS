@@ -1,0 +1,74 @@
+{
+  "source_commit": "c6a90d36fca0befc836dd6d2c15c29d46741c210",
+  "supersedes": "The UX completion assumption only; historical evidence remains unmodified.",
+  "alias": {
+    "id": "V1-05",
+    "state": "OPEN",
+    "build": false
+  },
+  "lanes": {
+    "UX-15": {
+      "state": "OPEN",
+      "next": "Run throttled/reconnect/reload and low-resource journeys; measure visible wait and safe state recovery; link PERF receipts."
+    },
+    "UX-16": {
+      "state": "OPEN",
+      "automation_and_docs": "READY FOR SCOPED WORK",
+      "human_validation": "BLOCKED / NOT RUN",
+      "unblocks": "Consent and representative human participants, staging candidate and neutral task protocol."
+    },
+    "UX-17": {
+      "state": "BLOCKED",
+      "unblocks": "Immutable candidate, required UX evidence and independent acceptance review."
+    }
+  },
+  "scoped_consumers": {
+    "V1-07": {
+      "ux_ids": [
+        "UX-07",
+        "UX-14",
+        "UX-15"
+      ],
+      "required_proof": "At 375/768/1440px, create, save, reopen, preview, undo and publish a native page; check keyboard/focus, no overflow, and no loss of saved work after reload or reconnect.",
+      "state": "NOT VERIFIED BY THIS CORRECTION"
+    },
+    "V1-10": {
+      "ux_ids": [
+        "UX-02",
+        "UX-04",
+        "UX-13",
+        "UX-14",
+        "UX-15"
+      ],
+      "required_proof": "An owner changes branding/navigation/redirects and recovers a failed configuration without a terminal; confirm role isolation, readable errors, disabled-mode behavior and no secret leak in export.",
+      "state": "NOT VERIFIED BY THIS CORRECTION"
+    },
+    "V1-20": {
+      "ux_ids": [
+        "UX-11",
+        "UX-14",
+        "UX-15"
+      ],
+      "required_proof": "Exercise room access, revoked/blocked roles and moderation, plus chat reconnect and durable history under a representative network interruption.",
+      "state": "NOT VERIFIED BY THIS CORRECTION"
+    },
+    "V1-22": {
+      "ux_ids": [
+        "UX-09",
+        "UX-14",
+        "UX-15"
+      ],
+      "required_proof": "Compose and preview HTML/text, recover a draft after reload/reconnect, and verify review, scope, authoritative result and safe retry against a non-live sink. Existing consent and live delivery gates stay separate.",
+      "state": "NOT VERIFIED BY THIS CORRECTION"
+    }
+  },
+  "independent_create_publish": {
+    "belongs_to": "V1-05",
+    "state": "BLOCKED / NOT RUN",
+    "unblocks": "Independent human operator and authorized staging candidate with usable site, synthetic content, and public preview endpoint."
+  },
+  "release": {
+    "V1-37": "Lab setup can run; integrated UX evidence remains open.",
+    "V1-39": "HOLD absent independent UX-17 PASS and mandatory evidence on the candidate."
+  }
+}
