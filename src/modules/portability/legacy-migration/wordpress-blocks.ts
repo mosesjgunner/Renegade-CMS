@@ -7,11 +7,9 @@ import type { LayoutBlock, ReferenceValue } from '../../public/page-builder'
  * WordPress block conversion with complete source accounting (S2-12).
  *
  * Parsing uses the official WordPress block serialization parser — the
- * same grammar implementation WordPress itself ships — never the regex
- * approximations the legacy pipeline grew. Every parsed region (each
- * block at every nesting level, plus freeform segments) produces
- * exactly one report entry with its location, content hash, outcome,
- * target block ids and reason. Nothing is truncated silently: text
+ * same grammar implementation WordPress itself ships. Report entries
+ * record source location, hash, outcome and any target block IDs.
+ * Coverage separately counts parsed regions with no report entry. Nothing is truncated silently: text
  * longer than a field bound is split across blocks at word boundaries,
  * and the split is reported. Quarantined source (scripts, styles, PHP,
  * plugin blocks, custom HTML, unacquired media) is preserved in the
@@ -56,8 +54,8 @@ export type WordpressConversion = {
     omitted: number
     quarantined: number
     droppedEmpty: number
-    /** Always 0 — every parsed region has exactly one report entry. */
-    unaccounted: 0
+    /** Parsed regions absent from the report, excluding synthetic quarantine sub-regions. */
+    unaccounted: number
   }
 }
 
@@ -135,6 +133,16 @@ export function convertWordpressBlocks(
   parsed.forEach((block, index) => {
     convertBlock(block, `blocks[${index}]`, `wp-${index}`, sink, options, sink.blocks)
   })
+  const reported = new Set(sink.report.map((entry) => entry.location))
+  const countUnreported = (nodes: ParsedBlock[], prefix: string): number =>
+    nodes.reduce((total, node, index) => {
+      const path = `${prefix}[${index}]`
+      return (
+        total +
+        Number(!reported.has(path)) +
+        countUnreported(node.innerBlocks, `${path}.innerBlocks`)
+      )
+    }, 0)
   const coverage = {
     regions: sink.report.length,
     converted: sink.report.filter((entry) => entry.outcome === 'converted').length,
@@ -142,7 +150,7 @@ export function convertWordpressBlocks(
     omitted: sink.report.filter((entry) => entry.outcome === 'omitted').length,
     quarantined: sink.report.filter((entry) => entry.outcome === 'quarantined').length,
     droppedEmpty: sink.report.filter((entry) => entry.outcome === 'dropped-empty').length,
-    unaccounted: 0 as const,
+    unaccounted: countUnreported(parsed, 'blocks'),
   }
   return { blocks: sink.blocks, report: sink.report, coverage }
 }
@@ -366,58 +374,81 @@ function convertColumns(
   out: LayoutBlock[],
   base: ReturnType<typeof regionBase>,
 ): void {
-  const columns = block.innerBlocks.filter((inner) => inner.blockName === 'core/column')
-  const flatten = (reason: string) => {
+  const columnReports: Array<{
+    base: ReturnType<typeof regionBase>
+    targetIds: string[]
+  }> = []
+  const convertColumn = (
+    column: ParsedBlock,
+    innerIndex: number,
+    out: LayoutBlock[],
+    native: boolean,
+  ) => {
+    const path = `${location}.innerBlocks[${innerIndex}]`
+    const start = out.length
+    column.innerBlocks.forEach((child, childIndex) =>
+      convertBlock(
+        child,
+        `${path}.innerBlocks[${childIndex}]`,
+        native ? `${idBase}-c${innerIndex}-${childIndex}` : `${idBase}-${innerIndex}-${childIndex}`,
+        sink,
+        options,
+        out,
+      ),
+    )
+    columnReports.push({
+      base: regionBase(column, path),
+      targetIds: out.slice(start).map((child) => child.id),
+    })
+  }
+  const reportColumns = (native: boolean) => {
+    for (const column of columnReports) {
+      sink.report.push({
+        ...column.base,
+        outcome: native ? 'converted' : 'approximated',
+        targetIds: column.targetIds,
+        reason: native
+          ? 'Column retained as a slot in the native columns component.'
+          : 'Column wrapper flattened; its children were converted individually.',
+      })
+    }
+  }
+  const columns = block.innerBlocks
+  if (columns.length !== 2 || columns.some((inner) => inner.blockName !== 'core/column')) {
     const before = out.length
-    block.innerBlocks.forEach((inner, innerIndex) => {
-      // A column's content lives in its own innerBlocks; flattening a
-      // columns region means converting each column's children in order.
-      const children = inner.blockName === 'core/column' ? inner.innerBlocks : [inner]
-      children.forEach((child, childIndex) =>
+    columns.forEach((inner, index) => {
+      if (inner.blockName === 'core/column') {
+        convertColumn(inner, index, out, false)
+      } else {
         convertBlock(
-          child,
-          `${location}.innerBlocks[${innerIndex}].innerBlocks[${childIndex}]`,
-          `${idBase}-${innerIndex}-${childIndex}`,
+          inner,
+          `${location}.innerBlocks[${index}]`,
+          `${idBase}-${index}-0`,
           sink,
           options,
           out,
-        ),
-      )
+        )
+      }
     })
+    reportColumns(false)
     sink.report.push({
       ...base,
       outcome: 'approximated',
       targetIds: out.slice(before).map((produced) => produced.id),
-      reason,
+      reason:
+        'Only two-column layouts with two column children map to native columns; this region was flattened.',
     })
-  }
-  if (columns.length !== 2 || block.innerBlocks.length !== 2) {
-    flatten(
-      `Only two-column layouts map to the columns component; this ${block.innerBlocks.length}-column region was flattened.`,
-    )
     return
   }
-  // Convert each column's children into a scratch sink: only child-eligible
-  // components may enter the columns component.
-  const childBlocks: LayoutBlock[][] = []
-  let eligible = true
-  for (const column of columns) {
+  // Convert the children first; only child-eligible blocks can enter native column slots.
+  const childBlocks = columns.map((column, index) => {
     const scratch: LayoutBlock[] = []
-    column.innerBlocks.forEach((inner, innerIndex) =>
-      convertBlock(
-        inner,
-        `${location}.innerBlocks[${columns.indexOf(column)}].innerBlocks[${innerIndex}]`,
-        `${idBase}-c${columns.indexOf(column)}-${innerIndex}`,
-        sink,
-        options,
-        scratch,
-      ),
-    )
-    if (scratch.some((child) => !CHILD_COMPONENTS.has(child.component))) eligible = false
-    childBlocks.push(scratch)
-  }
-  if (!eligible) {
+    convertColumn(column, index, scratch, true)
+    return scratch
+  })
+  if (childBlocks.some((slot) => slot.some((child) => !CHILD_COMPONENTS.has(child.component)))) {
     for (const scratch of childBlocks) out.push(...scratch)
+    reportColumns(false)
     sink.report.push({
       ...base,
       outcome: 'approximated',
@@ -426,6 +457,7 @@ function convertColumns(
     })
     return
   }
+  reportColumns(true)
   const container: LayoutBlock = {
     id: idBase,
     component: 'publisher.columns',

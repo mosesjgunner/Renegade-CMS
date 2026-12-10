@@ -21,3 +21,9 @@ npx vitest run tests/unit/v111-source-accounting.test.ts tests/unit/s2-12-wordpr
 Local result: eight ordinary passing tests and one expected failure across two suites. Scoped ESLint and Prettier passed.
 
 No production changes or changes to any companion PR. **NOT VERIFIED:** whole-site accounting, CSS/layout fidelity, dynamic behavior parity, public intake, and any live migration. No R3 real-fixture credit; Joomla/Drupal are not exercised here.
+
+## WordPress columns follow-up
+
+The table records the original baseline. The reported column-wrapper gap is now covered by ordinary regression checks, not an expected failure. The converter records each original column wrapper at the parser's actual path, whether native slots survive or the converter flattens the layout. Target IDs refer to emitted native children; no extra native blocks are created for the report. The test covers two native columns, three flattened columns, mixed direct children, and flattening due to a nested layout.
+
+The missing-region count now compares the parsed paths to report paths. It correctly stays nonzero when an unsupported wrapper is reported but a nested source node is not separately represented. This does not claim complete accounting for every WordPress block family or whole-site import.
