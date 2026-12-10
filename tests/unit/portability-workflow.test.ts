@@ -4,6 +4,7 @@ import {
   assertPortableSiteBoundary,
   importPortableManifest,
   portableIdentityMap,
+  preflightPortableManifest,
   type PortableStore,
 } from '../../src/modules/portability/workflow'
 
@@ -196,5 +197,185 @@ describe('executable portable import', () => {
       media: [],
     })
     expect(() => assertPortableSiteBoundary(crossTenant, 'site-1')).toThrow('tenant boundary')
+  })
+})
+
+describe('HARD-06 F6-6/F6-7 collision policy, stale preflight, and import report', () => {
+  const collidingManifest = () =>
+    createPortableManifest({
+      createdAt: '2026-12-09T00:00:00Z',
+      records: [
+        {
+          collection: 'publications',
+          id: 'pub-1',
+          data: { site: 'site-1', slug: 'daily', name: 'Incoming' },
+        },
+        {
+          collection: 'content',
+          id: 'post-1',
+          data: { site: 'site-1', publication: 'pub-1', slug: 'hello' },
+        },
+        { collection: 'authors', id: 'author-1', data: { displayName: 'Riley', slug: 'riley' } },
+      ],
+      media: [],
+    })
+  const collidingStore = () => {
+    const written = new Map<string, Record<string, unknown>>()
+    const existing = new Map<string, Record<string, unknown>>([
+      // Same id, different content: an identity collision (would-update).
+      ['publications/pub-1', { site: 'site-1', slug: 'daily', name: 'Old' }],
+    ])
+    const store: PortableStore = {
+      read: async (collection, id) =>
+        written.get(`${collection}/${id}`) ?? existing.get(`${collection}/${id}`) ?? null,
+      list: async (collection) =>
+        [...existing.entries()]
+          .filter(([key]) => key.startsWith(`${collection}/`))
+          .map(([key, data]) => ({ id: key.slice(collection.length + 1), data })),
+      write: async (collection, id, data) => {
+        const key = `${collection}/${id}`,
+          exists = written.has(key) || existing.has(key)
+        written.set(key, data)
+        return exists ? 'updated' : 'created'
+      },
+    }
+    return { store, written, existing }
+  }
+
+  it('(b) default abort policy: an identity collision stops the run before any write', async () => {
+    const { store, written } = collidingStore()
+    const report = await importPortableManifest(collidingManifest(), store, {
+      runId: 'abort',
+      dryRun: false,
+    })
+    expect(written.size).toBe(0)
+    expect(report.created).toBe(0)
+    expect(report.updated).toBe(0)
+    const collider = report.failedRows.find((row) => row.sourceId === 'publications/pub-1')
+    expect(collider?.message).toContain('identity-collision')
+    // Even the non-colliding author record is not written under abort.
+    expect(report.failedRows.map((row) => row.sourceId).sort()).toEqual([
+      'authors/author-1',
+      'content/post-1',
+      'publications/pub-1',
+    ])
+  })
+
+  it('(c) skip policy: colliders and dependents are blocked, the rest is written', async () => {
+    const { store, written, existing } = collidingStore()
+    const report = await importPortableManifest(collidingManifest(), store, {
+      runId: 'skip',
+      dryRun: false,
+      onCollision: 'skip',
+    })
+    expect(written.has('authors/author-1')).toBe(true)
+    expect(written.has('publications/pub-1')).toBe(false)
+    expect(written.has('content/post-1')).toBe(false)
+    expect(existing.get('publications/pub-1')?.name).toBe('Old')
+    expect(report.created).toBe(1)
+    expect(report.failedRows.map((row) => row.sourceId).sort()).toEqual([
+      'content/post-1',
+      'publications/pub-1',
+    ])
+    expect(report.failedRows.find((row) => row.sourceId === 'content/post-1')?.message).toContain(
+      'blocked-by-collision: publications/pub-1',
+    )
+  })
+
+  it('(d) identity-identical records are no-op skips and the run succeeds', async () => {
+    const { store, written } = collidingStore()
+    const manifest = createPortableManifest({
+      createdAt: '2026-12-09T00:00:00Z',
+      records: [
+        {
+          collection: 'publications',
+          id: 'pub-1',
+          data: { site: 'site-1', slug: 'daily', name: 'Old' },
+        },
+        { collection: 'authors', id: 'author-1', data: { displayName: 'Riley', slug: 'riley' } },
+      ],
+      media: [],
+    })
+    const report = await importPortableManifest(manifest, store, {
+      runId: 'identical',
+      dryRun: false,
+    })
+    expect(report.failedRows).toEqual([])
+    expect(report.skipped).toBe(1)
+    expect(report.created).toBe(1)
+    expect(written.has('publications/pub-1')).toBe(false)
+    expect(written.has('authors/author-1')).toBe(true)
+  })
+
+  it('(a) refuses before any write when the target moved after the preflight fingerprint', async () => {
+    const rows: Array<{ id: string; data: Record<string, unknown> }> = [
+      { id: 'pub-0', data: { site: 'site-1', slug: 'other' } },
+    ]
+    let writes = 0
+    const store: PortableStore = {
+      read: async () => null,
+      list: async () => rows,
+      write: async () => {
+        writes++
+        return 'created'
+      },
+    }
+    const manifest = createPortableManifest({
+      createdAt: '2026-12-09T00:00:00Z',
+      records: [
+        { collection: 'publications', id: 'pub-9', data: { site: 'site-1', slug: 'fresh' } },
+      ],
+      media: [],
+    })
+    const preflight = await preflightPortableManifest(manifest, store)
+    expect(preflight.targetFingerprint).toMatch(/^sha256:/)
+    // Target state changes after the operator's preflight report.
+    rows.push({ id: 'pub-x', data: { site: 'site-1', slug: 'taken-later' } })
+    await expect(
+      importPortableManifest(manifest, store, {
+        runId: 'stale',
+        dryRun: false,
+        expectPreflight: preflight.targetFingerprint,
+      }),
+    ).rejects.toThrow('Preflight is stale: target state changed since the report was produced.')
+    expect(writes).toBe(0)
+    // A fingerprint taken from the CURRENT target state executes fine.
+    const fresh = await preflightPortableManifest(manifest, store)
+    const report = await importPortableManifest(manifest, store, {
+      runId: 'fresh',
+      dryRun: false,
+      expectPreflight: fresh.targetFingerprint,
+    })
+    expect(report.created).toBe(1)
+    expect(writes).toBe(1)
+  })
+
+  it('(F6-7) the report carries the full source->written id map and per-record source checksums', async () => {
+    const manifest = createPortableManifest({
+      createdAt: '2026-12-09T00:00:00Z',
+      records: [
+        { collection: 'authors', id: 'author-1', data: { displayName: 'Riley', slug: 'riley' } },
+        { collection: 'tags', id: 'tag-1', data: { name: 'News' } },
+      ],
+      media: [],
+    })
+    const store: PortableStore = {
+      read: async () => null,
+      write: async () => 'created',
+      // Adapter-assigned ids, like the Payload CLI store.
+      writtenId: (_collection, id) => `written-${id}`,
+    }
+    const report = await importPortableManifest(manifest, store, {
+      runId: 'report',
+      dryRun: false,
+    })
+    expect(report.idMap).toEqual({
+      'authors/author-1': 'written-author-1',
+      'tags/tag-1': 'written-tag-1',
+    })
+    expect(Object.keys(report.sourceChecksums).sort()).toEqual(['authors/author-1', 'tags/tag-1'])
+    for (const value of Object.values(report.sourceChecksums))
+      expect(value).toMatch(/^sha256:[a-f0-9]{64}$/)
+    expect(report.sourceChecksums['authors/author-1']).toBe(manifest.checksums['authors/author-1'])
   })
 })

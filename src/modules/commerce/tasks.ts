@@ -253,6 +253,9 @@ export const processPaymentEventTask = {
             providerPaymentReference: attempt.providerPaymentReference,
             refundedAmountMinor: attempt.refundedAmountMinor ?? '0',
             lastProviderSequence: attempt.lastProviderSequence,
+            ...(attempt.lastEventOccurredAt
+              ? { lastEventOccurredAt: String(attempt.lastEventOccurredAt) }
+              : {}),
             processedEventIds: attempt.processedEventIds ?? [],
           },
           normalized,
@@ -270,6 +273,7 @@ export const processPaymentEventTask = {
             state: next.state,
             providerPaymentReference: next.providerPaymentReference,
             lastProviderSequence: next.lastProviderSequence,
+            ...(next.lastEventOccurredAt ? { lastEventOccurredAt: next.lastEventOccurredAt } : {}),
             processedEventIds: next.processedEventIds,
             lastReconciledAt: new Date().toISOString(),
             ...(next.state === 'unknown'

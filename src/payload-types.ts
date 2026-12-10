@@ -11088,6 +11088,7 @@ export interface PaymentAttempt {
     | 'unknown';
   refundedAmountMinor: string;
   lastProviderSequence?: number | null;
+  lastEventOccurredAt?: string | null;
   processedEventIds?:
     | {
         [k: string]: unknown;
@@ -17885,6 +17886,7 @@ export interface PaymentAttemptsSelect<T extends boolean = true> {
   state?: T;
   refundedAmountMinor?: T;
   lastProviderSequence?: T;
+  lastEventOccurredAt?: T;
   processedEventIds?: T;
   unknownSince?: T;
   lastReconciledAt?: T;

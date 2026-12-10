@@ -1,4 +1,10 @@
-import { APIError, type CollectionConfig, type Field, type Where } from 'payload'
+import {
+  APIError,
+  type CollectionBeforeDeleteHook,
+  type CollectionConfig,
+  type Field,
+  type Where,
+} from 'payload'
 import {
   operatorSiteCreateAccess,
   operatorSiteReadAccess,
@@ -13,7 +19,7 @@ import {
   seoFields,
 } from './canonical-shared'
 import { validatePlanWrite } from '../modules/commerce/plan-write'
-import { validateCatalogWrite } from '../modules/commerce/catalog-write'
+import { isCatalogVersionConflict, validateCatalogWrite } from '../modules/commerce/catalog-write'
 import { catalogProductFromDocument, deriveCatalogListingFields } from '../modules/commerce/catalog'
 import { decryptCredential } from '../modules/commerce/pod-connection'
 import { searchProjectionHooks } from '../modules/public/search-projection'
@@ -152,11 +158,20 @@ export const Products: CollectionConfig = {
         })
         if (data) {
           try {
-            validateCatalogWrite(data, originalDoc, context?.catalogWorkflow === true)
+            validateCatalogWrite(
+              data,
+              originalDoc,
+              context?.catalogWorkflow === true,
+              // HARD-06 F6-8: a caller that saw the product earlier may
+              // pin the updatedAt it saw via context; drift is a 409.
+              typeof context?.expectedUpdatedAt === 'string'
+                ? context.expectedUpdatedAt
+                : undefined,
+            )
           } catch (error) {
             throw new APIError(
               error instanceof Error ? error.message : 'Invalid catalog product.',
-              400,
+              isCatalogVersionConflict(error) ? 409 : 400,
             )
           }
           const merged = { ...originalDoc, ...data }
@@ -608,6 +623,10 @@ export const PaymentAttempts: CollectionConfig = {
     ),
     { name: 'refundedAmountMinor', type: 'text', required: true, defaultValue: '0' },
     { name: 'lastProviderSequence', type: 'number' },
+    // HARD-06 F6-4: ordering watermark for the payment reducer's
+    // out-of-order guard (providers without sequence numbers deliver
+    // events whose only ordering signal is occurredAt).
+    { name: 'lastEventOccurredAt', type: 'date' },
     { name: 'processedEventIds', type: 'json', defaultValue: [] },
     { name: 'unknownSince', type: 'date' },
     { name: 'lastReconciledAt', type: 'date' },
@@ -872,8 +891,34 @@ export const CommerceReconciliationCases: CollectionConfig = {
   ],
   indexes: [{ fields: ['legacyType', 'legacyId'], unique: true }],
 }
+/**
+ * HARD-06 F6-11: money records (donations) are undeletable, so the
+ * supporter and donation-campaign records they reference must not
+ * silently disappear either. Deleting either is refused while any
+ * donation references it. (Products, carts and merchant connections
+ * are operational records with their own lifecycles and are
+ * deliberately not covered.)
+ */
+export const refuseDeleteWhenDonationsReference =
+  (field: 'supporter' | 'campaign', label: string): CollectionBeforeDeleteHook =>
+  async ({ id, req }) => {
+    const donations = await req.payload.count({
+      collection: 'donations',
+      where: { [field]: { equals: id } } as Where,
+      overrideAccess: true,
+    })
+    if (donations.totalDocs > 0)
+      throw new APIError(
+        `This ${label} cannot be deleted while ${donations.totalDocs} donation(s) reference it. Donation records are retained permanently.`,
+        409,
+      )
+  }
+
 export const Supporters: CollectionConfig = {
   ...base('supporters', 'displayName'),
+  hooks: {
+    beforeDelete: [refuseDeleteWhenDonationsReference('supporter', 'supporter')],
+  },
   fields: [
     ...ownerFields(),
     { name: 'displayName', type: 'text' },
@@ -915,6 +960,7 @@ const immutableFields =
 export const DonationCampaigns: CollectionConfig = {
   ...base('donation-campaigns', 'title'),
   hooks: {
+    beforeDelete: [refuseDeleteWhenDonationsReference('campaign', 'donation campaign')],
     beforeChange: [
       enforceSiteTenantBoundary([{ field: 'organization', collection: 'organizations' }]),
       ({ data, originalDoc, operation }) => {
@@ -1063,7 +1109,16 @@ export const DonationIntents: CollectionConfig = {
   ],
 }
 
-/** Canonical contribution snapshot. Updates are prohibited; corrections append ledger events. */
+/**
+ * Canonical contribution snapshot. Updates are prohibited; corrections append ledger events.
+ *
+ * HARD-06 F6-5: one donation per payment intent is also a DB
+ * backstop — migration `20261209_120000_hard06_data_integrity` adds
+ * the named unique index `donations_payment_intent_unique_idx` on
+ * `payment_intent_id` (and fails loudly on pre-existing duplicates
+ * rather than deduplicating money records). Ingestion's
+ * find-then-create dedupe is no longer the only line of defence.
+ */
 export const Donations: CollectionConfig = {
   ...base('donations', 'id'),
   access: {

@@ -321,6 +321,60 @@ describe('RC4-08 durable agent tool store (#60)', () => {
     expect(executions).toBe(1)
   })
 
+  it('binds the durable idempotency key to its tool input: reuse with different input is denied (HARD-06 F6-1)', async () => {
+    let executions = 0
+    const manifest = manifestFor({ idempotency: 'required' })
+    const key = `rc408-binding-${randomUUID()}`
+    const first = await invoke({
+      run: baseRun(),
+      manifest,
+      tool: manifest.name,
+      target: { siteId: String(siteA.id) },
+      grants: ['test.use'],
+      idempotencyKey: key,
+      toolInput: { contentId: 'content-1' },
+      execute: async () => ({ n: ++executions }),
+    })
+    expect(first.run.status).toBe('completed')
+    expect(first.output).toEqual({ n: 1 })
+    // Same key + same binding still replays.
+    const replay = await invoke({
+      run: baseRun(),
+      manifest,
+      tool: manifest.name,
+      target: { siteId: String(siteA.id) },
+      grants: ['test.use'],
+      idempotencyKey: key,
+      toolInput: { contentId: 'content-1' },
+      execute: async () => ({ n: ++executions }),
+    })
+    expect(replay.run.status).toBe('completed')
+    expect(replay.output).toEqual({ n: 1 })
+    expect(executions).toBe(1)
+    // Same key + different toolInput: denied with the reuse audit
+    // status, no output replayed, no re-execution, no second row.
+    const reuse = await invoke({
+      run: baseRun(),
+      manifest,
+      tool: manifest.name,
+      target: { siteId: String(siteA.id) },
+      grants: ['test.use'],
+      idempotencyKey: key,
+      toolInput: { contentId: 'content-2' },
+      execute: async () => ({ n: ++executions }),
+    })
+    expect(reuse.run.status).toBe('denied')
+    expect(reuse.output).toBeNull()
+    expect(reuse.run.audit.at(-1)?.status).toBe('idempotency-key-reuse')
+    expect(executions).toBe(1)
+    const rows = await payload.db.pool.query(
+      'SELECT status FROM agent_tool_calls WHERE tool = $1 AND idempotency_key = $2',
+      [manifest.name, key],
+    )
+    expect(rows.rows).toHaveLength(1)
+    expect(rows.rows[0].status).toBe('completed')
+  })
+
   it('persists an awaiting-approval call and resumes it only with approval', async () => {
     let executions = 0
     const manifest = manifestFor({ approval: 'always', idempotency: 'required' })

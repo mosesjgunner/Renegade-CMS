@@ -261,39 +261,59 @@ export async function executeRefund(payload: any, refundId: string) {
     depth: 1,
     overrideAccess: true,
   })
-  if (refund.state === 'succeeded') {
+  const replaySucceeded = async (succeeded: any) => {
     try {
       await persistRefundEffects(
         payload,
-        refund,
-        refund.paymentAttempt,
-        refund.order,
-        refund.correctionReceipt,
-        refund.providerRefundReference,
+        succeeded,
+        succeeded.paymentAttempt,
+        succeeded.order,
+        succeeded.correctionReceipt,
+        succeeded.providerRefundReference,
       )
     } catch {
-      return reconciliationPending(payload, refund.id)
+      return reconciliationPending(payload, succeeded.id)
     }
     return NextResponse.json({
       refund: await payload.findByID({
         collection: 'commerce-refunds',
-        id: refund.id,
+        id: succeeded.id,
         depth: 0,
         overrideAccess: true,
       }),
       replay: true,
     })
   }
+  if (refund.state === 'succeeded') return replaySucceeded(refund)
   if (['processing', 'failed', 'unknown'].includes(refund.state))
     return NextResponse.json({ refund, replay: true })
   const attempt: any = refund.paymentAttempt
   const order: any = refund.order
-  await payload.update({
+  // HARD-06 F6-9: claim the pre-execution -> processing transition
+  // atomically (a conditional update on the state just read) instead
+  // of read-then-write. Two concurrent executions can both read the
+  // pre-execution state, but only one conditional update can win it;
+  // the loser re-reads and follows the replay branches above. The
+  // provider idempotency key remains the second line of defence.
+  const claim = await payload.update({
     collection: 'commerce-refunds',
-    id: refund.id,
+    where: {
+      and: [{ id: { equals: refund.id } }, { state: { equals: refund.state } }],
+    },
     data: { state: 'processing' },
     overrideAccess: true,
   })
+  const claimedDocs = Array.isArray(claim?.docs) ? claim.docs : claim ? [claim] : []
+  if (!claimedDocs.length) {
+    const current: any = await payload.findByID({
+      collection: 'commerce-refunds',
+      id: refundId,
+      depth: 1,
+      overrideAccess: true,
+    })
+    if (current?.state === 'succeeded') return replaySucceeded(current)
+    return NextResponse.json({ refund: current ?? refund, replay: true })
+  }
   let providerSucceeded = false
   try {
     const provider = configuredPaymentProvider(attempt.providerKey)

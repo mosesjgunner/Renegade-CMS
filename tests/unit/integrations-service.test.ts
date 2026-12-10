@@ -122,6 +122,108 @@ describe('Prompt 12 integration boundary', () => {
       ).run.status,
     ).toBe('denied')
   })
+  it('binds the in-memory idempotency key to its input and target (HARD-06 F6-2)', async () => {
+    const manifest = {
+      name: 'agent.draft-read',
+      version: 1,
+      input: {},
+      output: {},
+      permission: 'content.read.draft',
+      dataSensitivity: 'staff' as const,
+      rateLimit: '60/min',
+      idempotency: 'supported' as const,
+      approval: 'never' as const,
+      timeoutMs: 100,
+      audit: 'required' as const,
+      rollback: 'none' as const,
+    }
+    const run = {
+      id: 'r-bind',
+      siteId: 'site-a',
+      publicationId: null,
+      spaceId: null,
+      status: 'completed' as const,
+      audit: [],
+    }
+    const completed = new Map<string, Record<string, unknown>>()
+    const completedBindings = new Map<string, string>()
+    let calls = 0
+    const invoke = (publicationId: string, contentId: string) =>
+      invokeIntegrationAgentTool({
+        run,
+        manifest,
+        tool: manifest.name,
+        target: { siteId: 'site-a', publicationId },
+        grants: [manifest.permission],
+        idempotencyKey: 'bind-key',
+        toolInput: { contentId },
+        completed,
+        completedBindings,
+        execute: async () => ({ call: ++calls }),
+      })
+    const first = await invoke('pub-a', 'content-1')
+    expect(first.run.status).toBe('completed')
+    expect(first.output).toEqual({ call: 1 })
+    // Same key, same binding: replayed, executor untouched.
+    const replay = await invoke('pub-a', 'content-1')
+    expect(replay.run.status).toBe('completed')
+    expect(replay.output).toEqual({ call: 1 })
+    expect(calls).toBe(1)
+    // Same key, different target publication: denied, first output NOT returned.
+    const otherTarget = await invoke('pub-b', 'content-1')
+    expect(otherTarget.run.status).toBe('denied')
+    expect(otherTarget.output).toBeNull()
+    expect(calls).toBe(1)
+    // Same key, different tool input: denied as well.
+    const otherInput = await invoke('pub-a', 'content-2')
+    expect(otherInput.run.status).toBe('denied')
+    expect(otherInput.output).toBeNull()
+    expect(calls).toBe(1)
+  })
+  it('keeps the legacy in-memory fallback when no bindings map is supplied (HARD-06 F6-2)', async () => {
+    const manifest = {
+      name: 'agent.legacy-read',
+      version: 1,
+      input: {},
+      output: {},
+      permission: 'content.read.draft',
+      dataSensitivity: 'staff' as const,
+      rateLimit: '60/min',
+      idempotency: 'supported' as const,
+      approval: 'never' as const,
+      timeoutMs: 100,
+      audit: 'required' as const,
+      rollback: 'none' as const,
+    }
+    const run = {
+      id: 'r-legacy',
+      siteId: 'site-a',
+      publicationId: null,
+      spaceId: null,
+      status: 'completed' as const,
+      audit: [],
+    }
+    const completed = new Map<string, Record<string, unknown>>()
+    let calls = 0
+    const invoke = (contentId: string) =>
+      invokeIntegrationAgentTool({
+        run,
+        manifest,
+        tool: manifest.name,
+        target: { siteId: 'site-a', publicationId: 'pub-a' },
+        grants: [manifest.permission],
+        idempotencyKey: 'legacy-key',
+        toolInput: { contentId },
+        completed,
+        execute: async () => ({ call: ++calls }),
+      })
+    expect((await invoke('content-1')).run.status).toBe('completed')
+    // No bindings map: pre-binding replay behaviour is preserved.
+    const replay = await invoke('content-2')
+    expect(replay.run.status).toBe('completed')
+    expect(replay.output).toEqual({ call: 1 })
+    expect(calls).toBe(1)
+  })
   it('scopes the in-memory rate-limit window to site and actor, not the run', async () => {
     const manifest = {
       name: 'test.cross-run',

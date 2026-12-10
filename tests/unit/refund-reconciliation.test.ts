@@ -112,6 +112,81 @@ describe('confirmed refunds and local reconciliation', () => {
     expect(providerRefund).toHaveBeenCalledOnce()
   })
 
+  it('claims the execution state atomically: two concurrent executions call the provider once (HARD-06 F6-9)', async () => {
+    providerRefund.mockResolvedValue({
+      state: 'succeeded',
+      providerRefundReference: 'race-refund-reference',
+      amountMinor: '500',
+    })
+    const order: any = {
+      id: 'order',
+      site: 'site',
+      amountMinor: '500',
+      currency: 'USD',
+      state: 'paid',
+      orderNumber: 'LOCAL-1',
+      transitionLog: [],
+      partySnapshot: {},
+    }
+    const attempt: any = {
+      id: 'attempt',
+      providerKey: 'deterministic-test',
+      providerPaymentReference: 'local-payment',
+      paymentIntent: 'payment',
+    }
+    const refund: any = {
+      id: 'refund',
+      state: 'previewed',
+      amountMinor: '500',
+      currency: 'USD',
+      idempotencyKey: 'race-refund',
+      order,
+      paymentAttempt: attempt,
+      auditLog: [],
+    }
+    const payload: any = {
+      config: {},
+      jobs: { queue: vi.fn() },
+      db: {
+        beginTransaction: vi.fn(async () => 'transaction'),
+        commitTransaction: vi.fn(),
+        rollbackTransaction: vi.fn(),
+      },
+      findByID: vi.fn(async ({ collection }: any) =>
+        collection === 'commerce-refunds' ? { ...refund } : null,
+      ),
+      find: vi.fn(async ({ collection }: any) =>
+        collection === 'commerce-refunds' ? { docs: [refund] } : { docs: [] },
+      ),
+      update: vi.fn(async ({ collection, id, where, data }: any) => {
+        const record =
+          collection === 'commerce-refunds' ? refund : collection === 'orders' ? order : attempt
+        if (where) {
+          // Conditional claim: succeeds only while the stored state is
+          // still the state the caller read. Evaluated synchronously,
+          // so two racing claims cannot both win.
+          const conditions = (where.and ?? []) as Array<Record<string, any>>
+          const expectedState = conditions.find((entry) => entry.state)?.state?.equals
+          if (expectedState !== undefined && refund.state !== expectedState) return { docs: [] }
+          Object.assign(record, data)
+          return { docs: [{ ...record }] }
+        }
+        void id
+        Object.assign(record, data)
+        return { ...record }
+      }),
+    }
+    const [first, second] = await Promise.all([
+      executeRefund(payload, 'refund'),
+      executeRefund(payload, 'refund'),
+    ])
+    expect(providerRefund).toHaveBeenCalledOnce()
+    expect(refund.state).toBe('succeeded')
+    expect(order.state).toBe('refunded')
+    const bodies = await Promise.all([first.json(), second.json()])
+    expect(bodies.filter((body: any) => body.replay === true)).toHaveLength(1)
+  })
+
   it('keeps unknown provider outcomes pending and does not revoke benefits', async () => {
     providerRefund.mockRejectedValue(
       new PaymentProviderError('provider-unavailable', 'Local protocol response lost', true, false),
