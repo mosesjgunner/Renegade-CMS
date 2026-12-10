@@ -173,4 +173,42 @@ describe('loadConfig', () => {
       }),
     ).toThrow(/EMAIL_FROM/)
   })
+  it('exposes explicit database pool bounds with bounded defaults (HARD-11)', () => {
+    expect(loadConfig(valid).database).toEqual({
+      poolMax: 10,
+      poolConnectionTimeoutMs: 10000,
+      poolIdleTimeoutMs: 30000,
+      statementTimeoutMs: 0,
+    })
+  })
+  it('accepts operator pool overrides inside their ranges (HARD-11)', () => {
+    expect(
+      loadConfig({
+        ...valid,
+        DATABASE_POOL_MAX: '25',
+        DATABASE_POOL_CONNECTION_TIMEOUT_MS: '5000',
+        DATABASE_POOL_IDLE_TIMEOUT_MS: '0',
+        DATABASE_STATEMENT_TIMEOUT_MS: '60000',
+      }).database,
+    ).toEqual({
+      poolMax: 25,
+      poolConnectionTimeoutMs: 5000,
+      poolIdleTimeoutMs: 0,
+      statementTimeoutMs: 60000,
+    })
+  })
+  it('rejects out-of-range database pool bounds by key (HARD-11)', () => {
+    for (const [key, value] of [
+      ['DATABASE_POOL_MAX', '0'],
+      ['DATABASE_POOL_MAX', '101'],
+      ['DATABASE_POOL_MAX', 'ten'],
+      ['DATABASE_POOL_CONNECTION_TIMEOUT_MS', '99'],
+      ['DATABASE_POOL_CONNECTION_TIMEOUT_MS', '120001'],
+      ['DATABASE_POOL_IDLE_TIMEOUT_MS', '-1'],
+      ['DATABASE_STATEMENT_TIMEOUT_MS', '-1'],
+      ['DATABASE_STATEMENT_TIMEOUT_MS', '1800001'],
+    ] as const) {
+      expect(() => loadConfig({ ...valid, [key]: value })).toThrow(new RegExp(key))
+    }
+  })
 })

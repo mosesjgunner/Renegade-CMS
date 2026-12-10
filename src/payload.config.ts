@@ -95,7 +95,20 @@ export default buildConfig({
   db: postgresAdapter({
     idType: 'uuid',
     migrationDir: path.resolve(dirname, 'migrations'),
-    pool: { connectionString: config.databaseUrl },
+    // HARD-11 / HC-95: explicit pool bounds from validated config,
+    // never library defaults (the previous connectionString-only pool
+    // waited forever for a connection on a saturated/dead database).
+    // statement_timeout is passed only when an operator opted in
+    // (> 0); by default statement execution is not time-boxed.
+    pool: {
+      connectionString: config.databaseUrl,
+      max: config.database.poolMax,
+      connectionTimeoutMillis: config.database.poolConnectionTimeoutMs,
+      idleTimeoutMillis: config.database.poolIdleTimeoutMs,
+      ...(config.database.statementTimeoutMs > 0
+        ? { statement_timeout: config.database.statementTimeoutMs }
+        : {}),
+    },
     push: false,
   }),
   cors: [config.appUrl],
