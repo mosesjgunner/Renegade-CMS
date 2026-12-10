@@ -65,10 +65,10 @@ export function reconstructPresentation(
   }
 
   // 2. Derive Navigation & Header Global
-  const primaryMenu = menus[0]
+  const primaryMenu = menus.find(({ items }) => items.length > 0)
   const navigationLinks: Array<{ label: string; href: string }> = []
 
-  if (primaryMenu && primaryMenu.items.length > 0) {
+  if (primaryMenu) {
     for (const item of primaryMenu.items) {
       let href = item.url
       if (href && (href.startsWith('http://') || href.startsWith('https://'))) {

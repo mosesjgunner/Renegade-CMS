@@ -351,10 +351,19 @@ export function parseWxr(xml: string): NormalizedWxr {
     }
   }
 
+  // Navigation terms are declared independently of their items, including empty menus.
+  const menusBySlug = new Map<string, NormalizedMenu>()
+  for (const tb of extractAllTags(channelXml, 'wp:term')) {
+    if (extractTag(tb, 'wp:term_taxonomy') !== 'nav_menu') continue
+    const slug = extractTag(tb, 'wp:term_slug')
+    if (!slug || menusBySlug.has(slug)) continue
+    menusBySlug.set(slug, { slug, name: extractTag(tb, 'wp:term_name') || slug, items: [] })
+  }
+
   // Items
   const items: NormalizedItem[] = []
   const media: NormalizedMedia[] = []
-  const menuItems: NormalizedMenuItem[] = []
+  const unassignedMenuItems: NormalizedMenuItem[] = []
   const itemBlocks = extractAllTags(channelXml, 'item')
 
   for (const ib of itemBlocks) {
@@ -415,13 +424,31 @@ export function parseWxr(xml: string): NormalizedWxr {
       const order = Number(extractTag(ib, 'wp:menu_order') || 0)
       const url = meta['_menu_item_url'] || link
       const parentId = meta['_menu_item_menu_item_parent'] || undefined
-      menuItems.push({
+      const item: NormalizedMenuItem = {
         id,
         title: title || extractTag(ib, 'title'),
         url,
         order,
         parentId: parentId && parentId !== '0' ? parentId : undefined,
-      })
+      }
+      const memberships = new Set<string>()
+      for (const [, attributes, label] of ib.matchAll(
+        /<category\b([^>]*)>([\s\S]*?)<\/category>/gi,
+      )) {
+        const domain = attributes.match(/\s+domain\s*=\s*(["'])(.*?)\1/i)?.[2]
+        const rawSlug = attributes.match(/\s+nicename\s*=\s*(["'])(.*?)\1/i)?.[2]
+        if (domain !== 'nav_menu' || !rawSlug) continue
+        const slug = extractCDataOrText(rawSlug)
+        if (!slug || memberships.has(slug)) continue
+        memberships.add(slug)
+        let menu = menusBySlug.get(slug)
+        if (!menu) {
+          menu = { slug, name: extractCDataOrText(label) || slug, items: [] }
+          menusBySlug.set(slug, menu)
+        }
+        menu.items.push({ ...item })
+      }
+      if (memberships.size === 0) unassignedMenuItems.push(item)
       continue
     }
 
@@ -482,14 +509,13 @@ export function parseWxr(xml: string): NormalizedWxr {
   }
 
   // Menus
-  const menus: NormalizedMenu[] = []
-  if (menuItems.length > 0) {
-    menus.push({
-      name: 'Main Navigation',
-      slug: 'main-menu',
-      items: menuItems.sort((a, b) => a.order - b.order),
-    })
+  if (unassignedMenuItems.length > 0) {
+    let slug = 'main-menu'
+    for (let suffix = 2; menusBySlug.has(slug); suffix++) slug = 'main-menu-' + suffix
+    menusBySlug.set(slug, { name: 'Main Navigation', slug, items: unassignedMenuItems })
   }
+  const menus = Array.from(menusBySlug.values())
+  for (const menu of menus) menu.items.sort((a, b) => a.order - b.order)
 
   return {
     site,
