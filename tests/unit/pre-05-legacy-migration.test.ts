@@ -328,6 +328,25 @@ describe('PRE-05 Legacy Site Migration Unit Tests', () => {
   })
 
   describe('5. Presentation Reconstruction', () => {
+    it('does not let a declared empty menu hide populated navigation in the preview', () => {
+      const presentation = reconstructPresentation(
+        undefined,
+        undefined,
+        [
+          { name: 'Empty', slug: 'empty', items: [] },
+          {
+            name: 'News',
+            slug: 'news',
+            items: [{ id: '1', title: 'Subscribe', url: '/subscribe', order: 1 }],
+          },
+        ],
+        { title: 'Example' },
+        [],
+      )
+
+      expect(presentation.header.navigation).toEqual([{ label: 'Subscribe', href: '/subscribe' }])
+    })
+
     it('derives safe design tokens, header/footer globals, templates and draft layouts using only registered components', async () => {
       const { wxrXml, themeMapping } = await loadFixtures()
       const normalized = parseWxr(wxrXml)
