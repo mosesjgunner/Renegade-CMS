@@ -170,7 +170,7 @@ export default async function FrontendLayout({ children }: { children: ReactNode
         data-theme={themeConfiguration?.id ?? theme.id}
         data-theme-version={themeConfiguration?.version ?? theme.version}
         style={{ ...themeStyle(theme), ...tokenStyle(themeConfiguration?.tokens ?? {}) }}
-        className="min-h-screen flex flex-col font-sans antialiased selection:bg-red-600 selection:text-white"
+        className="min-h-screen flex flex-col font-sans antialiased"
       >
         <StarterShell
           globalHeader={globalRegions.header}

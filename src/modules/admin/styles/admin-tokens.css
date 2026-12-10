@@ -52,3 +52,23 @@
   --admin-content-width: 72rem;
   --admin-reading-width: 44rem;
 }
+
+/*
+ * Admin-wide keyboard focus default (moved here from writing-canvas.css
+ * by PERF-09: a global accessibility rule does not belong to an editor
+ * stylesheet — refactoring the editor file must not be able to silently
+ * remove focus visibility for the whole admin). This file is imported in
+ * the Payload layout after @payloadcms/next/css and before
+ * writing-canvas.css, so the rule keeps its cascade position relative to
+ * Payload's own styles.
+ *
+ * Payload's nav and header links take keyboard focus with no visible
+ * indicator at all — measured: no outline, no background change, no
+ * shadow on the focused link. Give every admin control a plain outline
+ * when it is reached by keyboard. This stylesheet loads only in the
+ * admin, so nothing public changes.
+ */
+:focus-visible {
+  outline: 2px solid var(--theme-text);
+  outline-offset: 1px;
+}

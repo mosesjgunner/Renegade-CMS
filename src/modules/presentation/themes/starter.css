@@ -8,9 +8,7 @@
     --color-bg-canvas: #f8f6f0;
     --color-bg-subtle: #f0ebe1;
     --color-bg-surface: #ffffff;
-    --color-bg-surface-elevated: #ffffff;
     --color-border: #e4dcd0;
-    --color-border-subtle: #ede6dc;
     --color-text-primary: #191614;
     --color-text-secondary: #575048;
     --color-text-muted: #857d74;
@@ -29,9 +27,7 @@
       --color-bg-canvas: #0c0d0e;
       --color-bg-subtle: #141618;
       --color-bg-surface: #1a1c1f;
-      --color-bg-surface-elevated: #24272c;
       --color-border: #2e333a;
-      --color-border-subtle: #20242a;
       --color-text-primary: #f2f3f5;
       --color-text-secondary: #a3abb7;
       --color-text-muted: #6e7785;
@@ -136,13 +132,16 @@
   background-color: var(--color-accent);
   color: #ffffff !important;
   border: 1px solid transparent;
-  box-shadow: 0 2px 4px rgba(185, 28, 28, 0.2);
+  /* Accent-derived shadow: color-mix follows --color-accent in both
+   * schemes instead of decomposing the light accent into rgba literals
+   * (PERF-09). Identical output for the default accent. */
+  box-shadow: 0 2px 4px color-mix(in srgb, var(--color-accent) 20%, transparent);
 }
 
 .btn-primary:hover {
   background-color: var(--color-accent-hover);
   transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(185, 28, 28, 0.25);
+  box-shadow: 0 4px 8px color-mix(in srgb, var(--color-accent) 25%, transparent);
 }
 
 .btn-secondary {
@@ -189,7 +188,7 @@
 .form-select:focus,
 .form-textarea:focus {
   border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.15);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 15%, transparent);
 }
 
 .form-label {
@@ -230,7 +229,9 @@
 .badge-info {
   background-color: var(--color-highlight-subtle);
   color: var(--color-highlight);
-  border: 1px solid rgba(56, 189, 248, 0.3);
+  /* Was rgba(56,189,248,0.3) — the dark scheme's highlight decomposed,
+   * applied in both schemes. Now derived from the active highlight. */
+  border: 1px solid color-mix(in srgb, var(--color-highlight) 30%, transparent);
 }
 
 /* Custom scrollbars */
@@ -278,6 +279,7 @@ body[data-theme] .surface-card {
 }
 body[data-theme] main[aria-labelledby='article-title'] {
   max-width: var(--presentation-widths-content, 72rem);
+  gap: var(--presentation-spacing-normal, 1.5rem);
 }
 body[data-theme] a:focus-visible,
 body[data-theme] button:focus-visible {
@@ -293,10 +295,6 @@ body[data-theme] * {
     animation-duration: 0ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-body[data-theme] main[aria-labelledby='article-title'] {
-  gap: var(--presentation-spacing-normal, 1.5rem);
 }
 
 /* Portable visual blocks share these rules in Puck, draft preview and public output. */
@@ -319,10 +317,13 @@ body[data-theme] main[aria-labelledby='article-title'] {
     text-align: right;
   }
   [data-block][data-spacing='compact'] {
-    padding: 0.75rem;
+    /* Was a hard-coded 0.75rem: the manifest spacing.compact token was
+     * emitted as --presentation-spacing-compact but never consumed
+     * (PERF-09). Fallback keeps the shipped value. */
+    padding: var(--presentation-spacing-compact, 0.75rem);
   }
   [data-block][data-spacing='relaxed'] {
-    padding: 3rem;
+    padding: var(--presentation-spacing-relaxed, 3rem);
   }
   [data-block][data-width='wide'] {
     max-width: 90rem;

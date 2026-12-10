@@ -3,7 +3,7 @@
   margin-inline: auto;
   padding: clamp(1rem, 4vw, 3rem);
   display: grid;
-  gap: var(--presentation-spacing-relaxed, 2rem);
+  gap: var(--presentation-spacing-relaxed, 3rem);
 }
 .embedded {
   display: grid;
@@ -91,7 +91,7 @@
   object-fit: cover;
 }
 .portfolio[data-layout='film-reel'] .works {
-  gap: var(--presentation-spacing-relaxed, 2rem);
+  gap: var(--presentation-spacing-relaxed, 3rem);
 }
 
 @media (min-width: 640px) {
