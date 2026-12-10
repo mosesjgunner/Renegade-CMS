@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 
+import { useProgressiveReveal } from '@/hooks/useProgressiveReveal'
 import { OpenMediaPanel } from './OpenMediaPanel'
 
 export type PickableMedia = {
@@ -48,6 +49,49 @@ type Props = {
   refreshKey?: number
 }
 
+/**
+ * PERF-08: the result list is its own component so the reveal window
+ * is a pure function of (media, visibleCount): the library endpoint
+ * can return up to 5,000 assets, and rendering all of them into the
+ * DOM made opening the picker scale with the whole library. Only the
+ * first `visibleCount` items are rendered; item identity (keys) and
+ * order are unchanged.
+ */
+export function MediaResultList({
+  media,
+  visibleCount,
+  selectedId,
+  onSelect,
+}: {
+  media: PickableMedia[]
+  visibleCount: number
+  selectedId?: string
+  onSelect: (media: PickableMedia) => void
+}) {
+  return (
+    <ul aria-label="Media library assets">
+      {media.slice(0, visibleCount).map((item) => (
+        <li key={item.id}>
+          <button
+            type="button"
+            data-testid={`media-card-${item.id}`}
+            aria-pressed={selectedId === item.id}
+            onClick={() => onSelect(item)}
+          >
+            {item.title} ({item.mimeType || 'unknown type'})
+            {item.originalFilename ? ` — ${item.originalFilename}` : ''}
+            {typeof item.usageCount === 'number' ? ` · ${item.usageCount} use(s)` : ''}
+            {typeof item.versionCount === 'number' && item.versionCount > 0
+              ? ` · ${item.versionCount} ver`
+              : ''}
+            {item.retentionMode === 'tombstone' ? ' [TOMBSTONE]' : ''}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** Reusable canonical-media picker for hero, inline, logo, and social fields. */
 export function MediaPicker({ siteId, onSelect, selectedId, refreshKey = 0 }: Props) {
   const [result, setResult] = useState<
@@ -68,6 +112,9 @@ export function MediaPicker({ siteId, onSelect, selectedId, refreshKey = 0 }: Pr
   const url = `/api/media?${params.toString()}`
   const key = `${url}:${refreshKey}:${retry}`
   const current = result?.key === key ? result : undefined
+  // PERF-08: progressive reveal over the (up to 5,000-item) result
+  // set; the window restarts whenever the request key changes.
+  const reveal = useProgressiveReveal(key, current?.media?.length ?? 0, 60)
   useEffect(() => {
     if (tab !== 'library') return
     const controller = new AbortController()
@@ -166,26 +213,28 @@ export function MediaPicker({ siteId, onSelect, selectedId, refreshKey = 0 }: Pr
             </div>
           )}
           {current?.media?.length === 0 && <p role="status">No media matches these filters.</p>}
-          <ul aria-label="Media library assets">
-            {current?.media?.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  data-testid={`media-card-${item.id}`}
-                  aria-pressed={selectedId === item.id}
-                  onClick={() => onSelect(item)}
-                >
-                  {item.title} ({item.mimeType || 'unknown type'})
-                  {item.originalFilename ? ` — ${item.originalFilename}` : ''}
-                  {typeof item.usageCount === 'number' ? ` · ${item.usageCount} use(s)` : ''}
-                  {typeof item.versionCount === 'number' && item.versionCount > 0
-                    ? ` · ${item.versionCount} ver`
-                    : ''}
-                  {item.retentionMode === 'tombstone' ? ' [TOMBSTONE]' : ''}
-                </button>
-              </li>
-            ))}
-          </ul>
+          {current?.media && current.media.length > 0 && (
+            <>
+              <MediaResultList
+                media={current.media}
+                visibleCount={reveal.visibleCount}
+                selectedId={selectedId}
+                onSelect={onSelect}
+              />
+              <p role="status">
+                Showing {Math.min(reveal.visibleCount, current.media.length)} of{' '}
+                {current.media.length} assets.
+                {reveal.hasMore && (
+                  <>
+                    {' '}
+                    <button type="button" onClick={reveal.showMore}>
+                      Show more assets
+                    </button>
+                  </>
+                )}
+              </p>
+            </>
+          )}
         </div>
       ) : null}
     </div>

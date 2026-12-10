@@ -1,7 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+import { createRequestSequencer } from './request-sequencer'
 
 interface DashboardData {
   sourceFreshnessByCollection: Record<
@@ -188,46 +190,89 @@ export function TelemetryCommandCenter() {
   const [approvingWinner, setApprovingWinner] = useState(false)
   const [approvalSuccess, setApprovalSuccess] = useState<string | null>(null)
 
-  const loadDashboard = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const now = new Date()
-      let startDays = 30
-      if (dateRange === '24h') startDays = 1
-      else if (dateRange === '7d') startDays = 7
-      else if (dateRange === '90d') startDays = 90
+  // PERF-08: the loader previously depended on `selectedSite` AND
+  // set it from the first response (`activeSiteId`), so every first
+  // load fetched the dashboard twice; it also had no ordering guard,
+  // so rapid filter changes could resolve out of order. The site is
+  // now an explicit parameter (state is display/action state only),
+  // and loads are sequenced + aborted like the other centers.
+  const dashboardSequencer = useRef(createRequestSequencer())
+  const dashboardAbort = useRef<AbortController | null>(null)
+  const selectedSiteRef = useRef(selectedSite)
+  useEffect(() => {
+    selectedSiteRef.current = selectedSite
+  }, [selectedSite])
 
-      const startDate = new Date(now.getTime() - startDays * 86_400_000).toISOString()
-      const queryParams = new URLSearchParams()
-      if (selectedSite) queryParams.set('siteId', selectedSite)
-      queryParams.set('startDate', customStart || startDate)
-      queryParams.set('endDate', customEnd || now.toISOString())
+  const loadDashboard = useCallback(
+    async (siteId: string) => {
+      const sequence = dashboardSequencer.current.begin()
+      dashboardAbort.current?.abort()
+      const controller = new AbortController()
+      dashboardAbort.current = controller
+      setLoading(true)
+      setError(null)
+      try {
+        const now = new Date()
+        let startDays = 30
+        if (dateRange === '24h') startDays = 1
+        else if (dateRange === '7d') startDays = 7
+        else if (dateRange === '90d') startDays = 90
 
-      const res = await fetch(`/api/admin/telemetry/dashboard?${queryParams.toString()}`)
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body.error ?? `Dashboard error ${res.status}`)
+        const startDate = new Date(now.getTime() - startDays * 86_400_000).toISOString()
+        const queryParams = new URLSearchParams()
+        if (siteId) queryParams.set('siteId', siteId)
+        queryParams.set('startDate', customStart || startDate)
+        queryParams.set('endDate', customEnd || now.toISOString())
+
+        const res = await fetch(`/api/admin/telemetry/dashboard?${queryParams.toString()}`, {
+          signal: controller.signal,
+        })
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}))
+          throw new Error(body.error ?? `Dashboard error ${res.status}`)
+        }
+        const json: DashboardData = await res.json()
+        if (!dashboardSequencer.current.isLatest(sequence)) return
+        setData(json)
+        if (!siteId && json.activeSiteId) {
+          setSelectedSite(json.activeSiteId)
+        }
+        if (json.experiment?.variantStats?.[0]) {
+          setWinnerVariantId(json.experiment.variantStats[0].id)
+        }
+      } catch (err) {
+        if (controller.signal.aborted || !dashboardSequencer.current.isLatest(sequence)) return
+        setData(null)
+        setError(err instanceof Error ? err.message : 'Failed to load telemetry dashboard')
+      } finally {
+        if (dashboardSequencer.current.isLatest(sequence)) setLoading(false)
       }
-      const json: DashboardData = await res.json()
-      setData(json)
-      if (!selectedSite && json.activeSiteId) {
-        setSelectedSite(json.activeSiteId)
-      }
-      if (json.experiment?.variantStats?.[0]) {
-        setWinnerVariantId(json.experiment.variantStats[0].id)
-      }
-    } catch (err) {
-      setData(null)
-      setError(err instanceof Error ? err.message : 'Failed to load telemetry dashboard')
-    } finally {
-      setLoading(false)
-    }
-  }, [dateRange, selectedSite, customStart, customEnd])
+    },
+    [dateRange, customStart, customEnd],
+  )
 
   useEffect(() => {
-    void loadDashboard()
+    void loadDashboard(selectedSiteRef.current)
   }, [loadDashboard])
+
+  // PERF-08: the always-rendered definitions section stringified
+  // whole payload objects on every render (including keystrokes in
+  // unrelated tabs' inputs). The texts depend only on `data`, so
+  // they are computed once per load.
+  const definitionTexts = useMemo(
+    () =>
+      data
+        ? {
+            freshness: JSON.stringify(data.sourceFreshnessByCollection),
+            acquisition: JSON.stringify(data.domainMetrics.acquisition),
+            sourceStatus: JSON.stringify(data.sourceStatus),
+            contentViews: data.domainMetrics.contentViews.length
+              ? JSON.stringify(data.domainMetrics.contentViews)
+              : null,
+          }
+        : null,
+    [data],
+  )
 
   const handleLifecycle = async (action: 'pause' | 'stop') => {
     if (!data || !approvalReason.trim()) return
@@ -252,7 +297,7 @@ export function TelemetryCommandCenter() {
           : 'Experiment stopped; the decision and analysis snapshot were recorded.',
       )
       setApprovalReason('')
-      await loadDashboard()
+      await loadDashboard(selectedSite)
     } catch (err) {
       setError(err instanceof Error ? err.message : `Error recording ${action}`)
     } finally {
@@ -288,7 +333,7 @@ export function TelemetryCommandCenter() {
           : 'Human winner approval recorded.',
       )
       setApprovalReason('')
-      await loadDashboard()
+      await loadDashboard(selectedSite)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error approving winner')
     } finally {
@@ -319,13 +364,13 @@ export function TelemetryCommandCenter() {
               setCustomStart('')
               setCustomEnd('')
               setSelectedSite('')
-              void loadDashboard()
+              void loadDashboard('')
             }}
           >
             Reset filters
           </button>
           <button
-            onClick={() => void loadDashboard()}
+            onClick={() => void loadDashboard(selectedSite)}
             className="mt-4 rounded bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-600"
           >
             Retry
@@ -381,7 +426,10 @@ export function TelemetryCommandCenter() {
         <div className="flex flex-wrap items-center gap-3">
           <select
             value={selectedSite}
-            onChange={(e) => setSelectedSite(e.target.value)}
+            onChange={(e) => {
+              setSelectedSite(e.target.value)
+              void loadDashboard(e.target.value)
+            }}
             aria-label="Select Site"
             className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 shadow-sm dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200"
           >
@@ -409,7 +457,7 @@ export function TelemetryCommandCenter() {
           </div>
 
           <button
-            onClick={() => void loadDashboard()}
+            onClick={() => void loadDashboard(selectedSite)}
             className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 shadow-sm hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700"
           >
             Refresh Server Truth
@@ -576,14 +624,9 @@ export function TelemetryCommandCenter() {
       {/* TAB 1: CAMPAIGN FUNNELS & ATTRIBUTION */}
       <section aria-label="Reporting definitions" className="my-4 rounded border p-4 text-sm">
         <h2>Metric definitions and coverage</h2>
-        <p>
-          Source timestamps in selected window: {JSON.stringify(data.sourceFreshnessByCollection)}
-        </p>
-        <p>
-          Observed acquisition page views by source:{' '}
-          {JSON.stringify(data.domainMetrics.acquisition)}
-        </p>
-        <p>Source availability: {JSON.stringify(data.sourceStatus)}</p>
+        <p>Source timestamps in selected window: {definitionTexts?.freshness}</p>
+        <p>Observed acquisition page views by source: {definitionTexts?.acquisition}</p>
+        <p>Source availability: {definitionTexts?.sourceStatus}</p>
         <label>
           Start instant (ISO with timezone)
           <input
@@ -622,12 +665,7 @@ export function TelemetryCommandCenter() {
           {data.domainMetrics.commerce.createdOrders} created orders,{' '}
           {data.domainMetrics.commerce.paidOrders} paid orders.
         </p>
-        <p>
-          Content views:{' '}
-          {data.domainMetrics.contentViews.length
-            ? JSON.stringify(data.domainMetrics.contentViews)
-            : 'No eligible content observations.'}
-        </p>
+        <p>Content views: {definitionTexts?.contentViews ?? 'No eligible content observations.'}</p>
         {!data.financialSummary.length && (
           <p>No eligible paid orders in this window. Fees and net settlement unknown.</p>
         )}

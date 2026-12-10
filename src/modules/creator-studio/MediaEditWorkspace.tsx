@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { captureRequest } from './capture-sync'
 import { SourceTranscript } from './SourceTranscript'
 import { RecorderWorkspace } from './RecorderWorkspace'
@@ -568,13 +568,25 @@ export function MediaEditWorkspace({
     [perform, project, recipe],
   )
 
+  // PERF-08 (audit B-F8): the recipe validation parse is computed
+  // ONCE per (dirty, recipe) here and shared by the autosave gate
+  // below and the render body. Previously a full
+  // recipeSchema.safeParse ran in the render body on every render
+  // while dirty AND again inside the autosave effect, so every
+  // keystroke paid the full schema parse (up to 16 clips / 150
+  // captions) at least twice.
+  const validation = useMemo(
+    () => (dirty && recipe ? recipeSchema.safeParse(recipe) : null),
+    [dirty, recipe],
+  )
+
   const lastAutosave = useRef<{ recipe: EditRecipe; retry: number } | null>(null)
   useEffect(() => {
     if (
       !dirty ||
       !recipe ||
       busy ||
-      !recipeSchema.safeParse(recipe).success ||
+      !validation?.success ||
       (lastAutosave.current?.recipe === recipe && lastAutosave.current.retry === onlineRetry)
     )
       return
@@ -583,20 +595,28 @@ export function MediaEditWorkspace({
       save('save')
     }, 750)
     return () => clearTimeout(timer)
-  }, [busy, dirty, onlineRetry, recipe, save])
+  }, [busy, dirty, onlineRetry, recipe, save, validation])
 
   const sources = library.sources
-  const selectedAsset = sources.find((item) => item.id === assetId)
-  const images = sources.filter(({ kind }) => kind === 'image')
+  // PERF-08 (audit B-F8): source lookups were per-render linear
+  // finds — including two inside every timeline row — over the
+  // whole library. One id map per library change replaces them.
+  const sourcesById = useMemo(() => new Map(sources.map((item) => [item.id, item])), [sources])
+  const selectedAsset = sourcesById.get(assetId)
+  const images = useMemo(() => sources.filter(({ kind }) => kind === 'image'), [sources])
+  const nonAudioSources = useMemo(() => sources.filter(({ kind }) => kind !== 'audio'), [sources])
+  const audioSources = useMemo(() => sources.filter(({ kind }) => kind === 'audio'), [sources])
   const update = (changes: Partial<EditRecipe>) => setRecipe((old) => old && { ...old, ...changes })
   const clip = recipe?.clips[selected]
-  const clipStart = recipe ? timelineDuration({ clips: recipe.clips.slice(0, selected) }) : 0
+  const clipStart = useMemo(
+    () => (recipe ? timelineDuration({ clips: recipe.clips.slice(0, selected) }) : 0),
+    [recipe, selected],
+  )
   const preview =
     revisionPreview?.clip === clip && revisionPreview?.project === project?.id
       ? revisionPreview
       : undefined
-  const duration = recipe ? timelineDuration(recipe) : 0
-  const validation = dirty && recipe ? recipeSchema.safeParse(recipe) : null
+  const duration = useMemo(() => (recipe ? timelineDuration(recipe) : 0), [recipe])
   const validationError =
     validation && !validation.success ? validation.error.issues[0]?.message : ''
   const canExport = !busy && !dirty && Boolean(recipe?.clips.length)
@@ -799,7 +819,7 @@ export function MediaEditWorkspace({
             <div className="flex flex-wrap items-end gap-2">
               <AssetSelect
                 title="Source media"
-                assets={sources.filter(({ kind }) => kind !== 'audio')}
+                assets={nonAudioSources}
                 value={assetId}
                 set={setAssetId}
                 empty="Choose an owned video or still"
@@ -834,13 +854,13 @@ export function MediaEditWorkspace({
                     type="button"
                     aria-pressed={selected === index}
                     className={`w-full truncate rounded px-2 py-3 text-left text-sm ${selected === index ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-current/10'}`}
-                    title={sources.find(({ id }) => id === item.asset)?.title}
+                    title={sourcesById.get(item.asset)?.title}
                     onClick={() => {
                       setSelected(index)
                       setPlayhead(timelineDuration({ clips: recipe.clips.slice(0, index) }))
                     }}
                   >
-                    {index + 1}. {sources.find(({ id }) => id === item.asset)?.title ?? 'Source'} ·{' '}
+                    {index + 1}. {sourcesById.get(item.asset)?.title ?? 'Source'} ·{' '}
                     {(item.out - item.in).toFixed(2)} s
                   </button>
                 </li>
@@ -852,7 +872,7 @@ export function MediaEditWorkspace({
                   key={`${selected}:${clip.asset}`}
                   clip={clip}
                   start={clipStart}
-                  source={sources.find(({ id }) => id === clip.asset)}
+                  source={sourcesById.get(clip.asset)}
                   layers={recipe.layers}
                   onTime={setPlayhead}
                   captions={
@@ -945,11 +965,11 @@ export function MediaEditWorkspace({
             {record && <RecorderWorkspace scope={scope} />}
             <AssetSelect
               title="Voiceover source"
-              assets={sources.filter(({ kind }) => kind === 'audio')}
+              assets={audioSources}
               value={recipe.voiceover?.asset ?? ''}
               empty="No voiceover"
               set={(id) => {
-                const audio = sources.find((source) => source.id === id)
+                const audio = sourcesById.get(id)
                 update({
                   voiceover: audio
                     ? newVoiceover(id, Math.min(duration, audio.duration ?? 3))
@@ -1115,7 +1135,7 @@ export function MediaEditWorkspace({
 
           <details className={panel}>
             <summary>Captions and chapters</summary>
-            {clip && sources.find((item) => item.id === clip.asset)?.kind === 'video' && (
+            {clip && sourcesById.get(clip.asset)?.kind === 'video' && (
               <SourceTranscript
                 key={project?.id + clip.asset}
                 project={project.id}

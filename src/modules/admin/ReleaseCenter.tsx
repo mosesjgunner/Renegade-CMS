@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type {
   CoordinatedRelease,
   ReleaseArtifactItem,
   ReleaseGateRuleResult,
 } from '../releases/contracts'
+import { createRequestSequencer } from './request-sequencer'
 
 const STATUS_COLORS: Record<string, { bg: string; text: string; border: string }> = {
   draft: { bg: '#f1f5f9', text: '#475569', border: '#cbd5e1' },
@@ -95,11 +96,18 @@ export default function ReleaseCenter() {
     }
   }
 
+  // PERF-08: detail loads are sequence-guarded — rapidly switching
+  // the selected release previously let a slower earlier response
+  // land after a newer one and show release A's detail under
+  // release B's selection.
+  const detailSequencer = useRef(createRequestSequencer())
+
   const loadReleaseDetail = async (id: string) => {
+    const sequence = detailSequencer.current.begin()
     try {
       const res = await fetch(`/api/admin/releases/${id}`)
       const data = await res.json()
-      if (res.ok) {
+      if (res.ok && detailSequencer.current.isLatest(sequence)) {
         setActiveRelease(data.release)
       }
     } catch {
@@ -115,6 +123,7 @@ export default function ReleaseCenter() {
     if (selectedId) {
       loadReleaseDetail(selectedId)
     } else {
+      detailSequencer.current.invalidate()
       setActiveRelease(null)
     }
   }, [selectedId])
@@ -230,17 +239,24 @@ export default function ReleaseCenter() {
     setRollbackReason('')
   }
 
-  const filteredReleases = releases.filter((r) => {
-    if (statusFilter !== 'all' && r.status !== statusFilter) return false
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase()
-      const titleMatch = (r.name || r.title || '').toLowerCase().includes(q)
-      const campaignMatch = (r.campaign || '').toLowerCase().includes(q)
-      const purposeMatch = (r.purpose || '').toLowerCase().includes(q)
-      if (!titleMatch && !campaignMatch && !purposeMatch) return false
-    }
-    return true
-  })
+  // PERF-08: memoized — this filter previously re-ran (with three
+  // per-release lowercase passes) on every render of the center,
+  // including keystrokes in unrelated inputs.
+  const filteredReleases = useMemo(
+    () =>
+      releases.filter((r) => {
+        if (statusFilter !== 'all' && r.status !== statusFilter) return false
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase()
+          const titleMatch = (r.name || r.title || '').toLowerCase().includes(q)
+          const campaignMatch = (r.campaign || '').toLowerCase().includes(q)
+          const purposeMatch = (r.purpose || '').toLowerCase().includes(q)
+          if (!titleMatch && !campaignMatch && !purposeMatch) return false
+        }
+        return true
+      }),
+    [releases, statusFilter, searchQuery],
+  )
 
   return (
     <div
