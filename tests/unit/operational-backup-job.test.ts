@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,7 @@ import {
 import { tryWithExecutionLock } from '../../src/modules/operations/execution-lock'
 import {
   OPERATIONAL_BACKUP_REFUSAL_MESSAGE,
+  assertBackupCapacity,
   deriveBackupJobStatus,
   runHostNativeOperationalBackup,
   runOperationalBackupJob,
@@ -207,6 +208,9 @@ describe('host-native backup flow (injected transport)', () => {
       version: '1.0.0',
       buildSha: null,
       queryDatabase: async () => ({ postgresVersion: '17.6', migrationState: ['m1'] }),
+      measureDatabaseBytes: async () => 2048,
+      measureMediaBytes: async () => 1024,
+      availableBytes: async () => 1 << 30,
       run: async (command, args) => {
         commands.push(`${command} ${args.join(' ')}`)
         if (command === 'pg_dump') {
@@ -219,6 +223,13 @@ describe('host-native backup flow (injected transport)', () => {
         }
       },
     })
+    // HARD-09: the archive is created owner-only with pinned
+    // component modes, independent of the worker's umask.
+    const modeOf = async (target: string) => (await stat(target)).mode & 0o777
+    expect(await modeOf(backupRoot)).toBe(0o700)
+    expect(await modeOf(path.join(backupRoot, 'database.dump'))).toBe(0o600)
+    expect(await modeOf(path.join(backupRoot, 'media.tar.gz'))).toBe(0o600)
+    expect(await modeOf(path.join(backupRoot, 'manifest.json'))).toBe(0o600)
     expect(manifest.consistency.mode).toBe('online-snapshot')
     expect(
       commands.some((line) =>
@@ -232,6 +243,55 @@ describe('host-native backup flow (injected transport)', () => {
     )
     expect(status).toMatchObject({ status: 'healthy', verified: true })
     expect(backupRoot.startsWith(outputParent)).toBe(true)
+  })
+})
+
+describe('backup capacity preflight (HARD-09)', () => {
+  it('refuses before any component is written when the destination cannot hold the archive', async () => {
+    const mediaDir = await mkdtemp(path.join(os.tmpdir(), 'renegade-media-'))
+    const outputParent = await mkdtemp(path.join(os.tmpdir(), 'renegade-backups-'))
+    roots.push(mediaDir, outputParent)
+    let transportRan = false
+    await expect(
+      runHostNativeOperationalBackup({
+        databaseUrl: 'postgresql://user:password@localhost:5432/renegade',
+        mediaDir,
+        outputParent,
+        destination: { kind: 'local-disk' },
+        version: '1.0.0',
+        buildSha: null,
+        queryDatabase: async () => ({ postgresVersion: '17.6', migrationState: ['m1'] }),
+        measureDatabaseBytes: async () => 500_000_000,
+        measureMediaBytes: async () => 400_000_000,
+        availableBytes: async () => 100_000_000,
+        run: async () => {
+          transportRan = true
+        },
+      }),
+    ).rejects.toThrow(/insufficient disk capacity/)
+    expect(transportRan).toBe(false)
+    expect(await readdir(outputParent)).toEqual([])
+    const status = JSON.parse(
+      await readFile(path.join(mediaDir, '.renegade', 'backup-status.json'), 'utf8'),
+    )
+    expect(status).toMatchObject({ status: 'failed' })
+  })
+
+  it('estimates with the raw database + media sizes and reports the components', async () => {
+    const estimate = await assertBackupCapacity({
+      databaseUrl: 'postgresql://user:password@localhost:5432/renegade',
+      mediaDir: '/nonexistent-media',
+      outputParent: '/nonexistent-backups',
+      measureDatabaseBytes: async () => 1000,
+      measureMediaBytes: async () => 500,
+      availableBytes: async () => 2000,
+    })
+    expect(estimate).toEqual({
+      databaseBytes: 1000,
+      mediaBytes: 500,
+      requiredBytes: 1500,
+      availableBytes: 2000,
+    })
   })
 })
 

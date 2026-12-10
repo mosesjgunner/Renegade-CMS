@@ -2625,6 +2625,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). HARD-03 growth (13 -> 17): the delivery task's frequency-cap count read and the sender-readiness / provider-rate-limit outcome writes (blocked, capped and deferred deliveries are persisted before any provider handoff)."
     },
     {
+      "file": "src/scripts/hard09-snapshot.ts",
+      "class": "overrideAccess",
+      "count": 11,
+      "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
+    },
+    {
       "file": "src/scripts/portability.ts",
       "class": "overrideAccess",
       "count": 9,
@@ -2875,6 +2881,18 @@
       "class": "payloadDb",
       "count": 3,
       "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+    },
+    {
+      "file": "src/scripts/hard09-migrate-scratch.ts",
+      "class": "payloadDb",
+      "count": 2,
+      "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
+    },
+    {
+      "file": "src/scripts/hard09-snapshot.ts",
+      "class": "payloadDb",
+      "count": 1,
+      "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
     },
     {
       "file": "src/scripts/mint-bootstrap.ts",
@@ -3517,6 +3535,30 @@
       "class": "processEnv",
       "count": 2,
       "justification": "CLI script entrypoint (operator-invoked): reads DEPLOYMENT_PROFILE, RENEGADE_MODULES directly from process.env; standalone tooling has no config-module consumer layer."
+    },
+    {
+      "file": "src/scripts/hard09-backup.ts",
+      "class": "processEnv",
+      "count": 6,
+      "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
+    },
+    {
+      "file": "src/scripts/hard09-fault-exercises.ts",
+      "class": "processEnv",
+      "count": 3,
+      "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
+    },
+    {
+      "file": "src/scripts/hard09-migrate-scratch.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
+    },
+    {
+      "file": "src/scripts/hard09-snapshot.ts",
+      "class": "processEnv",
+      "count": 3,
+      "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
     },
     {
       "file": "src/scripts/live-destination-worker.ts",

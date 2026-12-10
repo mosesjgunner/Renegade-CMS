@@ -22,6 +22,15 @@ For the shipped production Compose stack, set the in-product destination to `/ap
 
 The in-product run is an **online snapshot**, and its manifest says so (`consistency.mode: online-snapshot`): `pg_dump` is transactionally consistent, but no writer is stopped — the job runs inside the worker a maintenance-window backup would have to stop — so media captured after the dump can be newer than the database. Use the CLI command above when you need the maintenance-window guarantee. The in-product run uses the same components, flags, exclusions, manifest, and verification bar (checksums plus `pg_restore -l` and `tar -tzf`) as the CLI; only the transport is host-native instead of `docker compose exec`. There is deliberately **no in-product restore execution**: restoring stays with the isolated CLI flow below.
 
+Two guards run before and during every in-product backup (HARD-09):
+
+- **Capacity preflight.** Before any component is written, the run estimates the archive size (raw database size plus raw media bytes — both components are stored compressed, so the raw sum is a conservative estimate) and refuses to start when the destination filesystem has less free space than the estimate. The refusal is recorded as a failed run in the backup status, exactly like a transport failure: a backup that cannot fit is reported, never silently half-written.
+- **Pinned archive permissions.** The backup directory is created mode `0700` and `database.dump`, `media.tar.gz`, and `manifest.json` are pinned to `0600` after writing, in both the in-product flow and the CLI script. An archive contains the full content database, so who can read it must not depend on the shell's umask. If a backup group needs read access on your host, relax the modes deliberately after the run.
+
+## Retention (operator policy)
+
+Renegade does not delete backups automatically — an automatic pruner that misjudges can destroy the only good archive, so retention is an operator policy, not a product default. The recommended framework: keep at least the most recent **verified** archive plus one older generation, in **two locations** (one off the host), and only count an archive toward retention after its verification has passed (a `healthy` backup status or a successful `verifyOperationalBackup` run — never a job's exit code alone). Delete the oldest generation only after its replacement has been verified in the new location. No numeric retention period is prescribed here: how long recovery material must be kept is an installation decision (legal, editorial, and storage constraints differ), and the disaster-recovery evidence in `docs/v1/hard/evidence/HARD-09/` records the proposed — not yet ratified — snapshot-age target separately.
+
 ## Measured restore rehearsal (RPO/RTO)
 
 The rehearsal command has a measured, host-native mode (no Docker required) that produces recovery evidence instead of a pass/fail alone. It writes a timestamped marker row at T0, takes a backup with the in-product flow, writes a second marker after the backup, restores into an empty target database and media directory, and polls the restored app's `/health/ready` until it answers verified-ready:
