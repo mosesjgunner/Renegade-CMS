@@ -54,6 +54,7 @@
     "restore:prepare-env": "tsx src/scripts/prepare-restore-environment.ts --",
     "restore:rehearsal": "tsx src/scripts/operational-restore-rehearsal.ts --",
     "status:operational": "tsx src/scripts/operational-status.ts --",
+    "watch:operational": "tsx src/scripts/operational-watch.ts --",
     "maintenance:operational": "tsx src/scripts/operational-maintenance.ts --",
     "upgrade:operational": "tsx src/scripts/operational-upgrade.ts --",
     "rollback:operational": "tsx src/scripts/operational-rollback.ts --",

@@ -89,3 +89,49 @@ export const jobsQueueAdmissionHook: CollectionBeforeChangeHook = async ({
     )
   return data
 }
+
+/**
+ * HARD-11 / HC-103: queue occupancy as an operator-visible signal.
+ * The caps above bound growth, but before this nothing reported depth
+ * against them — a backlog building toward a cap was invisible until
+ * rejections started. `status:operational` feeds live pending counts
+ * (same pending definition as the hook: no completedAt, not hasError)
+ * through this assessment; a queue at or beyond
+ * QUEUE_DEPTH_NEAR_CAP_FRACTION of its cap is flagged `nearCap` so
+ * the operator sees the wall before work starts hitting it.
+ */
+export const QUEUE_DEPTH_NEAR_CAP_FRACTION = 0.8
+
+export type QueueDepth = {
+  queue: string
+  pending: number
+  cap: number
+  nearCap: boolean
+}
+
+export function assessQueueDepths(
+  rows: readonly { queue: string; pending: number }[],
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): QueueDepth[] {
+  return rows
+    .map((row) => {
+      const cap = jobsQueueCap(row.queue, env as NodeJS.ProcessEnv)
+      return {
+        queue: row.queue,
+        pending: row.pending,
+        cap,
+        nearCap: row.pending >= Math.ceil(cap * QUEUE_DEPTH_NEAR_CAP_FRACTION),
+      }
+    })
+    .sort((a, b) => a.queue.localeCompare(b.queue))
+}
+
+/** Parse `queue|pending` lines (psql -At output) for the depth probe. */
+export function parseQueueDepthRows(text: string): { queue: string; pending: number }[] {
+  const rows: { queue: string; pending: number }[] = []
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^([^|]+)\|(\d+)$/.exec(line.trim())
+    if (match) rows.push({ queue: match[1], pending: Number(match[2]) })
+  }
+  return rows
+}

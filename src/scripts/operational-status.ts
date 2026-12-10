@@ -6,6 +6,7 @@ import {
   verifyReadiness,
 } from './operational-compose'
 import { assertOperationalEnv } from './operational-env'
+import { assessQueueDepths, parseQueueDepthRows } from '../modules/operations/job-admission'
 
 const target = {
   composeFile: value('--compose-file', 'compose.production.yaml')!,
@@ -52,6 +53,29 @@ const postgresVersion = await probe(
   null,
 )
 const migrations = await probe('migrationState', () => migrationState(target), [] as string[])
+// HARD-11 / HC-103: queue occupancy against the admission caps. The
+// pending definition matches the admission hook exactly (no
+// completed_at, not has_error), so the depth an operator sees is the
+// depth the cap will judge.
+const queueDepths = await probe(
+  'queueDepths',
+  async () => {
+    const text = await captureDocker(target, [
+      'exec',
+      '-T',
+      'postgres',
+      'psql',
+      '-U',
+      'renegade',
+      '-d',
+      'renegade',
+      '-Atc',
+      'SELECT queue, count(*) FROM payload_jobs WHERE completed_at IS NULL AND has_error = false GROUP BY queue ORDER BY queue',
+    ])
+    return assessQueueDepths(parseQueueDepthRows(text ?? ''))
+  },
+  [] as ReturnType<typeof assessQueueDepths>,
+)
 let applicationVersion: string | null = null
 let ready = false
 try {
@@ -92,6 +116,7 @@ console.log(
       applicationVersion,
       postgresqlVersion: postgresVersion,
       migrationState: migrations,
+      queueDepths,
       services,
       environment,
       probeErrors,

@@ -2631,12 +2631,6 @@
       "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
     },
     {
-      "file": "src/scripts/operational-lock.ts",
-      "class": "processEnv",
-      "count": 2,
-      "justification": "HARD-10 operational lock helper for operator-invoked CLI scripts: reads and writes exactly one environment marker (RENEGADE_OPERATIONS_LOCK_PID) so an operational command spawned by a lock holder (upgrade's backup child) inherits the parent's lock instead of refusing against it. No other environment access; never imported by the application, never reachable from a route."
-    },
-    {
       "file": "src/scripts/portability.ts",
       "class": "overrideAccess",
       "count": 9,
@@ -2889,6 +2883,12 @@
       "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
     },
     {
+      "file": "src/scripts/hard08-lock-exercises.ts",
+      "class": "payloadDb",
+      "count": 1,
+      "justification": "HARD-08 fault-exercise harness (operator-invoked, guarded to a dedicated *_acceptance database): direct adapter access to run full/subset migrations against the disposable exercise database."
+    },
+    {
       "file": "src/scripts/hard09-migrate-scratch.ts",
       "class": "payloadDb",
       "count": 2,
@@ -2955,6 +2955,12 @@
       "justification": "Operator-invoked CLI script: direct adapter access for migration/seed/maintenance work, plus payload.db.destroy teardown before process exit."
     },
     {
+      "file": "src/scripts/run-migrations.ts",
+      "class": "payloadDb",
+      "count": 1,
+      "justification": "Production migration entrypoint (operator-invoked via the one-shot migrate service): direct adapter access to run the registered migrations and read back the applied count; this is the supported db:migrate path (HARD-08)."
+    },
+    {
       "file": "src/scripts/seed.ts",
       "class": "payloadDb",
       "count": 1,
@@ -2983,30 +2989,6 @@
       "class": "payloadDb",
       "count": 1,
       "justification": "Operator-invoked CLI script: direct adapter access for migration/seed/maintenance work, plus payload.db.destroy teardown before process exit."
-    },
-    {
-      "file": "src/scripts/hard08-lock-exercises.ts",
-      "class": "payloadDb",
-      "count": 1,
-      "justification": "HARD-08 fault-exercise harness (operator-invoked, guarded to a dedicated *_acceptance database): direct adapter access to run full/subset migrations against the disposable exercise database."
-    },
-    {
-      "file": "src/scripts/hard08-lock-exercises.ts",
-      "class": "processEnv",
-      "count": 3,
-      "justification": "CLI script entrypoint (operator-invoked): reads HARD08_EXERCISES/HARD08_DATABASE_URL from process.env and points DATABASE_URL at the guarded disposable database before importing the Payload config; standalone tooling has no config service."
-    },
-    {
-      "file": "src/scripts/run-migrations.ts",
-      "class": "payloadDb",
-      "count": 1,
-      "justification": "Production migration entrypoint (operator-invoked via the one-shot migrate service): direct adapter access to run the registered migrations and read back the applied count; this is the supported db:migrate path (HARD-08)."
-    },
-    {
-      "file": "src/scripts/run-migrations.ts",
-      "class": "processEnv",
-      "count": 3,
-      "justification": "CLI script entrypoint (operator-invoked): reads DATABASE_URL and RENEGADE_MIGRATE_LOCK_TIMEOUT_MS from process.env and rewrites DATABASE_URL in-process to append the bounded lock_timeout startup option before Payload builds its pool (HARD-08, F8-1)."
     },
     {
       "file": "src/scripts/verify-shop01-browser.ts",
@@ -3543,6 +3525,12 @@
       "justification": "CLI script entrypoint (operator-invoked): reads DEPLOYMENT_PROFILE, RENEGADE_MODULES directly from process.env; standalone tooling has no config-module consumer layer."
     },
     {
+      "file": "src/scripts/hard08-lock-exercises.ts",
+      "class": "processEnv",
+      "count": 3,
+      "justification": "CLI script entrypoint (operator-invoked): reads HARD08_EXERCISES/HARD08_DATABASE_URL from process.env and points DATABASE_URL at the guarded disposable database before importing the Payload config; standalone tooling has no config service."
+    },
+    {
       "file": "src/scripts/hard09-backup.ts",
       "class": "processEnv",
       "count": 6,
@@ -3567,10 +3555,28 @@
       "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
     },
     {
+      "file": "src/scripts/hard11-fault-exercises.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "HARD-11 fault-exercise harness, an operator-invoked drill script in the hardNN-exercises family: reads exactly HARD11_FAULT_DB_URL to locate the scratch database it is permitted to exercise, and refuses to run when the variable is unset or the database name carries no scratch marker. No other environment access; never imported by the application, never reachable from a route."
+    },
+    {
       "file": "src/scripts/live-destination-worker.ts",
       "class": "processEnv",
       "count": 6,
       "justification": "CLI script entrypoint (operator-invoked): reads DATABASE_URL, LIVE_RELAY_FFMPEG, LIVE_RELAY_RTSP_URL, NODE_ENV, PATH, SystemRoot directly from process.env; standalone tooling has no config-module consumer layer."
+    },
+    {
+      "file": "src/scripts/operational-lock.ts",
+      "class": "processEnv",
+      "count": 2,
+      "justification": "HARD-10 operational lock helper for operator-invoked CLI scripts: reads and writes exactly one environment marker (RENEGADE_OPERATIONS_LOCK_PID) so an operational command spawned by a lock holder (upgrade's backup child) inherits the parent's lock instead of refusing against it. No other environment access; never imported by the application, never reachable from a route."
+    },
+    {
+      "file": "src/scripts/operational-watch.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "HARD-11 restart-on-unhealthy watcher, an operator-invoked CLI script in the operational-* family: reads exactly the four WATCH_* tuning variables (WATCH_GRACE_MS, WATCH_MAX_RESTARTS, WATCH_WINDOW_MS, WATCH_INTERVAL_MS), each range-validated before use, so the watcher's restart discipline is operator configuration rather than a code constant. No other environment access; never imported by the application, never reachable from a route."
     },
     {
       "file": "src/scripts/pod19-migrate-scratch.ts",
@@ -3607,6 +3613,12 @@
       "class": "processEnv",
       "count": 7,
       "justification": "CLI script entrypoint (operator-invoked): reads MEDIA_STALE_CLAIM_MS, OPERATIONS_STALE_CLAIM_MS (RC4-16 #83 stale-claim threshold), VIDEO_JOB_CONCURRENCY, WORKER_DELEGATE_MEDIA, WORKER_HEARTBEAT_FILE, WORKER_POLL_INTERVAL_MS, WORKER_PROFILE directly from process.env; standalone tooling has no config-module consumer layer."
+    },
+    {
+      "file": "src/scripts/run-migrations.ts",
+      "class": "processEnv",
+      "count": 3,
+      "justification": "CLI script entrypoint (operator-invoked): reads DATABASE_URL and RENEGADE_MIGRATE_LOCK_TIMEOUT_MS from process.env and rewrites DATABASE_URL in-process to append the bounded lock_timeout startup option before Payload builds its pool (HARD-08, F8-1)."
     },
     {
       "file": "src/scripts/seed.ts",

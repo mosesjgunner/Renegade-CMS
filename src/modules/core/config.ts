@@ -24,6 +24,19 @@ export type EmailBoundaryConfig = {
 export type AppConfig = {
   nodeEnv: 'development' | 'test' | 'production'
   databaseUrl: string
+  database: {
+    /** HARD-11 / HC-95: explicit pool bounds. Before this the adapter
+     * received only a connection string, so library defaults ruled —
+     * including connectionTimeoutMillis 0 (wait forever) on a saturated
+     * or dead database. Every value here is range-validated at load. */
+    poolMax: number
+    poolConnectionTimeoutMs: number
+    poolIdleTimeoutMs: number
+    /** 0 = disabled (the default): statement execution is never
+     * time-boxed unless an operator opts in, matching the migration
+     * contract (HARD-08: large statements legitimately run long). */
+    statementTimeoutMs: number
+  }
   payloadSecret: string
   appUrl: string
   proxyMode: 'direct' | 'trusted'
@@ -116,6 +129,33 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     env.DATABASE_URL ?? buildDefaults?.databaseUrl,
     'DATABASE_URL',
     invalid,
+  )
+  // HARD-11 / HC-95: pool bounds. Defaults keep the standard profile's
+  // worst case (web + migrate + five worker services, one pool each)
+  // at 7 x 10 = 70 connections — under PostgreSQL's stock
+  // max_connections of 100 with headroom for operator sessions. See
+  // docs/PRODUCTION_DEPLOYMENT.md (capacity) for the full arithmetic.
+  const poolMax = parseInteger(env.DATABASE_POOL_MAX ?? '10', 'DATABASE_POOL_MAX', invalid, 1, 100)
+  const poolConnectionTimeoutMs = parseInteger(
+    env.DATABASE_POOL_CONNECTION_TIMEOUT_MS ?? '10000',
+    'DATABASE_POOL_CONNECTION_TIMEOUT_MS',
+    invalid,
+    100,
+    120000,
+  )
+  const poolIdleTimeoutMs = parseInteger(
+    env.DATABASE_POOL_IDLE_TIMEOUT_MS ?? '30000',
+    'DATABASE_POOL_IDLE_TIMEOUT_MS',
+    invalid,
+    0,
+    600000,
+  )
+  const statementTimeoutMs = parseInteger(
+    env.DATABASE_STATEMENT_TIMEOUT_MS ?? '0',
+    'DATABASE_STATEMENT_TIMEOUT_MS',
+    invalid,
+    0,
+    1800000,
   )
   const payloadSecret = required(
     env.PAYLOAD_SECRET ?? buildDefaults?.payloadSecret,
@@ -368,6 +408,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   return {
     nodeEnv,
     databaseUrl,
+    database: {
+      poolMax,
+      poolConnectionTimeoutMs,
+      poolIdleTimeoutMs,
+      statementTimeoutMs,
+    },
     payloadSecret,
     appUrl,
     proxyMode,
