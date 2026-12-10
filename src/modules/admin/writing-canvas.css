@@ -173,15 +173,9 @@ html[data-theme='dark'] .LexicalEditorTheme__placeholder {
   color: #a6a6a6;
 }
 
-/* Payload's nav and header links take keyboard focus with no visible
- * indicator at all — measured: no outline, no background change, no
- * shadow on the focused link. Give every admin control a plain
- * outline when it is reached by keyboard. This stylesheet loads only
- * in the admin, so nothing public changes. */
-:focus-visible {
-  outline: 2px solid var(--theme-text);
-  outline-offset: 1px;
-}
+/* The admin-wide :focus-visible default moved to
+ * styles/admin-tokens.css (PERF-09) — it is a global accessibility rule,
+ * not an editor style. Do not re-add it here. */
 
 /* On small screens the nav rows are 20px tall — under the 24px
  * minimum target size. Give the drawer rows room to be tapped. */

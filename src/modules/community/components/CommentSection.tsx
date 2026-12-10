@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 
 import type { CommentNode } from '@/modules/community/thread-lifecycle'
 import { discussionRows } from '../discussion-tree'
@@ -67,6 +67,10 @@ export function CommentSection({
     isTombstone: c.isTombstone,
   }))
   const [comments, setComments] = useState<CommentItem[]>(formattedInitial)
+  // PERF-09 (from PERF-08 B-F11): same memoization as ForumThreadView —
+  // the O(n) discussion tree build was re-run in the render body on
+  // every keystroke in the comment box.
+  const rows = useMemo(() => discussionRows(comments), [comments])
   const [loading, setLoading] = useState(initialComments === undefined)
   const [commentText, setCommentText] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -408,7 +412,7 @@ export function CommentSection({
         </div>
       ) : (
         <div className="space-y-4 divide-y divide-stone-100 dark:divide-stone-800">
-          {discussionRows(comments).map(({ post: comment, depth }) => {
+          {rows.map(({ post: comment, depth }) => {
             const isAuthor = Boolean(
               currentMemberId &&
                 comment.authorMember &&

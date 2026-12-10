@@ -1,0 +1,43 @@
+{
+  "auditCounts": {
+    "authoredGlobalPublicCssBytes": 12986,
+    "cssFilesUnderSrc": 14,
+    "cssLinesUnderSrc": 2284,
+    "directThemeVarUsesModuleCssExcludingTokensFile": 102,
+    "handRolledActiveTabFiles": 10,
+    "inlineStyleLinesAdminTsx": 1632,
+    "paletteClassesPresentationModules": 159,
+    "paletteClassesPublicScope": 1458,
+    "primitivesImportersProductionViews": 3,
+    "rawHexAdminTsx": 1484
+  },
+  "base": "97b328eaef28e5cadc0017d284878425045330df",
+  "compiledGlobalCss": {
+    "after": { "bytes": 134944, "gzip": 18684 },
+    "before": { "bytes": 134546, "gzip": 18692 },
+    "method": "docs/v1/perf/evidence/PERF-09/compile-css.mjs — postcss + @tailwindcss/postcss (the app's own pipeline) on src/app/(frontend)/styles.css; A/B identical pipeline before/after",
+    "note": "Transfer-neutral: gzip -8 B, raw +398 B (added documentation comments in starter.css; production minification strips comments). No byte win is claimed for this lane; the CSS changes are contract/correctness fixes."
+  },
+  "discussionRowsBench": {
+    "memoizedReuseMs": {
+      "n1000": [0.011, 0.048, 0.029],
+      "n200": [0.014, 0.015, 0.015],
+      "n5000": [0.112, 0.147, 0.07]
+    },
+    "method": "docs/v1/perf/evidence/PERF-09/bench-perf09.tsx via npx tsx; medians of 15 runs, 3 full repetitions; deterministic fixture (1 root per 6 posts, chained replies, orphan parents)",
+    "perRenderBeforeMs": {
+      "n1000": [0.703, 0.475, 0.476],
+      "n200": [0.198, 0.206, 0.201],
+      "n5000": [6.015, 5.444, 5.008]
+    }
+  },
+  "lane": "PERF-09",
+  "rig": "shared VM, 1.5 CPU / ~6 GB, Node 24",
+  "tokenContract": {
+    "addedKeys": ["color.muted", "spacing.compact", "spacing.relaxed"],
+    "focusDefaultAfter": "#0369a1",
+    "focusDefaultBefore": "#005ea8",
+    "overrideKeysAfter": 16,
+    "overrideKeysBefore": 13
+  }
+}

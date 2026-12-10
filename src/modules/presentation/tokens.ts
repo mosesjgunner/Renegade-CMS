@@ -3,11 +3,28 @@ export const tokenDefaults = {
   'color.canvas': '#f8f6f0',
   'color.surface': '#ffffff',
   'color.ink': '#191614',
+  // The manifest token contract (ThemeTokens) has always carried a muted
+  // color and themeStyle() emits --presentation-muted for it, but the
+  // package/owner override layer could not set it until PERF-09: the key
+  // was missing here, so validateTokens rejected it as unknown. The
+  // default mirrors the shipped neutral-starter manifest value.
+  'color.muted': '#857d74',
   'color.accent': '#b91c1c',
-  'color.focus': '#005ea8',
+  // #0369a1 is the neutral-starter manifest focus color (and the starter
+  // stylesheet's highlight); tokenDefaults otherwise mirrors that theme
+  // value for value. #005ea8 remains the renegade-party manifest's own
+  // focus color — it was never the neutral default.
+  'color.focus': '#0369a1',
   'typography.body': 'system-ui, sans-serif',
   'typography.display': 'Georgia, serif',
+  // Same contract completion as color.muted: manifests carry compact
+  // and relaxed spacing steps and themeStyle() emits both variables,
+  // but the override layer had no keys for them (and the compact
+  // variable had no CSS consumer at all until PERF-09 wired it into
+  // the [data-spacing='compact'] block rule).
+  'spacing.compact': '0.75rem',
   'spacing.normal': '1.5rem',
+  'spacing.relaxed': '3rem',
   'radii.normal': '0.5rem',
   'borders.width': '1px',
   'shadows.card': 'none',
@@ -48,10 +65,15 @@ export function validateTokens(input: unknown): DesignTokens {
     if (
       contrast(tokens['color.ink'], tokens[bg]) < 4.5 ||
       contrast(tokens['color.accent'], tokens[bg]) < 4.5 ||
-      contrast(tokens['color.focus'], tokens[bg]) < 3
+      contrast(tokens['color.focus'], tokens[bg]) < 3 ||
+      // Muted is secondary text: held to the 3:1 large-text/UI bar, not
+      // the 4.5:1 body-text bar (the shipped default measures ~3.8:1 on
+      // canvas). The check runs on the merged set, so a background change
+      // that would strand the default muted below 3:1 is refused too.
+      contrast(tokens['color.muted'], tokens[bg]) < 3
     )
       throw new Error(
-        'Insufficient contrast: text/accent require 4.5:1 and focus requires 3:1 against canvas and surface.',
+        'Insufficient contrast: text/accent require 4.5:1 and focus/muted require 3:1 against canvas and surface.',
       )
   }
   return input as DesignTokens

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, type FormEvent } from 'react'
+import { useState, useEffect, useMemo, useRef, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { discussionRows } from './discussion-tree'
@@ -55,6 +55,11 @@ export function ForumThreadView({
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
   const [posts, setPosts] = useState<ForumPostData[]>(initialPosts)
+  // PERF-09 (from PERF-08 B-F11): the discussion tree build is O(n) and
+  // was re-run inside the render body on every state change — including
+  // every keystroke in the reply/edit boxes. Memoized on the posts
+  // array identity; discussionRows itself is unchanged and unit-pinned.
+  const rows = useMemo(() => discussionRows(posts), [posts])
   const [replyBody, setReplyBody] = useState('')
   const [replyParent, setReplyParent] = useState<string | null>(null)
   const [replying, setReplying] = useState(false)
@@ -321,7 +326,7 @@ export function ForumThreadView({
       ) : null}
 
       <div className="space-y-4">
-        {discussionRows(posts).map(({ post, depth }, idx) => {
+        {rows.map(({ post, depth }, idx) => {
           const author =
             post.authorProfile?.displayName ||
             post.authorProfile?.handle ||
