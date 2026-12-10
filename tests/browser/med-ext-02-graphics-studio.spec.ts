@@ -123,7 +123,9 @@ test('MED-EXT-02: Graphics Studio create → edit layers → save → reopen →
   // the saved one (persistence proof, not local state).
   await page.getByTestId('graphics-layer-text').fill('Edited studio headline')
   await page.getByRole('button', { name: 'Save layers' }).click()
-  await expect(page.getByRole('status')).toContainText('Layers saved', { timeout: 15_000 })
+  await expect(page.getByRole('status', { name: 'Layers saved' })).toContainText('Layers saved', {
+    timeout: 15_000,
+  })
   await page.getByRole('button', { name: 'Reopen' }).click()
   await expect(page.getByTestId('graphics-layer-text')).toHaveValue('Edited studio headline', {
     timeout: 15_000,

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { MediaResultList, type PickableMedia } from '@/modules/media/MediaPicker'
+import { MediaPicker, MediaResultList, type PickableMedia } from '@/modules/media/MediaPicker'
 import { nextRevealCount } from '@/hooks/useProgressiveReveal'
 
 /**
@@ -70,5 +70,19 @@ describe('PERF-08 progressive reveal', () => {
     )
     const positions = media.map((m) => html.indexOf(`media-card-${m.id}"`))
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
+  })
+})
+
+describe('Media picker status region identity (MED-EXT-02 collision fix)', () => {
+  it('names the picker status region so role queries can disambiguate it', () => {
+    // The picker is embedded in host screens that carry their own
+    // role="status" (e.g. Graphics Studio's "Layers saved"). Before
+    // this fix the picker's bare status made page-level
+    // getByRole('status') resolve to two elements (Playwright
+    // strict-mode violation in MED-EXT-02). The region keeps
+    // role="status" (polite live announcements of the result count
+    // are PERF-08's a11y intent) and gains a stable accessible name.
+    const html = renderToStaticMarkup(<MediaPicker siteId="site-1" onSelect={vi.fn()} />)
+    expect(html).toContain('<p role="status" aria-label="Media picker results">Loading media…</p>')
   })
 })
