@@ -174,3 +174,84 @@ export const analyticsRollupTask: TaskConfig<RollupTask> = {
   },
 }
 export const analyticsTasks = [analyticsRetentionTask, analyticsRollupTask]
+
+export const ANALYTICS_QUEUE = 'analytics'
+
+/**
+ * HARD-07 F7-4: stale-claim recovery for the analytics queue. Both
+ * analytics tasks carry fixed singleton concurrency keys
+ * (`analytics.retention`, `analytics.rollup`), so a worker killed
+ * mid-run strands a `processing=true` row that excludes every daily
+ * scheduled successor from Payload's claim query — retention cleanup
+ * and rollups would stop permanently and silently. This is the
+ * standard reconciler (operations/media pattern): reset with one
+ * attempt consumed and exponential `waitUntil`, or `hasError`
+ * (`StaleClaimRecoveryExhausted`) at the tasks' declared budget of 2.
+ * Both handlers are short batch jobs, so the stale threshold is
+ * 15 minutes. Run by the jobs worker inside the analytics drain's
+ * lock via runQueueOnce's beforeRun hook.
+ */
+const ANALYTICS_STALE_CLAIM_MAX_ATTEMPTS = 2 // mirrors both tasks' retries config
+
+export async function recoverStaleAnalyticsJobs(
+  payload: {
+    find: (...args: never[]) => Promise<{ docs: Record<string, unknown>[] }>
+    update: (...args: never[]) => Promise<unknown>
+    collections?: Record<string, unknown>
+  },
+  staleMs = 15 * 60_000,
+): Promise<number> {
+  if (!payload.collections?.['payload-jobs']) return 0
+  const now = Date.now()
+  const threshold = new Date(now - staleMs).toISOString()
+  const stale = await payload
+    .find({
+      collection: 'payload-jobs',
+      where: {
+        and: [
+          { queue: { equals: ANALYTICS_QUEUE } },
+          { processing: { equals: true } },
+          { updatedAt: { less_than_equal: threshold } },
+          { completedAt: { exists: false } },
+        ],
+      },
+      limit: 100,
+      depth: 0,
+      overrideAccess: true,
+    } as never)
+    .catch(() => null)
+  if (!stale) return 0
+
+  let recovered = 0
+  for (const job of stale.docs) {
+    const totalTried = Number(job.totalTried ?? 0)
+    // Payload stores job errors as a JSON object ({ name, message, ... });
+    // a plain string fails the field's validation and the update is lost.
+    const updated = await payload
+      .update({
+        collection: 'payload-jobs',
+        id: job.id,
+        data:
+          totalTried >= ANALYTICS_STALE_CLAIM_MAX_ATTEMPTS
+            ? {
+                processing: false,
+                hasError: true,
+                error: {
+                  name: 'StaleClaimRecoveryExhausted',
+                  message:
+                    'Analytics job abandoned: the worker died mid-run and the stale-claim recovery budget is exhausted.',
+                },
+              }
+            : {
+                processing: false,
+                totalTried: totalTried + 1,
+                waitUntil: new Date(now + 1_000 * 2 ** totalTried).toISOString(),
+              },
+        overrideAccess: true,
+      } as never)
+      .then(() => true)
+      .catch(() => false)
+    if (updated) recovered++
+  }
+  return recovered
+}

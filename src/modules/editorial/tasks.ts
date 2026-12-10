@@ -40,9 +40,31 @@ export const editorialPublishTask: TaskConfig<EditorialPublishTask> = {
       overrideAccess: true,
     })
     const job = found.docs[0]
-    if (!job) throw new Error('Scheduled publication contract was not found.')
+    // HARD-07 F7-9: a missing contract or an article mismatch is
+    // permanent — no retry can conjure the record back — so complete
+    // with a failure output (the media podcast tasks' pattern) instead
+    // of spending the framework retry ladder on it. Transient
+    // deferrals (leased elsewhere, schedule window not reached) still
+    // throw below and retry.
+    if (!job) {
+      req.payload.logger.warn({
+        event: 'editorial.job.publish_permanent_failure',
+        articleId: input.articleId,
+        idempotencyKey: input.key,
+        reason: 'scheduled-publication-contract-not-found',
+      })
+      return { output: { articleId: input.articleId, published: false } }
+    }
     const articleId = typeof job.article === 'object' ? job.article.id : job.article
-    if (String(articleId) !== input.articleId) throw new Error('Scheduled article mismatch.')
+    if (String(articleId) !== input.articleId) {
+      req.payload.logger.warn({
+        event: 'editorial.job.publish_permanent_failure',
+        articleId: input.articleId,
+        idempotencyKey: input.key,
+        reason: 'scheduled-article-mismatch',
+      })
+      return { output: { articleId: input.articleId, published: false } }
+    }
     const result = await executeScheduledPublishJob(req.payload, String(job.id), {
       workerId: `payload-${process.pid}`,
     })

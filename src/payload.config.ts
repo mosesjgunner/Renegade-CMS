@@ -12,6 +12,7 @@ import {
   applyCoreGlobalGroups,
   applyProgressiveDisclosure,
 } from './modules/admin/progressive-disclosure'
+import { jobsQueueAdmissionHook } from './modules/operations/job-admission'
 import { registeredPayloadDomains } from './modules/payload-domains'
 import { gatePayloadRegistrations, parseEnabledModules } from './modules/module-registry'
 import { seed } from './scripts/seed'
@@ -116,12 +117,31 @@ export default buildConfig({
     },
     deleteJobOnComplete: false,
     enableConcurrencyControl: true,
+    // HARD-07 F7-8 note: Payload 3.90.2 only routes jobs.queue / job
+    // updates through the jobs collection's hooks when
+    // jobs.runHooks is set, but enabling runHooks in this tree breaks
+    // the runner (claimed jobs never complete — the existing
+    // operations-jobs integration suite fails 2/3 with runHooks alone,
+    // no custom hook involved). runHooks therefore stays OFF and the
+    // F7-8 admission hook below is registered but only fires on
+    // direct collection creates until that framework interaction is
+    // resolved; see job-admission.ts. Filed forward in the HARD-07
+    // lane report.
     jobsCollectionOverrides: ({ defaultJobsCollection }) => ({
       ...defaultJobsCollection,
       admin: {
         ...defaultJobsCollection.admin,
         group: 'System',
         hidden: true,
+      },
+      hooks: {
+        ...defaultJobsCollection.hooks,
+        beforeChange: [
+          ...(defaultJobsCollection.hooks?.beforeChange ?? []),
+          // HARD-07 F7-8: per-queue admission caps at the one seam
+          // every payload.jobs.queue call passes through.
+          jobsQueueAdmissionHook,
+        ],
       },
     }),
     processingOrder: 'createdAt',

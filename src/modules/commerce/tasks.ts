@@ -191,21 +191,30 @@ export const processPaymentEventTask = {
   // One durable lane preserves provider event ordering across processes; event IDs still deduplicate replays.
   concurrency: () => 'commerce.payment-events',
   handler: async ({ input, req }: { input: { webhookEventId: string }; req: any }) => {
-    const initialInbox: any = await req.payload.findByID({
-      collection: 'payment-webhook-events',
-      id: input.webhookEventId,
-      depth: 0,
-      overrideAccess: true,
-    })
-    if (!initialInbox || initialInbox.processingState === 'processed') return { output: {} }
-    const lockKey = `commerce.payment-attempt:${String(initialInbox.sanitizedEvidence?.attemptId ?? initialInbox.id)}`
-    return withExecutionLock(req.payload, lockKey, async () => {
-      const inbox: any = await req.payload.findByID({
+    // HARD-07 F7-9: a deleted inbox row is a permanent failure — no
+    // retry can bring the event back — so complete instead of
+    // spending the retry ladder on the throw. (The inbox 'failed'
+    // state is NOT converted: it is this handler's transient-error
+    // landing state, and retries must be able to reprocess it.)
+    const initialInbox: any = await req.payload
+      .findByID({
         collection: 'payment-webhook-events',
         id: input.webhookEventId,
         depth: 0,
         overrideAccess: true,
       })
+      .catch(() => null)
+    if (!initialInbox || initialInbox.processingState === 'processed') return { output: {} }
+    const lockKey = `commerce.payment-attempt:${String(initialInbox.sanitizedEvidence?.attemptId ?? initialInbox.id)}`
+    return withExecutionLock(req.payload, lockKey, async () => {
+      const inbox: any = await req.payload
+        .findByID({
+          collection: 'payment-webhook-events',
+          id: input.webhookEventId,
+          depth: 0,
+          overrideAccess: true,
+        })
+        .catch(() => null)
       if (!inbox || inbox.processingState === 'processed') return { output: {} }
       await req.payload.update({
         collection: 'payment-webhook-events',
@@ -916,12 +925,84 @@ export const commerceTasks = [
  * Recovers stale payment webhook events that were interrupted
  * (e.g. ungraceful worker termination or restored backup).
  */
+/** HARD-07 F7-5: per-slug stale-claim recovery budgets, mirroring each
+ * task's declared retries attempts. */
+const COMMERCE_STALE_CLAIM_MAX_ATTEMPTS: Record<string, number> = {
+  'commerce-process-payment-event': 5,
+  'commerce-reconcile-subscriptions': 3,
+  'commerce-reconcile-referrals': 3,
+}
+
 export async function recoverStaleCommerceJobs(
   payload: any,
   maxAgeMs = 10 * 60 * 1000,
 ): Promise<number> {
   const threshold = new Date(Date.now() - maxAgeMs).toISOString()
   let recoveredCount = 0
+
+  // HARD-07 F7-5: the payload-jobs reset runs FIRST so the webhook-event
+  // branch below knows which events' claims exhausted their budget and
+  // must not get a fresh replacement job. The reset itself now mirrors
+  // the operations reconciler: each reset consumes one attempt with
+  // exponential waitUntil, and at the task's declared attempts the job
+  // is marked hasError (StaleClaimRecoveryExhausted) — previously it
+  // wrote only { processing: false }, so a poison job whose handler
+  // kills the worker was reset and re-executed on every sweep forever.
+  const exhaustedPaymentEventIds = new Set<string>()
+  if (payload.collections?.['payload-jobs']) {
+    const jobs = await payload.find({
+      collection: 'payload-jobs',
+      where: {
+        and: [
+          {
+            taskSlug: {
+              in: [
+                'commerce-reconcile-subscriptions',
+                'commerce-reconcile-referrals',
+                'commerce-process-payment-event',
+              ],
+            },
+          },
+          { processing: { equals: true } },
+          { updatedAt: { less_than_equal: threshold } },
+          { completedAt: { exists: false } },
+        ],
+      },
+      limit: 100,
+      depth: 0,
+      overrideAccess: true,
+    })
+    for (const job of jobs.docs) {
+      const totalTried = Number(job.totalTried ?? 0)
+      const maxAttempts = COMMERCE_STALE_CLAIM_MAX_ATTEMPTS[String(job.taskSlug)] ?? 3
+      const exhausted = totalTried >= maxAttempts
+      await payload.update({
+        collection: 'payload-jobs',
+        id: job.id,
+        data: exhausted
+          ? {
+              processing: false,
+              hasError: true,
+              error: {
+                name: 'StaleClaimRecoveryExhausted',
+                message:
+                  'Commerce job abandoned: the worker died mid-run and the stale-claim recovery budget is exhausted.',
+              },
+            }
+          : {
+              processing: false,
+              totalTried: totalTried + 1,
+              waitUntil: new Date(Date.now() + 1_000 * 2 ** totalTried),
+            },
+        overrideAccess: true,
+      })
+      if (exhausted && job.taskSlug === 'commerce-process-payment-event') {
+        const eventId = (job.input as { webhookEventId?: unknown } | undefined)?.webhookEventId
+        if (typeof eventId === 'string' && eventId) exhaustedPaymentEventIds.add(eventId)
+      }
+      recoveredCount++
+    }
+  }
 
   if (payload.collections?.['payment-webhook-events']) {
     const staleEvents = await payload
@@ -949,7 +1030,10 @@ export async function recoverStaleCommerceJobs(
           })
           .catch(() => undefined)
 
-        if (payload.jobs?.queue) {
+        // F7-5: an event whose stranded claim exhausted its budget gets
+        // no fresh replacement — the inbox row's own state machine
+        // (reset to 'received' above) remains the operator's record.
+        if (payload.jobs?.queue && !exhaustedPaymentEventIds.has(String(event.id))) {
           await payload.jobs
             .queue({
               task: 'commerce-process-payment-event',
@@ -966,46 +1050,14 @@ export async function recoverStaleCommerceJobs(
 
   // Billing reconciliation only reads the provider and applies idempotent local projections.
   // Recover abandoned job leases; the shared provider lock also serializes a slow surviving worker.
-  // The payment-event lane needs the same reset: Payload's runner excludes every
+  // The payment-event lane needs the same reset (now the budget-consuming
+  // branch at the top of this function): Payload's runner excludes every
   // queued job whose concurrencyKey is still marked processing, so a worker
   // killed mid-settlement would otherwise orphan its job row and permanently
   // block the replacement job queued above — a paid event that never settles.
   // Resetting the orphan makes it runnable again; its handler is idempotent
   // (a processed inbox returns early), so orphan and replacement cannot
   // double-apply the event.
-  if (payload.collections?.['payload-jobs']) {
-    const jobs = await payload.find({
-      collection: 'payload-jobs',
-      where: {
-        and: [
-          {
-            taskSlug: {
-              in: [
-                'commerce-reconcile-subscriptions',
-                'commerce-reconcile-referrals',
-                'commerce-process-payment-event',
-              ],
-            },
-          },
-          { processing: { equals: true } },
-          { updatedAt: { less_than_equal: threshold } },
-          { completedAt: { exists: false } },
-        ],
-      },
-      limit: 100,
-      depth: 0,
-      overrideAccess: true,
-    })
-    for (const job of jobs.docs) {
-      await payload.update({
-        collection: 'payload-jobs',
-        id: job.id,
-        data: { processing: false },
-        overrideAccess: true,
-      })
-      recoveredCount++
-    }
-  }
 
   try {
     const { reconcileOutstandingFulfillmentOrders } = await import('./fulfillment-operator')

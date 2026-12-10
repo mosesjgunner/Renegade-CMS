@@ -408,7 +408,13 @@ export async function queueTranscriptionTask(
   if (active) return { id: String(active.id), queued: false, idempotencyKey }
   const job = await payload.jobs.queue({
     task: PODCAST_TRANSCRIBE_TASK,
-    ...(input.queue ? { queue: input.queue } : {}),
+    // HARD-07 F7-3: default to the drained `media` queue. Spreading the
+    // caller's queue only when supplied let the episode route create
+    // jobs on the framework's `default` queue, which no worker profile
+    // drains — a transcription that reports `queued: true` and never
+    // runs. Callers may still override explicitly (creator captions
+    // pass `media-heavy`).
+    queue: input.queue ?? 'media',
     input: {
       mediaAssetId: input.mediaAssetId,
       episodeId: input.episodeId,

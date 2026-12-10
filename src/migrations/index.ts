@@ -1094,6 +1094,11 @@ export const migrations = [
     down: rc413OperationsBackup.down,
     name: '20261206_100000_rc413_operations_backup',
   },
+  {
+    up: hard07JobsRetentionTask.up,
+    down: hard07JobsRetentionTask.down,
+    name: '20261209_120000_hard07_jobs_retention_task',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1133,3 +1138,4 @@ import * as rc412TrustedIssuers from './20261205_220000_rc412_trusted_issuers'
 import * as rc412RenegadeLinkV2 from './20261205_231000_rc412_renegade_link_v2'
 import * as rc412ExtensionRecords from './20261205_240000_rc412_extension_records'
 import * as rc413OperationsBackup from './20261206_100000_rc413_operations_backup'
+import * as hard07JobsRetentionTask from './20261209_120000_hard07_jobs_retention_task'

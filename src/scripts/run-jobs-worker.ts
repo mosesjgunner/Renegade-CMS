@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import config from '../payload.config'
 import { getPayload, type Where } from 'payload'
 
-import { runQueueOnce } from '../modules/operations/job-runner'
+import { runOperationsQueueOnce, runQueueOnce } from '../modules/operations/job-runner'
 
 const pollInterval = Number(process.env.WORKER_POLL_INTERVAL_MS ?? 10_000)
 const mediaStaleClaimMs = Number(process.env.MEDIA_STALE_CLAIM_MS ?? 15 * 60_000)
@@ -99,10 +99,20 @@ async function runMediaQueue() {
         await recheckYouTubeAuthorizations(payload).catch(logMediaFailure)
       }
       if (payload.collections['media-assets']) {
-        const { recoverStaleMediaVariantJobs } = await import('../modules/media/tasks')
+        const { recoverStaleMediaQueueJobs, recoverStaleMediaVariantJobs } = await import(
+          '../modules/media/tasks'
+        )
         await recoverStaleMediaVariantJobs(payload as never, mediaStaleClaimMs).catch(
           logMediaFailure,
         )
+        // HARD-07 F7-2: every other media-queue family gets the same
+        // stale-claim sweep, plus the podcast-render reconciler that
+        // existed unwired in render-service.
+        await recoverStaleMediaQueueJobs(payload as never, mediaStaleClaimMs).catch(logMediaFailure)
+        const { recoverStalePodcastRenderJobs } = await import(
+          '../modules/podcast-studio/render-recovery'
+        )
+        await recoverStalePodcastRenderJobs(payload as never).catch(logMediaFailure)
       }
     },
   }).catch(logMediaFailure)
@@ -161,10 +171,11 @@ async function cycle(): Promise<void> {
       // recovery and the drain it unblocks are one locked composition; the
       // reconciler never throws by design, and the defensive catch keeps a
       // recovery failure from ever becoming a drain failure.
-      await runQueueOnce(payload, {
-        queue: 'operations',
-        limit: 10,
-        sequential: true,
+      // HARD-07 F7-7: the operations drain is split per task class
+      // inside runOperationsQueueOnce (non-email batch first, then the
+      // audience-email batch) so a campaign flood cannot starve
+      // editorial/webhook/outbox work.
+      await runOperationsQueueOnce(payload, {
         where: registeredJobs,
         beforeRun: async () => {
           await recoverStaleOperationsJobs(payload as never, operationsStaleClaimMs).catch(
@@ -197,7 +208,17 @@ async function cycle(): Promise<void> {
       await recoverStaleCommerceJobs(payload).catch(() => undefined)
     }
     await runQueueOnce(payload, { queue: 'commerce', limit: 1, where: registeredJobs })
-    await runQueueOnce(payload, { queue: 'analytics', limit: 1, where: registeredJobs })
+    // HARD-07 F7-4: reclaim stranded analytics claims inside the drain
+    // lock before the run, like the operations/media reconcilers.
+    const { recoverStaleAnalyticsJobs } = await import('../modules/analytics/tasks')
+    await runQueueOnce(payload, {
+      queue: 'analytics',
+      limit: 1,
+      where: registeredJobs,
+      beforeRun: async () => {
+        await recoverStaleAnalyticsJobs(payload as never).catch(() => undefined)
+      },
+    })
     // Presence is intentionally short-lived operational state, never an analytics log.
     const stalePresence = await payload
       .find({

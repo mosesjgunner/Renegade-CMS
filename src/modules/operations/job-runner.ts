@@ -49,6 +49,44 @@ export type RunQueueOnceOptions = {
 
 export const jobsRunLockKey = (queue: string): string => `renegade.jobs-run:${queue}`
 
+export const AUDIENCE_EMAIL_DELIVERY_TASK = 'audience-email-delivery'
+
+/**
+ * HARD-07 F7-7: reserve operations-queue drain capacity per task
+ * class. The operations drain was one FIFO batch of 10 per cycle for
+ * every class, and `queueNewsletterDeliveries` enqueues one payload
+ * job per recipient — a single large campaign could sit ahead of
+ * editorial-publish, webhook-dispatch, execution-outbox and backup
+ * jobs for hours. The drain is now two `runQueueOnce` calls under the
+ * same per-queue lock key, in order: (1) every registered operations
+ * task EXCEPT audience email delivery, limit 10; (2) audience email
+ * delivery alone, limit 10. Non-email work gets a full batch every
+ * cycle regardless of campaign backlog; email keeps its own batch
+ * (plus the outbox sweep bypass in the worker). Lives here rather
+ * than inline in the worker script so the composition is testable —
+ * the worker is a self-executing script and cannot be imported.
+ */
+export async function runOperationsQueueOnce(
+  payload: Payload,
+  options: { where?: Where; beforeRun?: () => Promise<unknown> },
+) {
+  const withBase = (condition: Where): Where =>
+    options.where ? { and: [options.where, condition] } : condition
+  await runQueueOnce(payload, {
+    queue: 'operations',
+    limit: 10,
+    sequential: true,
+    where: withBase({ taskSlug: { not_equals: AUDIENCE_EMAIL_DELIVERY_TASK } }),
+    beforeRun: options.beforeRun,
+  })
+  return runQueueOnce(payload, {
+    queue: 'operations',
+    limit: 10,
+    sequential: true,
+    where: withBase({ taskSlug: { equals: AUDIENCE_EMAIL_DELIVERY_TASK } }),
+  })
+}
+
 export async function runQueueOnce(payload: Payload, options: RunQueueOnceOptions) {
   const { queue, limit, sequential, where, beforeRun, schedules } = options
   return withExecutionLock(payload, jobsRunLockKey(queue), async () => {

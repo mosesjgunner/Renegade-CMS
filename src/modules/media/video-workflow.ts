@@ -172,6 +172,23 @@ export async function queueVideoProcessing(payload: Payload, videoAssetId: strin
   return queued
 }
 
+/**
+ * HARD-07 F7-1: the asset sweep alone is not enough. `video-process`
+ * carries the constant concurrency key `media.video-process:global`, so
+ * a payload-jobs row stranded at `processing=true` excludes EVERY later
+ * video-process job from Payload's claim query forever — re-queueing a
+ * replacement without resetting the stranded row queues work that can
+ * never run. The stranded rows therefore get the standard stale-claim
+ * reconciler update first (reset with one attempt consumed and
+ * exponential `waitUntil`, or `hasError` /
+ * `StaleClaimRecoveryExhausted` once `totalTried` reaches the task's
+ * declared 4 attempts); only assets whose claim was reset — not
+ * exhausted — are re-queued. An exhausted claim whose asset cannot be
+ * identified poisons the global key, so no replacement is queued at
+ * all that sweep.
+ */
+const VIDEO_PROCESS_MAX_ATTEMPTS = 4 // mirrors the video-process task retries config
+
 export async function recoverStaleVideoJobs(payload: Payload, staleMs = 15 * 60_000) {
   const stale = await payload.find({
     collection: 'video-assets' as never,
@@ -185,6 +202,68 @@ export async function recoverStaleVideoJobs(payload: Payload, staleMs = 15 * 60_
     depth: 0,
     overrideAccess: true,
   } as never)
-  for (const item of stale.docs) await queueVideoProcessing(payload, String(item.id), true)
+
+  const exhaustedAssetIds = new Set<string>()
+  let exhaustedUnknownClaim = false
+  if (payload.collections?.['payload-jobs']) {
+    const now = Date.now()
+    const stranded = await payload
+      .find({
+        collection: 'payload-jobs',
+        where: {
+          and: [
+            { taskSlug: { equals: 'video-process' } },
+            { processing: { equals: true } },
+            { updatedAt: { less_than_equal: new Date(now - staleMs).toISOString() } },
+            { completedAt: { exists: false } },
+          ],
+        },
+        limit: 100,
+        depth: 0,
+        overrideAccess: true,
+      } as never)
+      .catch(() => null)
+    for (const rawJob of stranded?.docs ?? []) {
+      const job = rawJob as unknown as Record<string, unknown>
+      const totalTried = Number(job.totalTried ?? 0)
+      const input = (job.input ?? {}) as Record<string, unknown>
+      const assetId = typeof input.videoAssetId === 'string' ? input.videoAssetId : ''
+      // Payload stores job errors as a JSON object ({ name, message, ... });
+      // a plain string fails the field's validation and the update is lost.
+      const updated = await payload
+        .update({
+          collection: 'payload-jobs',
+          id: job.id as never,
+          data:
+            totalTried >= VIDEO_PROCESS_MAX_ATTEMPTS
+              ? {
+                  processing: false,
+                  hasError: true,
+                  error: {
+                    name: 'StaleClaimRecoveryExhausted',
+                    message:
+                      'Video process job abandoned: the worker died mid-run and the stale-claim recovery budget is exhausted.',
+                  },
+                }
+              : {
+                  processing: false,
+                  totalTried: totalTried + 1,
+                  waitUntil: new Date(now + 1_000 * 2 ** totalTried).toISOString(),
+                },
+          overrideAccess: true,
+        } as never)
+        .then(() => true)
+        .catch(() => false)
+      if (updated && totalTried >= VIDEO_PROCESS_MAX_ATTEMPTS) {
+        if (assetId) exhaustedAssetIds.add(assetId)
+        else exhaustedUnknownClaim = true
+      }
+    }
+  }
+
+  for (const item of stale.docs) {
+    if (exhaustedUnknownClaim || exhaustedAssetIds.has(String(item.id))) continue
+    await queueVideoProcessing(payload, String(item.id), true)
+  }
   return stale.docs.length
 }

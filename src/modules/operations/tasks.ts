@@ -367,6 +367,115 @@ export async function recoverStaleOperationsJobs(
   return recovered
 }
 
+/**
+ * HARD-07 F7-10: payload-jobs retention. `deleteJobOnComplete: false`
+ * keeps every completed/errored job row and its full `log` array
+ * forever and nothing else prunes them, so the table grows without
+ * bound. This daily sweep deletes terminal rows past their window —
+ * completed rows older than 90 days, errored rows older than 180 days
+ * (dead-letter review under F7-6 operates well inside that window) —
+ * in batches of 500, and never touches pending or processing rows:
+ * the delete filters require a `completedAt` or `hasError`, and
+ * processing rows carry neither terminal marker. Windows are
+ * env-tunable via JOBS_RETENTION_COMPLETED_DAYS /
+ * JOBS_RETENTION_ERRORED_DAYS.
+ */
+export const JOBS_RETENTION_BATCH = 500
+
+const retentionDays = (envKey: string, fallback: number): number => {
+  const parsed = Number(process.env[envKey])
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+}
+
+type RetentionPayload = {
+  find: (...args: never[]) => Promise<{ docs: Record<string, unknown>[] }>
+  delete: (...args: never[]) => Promise<unknown>
+  collections?: Record<string, unknown>
+}
+
+export async function pruneExpiredPayloadJobs(
+  payload: RetentionPayload,
+  now = new Date(),
+): Promise<{ completedDeleted: number; erroredDeleted: number }> {
+  if (!payload.collections?.['payload-jobs']) return { completedDeleted: 0, erroredDeleted: 0 }
+  const completedCutoff = new Date(
+    now.getTime() - retentionDays('JOBS_RETENTION_COMPLETED_DAYS', 90) * 86_400_000,
+  ).toISOString()
+  const erroredCutoff = new Date(
+    now.getTime() - retentionDays('JOBS_RETENTION_ERRORED_DAYS', 180) * 86_400_000,
+  ).toISOString()
+
+  const deleteBatch = async (where: Record<string, unknown>): Promise<number> => {
+    const stale = await payload
+      .find({
+        collection: 'payload-jobs',
+        where,
+        limit: JOBS_RETENTION_BATCH,
+        depth: 0,
+        overrideAccess: true,
+      } as never)
+      .catch(() => null)
+    if (!stale) return 0
+    let deleted = 0
+    for (const job of stale.docs) {
+      const removed = await payload
+        .delete({ collection: 'payload-jobs', id: job.id, overrideAccess: true } as never)
+        .then(() => true)
+        .catch(() => false)
+      if (removed) deleted++
+    }
+    return deleted
+  }
+
+  // Completed rows: completedAt set and past the completed window.
+  const completedDeleted = await deleteBatch({
+    and: [
+      { completedAt: { exists: true } },
+      { completedAt: { less_than_equal: completedCutoff } },
+      { processing: { not_equals: true } },
+    ],
+  })
+  // Errored rows: hasError rows carry no completedAt; age by updatedAt
+  // (the terminal write is the row's last update).
+  const erroredDeleted = await deleteBatch({
+    and: [
+      { hasError: { equals: true } },
+      { completedAt: { exists: false } },
+      { updatedAt: { less_than_equal: erroredCutoff } },
+      { processing: { not_equals: true } },
+    ],
+  })
+  return { completedDeleted, erroredDeleted }
+}
+
+type JobsRetentionTask = {
+  input: Record<string, never>
+  output: { completedDeleted: number; erroredDeleted: number; observedAt: string }
+}
+
+export const jobsRetentionTask: TaskConfig<JobsRetentionTask> = {
+  slug: 'operations-jobs-retention',
+  label: 'Prune expired payload job rows',
+  inputSchema: [],
+  outputSchema: [
+    { name: 'completedDeleted', type: 'number', required: true },
+    { name: 'erroredDeleted', type: 'number', required: true },
+    { name: 'observedAt', type: 'date', required: true },
+  ],
+  retries: 0,
+  concurrency: () => 'operations.jobs-retention',
+  schedule: [{ cron: '23 4 * * *', queue: OPERATIONS_QUEUE }],
+  handler: async ({ req }) => {
+    const result = await pruneExpiredPayloadJobs(req.payload as never)
+    req.payload.logger.info({
+      event: 'operations.job.retention_pruned',
+      completedDeleted: result.completedDeleted,
+      erroredDeleted: result.erroredDeleted,
+    })
+    return { output: { ...result, observedAt: new Date().toISOString() } }
+  },
+}
+
 export const operationsTasks = [
   operationalHeartbeatTask,
   forcedFailureTask,
@@ -374,4 +483,5 @@ export const operationsTasks = [
   executionOutboxDispatchTask,
   executionOutboxHandleTask,
   webhookDeliveryDispatchTask,
+  jobsRetentionTask,
 ]
