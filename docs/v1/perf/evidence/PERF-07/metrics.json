@@ -1,0 +1,76 @@
+{
+  "base": "45c499e",
+  "buildAttribution": {
+    "attempts": 1,
+    "budgets": "mechanism shipped in scripts/presentation-bundle-budgets.json; all values null until populated from the first full build; PERF budgets remain provisional and unratified",
+    "reason": "single solo production build attempt died silently at the optimization phase (documented OOM signature on this rig); partial output discarded, never measured from",
+    "status": "NOT_RUN"
+  },
+  "gate": {
+    "coverage": "all discovered page/layout client-reference manifests, classified public/app/builder/builder-preview/rooms/payload-admin",
+    "fixtureTests": "tests/unit/perf07-bundle-gate.test.ts — 13/13 pass",
+    "runAgainstRealBuild": "NOT_RUN",
+    "script": "scripts/verify-presentation-bundles.mjs"
+  },
+  "gauntlet": {
+    "boundaries": "PASS — 130 accepted edges",
+    "browserJourneys": "NOT_RUN — requires a running production build",
+    "formatCheck": "PASS (repo-wide, pinned Prettier 3.6.2)",
+    "importCycles": "PASS — 8 accepted clusters",
+    "lint": "PASS (exit 0)",
+    "privilegedCalls": "PASS",
+    "productionBuild": "NOT_RUN — OOM signature on the single permitted attempt; CI arbitrates",
+    "targetedIntegration": "NOT_RUN — no integration surface touched (client error boundary only)",
+    "typecheck": "PASS (exit 0, with documented V8 heap accommodation)",
+    "unit": "PASS — 454 files / 3766 tests (15 new in this lane)"
+  },
+  "lane": "PERF-07",
+  "sourceAudit": {
+    "barrels": "two module barrels (hosting, telecom); zero importers in src/; no barrel reachability",
+    "duplicateVersions": "none — npm ls shows exactly one deduped copy of each heavy library",
+    "leakageOntoOrdinaryPublicRoutes": "zero confirmed (source level); build-manifest confirmation NOT_RUN",
+    "libraries": {
+      "harper": {
+        "declared": "harper.js ^3.2.0",
+        "importSites": ["src/modules/editorial/grammar.ts (dynamic import, server route only)"],
+        "reaches": [],
+        "verdict": "never reaches a browser bundle"
+      },
+      "hls": {
+        "declared": "hls.js ^1.7.4",
+        "importSites": ["src/modules/community/RoomView.tsx (dynamic import)"],
+        "reaches": ["(frontend)/rooms/** (interaction-loaded)"],
+        "verdict": "legitimate playback need, already lazy"
+      },
+      "lexicalEditor": {
+        "declared": "@payloadcms/richtext-lexical 3.90.2",
+        "importSites": ["src/payload.config.ts", "src/collections/Publishing.ts"],
+        "reaches": ["(payload)/admin"],
+        "verdict": "server-side configuration only; no public-route import"
+      },
+      "monaco": {
+        "declared": "monaco-editor 0.57.0 (root pin)",
+        "importSites": [],
+        "reaches": ["(payload)/admin via @payloadcms/ui -> @monaco-editor/react (deduped)"],
+        "verdict": "no first-party usage; Payload admin surface only"
+      },
+      "puck": {
+        "declared": "@puckeditor/core ^0.23.0",
+        "importSites": [
+          "src/modules/presentation/VisualEditor.tsx",
+          "src/modules/presentation/puck-adapter.ts (type-only)"
+        ],
+        "reaches": ["(frontend)/builder/[id]"],
+        "verdict": "isolated to authorized surface"
+      },
+      "yjs": {
+        "declared": "yjs 13.6.33 (root pin)",
+        "importSites": [],
+        "reaches": ["(payload)/admin via @payloadcms/richtext-lexical -> @lexical/yjs (deduped)"],
+        "verdict": "no first-party usage; Payload admin surface only"
+      }
+    },
+    "method": "complete import-site enumeration over src/ (static + dynamic) with route-reachability tracing"
+  },
+  "unit": "bytes per route client-reference manifest (raw = decoded, gzip = compressed-transfer estimate)"
+}
