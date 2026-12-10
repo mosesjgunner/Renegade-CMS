@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { runOperationalProcess } from './operational-process'
@@ -72,7 +72,7 @@ async function capture(commandArgs: string[]) {
 let writersToResume: string[] = []
 try {
   await mkdir(path.resolve(output), { recursive: true })
-  await mkdir(backupRoot, { recursive: false })
+  await mkdir(backupRoot, { recursive: false, mode: 0o700 })
   // This explicit quiesce window prevents writes between the native DB dump and media capture.
   writersToResume = runningBackupWriters(
     await capture([...composeArgs, 'ps', '--status', 'running', '--services']),
@@ -206,6 +206,13 @@ try {
     `${JSON.stringify(manifest, null, 2)}\n`,
     { mode: 0o600 },
   )
+  // Pin component modes explicitly (HARD-09): the archive holds the
+  // full content database, so its readability must not depend on the
+  // operator shell's umask.
+  await chmod(path.join(backupRoot, 'database.dump'), 0o600)
+  await chmod(path.join(backupRoot, 'media.tar.gz'), 0o600)
+  await chmod(path.join(backupRoot, 'manifest.json'), 0o600)
+  await chmod(backupRoot, 0o700)
   await verifyOperationalBackup(backupRoot)
   await run(
     'docker',
