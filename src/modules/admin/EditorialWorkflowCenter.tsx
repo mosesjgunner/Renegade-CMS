@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import type { Priority, WorkflowAuditEvent, WorkflowItem } from '../editorial/cmos-workflow'
 import type { CommentTarget, ReviewComment, RevisionComparisonDiff } from '../editorial/comments'
@@ -351,6 +351,25 @@ export default function EditorialWorkflowCenter() {
     }
   }
 
+  // Summary counts. PERF-08: memoized on `data` — these previously
+  // recomputed (including a flatten + a filter over the queues) on
+  // every render, i.e. on every keystroke in the comment/reason
+  // inputs held by this same component. Computed before the loading
+  // early return so the hook order is unconditional.
+  const summaryCounts = useMemo(
+    () => ({
+      totalMyWork: Object.values(data?.myWork || {}).flat().length,
+      totalAwaitingReview: data?.teamQueues?.awaitingApproval?.length || 0,
+      totalComments: data?.unresolvedComments?.length || 0,
+      totalOverdue: data?.dueOverdue?.filter((d) => d.isOverdue).length || 0,
+      totalBlockers: data?.blockers?.length || 0,
+      totalStaleTranslations: data?.translations?.staleCount || 0,
+      totalReleases: data?.releases?.length || 0,
+      isHealthy: data?.scheduledJobs?.health?.healthy ?? null,
+    }),
+    [data],
+  )
+
   if (loading && !data) {
     return (
       <div className="p-8 max-w-7xl mx-auto flex items-center justify-center min-h-[400px]">
@@ -381,15 +400,16 @@ export default function EditorialWorkflowCenter() {
 
   const role = data?.currentUser?.role || 'staff'
 
-  // Summary counts
-  const totalMyWork = Object.values(data?.myWork || {}).flat().length
-  const totalAwaitingReview = data?.teamQueues?.awaitingApproval?.length || 0
-  const totalComments = data?.unresolvedComments?.length || 0
-  const totalOverdue = data?.dueOverdue?.filter((d) => d.isOverdue).length || 0
-  const totalBlockers = data?.blockers?.length || 0
-  const totalStaleTranslations = data?.translations?.staleCount || 0
-  const totalReleases = data?.releases?.length || 0
-  const isHealthy = data?.scheduledJobs?.health?.healthy ?? null
+  const {
+    totalMyWork,
+    totalAwaitingReview,
+    totalComments,
+    totalOverdue,
+    totalBlockers,
+    totalStaleTranslations,
+    totalReleases,
+    isHealthy,
+  } = summaryCounts
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">

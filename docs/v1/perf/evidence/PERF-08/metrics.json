@@ -1,0 +1,65 @@
+{
+  "autosaveSignature": {
+    "fixture": "122 fields; rich-text body 1,200 paragraphs",
+    "largeDocument": {
+      "legacyMsPerRender": [3.89, 5.69],
+      "legacySerializedBytes": 1263605,
+      "note": "legacy cost scales with document size; the identity signature is flat",
+      "richTextParagraphs": 12000,
+      "signatureMsPerRender": [0.02, 0.02]
+    },
+    "legacyMsPerRender": [0.37, 0.42],
+    "legacySerializedBytes": 127605,
+    "signatureMsPerRender": [0.02, 0.18]
+  },
+  "base": "bb9ccab",
+  "behaviorFixesNotBenched": [
+    "Telemetry dashboard: exactly 1 fetch on first load (was a guaranteed 2: the loader set the state it depended on)",
+    "MediaCommandCenter: tab switches no longer refetch the full library (effect dep removed; the fetch never used the tab)",
+    "Audience CRM search: 250 ms debounce + abort + latest-wins sequencing (was one unguarded fetch per keystroke with an out-of-order overwrite race)",
+    "Release detail, Audience list, Telemetry dashboard: stale-response overwrites eliminated via the request sequencer / AbortController"
+  ],
+  "bench": "docs/v1/perf/evidence/PERF-08/bench-perf08.tsx (npx tsx; medians after warmup; three runs, ranges reported in BENCH.md)",
+  "calendarGrid": {
+    "bucketedMsPerRender": [0.53, 0.81],
+    "fixture": "200 entries x 42 grid cells, America/Chicago",
+    "legacyFormatterConstructionsPerRender": 8400,
+    "legacyMsPerRender": [794, 1034],
+    "parity": "bucket contents equal the legacy per-cell filter for every day key, zones UTC/America/Chicago/America/New_York/Pacific/Auckland/Asia/Tokyo, incl. DST spring-forward and fall-back instants (unit characterization)"
+  },
+  "lane": "PERF-08",
+  "mediaAssetFilter": {
+    "fixture": "1,000 assets (the command-center cap), search query with 313 matches",
+    "indexBuildMsOncePerAssetSet": [0.12, 0.41],
+    "indexedMsPerPass": [0.16, 0.27],
+    "legacyMsPerPass": [0.19, 0.2],
+    "parity": "identical result ids and order vs the legacy render-body filter across 11 filter combinations (unit characterization)",
+    "verdict": "per-pass parity at the cap; the fix's value is that the pass now runs only when its inputs change (useMemo) instead of on every render, and the rendered table is bounded by progressive reveal (100 rows initially)"
+  },
+  "mediaPickerList": {
+    "fixture": "5,000-item result set (the library endpoint cap), static markup of the real list component",
+    "fullHtmlBytes": 592823,
+    "fullItemsRendered": 5000,
+    "fullRenderMs": [78, 126],
+    "windowHtmlBytes": 6923,
+    "windowItemsRendered": 60,
+    "windowRenderMs": [0.76, 1.49]
+  },
+  "note": "All figures are component-level A/B measurements on this rig (legacy algorithm copied verbatim vs the PERF-08 replacement, same fixtures). PERF budgets remain PROVISIONAL (unratified by the owner): nothing here claims a budget PASS. No request-cost (DB calls/req) measurement applies to this lane; PERF-06's published public-article figure (112.1 calls/req) is untouched by this lane.",
+  "recipeValidation": {
+    "fixture": "max-size recipe: 16 clips, 150 captions, 12 layers (valid per recipeSchema)",
+    "legacyMsPerKeystroke": 1.29,
+    "legacyParsesPerKeystroke": 2,
+    "oneParseMs": 0.96,
+    "perf08ParsesPerRecipeChange": 1,
+    "perf08ParsesPerUnchangedRender": 0
+  },
+  "socialQueueLookups": {
+    "fixture": "100 rows x 200 external posts x 200 publish attempts",
+    "indexBuildMsOncePerSourceChange": [0.08, 0.23],
+    "indexedMsPerRender": [0.03, 0.05],
+    "legacyMsPerRender": [0.32, 0.4],
+    "parity": "indexed lookups return the identical object the legacy Array.find returned on every fixture row, incl. duplicate-variant first-match and cross-key earliest-index cases (unit characterization)"
+  },
+  "title": "React rendering and responsiveness"
+}

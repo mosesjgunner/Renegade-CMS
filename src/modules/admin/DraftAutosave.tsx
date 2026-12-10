@@ -10,6 +10,8 @@ import {
 } from '@payloadcms/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { fieldChangeSignature } from './draft-autosave-signature'
+
 /** Save through the native form so validation, site policy, locks and canonical revisions apply. */
 export function DraftAutosave() {
   const { id } = useDocumentInfo()
@@ -19,9 +21,7 @@ export function DraftAutosave() {
   const initializing = useFormInitializing()
   const fields = useFormFields(([fields]) => fields)
   const status = fields.status?.value
-  const signature = JSON.stringify(
-    Object.entries(fields).map(([path, field]) => [path, field.value]),
-  )
+  const signature = fieldChangeSignature(fields)
   const [message, setMessage] = useState('')
   const [error, setError] = useState(false)
   const saving = useRef(false)

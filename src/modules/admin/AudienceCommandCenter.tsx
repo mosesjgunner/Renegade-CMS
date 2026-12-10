@@ -1,7 +1,8 @@
 'use client'
 
 import { operatorPalette } from './operator-palette'
-import React, { useEffect, useState, useMemo, useCallback } from 'react'
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react'
+import { createRequestSequencer } from './request-sequencer'
 import Link from 'next/link'
 import EmailComposer from './EmailComposer'
 import { ConfirmDestructive } from './forms'
@@ -175,23 +176,43 @@ export default function AudienceCommandCenter() {
     }
   }
 
+  // PERF-08: the CRM search previously fetched on EVERY keystroke
+  // with no abort and no ordering guard, so ~10 requests fired per
+  // typed query and a slow earlier response could overwrite newer
+  // results. The query is now debounced (250 ms, the MediaPicker
+  // pattern), superseded requests are aborted, and results are
+  // applied only while their sequence token is still the latest.
+  const [crmQuery, setCrmQuery] = useState('')
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCrmQuery(crmSearch), 250)
+    return () => window.clearTimeout(timer)
+  }, [crmSearch])
+  const contactsSequencer = useRef(createRequestSequencer())
+  const contactsAbort = useRef<AbortController | null>(null)
+
   const loadContacts = useCallback(async () => {
+    const sequence = contactsSequencer.current.begin()
+    contactsAbort.current?.abort()
+    const controller = new AbortController()
+    contactsAbort.current = controller
     try {
       const params = new URLSearchParams({ page: String(crmPage) })
-      if (crmSearch) params.set('query', crmSearch)
+      if (crmQuery) params.set('query', crmQuery)
       if (crmStatusFilter && crmStatusFilter !== 'all') params.set('status', crmStatusFilter)
-      const res = await fetch(`/api/admin/audience/crm?${params.toString()}`)
+      const res = await fetch(`/api/admin/audience/crm?${params.toString()}`, {
+        signal: controller.signal,
+      })
       if (!res.ok) throw new Error('CRM directory unavailable.')
-      if (res.ok) {
-        const body = await res.json()
-        setContacts(body.contacts || [])
-        setStatusCounts(body.statusCounts || {})
-        setCrmPages(Math.max(1, body.totalPages || 1))
-      }
+      const body = await res.json()
+      if (!contactsSequencer.current.isLatest(sequence)) return
+      setContacts(body.contacts || [])
+      setStatusCounts(body.statusCounts || {})
+      setCrmPages(Math.max(1, body.totalPages || 1))
     } catch {
+      if (controller.signal.aborted || !contactsSequencer.current.isLatest(sequence)) return
       setError('CRM directory could not be loaded. Retry the request.')
     }
-  }, [crmSearch, crmStatusFilter, crmPage])
+  }, [crmQuery, crmStatusFilter, crmPage])
 
   async function inspectContact(id: string) {
     setLoadingDetail(true)

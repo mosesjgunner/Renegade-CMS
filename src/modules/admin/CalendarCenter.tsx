@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react'
 import Link from 'next/link'
 import type { CalendarProjection } from '@/modules/calendar/contracts'
+import { buildDayBuckets, scheduleLocalInput } from '@/modules/calendar/day-keys'
 
 export type CalendarFilterState = {
   siteId: string
@@ -24,20 +25,6 @@ export type RescheduleModalTarget = {
   item: CalendarProjection
   newLocalDateTime: string
   timeZone: string
-}
-
-function scheduleLocalInput(iso: string, timeZone: string) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(iso))
-  const fields = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
-  return `${fields.year}-${fields.month}-${fields.day}T${fields.hour}:${fields.minute}`
 }
 
 export function CalendarCenter({
@@ -98,18 +85,14 @@ export function CalendarCenter({
       '0',
     )}`
 
-  const dayKeyInZone = (iso: string, timeZone: string) => {
-    try {
-      return new Intl.DateTimeFormat('en-CA', {
-        timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(new Date(iso))
-    } catch {
-      return iso.slice(0, 10)
-    }
-  }
+  // PERF-08: bucket entries by local day ONCE per (filteredEntries,
+  // timeZone) change. The grid previously re-filtered the whole list
+  // for each of the 42 cells and constructed a new Intl.DateTimeFormat
+  // for every comparison (42 × N formatter constructions per render).
+  const entriesByDay = useMemo(
+    () => buildDayBuckets(filteredEntries, filter.timeZone),
+    [filteredEntries, filter.timeZone],
+  )
 
   const gridDates = useMemo(() => {
     if (view === 'Week') {
@@ -428,9 +411,7 @@ export function CalendarCenter({
           <div className="grid grid-cols-7 auto-rows-fr divide-x divide-y divide-stone-200 dark:divide-stone-800 text-xs min-h-[400px]">
             {gridDates.map((date) => {
               const dateStr = toDateStr(date)
-              const dayItems = filteredEntries.filter(
-                (e) => e.startsAt && dayKeyInZone(e.startsAt, filter.timeZone) === dateStr,
-              )
+              const dayItems = entriesByDay.get(dateStr) ?? []
               const outsideMonth = view === 'Month' && date.getMonth() !== monthCursor.getMonth()
               return (
                 <div

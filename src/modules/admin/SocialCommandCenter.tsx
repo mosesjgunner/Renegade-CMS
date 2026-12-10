@@ -15,6 +15,7 @@ import {
   type CanonicalSocialPost,
 } from '../social/models'
 import { CommunicationsReviewDialog } from './CommunicationsReviewDialog'
+import { buildQueueRowLookups } from './social-queue-lookups'
 import { formatUtcSchedule, parseUtcSchedule, socialDispatchReceipt } from './communications-review'
 import YouTubePublishPanel from './YouTubePublishPanel'
 
@@ -687,6 +688,15 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
 
     return { blockers, warnings, isValid: blockers.length === 0 }
   }, [canonicalPost, selectedAccountIds, accounts, imageUrl, pinterestBoardId])
+
+  // PERF-08: queue-row lookups were two Array.find scans per row,
+  // re-run on every render (including every copy keystroke in this
+  // component). The indexed form is built once per source change
+  // and preserves find semantics exactly (see social-queue-lookups).
+  const queueLookups = useMemo(
+    () => buildQueueRowLookups(externalPosts, publishAttempts),
+    [externalPosts, publishAttempts],
+  )
 
   return (
     <div
@@ -1490,28 +1500,12 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                     item.account?.network ||
                     (typeof item.variant === 'object' && item.variant?.network) ||
                     'unknown'
-                  const variantId =
-                    typeof item.variant === 'object' && item.variant !== null
-                      ? String(item.variant.id)
-                      : String(item.variant)
-                  const extPost = externalPosts.find(
-                    (p) =>
-                      String(
-                        typeof p.variant === 'object' && p.variant !== null
-                          ? p.variant.id
-                          : p.variant,
-                      ) === variantId ||
-                      String(p.queueItem) === String(item.id) ||
-                      String(p.queueItem?.id) === String(item.id),
-                  )
+                  const extPost = queueLookups.externalPostFor(item)
                   const isPublished = item.status === 'published'
                   const isFailed = item.status === 'failed'
                   const isPublishing = item.status === 'publishing'
                   const isUnknown = item.status === 'unknown'
-                  const latestAttempt = publishAttempts.find(
-                    (attempt) =>
-                      String(attempt.queueItem?.id || attempt.queueItem) === String(item.id),
-                  )
+                  const latestAttempt = queueLookups.latestAttemptFor(item)
                   const providerMode =
                     latestAttempt?.response?.providerMode ||
                     latestAttempt?.response?.receipt?.rawResponse?.providerMode ||

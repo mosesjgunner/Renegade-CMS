@@ -1,11 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type {
   CommandCenterOverview,
   HonestMediaState,
   MediaAssetSummary,
 } from '../media/command-center'
+import { buildMediaAssetSearchIndex, filterMediaAssetIndex } from '../media/asset-filter'
+import { useProgressiveReveal } from '@/hooks/useProgressiveReveal'
 import { ImageEditorModal, type ImageEditorAsset } from '../media/image-editor'
 import { ConfirmDestructive } from './forms'
 
@@ -79,7 +81,11 @@ export function MediaCommandCenter({ siteId }: { siteId: string }) {
     return () => {
       active = false
     }
-  }, [siteId, tab])
+    // PERF-08: this effect previously depended on `tab` as well, but
+    // the request never uses the tab — every tab switch refetched the
+    // full overview (up to 1,000 assets + usages). The overview is a
+    // function of the site only; tab switches render from state.
+  }, [siteId])
 
   useEffect(() => {
     const onUpload = () => {
@@ -123,23 +129,34 @@ export function MediaCommandCenter({ siteId }: { siteId: string }) {
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
   }
 
-  // Filter assets
-  const filteredAssets = (data?.assets ?? []).filter((asset) => {
-    if (typeFilter !== 'all' && asset.kind !== typeFilter) return false
-    if (stateFilter !== 'all' && asset.honestState !== stateFilter) return false
-    if (usageFilter === 'public' && asset.usagesCount === 0) return false
-    if (usageFilter === 'orphan' && !asset.isOrphan) return false
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase()
-      return (
-        asset.title.toLowerCase().includes(query) ||
-        asset.altText.toLowerCase().includes(query) ||
-        asset.creatorCredit.toLowerCase().includes(query) ||
-        asset.mimeType.toLowerCase().includes(query)
-      )
-    }
-    return true
-  })
+  // Filter assets. PERF-08: this ran in the render body, re-filtering
+  // up to 1,000 assets (and re-lowercasing four fields per asset) on
+  // every keystroke and every unrelated state change. The search
+  // index lowercases each asset's fields once per assets array; the
+  // memoized filter pass then only re-runs when the assets or one of
+  // the filter inputs actually changes.
+  const assetSearchIndex = useMemo(
+    () => buildMediaAssetSearchIndex(data?.assets ?? []),
+    [data?.assets],
+  )
+  const filteredAssets = useMemo(
+    () =>
+      filterMediaAssetIndex(assetSearchIndex, {
+        typeFilter,
+        stateFilter,
+        usageFilter,
+        searchQuery,
+      }),
+    [assetSearchIndex, typeFilter, stateFilter, usageFilter, searchQuery],
+  )
+  // PERF-08: progressive reveal — the table previously rendered every
+  // matching row (up to the 1,000-asset server cap) into the DOM.
+  const assetReveal = useProgressiveReveal(
+    `${typeFilter}|${stateFilter}|${usageFilter}|${searchQuery}`,
+    filteredAssets.length,
+    100,
+  )
+  const visibleAssets = filteredAssets.slice(0, assetReveal.visibleCount)
 
   // GUI-06A (NEW-01): on installs without the media-studio module the
   // processing pipeline is off — one quiet line, not a raw error banner.
@@ -673,7 +690,7 @@ export function MediaCommandCenter({ siteId }: { siteId: string }) {
               </tr>
             </thead>
             <tbody>
-              {filteredAssets.map((asset) => (
+              {visibleAssets.map((asset) => (
                 <tr
                   key={asset.id}
                   style={{
@@ -804,6 +821,19 @@ export function MediaCommandCenter({ siteId }: { siteId: string }) {
               )}
             </tbody>
           </table>
+          {filteredAssets.length > 0 && (
+            <p role="status" style={{ fontSize: '0.85rem', color: '#6b7280' }}>
+              Showing {visibleAssets.length} of {filteredAssets.length} matching assets.
+              {assetReveal.hasMore && (
+                <>
+                  {' '}
+                  <button type="button" onClick={assetReveal.showMore}>
+                    Show more assets
+                  </button>
+                </>
+              )}
+            </p>
+          )}
 
           {/* Selected Asset Management Tray */}
           {selectedAsset && (
