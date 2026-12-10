@@ -1031,9 +1031,16 @@ test('PUB-06: complete 21-step RenegadeParty.org demo journey through supported 
     data: { ...sData, _portableTimestamps: { createdAt: sCreated, updatedAt: sUpdated } },
   })
 
+  // Depth 0 is the portable-manifest contract: the production exporter
+  // (src/modules/portability/site-export.ts) reads every record at depth 0,
+  // so relationship fields arrive as ID strings. At Payload's default depth
+  // the `site` field arrives as a populated object instead, the reference
+  // rewrite below can never match it, and the import preflight correctly
+  // reports every record as an identity collision against its own source.
   const exportContent = await payload.find({
     collection: 'content',
     where: { site: { equals: siteId } },
+    depth: 0,
     limit: 100,
     overrideAccess: true,
   })
@@ -1082,12 +1089,123 @@ test('PUB-06: complete 21-step RenegadeParty.org demo journey through supported 
   const targetSiteId = targetSiteDoc.id
 
   // Import into target site
+  //
+  // The target is a different tenant, and the tenant boundary (RC4-01)
+  // refuses to write a record whose site-owned references still point at
+  // another site. The production importer (src/scripts/portability.ts)
+  // solves this by importing the referenced records onto the target and
+  // rewriting every reference through its id map. This miniature does the
+  // same for the references the exported content actually carries: the
+  // referenced publication, taxonomy, sections and hero media are first
+  // recreated on the target site — directly, exactly as the target site
+  // itself was created above, recursing into their own site-owned
+  // references (a publication's brand, a category's parent) — and then
+  // every reference in the exported data is rewritten through the map.
+  const refMap = new Map<string, string>([[siteId, targetSiteId]])
+  const rewriteRefs = (value: unknown): unknown => {
+    if (typeof value === 'string') return refMap.get(value) ?? value
+    if (Array.isArray(value)) return value.map(rewriteRefs)
+    if (value && typeof value === 'object')
+      return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>).map(([field, item]) => [
+          field,
+          rewriteRefs(item),
+        ]),
+      )
+    return value
+  }
+  const counterpartRelations: Record<string, Record<string, string>> = {
+    content: {
+      publication: 'publications',
+      heroMedia: 'media-assets',
+      categories: 'categories',
+      tags: 'tags',
+      topics: 'topics',
+      sections: 'sections',
+    },
+    publications: { brand: 'brands', space: 'spaces' },
+    sections: { publication: 'publications' },
+    categories: { parent: 'categories', publication: 'publications', section: 'sections' },
+    tags: { publication: 'publications', section: 'sections' },
+    topics: { publication: 'publications', section: 'sections' },
+  }
+  const counterpartsInFlight = new Set<string>()
+  const ensureCounterpart = async (collection: string, sourceId: string): Promise<void> => {
+    if (refMap.has(sourceId) || counterpartsInFlight.has(`${collection}/${sourceId}`)) return
+    counterpartsInFlight.add(`${collection}/${sourceId}`)
+    const doc = (await payload
+      .findByID({
+        collection: collection as never,
+        id: sourceId,
+        depth: 0,
+        overrideAccess: true,
+      } as never)
+      .catch(() => null)) as unknown as Record<string, unknown> | null
+    // Not source-owned (a global record, or one that is already gone):
+    // the reference stands as it is.
+    if (!doc || doc.site !== siteId) return
+    const { id: _docId, createdAt: _docCreated, updatedAt: _docUpdated, ...data } = doc
+    for (const [field, targetCollection] of Object.entries(
+      counterpartRelations[collection] ?? {},
+    )) {
+      const referenced = (Array.isArray(data[field]) ? data[field] : [data[field]]).filter(
+        (value): value is string => typeof value === 'string',
+      )
+      for (const referencedId of referenced) await ensureCounterpart(targetCollection, referencedId)
+    }
+    const created = (await payload.create({
+      collection: collection as never,
+      data: { ...(rewriteRefs(data) as Record<string, unknown>), site: targetSiteId },
+      overrideAccess: true,
+    } as never)) as { id: string }
+    refMap.set(sourceId, created.id)
+  }
+  for (const record of restoredManifest.records) {
+    if (record.collection !== 'content') continue
+    for (const [field, collection] of Object.entries(counterpartRelations.content)) {
+      const referenced = (
+        Array.isArray(record.data[field]) ? record.data[field] : [record.data[field]]
+      ).filter((value): value is string => typeof value === 'string')
+      for (const referencedId of referenced) await ensureCounterpart(collection, referencedId)
+    }
+  }
+
   const remappedRecords = restoredManifest.records
     .filter((r) => r.collection !== 'sites')
-    .map((r) => ({
-      ...r,
-      data: { ...r.data, ...(r.data.site === siteId ? { site: targetSiteId } : {}) },
-    }))
+    .map((r) => ({ ...r, data: rewriteRefs(r.data) as Record<string, unknown> }))
+
+  // Restore-drill isolation: the encrypted archive above is now the only
+  // copy of the source content. Delete the source records (with the
+  // dependent rows the preamble cleanup also clears) before importing.
+  // Without this, every exported record still exists under its source ID
+  // with a different site assignment, and the non-destructive import
+  // policy (HARD-06 F6-6: onCollision defaults to 'abort') correctly
+  // refuses the whole run as identity collisions — the assertion below
+  // would be testing the source site's survival, not the import.
+  const sourceContentIds = exportRecords
+    .filter((record) => record.collection === 'content')
+    .map((record) => record.id)
+  if (sourceContentIds.length) {
+    const drill = await payload.db.pool.connect()
+    try {
+      await drill.query("SET session_replication_role = 'replica'")
+      await drill.query(
+        'DELETE FROM revision_records WHERE article_id IN (SELECT id FROM article_family_content WHERE content_id = ANY($1))',
+        [sourceContentIds],
+      )
+      await drill.query('DELETE FROM article_family_content WHERE content_id = ANY($1)', [
+        sourceContentIds,
+      ])
+      await drill.query('DELETE FROM content_authors WHERE _parent_id = ANY($1)', [
+        sourceContentIds,
+      ])
+      await drill.query('DELETE FROM content_rels WHERE parent_id = ANY($1)', [sourceContentIds])
+      await drill.query('DELETE FROM content WHERE id = ANY($1)', [sourceContentIds])
+      await drill.query("SET session_replication_role = 'origin'")
+    } finally {
+      drill.release()
+    }
+  }
 
   const targetReport = await importPortableManifest(
     createPortableManifest({
@@ -1122,6 +1240,17 @@ test('PUB-06: complete 21-step RenegadeParty.org demo journey through supported 
   )
   expect(targetReport.failedRows).toHaveLength(0)
   expect(targetReport.validationErrors).toHaveLength(0)
+
+  // The clean report must be a real import, not a vacuous skip: the target
+  // site now holds exactly the exported content, carrying the target site.
+  const importedContent = await payload.find({
+    collection: 'content',
+    where: { site: { equals: targetSiteId } },
+    depth: 0,
+    limit: 100,
+    overrideAccess: true,
+  })
+  expect(importedContent.docs).toHaveLength(sourceContentIds.length)
 
   console.log('PUB-06: 21-step RenegadeParty.org demo journey completed and verified successfully.')
 })
