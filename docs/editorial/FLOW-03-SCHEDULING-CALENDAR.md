@@ -72,6 +72,61 @@ Evaluates content rules before enqueuing or updating a schedule slot:
 
 ---
 
+## Calendar Row Types: Inline Move vs Open-in-Source-Editor
+
+_Added 2026-12-09 (V1-SITE-01 Phase 0, INV-16 refresh) — verified against HEAD `c6a90d3`._
+
+The Calendar Center (`src/app/(frontend)/admin/calendar/page.tsx`, which renders
+`src/modules/admin/CalendarCenter.tsx`) is a readback over the provider registry in
+`src/modules/calendar/providers.ts`: every row is a projection of a source record and
+carries an `editHref` to that source. **Only one row type can be moved inline.** Every
+other row must be opened in its source editor.
+
+| Row (sourceType)                                          | Provider (`src/modules/calendar/providers.ts`)         | Inline move in the Calendar Center?                                                                                                                                                                                                                                                                                                                                                                               | Where "Open source" leads                                                                                                                                  |
+| :-------------------------------------------------------- | :----------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Queued article (`content`, from `scheduled-publish-jobs`) | `scheduledContentProvider`                             | **Yes — the only inline-movable row**, and only while the job is `queued`, the projection carries `articleSchedule`, and the signed-in user is `owner` or `administrator`. Drag-and-drop (with confirmation modal) or the Reschedule modal posts to `/api/admin/calendar/schedule`, which runs `moveQueuedArticleSchedule` (`src/modules/calendar/move-publish-job.ts`). Non-queued jobs render as ordinary rows. | The article editor: `/admin/collections/article-family-content/{articleId}` (falls back to the `scheduled-publish-jobs` record when no article is linked). |
+| Coordinated release (`content-release`)                   | `contentReleasesProvider`                              | No                                                                                                                                                                                                                                                                                                                                                                                                                | `/admin/collections/content-releases/{id}`                                                                                                                 |
+| Social queue item (`social-queue-item`)                   | `socialQueueProvider`                                  | No                                                                                                                                                                                                                                                                                                                                                                                                                | `/admin/collections/social-queue-items/{id}`                                                                                                               |
+| Scheduled newsletter (`newsletter`)                       | `newsletterProvider` (scheduled `email-messages` only) | No                                                                                                                                                                                                                                                                                                                                                                                                                | `/admin/collections/email-messages/{id}`                                                                                                                   |
+| Standalone calendar entry (`calendar-entry`)              | `calendarEntriesProvider`                              | No                                                                                                                                                                                                                                                                                                                                                                                                                | `/admin/collections/calendar-entries/{id}`                                                                                                                 |
+| Public event occurrence (`event`)                         | `eventsProvider`                                       | No — each row is one occurrence of a (possibly recurring) series; edit the series in its editor. Only publicly discoverable events with no `requiredEntitlement` are projected at all.                                                                                                                                                                                                                            | `/admin/collections/events/{id}`                                                                                                                           |
+| Theater / live event (`livestream`)                       | `theaterEventsProvider` (`listTheaterCalendar`)        | No — live events are managed in their theater, never rescheduled from the calendar.                                                                                                                                                                                                                                                                                                                               | `/rooms/{roomId}` (the theater room)                                                                                                                       |
+
+How the inline move works: `moveQueuedArticleSchedule` runs under an execution lock and a
+single database transaction. It re-reads the canonical article (which must still be
+`lifecycle: scheduled`), the `scheduled-publish-jobs` record and the linked `payload-jobs`
+queue job, rejects the move if the schedule changed, is no longer `queued`, or starts
+within 30 seconds, then updates **together**: the queue job's `waitUntil` (the queue wait
+time), the schedule record's `scheduledFor`/`timeZone`, and a new `calendar-entry-audits`
+record of the move (`action: calendar.rescheduled`, with before/after). The article record
+itself is the anchor of the move and is not rewritten. A conflict surfaces to the operator
+as HTTP 409 with a refresh instruction.
+
+The generic router `rescheduleCalendarSource` (`src/modules/calendar/service.ts`) is
+**not** part of the shipped Calendar Center call path: at HEAD it has no production
+caller and survives only in integration tests
+(`tests/integration/rc317-editorial-depth.integration.test.ts`). It can route
+`content-release`, `social-queue-item` and `calendar-entry` writes (and refuses
+`livestream` rows), but no shipped UI invokes it — do not document it as an operator
+capability.
+
+Declared but not emitted: `src/modules/calendar/contracts.ts` also declares the
+`campaign`, `workflow-item`, `podcast`, `video`, `book-chapter`, `product` and
+`crowdfunding` source types. No provider emits them at HEAD, so they never appear as
+rows.
+
+### Calendar readback pagination (INV-17)
+
+The `eventsProvider` pages through the site's `events` collection in pages of 250
+(`sort: 'id'`, following `hasNextPage`) before expanding occurrences, so upcoming
+events are not dropped on sites with a long event archive — a fixed first page did
+exactly that. The remaining providers read a single bounded page
+(`scope.limit ?? 200`). Occurrence expansion is separately bounded to a 366-day
+window. Verification: `tests/unit/calendar-events-provider.test.ts` ("shows upcoming
+events even when the site has over 1,000 older events").
+
+---
+
 ## Verification Evidence
 
 - **Unit Test Suite (`tests/unit/flow-03-scheduling-calendar.test.ts`)**: PASS.

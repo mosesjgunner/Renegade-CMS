@@ -346,3 +346,78 @@ To ensure the repository and operator map are truthful to code reality, the foll
 3. **Exposed AI Studio and Page Layouts in Admin Sidebar (`src/modules/admin/PublishingLinks.tsx`)**:
    - _Correction_: Added `<Link href="/admin/ai">AI Studio</Link>` and `<Link href="/admin/collections/page-layouts">Layouts</Link>`.
    - _Rationale_: `/admin/ai` was an active functional route that lacked entry point discovery in the primary admin links.
+
+---
+
+## 7. Refresh — 2026-12-09 (V1-SITE-01 Phase 0, INV-16 / INV-17)
+
+_This section is a dated addendum. The audit above is the 2026-09-24 record and is not
+rewritten; entries below are verified against HEAD `c6a90d3` and supersede the map
+where they overlap. Full evidence: `docs/v1/site/evidence/SITE-01-PHASE-0/`._
+
+### 7.1 Missing route: `/admin/calendar` (Calendar Center)
+
+The route inventory in §2 predates the Calendar Center's mounting and contains no
+calendar entry at all. The route exists and is operational:
+
+| Admin Route       | Route Architecture                                                    | Public Counterpart                                                      | Module Owner             | Role / Permission                                                                                        | Configuration Source                                                 | Provider Dependency                                                                 | Readiness State | Technical Summary & Invariants                                                                                                                                                                                                                                                  |
+| :---------------- | :-------------------------------------------------------------------- | :---------------------------------------------------------------------- | :----------------------- | :------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------- | :---------------------------------------------------------------------------------- | :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/admin/calendar` | Next.js Frontend Route (`src/app/(frontend)/admin/calendar/page.tsx`) | `/calendar` (public event agenda — a separate surface, not this center) | `Editorial` / `Calendar` | Staff-gated by the operator layout; inline article moves additionally require `owner` or `administrator` | Active-site cookie (`renegade-active-site`) + operator grant context | PostgreSQL via the calendar provider registry (`src/modules/calendar/providers.ts`) | `VERIFIED`      | Unified readback of scheduled publish jobs, coordinated releases, social queue items, scheduled newsletters, standalone calendar entries, public event occurrences and theater events for the active site. Projections reference their sources; they never copy schedule state. |
+
+### 7.2 Calendar row behaviour (INV-16)
+
+Only **queued article** rows (`scheduled-publish-jobs` in `queued` status, signed in as
+`owner`/`administrator`) support an inline move — drag-and-drop or the Reschedule modal,
+executed transactionally by `moveQueuedArticleSchedule`
+(`src/modules/calendar/move-publish-job.ts`), which updates the queue job's wait time,
+the schedule record and the move audit record together. **All other row types —
+releases, social queue items, newsletters, calendar entries, event occurrences and
+theater events — are open-in-source-editor only**, via each row's `editHref`. The full
+row-type table lives in `docs/editorial/FLOW-03-SCHEDULING-CALENDAR.md` ("Calendar Row
+Types: Inline Move vs Open-in-Source-Editor"). The generic `rescheduleCalendarSource`
+helper is test-only at HEAD and is not an operator capability.
+
+### 7.3 Recent fixes consolidated (INV-17)
+
+Four shipped behaviours were previously absent from this map. Each is documented here
+with its source and verification; the calendar-pagination behaviour is also documented
+next to the calendar guide in FLOW-03, and the podcast repair next to the podcast
+import guide (`docs/podcast-studio/IMPORT_EXPORT.md`). No dedicated operating guide
+exists for events/RSVP, so the two events behaviours are documented here.
+
+1. **Calendar pagination** — `src/modules/calendar/providers.ts` (`eventsProvider`):
+   the events source pages through all of a site's events (250 per page, `sort: 'id'`,
+   following `hasNextPage`) before expanding occurrences, so upcoming events survive
+   on sites with 1,000+ older events. Verified by
+   `tests/unit/calendar-events-provider.test.ts`.
+2. **Capacity-aware waitlist promotion** — `src/modules/events/rsvps.ts`
+   (`cancelRsvp`): cancelling a confirmed RSVP promotes the earliest waitlisted
+   registration (`created_at`, then `id`) inside the same transaction, but only when
+   a seat is actually open under the event's _current_ capacity — if an organizer
+   lowered capacity, a cancellation that merely brings the confirmed count down to
+   the new limit promotes nobody. The event row is locked (`SELECT … FOR UPDATE`) so
+   the capacity count and the promotion cannot interleave. Verified by
+   `tests/integration/rc406-events-rsvp.integration.test.ts` ("capacity 2: two
+   confirm, third waitlists, cancel promotes…", "leaves the waitlist alone until a
+   capacity reduction actually frees a seat", "parallel registrations for the last
+   seat: exactly one confirmed, never oversold").
+3. **DST-safe local-date recurrence** — `src/modules/events/contracts.ts`
+   (`expandEvent` / `addOccurrence` / `resolveWallTime`): recurring occurrences are
+   computed by adding calendar units to the event's local wall time in its own IANA
+   timezone, then resolving that wall time back to an instant — a daily 9:00 event
+   stays at 9:00 local across a DST transition. A wall time inside the spring-forward
+   gap advances to the first valid later instant; an ambiguous fall-back wall time
+   resolves to the earlier instant; occurrence zero always keeps the organizer's
+   stored instant. Expansion is bounded (≤ 250 occurrences, ≤ 366-day range).
+   Verified by `tests/unit/events-contracts.test.ts` ("preserves local wall time over
+   the DST boundary…", "resolves nonexistent spring time and chooses the earlier fall
+   overlap", and others).
+4. **In-place repair of escaped podcast RSS audio URLs** —
+   `src/modules/media/publishing.ts` (`parseRssEpisodes` / `importPodcastFeed`):
+   enclosure URLs are XML-entity-decoded exactly once at parse time while the raw URL
+   is kept as the legacy identity fallback. On re-import, an episode whose stored
+   `externalUrl` is still the escaped form is repaired in place — only that field is
+   updated; the episode's publication state and identity are untouched. Verified by
+   `tests/unit/media-publishing-workflows.test.ts` ("decodes XML entities in imported
+   enclosure URLs without changing legacy identity"; the legacy-repair leg of
+   "imports a claimed feed twice without duplicates and blocks tenant crossover").

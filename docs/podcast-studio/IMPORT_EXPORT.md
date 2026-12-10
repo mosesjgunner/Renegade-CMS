@@ -14,6 +14,25 @@ A show becomes importable by claiming it: set the show's
 (deduped by provider identity, so re-imports never duplicate episodes),
 and — with media migration enabled — fetches the actual audio.
 
+### Enclosure URL decoding and in-place repair
+
+_Enclosure URLs in RSS are XML-escaped by construction (`&` appears as
+`&amp;`). `parseRssEpisodes` (`src/modules/media/publishing.ts`) decodes XML
+entities in the enclosure URL **exactly once** and uses the decoded URL for
+downloads and playback, while keeping the raw URL as `originalEnclosureUrl` —
+the stable identity fallback for feeds imported before decoding existed._
+
+_Legacy imports may already have stored the escaped URL verbatim in an
+episode's `externalUrl`. Re-running the import repairs that in place: when an
+unchanged episode's stored `externalUrl` still equals the raw escaped form,
+only that one field is updated to the decoded URL. The repair does not change
+the episode's publication state or identity — a published episode stays
+published. Verified by `tests/unit/media-publishing-workflows.test.ts`
+("decodes XML entities in imported enclosure URLs without changing legacy
+identity"; the legacy-repair leg of "imports a claimed feed twice without
+duplicates and blocks tenant crossover"). Documented in the consolidated
+operator map, `docs/execution/admin-operator-map.md` §7.3._
+
 ### Media migration (POD-REQ-06)
 
 Migration is per-episode and resumable. Each imported episode carries a
