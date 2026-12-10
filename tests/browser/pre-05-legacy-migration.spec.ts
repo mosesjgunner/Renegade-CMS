@@ -13,7 +13,7 @@ import {
 } from '@/modules/portability/legacy-migration'
 import { rollbackLegacyMigration } from '@/modules/portability/legacy-migration/pipeline'
 
-test('PRE-05: Legacy Site Migration & Presentation Reconstruction review UI, side-by-side reconciliation, quarantine viewer, verify, and deliberate activation', async ({
+test('PRE-05: Legacy Site Migration & Presentation Reconstruction review UI, side-by-side reconciliation, quarantine viewer, verify, activation, and rollback', async ({
   page,
   context,
 }) => {
@@ -70,14 +70,39 @@ test('PRE-05: Legacy Site Migration & Presentation Reconstruction review UI, sid
   )
 
   const runId = executed.runId
+  const siteId = executed.createdEntityIds.siteId
   expect(runId).toBeDefined()
+  expect(siteId).toBeTruthy()
+
+  const importedCounts = async () => {
+    const options = { where: { site: { equals: siteId } }, overrideAccess: true } as const
+    const [content, redirects, layouts] = await Promise.all([
+      payload.count({ collection: 'content', ...options }),
+      payload.count({ collection: 'public-redirects', ...options }),
+      payload.count({ collection: 'page-layouts', ...options }),
+    ])
+    return {
+      content: content.totalDocs,
+      redirects: redirects.totalDocs,
+      layouts: layouts.totalDocs,
+    }
+  }
+  let rolledBackThroughUi = false
 
   try {
     // A reviewed dry run must leave a path to import, but editing the source invalidates it.
     await page.goto('/admin/migration')
     const source = page.getByRole('textbox', { name: 'WordPress XML content' })
     await source.fill(wxrContent)
-    await page.getByRole('button', { name: /dry-run preflight/i }).click()
+    const [preflight] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/api/migration/legacy/preflight',
+      ),
+      page.getByRole('button', { name: /dry-run preflight/i }).click(),
+    ])
+    expect(preflight.ok(), await preflight.text()).toBe(true)
     const reviewImport = page.getByRole('button', { name: 'Review import into an isolated site' })
     await expect(reviewImport).toBeVisible()
     await reviewImport.click()
@@ -187,9 +212,35 @@ test('PRE-05: Legacy Site Migration & Presentation Reconstruction review UI, sid
     await expect(rollbackReview).toContainText('There is no automatic undo.')
     await rollbackReview.getByRole('button', { name: 'Cancel' }).click()
     await expect(page.getByText('Migration activated')).toBeVisible()
+    const beforeRollback = await importedCounts()
+    expect(beforeRollback.content).toBeGreaterThan(0)
+    expect(beforeRollback.redirects).toBeGreaterThan(0)
+    expect(beforeRollback.layouts).toBeGreaterThan(0)
+
+    // Exercise the actual operator action; a successful response alone isn't proof.
+    await page.getByRole('button', { name: 'Review migration rollback' }).click()
+    const [rollback] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname ===
+            `/api/migration/legacy/rollback/${encodeURIComponent(runId)}`,
+      ),
+      rollbackReview.getByRole('button', { name: 'Remove this migration’s records' }).click(),
+    ])
+    expect(rollback.ok(), await rollback.text()).toBe(true)
+    await expect(page.getByTestId('action-notification')).toContainText(
+      'The site created by this run was removed.',
+    )
+    expect((await store.getMigrationRun(runId))?.stage).toBe('rolled-back')
+    expect(await store.findSite(String(siteId))).toBeNull()
+    expect(await importedCounts()).toEqual({ content: 0, redirects: 0, layouts: 0 })
+    rolledBackThroughUi = true
   } finally {
-    // 13. Rollback and cleanup created site and admin session
-    await rollbackLegacyMigration(runId, store, 'lead-editor@renegade.dev').catch(() => {})
+    // Cleanup remains independent if the browser action wasn't reached or failed.
+    if (!rolledBackThroughUi) {
+      await rollbackLegacyMigration(runId, store, 'lead-editor@renegade.dev').catch(() => {})
+    }
     await payload.db.pool
       .query('DELETE FROM admin_sessions WHERE id = $1', [session.sessionId])
       .catch(() => {})
