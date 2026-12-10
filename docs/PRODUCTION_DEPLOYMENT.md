@@ -32,6 +32,15 @@ Back up the instance's PostgreSQL and media volumes together (for example, `rene
 
 Development remains unchanged: use `docker compose up -d --wait`, then `npm run db:migrate`, `npm run dev`, and `npm run jobs:worker`.
 
+## PostgreSQL requirements and migration behavior
+
+Renegade requires **no non-default PostgreSQL settings**. The Compose stack runs the stock `postgres:17.6-alpine` image exactly as shipped; the supported minimum is PostgreSQL 16 with stock configuration. Do not raise `max_locks_per_transaction` or other server settings for Renegade — the product is verified against the defaults, and a setting an operator had to raise would hide exactly the failures the defaults expose.
+
+- **Connection budget.** Stock `max_connections` is 100, shared by web, worker and the one-shot migration service. That is the supported budget for the standard profiles.
+- **Bounded lock waits.** `npm run db:migrate` (the command the migration service runs) bounds how long a migration waits for a table lock: 60 seconds by default, adjustable with `RENEGADE_MIGRATE_LOCK_TIMEOUT_MS` (1000–600000). A migration that cannot get its lock in time fails with `canceling statement due to lock timeout` and the migration service exits non-zero, so web and worker do not start against a half-upgraded schema. Statement execution itself is never time-boxed — large migrations legitimately run long statements. To recover: find and end the transaction holding the lock (see `pg_stat_activity` / `pg_locks`), then re-run the migration service. Re-running is safe: each migration is transactional, is recorded only when it commits, and a re-run applies only what is still pending.
+- **Never drop a full Renegade schema in one statement.** The migrated schema carries roughly 2,600 relations and 1,300 types. A single `DROP SCHEMA public CASCADE` (or an equivalent one-shot reset in a restore or re-provisioning script) needs more locks than the stock lock table holds and fails with `out of shared memory` (SQLSTATE 53200). Reset a database the way the release gates do: drop tables in small chunks first, then drop the schema — the pattern in `src/scripts/reset-public-schema.ts`. This applies to operator-written restore/reset scripts, not just the product's own tooling.
+- **Readiness.** Web readiness (`/health/ready`) fails closed while any registered migration is unapplied, so a web process never reports ready against an older schema.
+
 ## VPS bootstrap
 
 On a Linux VPS with Docker Engine and Docker Compose v2, use the supported installer:

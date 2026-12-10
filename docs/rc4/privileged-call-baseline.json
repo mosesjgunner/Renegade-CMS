@@ -2961,6 +2961,30 @@
       "justification": "Operator-invoked CLI script: direct adapter access for migration/seed/maintenance work, plus payload.db.destroy teardown before process exit."
     },
     {
+      "file": "src/scripts/hard08-lock-exercises.ts",
+      "class": "payloadDb",
+      "count": 1,
+      "justification": "HARD-08 fault-exercise harness (operator-invoked, guarded to a dedicated *_acceptance database): direct adapter access to run full/subset migrations against the disposable exercise database."
+    },
+    {
+      "file": "src/scripts/hard08-lock-exercises.ts",
+      "class": "processEnv",
+      "count": 3,
+      "justification": "CLI script entrypoint (operator-invoked): reads HARD08_EXERCISES/HARD08_DATABASE_URL from process.env and points DATABASE_URL at the guarded disposable database before importing the Payload config; standalone tooling has no config service."
+    },
+    {
+      "file": "src/scripts/run-migrations.ts",
+      "class": "payloadDb",
+      "count": 1,
+      "justification": "Production migration entrypoint (operator-invoked via the one-shot migrate service): direct adapter access to run the registered migrations and read back the applied count; this is the supported db:migrate path (HARD-08)."
+    },
+    {
+      "file": "src/scripts/run-migrations.ts",
+      "class": "processEnv",
+      "count": 3,
+      "justification": "CLI script entrypoint (operator-invoked): reads DATABASE_URL and RENEGADE_MIGRATE_LOCK_TIMEOUT_MS from process.env and rewrites DATABASE_URL in-process to append the bounded lock_timeout startup option before Payload builds its pool (HARD-08, F8-1)."
+    },
+    {
       "file": "src/scripts/verify-shop01-browser.ts",
       "class": "payloadDb",
       "count": 2,
