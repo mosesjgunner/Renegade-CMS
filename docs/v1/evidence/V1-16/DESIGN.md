@@ -1,0 +1,7 @@
+# V1-16 integration approach
+
+Use the existing staged catalog service and canonical record IDs for the catalog. A general portability bundle restores a much broader graph and would give an operator no equivalent per-work decision screen. The catalog service already has per-work review, durable identities, bounded apply and export. Before exposing it in production, distinguish an update to the same durable record from a collision with a different record, and preserve the version-1 manifest checksum while using stored field comparisons for access/listing/position changes.
+
+For public discovery, start with the existing site renderer and access resolution. The current catalog projection accepts a trusted entitlement input and filters the dataset before it creates entries, facets and snippets. Keep viewer authority on the server and ensure canonical target state and entitlement still apply. A separate catalog-only public authorization scheme could disagree with feeds, search and offers.
+
+For RSVP, an external registration link remains useful where configured. Internal RSVP controls should call the existing registration service using server-resolved site, event and viewer. An authorized operator surface can reuse the current count/list service with an explicit roster scope. Validate reload/cancel, waitlist promotion, foreign site, and lost entitlement before declaring the workflow complete. No schema or migration change has been proposed for this evidence packet.

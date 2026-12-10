@@ -1,0 +1,8 @@
+# V1-17 podcast production, hosting and migration
+
+**Integrated result: BLOCKED.** Scoped V1-02, V1-04, V1-16 and V1-27 acceptance is open. Source and test baseline is in the [shared evidence index](../V1-16/RESULT.md).
+
+- INV-11. `createInterviewCapture`, `publishInterview` and `exportInterview` exist in `src/modules/media/interviews.ts`. The direct service test covers capture, recorded consent, publication as the approval boundary, and approved export. No production caller of these three functions was found.
+- Feed migration. Existing routes and tests cover public and member feeds, token revocation and episode GUID preservation. `buildMovedFeedRedirect` generates a document and checklist. Its current comment describes serving the document at the old URL. Apple's self-hosted move calls for HTTP 301 at the old URL, the new-feed tag at the new URL, and unchanged GUIDs. A combined old-URL/new-feed test remains open. [Apple Podcasts feed move](https://podcasters.apple.com/support/837-change-the-rss-feed-url)
+- Guest production. Linux FFmpeg and PostgreSQL passed all 5 POD-11 tests, including recovery after an upload interrupted at about 50%, queue conform and protected chunk access. The Windows run also passed all 7 POD-10 invite and consent tests. Two remote devices, network loss, upload resume, original clocks and independent listening are unverified.
+- CE-09 and POD-RC-01. Real directory acceptance, live podcast ad demand and owner listening remain open. See [provider register](../../../rc4/PROVIDER-ACCEPTANCE.csv) and [record flag](../../../rc3/evidence/RC3-00/POD-RC-01-RECORD-FLAG.md).
