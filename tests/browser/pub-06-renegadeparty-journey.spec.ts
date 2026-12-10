@@ -1114,6 +1114,77 @@ test('PUB-06: complete 21-step RenegadeParty.org demo journey through supported 
       )
     return value
   }
+  // A depth-0 copy still carries the source's ARRAY-ROW ids (Payload gives
+  // every array/block row its own `id` — e.g. a media asset's `variants`).
+  // Create mints fresh row ids; handing it rows that pre-claim the source
+  // rows' ids fails validation ("The following field is invalid: id" —
+  // CI run 48573266993, thrown by the counterpart create below). Strip the
+  // row ids, guided by the collection's own field schema so ONLY true
+  // array/block rows are touched: relationship values are ID strings and
+  // group/JSON contents are data, never row identity.
+  type PortableField = {
+    name?: string
+    type: string
+    fields?: PortableField[]
+    blocks?: { slug: string; fields: PortableField[] }[]
+    tabs?: { name?: string; fields: PortableField[] }[]
+  }
+  const stripRowIds = (fields: PortableField[], value: unknown): unknown => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+    const out: Record<string, unknown> = { ...(value as Record<string, unknown>) }
+    const applyFields = (fieldList: PortableField[], target: Record<string, unknown>) => {
+      for (const field of fieldList) {
+        if (field.type === 'row' || field.type === 'collapsible') {
+          if (field.fields) applyFields(field.fields, target)
+          continue
+        }
+        if (field.type === 'tabs') {
+          for (const tab of field.tabs ?? []) {
+            if (tab.name) {
+              const tabValue = target[tab.name]
+              if (tabValue && typeof tabValue === 'object' && !Array.isArray(tabValue))
+                target[tab.name] = stripRowIds(tab.fields, tabValue)
+            } else applyFields(tab.fields, target)
+          }
+          continue
+        }
+        if (!field.name || !(field.name in target)) continue
+        const fieldValue = target[field.name]
+        if (field.type === 'array' && Array.isArray(fieldValue)) {
+          target[field.name] = fieldValue.map((row) => {
+            if (!row || typeof row !== 'object' || Array.isArray(row)) return row
+            const { id: _rowId, ...rest } = row as Record<string, unknown>
+            return stripRowIds(field.fields ?? [], rest)
+          })
+        } else if (field.type === 'blocks' && Array.isArray(fieldValue)) {
+          target[field.name] = fieldValue.map((row) => {
+            if (!row || typeof row !== 'object' || Array.isArray(row)) return row
+            const { id: _rowId, ...rest } = row as Record<string, unknown>
+            const block = (field.blocks ?? []).find((b) => b.slug === rest.blockType)
+            return block ? stripRowIds(block.fields, rest) : rest
+          })
+        } else if (
+          field.type === 'group' &&
+          fieldValue &&
+          typeof fieldValue === 'object' &&
+          !Array.isArray(fieldValue)
+        ) {
+          target[field.name] = stripRowIds(field.fields ?? [], fieldValue)
+        }
+      }
+    }
+    applyFields(fields, out)
+    return out
+  }
+  const stripRecordRowIds = (collection: string, data: Record<string, unknown>) => {
+    const fields = (
+      payload.collections as unknown as Record<
+        string,
+        { config: { fields: PortableField[] } } | undefined
+      >
+    )[collection]?.config.fields
+    return fields ? (stripRowIds(fields, data) as Record<string, unknown>) : data
+  }
   const counterpartRelations: Record<string, Record<string, string>> = {
     content: {
       publication: 'publications',
@@ -1155,7 +1226,10 @@ test('PUB-06: complete 21-step RenegadeParty.org demo journey through supported 
     }
     const created = (await payload.create({
       collection: collection as never,
-      data: { ...(rewriteRefs(data) as Record<string, unknown>), site: targetSiteId },
+      data: {
+        ...(rewriteRefs(stripRecordRowIds(collection, data)) as Record<string, unknown>),
+        site: targetSiteId,
+      },
       overrideAccess: true,
     } as never)) as { id: string }
     refMap.set(sourceId, created.id)
@@ -1172,7 +1246,10 @@ test('PUB-06: complete 21-step RenegadeParty.org demo journey through supported 
 
   const remappedRecords = restoredManifest.records
     .filter((r) => r.collection !== 'sites')
-    .map((r) => ({ ...r, data: rewriteRefs(r.data) as Record<string, unknown> }))
+    .map((r) => ({
+      ...r,
+      data: stripRecordRowIds(r.collection, rewriteRefs(r.data) as Record<string, unknown>),
+    }))
 
   // Restore-drill isolation: the encrypted archive above is now the only
   // copy of the source content. Delete the source records (with the
