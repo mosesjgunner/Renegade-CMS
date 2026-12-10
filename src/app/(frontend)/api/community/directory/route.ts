@@ -2,6 +2,7 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { currentMember, readMemberSession } from '@/modules/identity/member-identity'
 import { consumeApiRateLimit } from '@/modules/integrations/rate-limit'
+import { audienceClientKey } from '@/modules/audience/public-rate-limit'
 import { loadProfileProjection, ProfileAccessError } from '@/modules/community/profile-projection'
 import { communitySiteForHost } from '@/modules/community/site-scope'
 
@@ -21,7 +22,12 @@ export async function GET(request: Request) {
     page > 20
   )
     return Response.json({ error: 'Invalid directory query.' }, { status: 400, headers })
-  const key = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
+  // HARD-05 / HF-01: never key the limiter on the raw first
+  // x-forwarded-for entry — it is client-controlled outside the
+  // installation's declared trusted proxy. audienceClientKey follows
+  // the proxy posture: shared 'unknown' bucket in direct mode, the
+  // TRUSTED_PROXY_HOPS entry from the chain end in trusted mode.
+  const key = audienceClientKey(request.headers)
   const rate = consumeApiRateLimit(`community-directory:${key}`, false)
   if (!rate.allowed)
     return Response.json(

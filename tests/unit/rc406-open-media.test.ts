@@ -242,6 +242,11 @@ describe('RC4-06 WS-7 open-media search (fetch stubbed, no live network)', () =>
 })
 
 describe('RC4-06 WS-7 open-media download guards', () => {
+  // HARD-05 / F-2: downloads now go through safeFetch, which resolves
+  // DNS before fetching; the stubbed network supplies a public
+  // resolution for the fixture hosts.
+  const publicResolve = async () => [{ address: '93.184.216.34' }]
+
   const imageResult = (overrides: Partial<OpenMediaResult> = {}): OpenMediaResult => ({
     provider: 'openverse',
     providerId: 'ov-1',
@@ -282,7 +287,10 @@ describe('RC4-06 WS-7 open-media download guards', () => {
       },
     }))
     await expect(
-      fetchOpenMediaBytes('https://images.example.test/huge.png', { fetchImpl }),
+      fetchOpenMediaBytes('https://images.example.test/huge.png', {
+        fetchImpl,
+        resolve: publicResolve,
+      }),
     ).rejects.toThrow(/25 MB import limit/)
   })
 
@@ -308,7 +316,10 @@ describe('RC4-06 WS-7 open-media download guards', () => {
       arrayBuffer: async () => new ArrayBuffer(0),
     })) as unknown as OpenMediaFetch
     await expect(
-      fetchOpenMediaBytes('https://images.example.test/stream.png', { fetchImpl }),
+      fetchOpenMediaBytes('https://images.example.test/stream.png', {
+        fetchImpl,
+        resolve: publicResolve,
+      }),
     ).rejects.toThrow(/25 MB import limit/)
   })
 
@@ -318,7 +329,10 @@ describe('RC4-06 WS-7 open-media download guards', () => {
       headers: { 'content-type': 'text/html' },
     }))
     await expect(
-      fetchOpenMediaBytes('https://images.example.test/fake.jpg', { fetchImpl }),
+      fetchOpenMediaBytes('https://images.example.test/fake.jpg', {
+        fetchImpl,
+        resolve: publicResolve,
+      }),
     ).rejects.toThrow(/not an image/)
   })
 
@@ -346,7 +360,7 @@ describe('RC4-06 WS-7 open-media download guards', () => {
     }) as unknown as OpenMediaFetch
     const { bytes, contentType } = await fetchOpenMediaBytes(
       'https://images.example.test/redirect-me',
-      { fetchImpl },
+      { fetchImpl, resolve: publicResolve },
     )
     expect(contentType).toBe('image/png')
     expect(bytes).toEqual(png)

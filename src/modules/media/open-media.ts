@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 
 import type { AppConfig } from '../core/config'
+import { safeFetch, type Lookup } from '../core/external-boundary'
 import type { TeamScope } from '../collaboration/service'
 import { updateMediaMetadata, uploadMedia } from './workflow'
 
@@ -66,7 +67,7 @@ export type OpenMediaFetch = (
   init?: RequestInit,
 ) => Promise<Pick<Response, 'ok' | 'status' | 'headers' | 'json' | 'body' | 'arrayBuffer'>>
 
-type Deps = { fetchImpl?: OpenMediaFetch }
+type Deps = { fetchImpl?: OpenMediaFetch; resolve?: Lookup }
 
 const defaultFetch: OpenMediaFetch = (url, init) => fetch(url, init)
 
@@ -288,40 +289,45 @@ export async function searchOpenMedia(
 }
 
 /**
- * Fetch one result's bytes server-side: bounded redirects (≤3), a hard
- * 25 MB cap enforced on Content-Length AND while streaming, and an
- * image/* Content-Type allowlist when the provider sends one. The magic
- * bytes are NOT trusted here — the persist funnel re-inspects them.
+ * Fetch one result's bytes server-side. HARD-05 / F-2: the download
+ * goes through the shared safeFetch boundary — the provider-supplied
+ * URL (and every redirect hop) is validated with DNS resolution and
+ * private/loopback/link-local destinations are refused before any
+ * request is issued, and the socket itself is pinned to the checked
+ * addresses. On top of that this function keeps its own contract: a
+ * hard 25 MB cap enforced on Content-Length AND while streaming, and
+ * an image/* Content-Type allowlist when the provider sends one. The
+ * magic bytes are NOT trusted here — the persist funnel re-inspects
+ * them.
  */
 export async function fetchOpenMediaBytes(
   directUrl: string,
   deps: Deps = {},
 ): Promise<{ bytes: Uint8Array; contentType: string }> {
-  const fetchImpl = deps.fetchImpl ?? defaultFetch
-  let url = directUrl
-  let response
-  for (let hop = 0; ; hop++) {
-    try {
-      response = await fetchImpl(url, {
-        headers: { 'User-Agent': OPEN_MEDIA_USER_AGENT },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-      })
-    } catch (error) {
-      throw new OpenMediaError(
-        `Could not download the selected file: ${error instanceof Error ? error.message : 'network error'}.`,
-        502,
-      )
-    }
-    if (response.status >= 300 && response.status < 400) {
-      const location = response.headers.get('location')
-      if (!location) throw new OpenMediaError('The provider redirected without a location.', 502)
-      if (hop >= MAX_REDIRECTS)
-        throw new OpenMediaError('The provider redirected too many times.', 502)
-      url = new URL(location, url).toString()
-      continue
-    }
-    break
+  let response: Response
+  try {
+    response = await safeFetch(
+      directUrl,
+      { headers: { 'User-Agent': OPEN_MEDIA_USER_AGENT } },
+      {
+        // An injected fetchImpl is a test seam: safeFetch still runs
+        // the full URL/DNS validation around it (with the caller's
+        // resolve stub when one is supplied).
+        fetcher: deps.fetchImpl
+          ? ((async (url: string | URL, init?: RequestInit) =>
+              deps.fetchImpl!(url.toString(), init)) as unknown as typeof fetch)
+          : undefined,
+        resolve: deps.resolve,
+        maxBytes: OPEN_MEDIA_MAX_BYTES,
+        timeoutMs: DOWNLOAD_TIMEOUT_MS,
+        maxRedirects: MAX_REDIRECTS,
+      },
+    )
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'network error'
+    if (message.includes('size limit'))
+      throw new OpenMediaError('The selected file exceeds the 25 MB import limit.', 413)
+    throw new OpenMediaError(`Could not download the selected file: ${message}.`, 502)
   }
   if (!response.ok)
     throw new OpenMediaError(`Could not download the selected file (HTTP ${response.status}).`, 502)

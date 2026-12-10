@@ -1,3 +1,4 @@
+import { safeFetch, type Lookup } from '../core/external-boundary'
 import { validateOutboundUrl } from './security'
 
 export class SocialBoundaryError extends Error {}
@@ -37,8 +38,42 @@ export function socialRequestSignal(endpoint: string): AbortSignal {
   return AbortSignal.timeout(duration)
 }
 
-export function socialFetch(endpoint: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(endpoint, { ...init, redirect: 'error', signal: socialRequestSignal(endpoint) })
+/**
+ * HARD-05 / F-3: socialFetch delegates to the shared safeFetch
+ * boundary instead of a raw fetch behind the hostname-string-only
+ * validateOutboundUrl check. Operator-settable base URLs (the
+ * Mastodon instance URL above all) now get full DNS resolution with
+ * every resolved address checked, a socket pinned to the checked
+ * addresses (closing the rebinding gap between preflight and
+ * connect), and per-hop redirect re-validation. Redirects stay
+ * refused (maxRedirects: 0), preserving the old `redirect: 'error'`
+ * semantics the adapters are written against. The social boundary
+ * runs first (assertSocialEndpoint via socialRequestSignal), so the
+ * local-harness origin allowlist and its error shape are unchanged;
+ * allowlisted loopback harness origins — and only those — are
+ * fetched with allowPrivate/allowHttp, matching the posture
+ * assertSocialEndpoint already granted them.
+ */
+export function socialFetch(
+  endpoint: string,
+  init: RequestInit = {},
+  options: { resolve?: Lookup; fetcher?: typeof fetch } = {},
+): Promise<Response> {
+  const boundarySignal = socialRequestSignal(endpoint)
+  const signal = init.signal ? AbortSignal.any([boundarySignal, init.signal]) : boundarySignal
+  const local = socialProviderMode(endpoint) === 'local-harness'
+  return safeFetch(
+    endpoint,
+    { ...init, signal },
+    {
+      resolve: options.resolve,
+      fetcher: options.fetcher,
+      timeoutMs: 30_000,
+      maxRedirects: 0,
+      allowPrivate: local,
+      allowHttp: local,
+    },
+  )
 }
 
 /** Retry-After permits seconds or an HTTP date; common reset headers use epoch seconds. */

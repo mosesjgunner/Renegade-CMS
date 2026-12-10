@@ -12,6 +12,25 @@ import {
   type SocialVariant,
 } from '@/modules/social/contracts'
 
+// HARD-05 / F-3: socialFetch now resolves DNS through the shared
+// safeFetch boundary. This VM's resolver is a fake-IP resolver
+// (every public name -> 198.18.x.x, which the boundary correctly
+// treats as private), so stub resolution to a public fixture
+// address; the stubbed fetch below still decides each test's
+// outcome. Same pattern as dist-02-core-adapters.
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const actual = (await importOriginal()) as typeof import('node:dns/promises')
+  return {
+    ...actual,
+    lookup: async (hostname: string) => {
+      if (hostname === 'localhost' || hostname === '127.0.0.1')
+        return [{ address: '127.0.0.1', family: 4 }]
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(hostname)) return [{ address: hostname, family: 4 }]
+      return [{ address: '93.184.216.34', family: 4 }]
+    },
+  }
+})
+
 /**
  * RC4-02 / audit A02 residue: a network exception thrown AFTER the
  * post/create request was dispatched (timeout, connection reset, fetch
