@@ -8,18 +8,20 @@
   },
   "lanes": {
     "UX-15": {
-      "state": "OPEN",
-      "next": "Run throttled/reconnect/reload and low-resource journeys; measure visible wait and safe state recovery; link PERF receipts."
+      "state": "DONE (OWNER-REPORTED)",
+      "receipt": "NOT VERIFIED BY THIS CORRECTION",
+      "proof_required": "Run throttled/reconnect/reload and low-resource journeys; measure visible wait and safe state recovery; link PERF receipts."
     },
     "UX-16": {
-      "state": "OPEN",
+      "state": "UNDONE",
       "automation_and_docs": "READY FOR SCOPED WORK",
       "human_validation": "BLOCKED / NOT RUN",
       "unblocks": "Consent and representative human participants, staging candidate and neutral task protocol."
     },
     "UX-17": {
-      "state": "BLOCKED",
-      "unblocks": "Immutable candidate, required UX evidence and independent acceptance review."
+      "state": "DONE (OWNER-REPORTED)",
+      "release_evidence": "NOT VERIFIED",
+      "unblocks_release": "Immutable candidate, required UX evidence and independent acceptance review."
     }
   },
   "scoped_consumers": {
@@ -70,5 +72,14 @@
   "release": {
     "V1-37": "Lab setup can run; integrated UX evidence remains open.",
     "V1-39": "HOLD absent independent UX-17 PASS and mandatory evidence on the candidate."
+  },
+  "owner_report": {
+    "date": "2026-12-09",
+    "timezone": "America/Chicago",
+    "remaining_ux_work": [
+      "UX-16"
+    ],
+    "other_ux_work": "DONE (OWNER-REPORTED)",
+    "release_acceptance_implied": false
   }
 }
