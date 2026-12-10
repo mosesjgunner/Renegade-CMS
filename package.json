@@ -15,7 +15,7 @@
     "dev": "cross-env NODE_OPTIONS=--no-deprecation next dev",
     "start": "cross-env NODE_OPTIONS=--no-deprecation next start",
     "payload": "cross-env NODE_OPTIONS=--no-deprecation payload",
-    "db:migrate": "npm run payload -- migrate",
+    "db:migrate": "tsx src/scripts/run-migrations.ts",
     "db:status": "npm run payload -- migrate:status",
     "db:seed": "npm run payload -- seed",
     "installation:recover": "npm run payload -- recover-installation",

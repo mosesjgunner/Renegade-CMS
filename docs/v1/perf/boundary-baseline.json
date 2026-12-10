@@ -521,6 +521,14 @@
     {
       "source": "src/scripts/verify-upgrade-migration.ts",
       "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/scripts/hard08-lock-exercises.ts",
+      "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/scripts/run-migrations.ts",
+      "target": "src/migrations/index.ts"
     }
   ]
 }
