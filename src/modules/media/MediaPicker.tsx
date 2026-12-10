@@ -203,7 +203,11 @@ export function MediaPicker({ siteId, onSelect, selectedId, refreshKey = 0 }: Pr
               <option value="all">All retention states</option>
             </select>
           </div>
-          {!current && <p role="status">Loading media…</p>}
+          {!current && (
+            <p role="status" aria-label="Media picker results">
+              Loading media…
+            </p>
+          )}
           {current?.error && (
             <div>
               <p role="alert">{current.error}</p>
@@ -212,7 +216,11 @@ export function MediaPicker({ siteId, onSelect, selectedId, refreshKey = 0 }: Pr
               </button>
             </div>
           )}
-          {current?.media?.length === 0 && <p role="status">No media matches these filters.</p>}
+          {current?.media?.length === 0 && (
+            <p role="status" aria-label="Media picker results">
+              No media matches these filters.
+            </p>
+          )}
           {current?.media && current.media.length > 0 && (
             <>
               <MediaResultList
@@ -221,7 +229,7 @@ export function MediaPicker({ siteId, onSelect, selectedId, refreshKey = 0 }: Pr
                 selectedId={selectedId}
                 onSelect={onSelect}
               />
-              <p role="status">
+              <p role="status" aria-label="Media picker results">
                 Showing {Math.min(reveal.visibleCount, current.media.length)} of{' '}
                 {current.media.length} assets.
                 {reveal.hasMore && (
