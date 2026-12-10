@@ -293,7 +293,7 @@ export default function GraphicsStudioPage() {
             Create graphic
           </button>
           {status ? (
-            <p role="status" className="text-sm">
+            <p role="status" aria-label="Graphics Studio status" className="text-sm">
               {status}
             </p>
           ) : null}

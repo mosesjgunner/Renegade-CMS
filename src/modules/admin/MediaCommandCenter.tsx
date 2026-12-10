@@ -822,7 +822,11 @@ export function MediaCommandCenter({ siteId }: { siteId: string }) {
             </tbody>
           </table>
           {filteredAssets.length > 0 && (
-            <p role="status" style={{ fontSize: '0.85rem', color: '#6b7280' }}>
+            <p
+              role="status"
+              aria-label="Media library results"
+              style={{ fontSize: '0.85rem', color: '#6b7280' }}
+            >
               Showing {visibleAssets.length} of {filteredAssets.length} matching assets.
               {assetReveal.hasMore && (
                 <>
