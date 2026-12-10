@@ -134,6 +134,15 @@ export type PortablePreflightReport = {
   blockedBy: Readonly<Record<string, string>>
   /** Root collision records: source key -> their finding message. */
   collisions: Readonly<Record<string, string>>
+  /**
+   * HARD-06 F6-6: fingerprint of the target state this preflight
+   * observed — sha256 over the sorted `collection/id/checksum(data)`
+   * entries for every target row the list/read probes returned. An
+   * `--apply` run that is handed this fingerprint via
+   * `--expect-preflight` recomputes it and refuses before any write
+   * when the target moved since the report was produced.
+   */
+  targetFingerprint: string
 }
 
 const sourceKey = (record: PortableRecord) => `${record.collection}/${record.id}`
@@ -232,6 +241,13 @@ export async function preflightPortableManifest(
 ): Promise<PortablePreflightReport> {
   const findings: PortableCollisionFinding[] = []
   const records = [...manifest.records]
+  // F6-6 target fingerprint inputs: every target row the probes below
+  // observe, as `collection/id/checksum(data)`. Collected from both
+  // the list probe (whole collections) and the identity read probe
+  // (rows that already carry a manifest record's id).
+  const fingerprintEntries = new Set<string>()
+  const noteTargetRow = (collection: string, id: string, data: Record<string, unknown>) =>
+    fingerprintEntries.add(`${collection}/${id}/${checksum(data)}`)
   // Existing target state, listed once per collection that needs it.
   const existingByCollection = new Map<
     string,
@@ -240,7 +256,9 @@ export async function preflightPortableManifest(
   for (const collection of new Set(records.map((record) => record.collection))) {
     if (!store.list) break
     try {
-      existingByCollection.set(collection, [...(await store.list(collection))])
+      const listed = [...(await store.list(collection))]
+      existingByCollection.set(collection, listed)
+      for (const row of listed) noteTargetRow(collection, row.id, row.data)
     } catch {
       // A failed probe must never change import behaviour: the collection
       // is simply left unclassified for unique keys.
@@ -364,6 +382,7 @@ export async function preflightPortableManifest(
       existing = null
     }
     if (!existing) continue
+    noteTargetRow(record.collection, record.id, existing)
     const subset = Object.fromEntries(
       Object.keys(record.data).map((field) => [field, existing?.[field]]),
     )
@@ -400,5 +419,10 @@ export async function preflightPortableManifest(
           `is already held by existing ${finding.collection}/${finding.heldBy ?? 'unknown'}`
     }
   }
-  return { findings, blockedBy, collisions }
+  return {
+    findings,
+    blockedBy,
+    collisions,
+    targetFingerprint: checksum([...fingerprintEntries].sort()),
+  }
 }

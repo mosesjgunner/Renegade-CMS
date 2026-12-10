@@ -1,4 +1,5 @@
 import type { FixedWindowRateLimiter } from '../ai/rate-limit'
+import { sha256Canonical } from '../core/canonical'
 import type { AgentRun, ApprovalRequest, ToolCall, ToolManifest } from './contracts'
 import {
   executeWithTimeout,
@@ -88,7 +89,32 @@ export class AgentToolRuntime {
           call.idempotencyKey === options.idempotencyKey &&
           call.status === 'completed',
       )
-      if (prior) return { run: { ...run, status: 'completed' } }
+      if (prior) {
+        // HARD-06 F6-3 (HARD-04 F-4): the key is bound to the input it
+        // first executed with. A true match replays the prior call's
+        // output; the same key with a different input is a reuse
+        // attempt and is denied, never silently replayed or
+        // re-executed.
+        if (sha256Canonical(prior.input) !== sha256Canonical(input)) return deny('denied')
+        return {
+          run: {
+            ...run,
+            status: 'completed',
+            toolCalls: [
+              ...run.toolCalls,
+              {
+                id: crypto.randomUUID(),
+                tool: toolName,
+                input,
+                status: 'completed' as const,
+                auditId,
+                idempotencyKey: options.idempotencyKey,
+                ...(prior.output ? { output: prior.output } : {}),
+              },
+            ],
+          },
+        }
+      }
     }
     const call: ToolCall = {
       id: crypto.randomUUID(),

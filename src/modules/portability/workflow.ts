@@ -75,6 +75,18 @@ export type ImportExecutionReport = {
   validationErrors: readonly string[]
   /** RC4-02 (A04): read-only collision preflight run before any write. */
   preflight: PortablePreflightReport
+  /**
+   * HARD-06 F6-7: the full source-id -> written-id map for every
+   * record this run wrote (or had already written in a resumed run).
+   * Payload assigns its own ids on create, so the written id commonly
+   * differs from the source id; the remap is reported explicitly here
+   * instead of being discoverable only by re-reading the target.
+   */
+  idMap: Readonly<Record<string, string>>
+  /** HARD-06 F6-7: per-record source checksum (`collection/id` ->
+   * `sha256:...` of the manifest record's data), for every record in
+   * the manifest, written or not. */
+  sourceChecksums: Readonly<Record<string, string>>
 }
 /** Small persistence boundary, usable by Payload and integration-test fakes. */
 export interface PortableStore {
@@ -93,32 +105,76 @@ export interface PortableStore {
    * (slug/email/derived-key) classification requires this probe.
    */
   list?(collection: string): Promise<readonly { id: string; data: Record<string, unknown> }[]>
+  /**
+   * Optional (HARD-06 F6-7): the id a source record was actually
+   * written under, for stores whose adapter assigns its own ids (the
+   * Payload CLI store). Stores that honour source ids omit it and the
+   * report maps each source id to itself.
+   */
+  writtenId?(collection: string, id: string): string | undefined
 }
 const redirectRecord = (record: PortableRecord) =>
   record.collection === 'taxonomy-redirects' ||
   (typeof record.data.legacyUrl === 'string' && typeof record.data.canonicalPath === 'string')
 
+export type PortableCollisionPolicy = 'abort' | 'skip'
+
 export async function importPortableManifest(
   manifest: PortableManifest,
   store: PortableStore,
-  options: { dryRun?: boolean; checkpoint?: PortabilityCheckpoint; runId: string },
+  options: {
+    dryRun?: boolean
+    checkpoint?: PortabilityCheckpoint
+    runId: string
+    /**
+     * HARD-06 F6-6: how root collisions (any preflight class except
+     * `identity-identical`, which is a no-op skip) are resolved on the
+     * apply path. `abort` (the default) stops the whole run before
+     * any write when any root collision exists; `skip` writes the
+     * non-colliding records and reports the colliders and their
+     * dependents as blocked. There is deliberately no `overwrite`
+     * policy: portable import is non-destructive (owner ruling).
+     */
+    onCollision?: PortableCollisionPolicy
+    /**
+     * HARD-06 F6-6: the `targetFingerprint` of a preflight report the
+     * operator decided from. When supplied, execution recomputes the
+     * fingerprint from its own fresh preflight and refuses before any
+     * write when it differs — a stale plan never executes against
+     * changed target state.
+     */
+    expectPreflight?: string
+  },
 ): Promise<ImportExecutionReport> {
   validatePortableManifest(manifest)
-  // RC4-02 (A04): preflight is read-only detection + reporting. It runs
-  // before any write and NEVER changes which records are attempted: a
-  // colliding record is still written (and still fails) exactly as
-  // before — only its failure surfacing changes, from the raw database
-  // error to the named finding. A preflight failure must not change
-  // import behaviour either, so it degrades to an empty report.
-  let preflight: PortablePreflightReport = { findings: [], blockedBy: {}, collisions: {} }
+  // RC4-02 (A04): preflight is read-only detection + reporting and
+  // runs before any write. HARD-06 F6-6: on the apply path its
+  // findings now also DRIVE the collision policy (see `onCollision`
+  // above) — before this fix a colliding record was still written
+  // (overwriting the target row) and only its failure surfacing was
+  // named. A preflight failure must not change import behaviour, so
+  // it degrades to an empty report (no collisions detected, no
+  // fingerprint), exactly as before.
+  const emptyPreflight: PortablePreflightReport = {
+    findings: [],
+    blockedBy: {},
+    collisions: {},
+    targetFingerprint: '',
+  }
+  let preflight: PortablePreflightReport = emptyPreflight
   try {
     preflight = await preflightPortableManifest(manifest, store)
   } catch {
-    preflight = { findings: [], blockedBy: {}, collisions: {} }
+    preflight = emptyPreflight
   }
   const dryRun = options.dryRun ?? true,
     sourceChecksum = checksum(manifest.records),
     prior = options.checkpoint
+  if (
+    options.expectPreflight !== undefined &&
+    preflight.targetFingerprint !== options.expectPreflight
+  )
+    throw new Error('Preflight is stale: target state changed since the report was produced.')
   if (prior && prior.sourceChecksum !== sourceChecksum)
     throw new Error('Checkpoint belongs to different portable archive contents.')
   const completed = new Set(prior?.completedSourceIds ?? []),
@@ -141,6 +197,27 @@ export async function importPortableManifest(
       (collectionRank.get(a.collection) ?? Number.MAX_SAFE_INTEGER) -
       (collectionRank.get(b.collection) ?? Number.MAX_SAFE_INTEGER),
   )
+  // HARD-06 F6-6/F6-7: collision sets from the fresh preflight, and
+  // the source->written id map the report carries.
+  const rootCollisions = new Set(Object.keys(preflight.collisions)),
+    blockedByCollision = new Set(Object.keys(preflight.blockedBy)),
+    identicalOnTarget = new Set(
+      preflight.findings
+        .filter((finding) => finding.class === 'identity-identical')
+        .map((finding) => finding.sourceId),
+    ),
+    onCollision = options.onCollision ?? 'abort',
+    idMap: Record<string, string> = {},
+    sourceChecksums: Record<string, string> = Object.fromEntries(
+      manifest.records.map((record) => [
+        `${record.collection}/${record.id}`,
+        checksum(record.data),
+      ]),
+    )
+  const noteWrittenId = (record: PortableRecord) => {
+    idMap[`${record.collection}/${record.id}`] =
+      store.writtenId?.(record.collection, record.id) ?? record.id
+  }
   const attempt = async (record: PortableRecord): Promise<Error | null> => {
     try {
       if (!dryRun) {
@@ -148,6 +225,7 @@ export async function importPortableManifest(
           outcome = await store.write(record.collection, record.id, record.data)
         if (existing || outcome === 'updated') updated++
         else created++
+        noteWrittenId(record)
         if (record.collection === 'media-assets') {
           await store.reconcileMedia?.(record)
           mediaReconciled++
@@ -163,7 +241,62 @@ export async function importPortableManifest(
       return error instanceof Error ? error : new Error('Unknown import error.')
     }
   }
+  // HARD-06 F6-6 `abort`: any root collision stops the whole run
+  // before any write. The report names the colliders and their
+  // dependents; every other record is reported as aborted, unwritten.
+  if (!dryRun && onCollision === 'abort' && rootCollisions.size > 0) {
+    const firstRoot = [...rootCollisions].sort()[0]
+    for (const record of ordered) {
+      const sourceId = `${record.collection}/${record.id}`
+      if (!isPortableCollection(record.collection)) {
+        validationErrors.push(`Unsupported portable collection: ${record.collection}`)
+        failedRows.push({
+          sourceId,
+          collection: record.collection,
+          message: 'Unsupported collection.',
+        })
+        continue
+      }
+      if (completed.has(sourceId)) {
+        skipped++
+        noteWrittenId(record)
+        continue
+      }
+      failedRows.push({
+        sourceId,
+        collection: record.collection,
+        message:
+          preflight.collisions[sourceId] ??
+          preflight.blockedBy[sourceId] ??
+          `Import aborted before any write: unresolved collision at ${firstRoot}. ` +
+            `Re-run with onCollision: 'skip' to import the non-colliding records.`,
+      })
+    }
+    return {
+      adapter: 'json-csv',
+      dryRun,
+      created: 0,
+      updated: 0,
+      skipped,
+      mediaReconciled: 0,
+      redirects: 0,
+      relationshipRepairs: 0,
+      failedRows,
+      validationErrors,
+      preflight,
+      idMap,
+      sourceChecksums,
+      checkpoint: {
+        runId: options.runId,
+        sourceChecksum,
+        frameworkVersion: 1,
+        completedSourceIds: [...completed].sort(),
+        failedRows,
+      },
+    }
+  }
   const retryable: PortableRecord[] = []
+  const collisionBlocked: PortableRecord[] = []
   for (const record of ordered) {
     const sourceId = `${record.collection}/${record.id}`
     if (!isPortableCollection(record.collection)) {
@@ -177,10 +310,34 @@ export async function importPortableManifest(
     }
     if (completed.has(sourceId)) {
       skipped++
+      noteWrittenId(record)
+      continue
+    }
+    if (!dryRun && identicalOnTarget.has(sourceId)) {
+      // identity-identical: the target already holds this exact
+      // record — a no-op skip under either collision policy, and the
+      // checkpoint may honestly mark it complete.
+      skipped++
+      completed.add(sourceId)
+      noteWrittenId(record)
+      continue
+    }
+    if (!dryRun && (rootCollisions.has(sourceId) || blockedByCollision.has(sourceId))) {
+      // `skip` policy (abort returned above): colliders and their
+      // dependents are never written; they surface as named failures.
+      collisionBlocked.push(record)
       continue
     }
     const failure = await attempt(record)
     if (failure) retryable.push(record)
+  }
+  for (const record of collisionBlocked) {
+    const sourceId = `${record.collection}/${record.id}`
+    failedRows.push({
+      sourceId,
+      collection: record.collection,
+      message: preflight.collisions[sourceId] ?? preflight.blockedBy[sourceId] ?? 'Import failed.',
+    })
   }
   // Deferred retries: a row whose dependency lived in the same collection
   // (a category's parent, a revision's parent) or was written later despite
@@ -236,6 +393,8 @@ export async function importPortableManifest(
     failedRows,
     validationErrors,
     preflight,
+    idMap,
+    sourceChecksums,
     checkpoint: {
       runId: options.runId,
       sourceChecksum,

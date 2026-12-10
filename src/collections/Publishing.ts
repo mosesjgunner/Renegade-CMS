@@ -8,6 +8,7 @@ import {
   guardEditorialReviewWrite,
   lockEditorialOperation,
 } from '../modules/editorial/review-write-guard'
+import { guardContentStatusTransition } from '../modules/editorial/content-transition-guard'
 import { APIError } from 'payload'
 import { sql } from '@payloadcms/db-postgres'
 import {
@@ -1108,6 +1109,10 @@ export const Content: CollectionConfig = {
         return data
       },
       guardEditorialReviewWrite,
+      // HARD-06 F6-10: direct writes must follow the status
+      // transition table (published -> draft and archived ->
+      // published are refused; workflow actions keep their path).
+      guardContentStatusTransition,
       guardContentHierarchy,
       trackPublicModification,
     ],

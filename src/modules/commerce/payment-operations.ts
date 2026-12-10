@@ -15,6 +15,11 @@ export type PaymentAttemptSnapshot = Readonly<{
   providerPaymentReference?: string
   refundedAmountMinor: string
   lastProviderSequence?: number
+  /** HARD-06 F6-4: occurredAt of the last event that changed the
+   * state, persisted on the payment-attempts record beside
+   * `lastProviderSequence`; lets the reducer refuse backwards moves
+   * from events that merely arrive late. */
+  lastEventOccurredAt?: string
   processedEventIds: readonly string[]
 }>
 
@@ -73,9 +78,44 @@ export function applyNormalizedPaymentEvent(
     return { ...attempt, processedEventIds: eventIds }
   if (['failed', 'cancelled'].includes(attempt.state) && event.kind === 'succeeded')
     return { ...attempt, state: 'unknown', processedEventIds: eventIds }
+  // HARD-06 F6-4: terminal states are terminal for EVERY event kind,
+  // not just success-shaped ones. A late `failed` or
+  // `partially-refunded` event must never regress a `refunded` (or
+  // `disputed`) attempt — downstream, the task maps
+  // `partially-refunded` back to a paid intent, so the regression
+  // would resurrect a refunded payment. The event is still recorded
+  // in processedEventIds; only the state move is refused. The only
+  // legitimate exits from `succeeded` are the refund/dispute kinds,
+  // and from `partially-refunded` a further partial refund, the full
+  // refund, or a dispute.
+  if (terminalStates.includes(attempt.state)) return { ...attempt, processedEventIds: eventIds }
   if (
-    terminalStates.includes(attempt.state) &&
-    ['succeeded', 'processing', 'action-required'].includes(event.kind)
+    attempt.state === 'succeeded' &&
+    !['partially-refunded', 'refunded', 'disputed'].includes(event.kind)
+  )
+    return { ...attempt, processedEventIds: eventIds }
+  if (
+    attempt.state === 'partially-refunded' &&
+    !['partially-refunded', 'refunded', 'disputed'].includes(event.kind)
+  )
+    return { ...attempt, processedEventIds: eventIds }
+  // Out-of-order delivery along the forward chain
+  // processing -> succeeded -> partially-refunded -> refunded: an
+  // event older than the last applied event may not move the state
+  // backwards along that chain (providers like Stripe deliver without
+  // a sequence number, so occurredAt is the only ordering signal).
+  const forwardRank: Partial<Record<ProviderPaymentState, number>> = {
+    processing: 1,
+    succeeded: 2,
+    'partially-refunded': 3,
+    refunded: 4,
+  }
+  if (
+    attempt.lastEventOccurredAt &&
+    Date.parse(event.occurredAt) < Date.parse(attempt.lastEventOccurredAt) &&
+    forwardRank[event.kind] !== undefined &&
+    forwardRank[attempt.state] !== undefined &&
+    forwardRank[event.kind]! < forwardRank[attempt.state]!
   )
     return { ...attempt, processedEventIds: eventIds }
   const nextState: ProviderPaymentState = event.kind
@@ -86,6 +126,14 @@ export function applyNormalizedPaymentEvent(
       ? { providerPaymentReference: event.providerPaymentReference }
       : {}),
     ...(event.sequence !== undefined ? { lastProviderSequence: event.sequence } : {}),
+    // Monotonic: a late-arriving older event that legitimately moves
+    // the state sideways (e.g. processing -> failed) must not rewind
+    // the ordering watermark.
+    lastEventOccurredAt:
+      attempt.lastEventOccurredAt &&
+      Date.parse(attempt.lastEventOccurredAt) > Date.parse(event.occurredAt)
+        ? attempt.lastEventOccurredAt
+        : event.occurredAt,
     processedEventIds: eventIds,
   }
 }

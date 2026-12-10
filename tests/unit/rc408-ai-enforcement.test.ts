@@ -259,6 +259,38 @@ describe('RC4-08 agent tool enforcement (RAI-00)', () => {
     expect(executions).toBe(1)
   })
 
+  it('binds the idempotency key to its input: same key, different input is denied (HARD-06 F6-3)', async () => {
+    let executions = 0
+    const runtime = new AgentToolRuntime({
+      'test.tool': {
+        manifest: manifest({ rateLimit: '60/min', idempotency: 'required' }),
+        execute: async (input) => {
+          executions += 1
+          return { orderId: String(input.orderId), n: executions }
+        },
+      },
+    })
+    const first = await runtime.invoke(run(), 'test.tool', { orderId: 'o-1' }, ['test.use'], {
+      idempotencyKey: 'k-bind',
+    })
+    expect(first.run.status).toBe('completed')
+    // True match: replays without re-executing and carries the prior output.
+    const replay = await runtime.invoke(first.run, 'test.tool', { orderId: 'o-1' }, ['test.use'], {
+      idempotencyKey: 'k-bind',
+    })
+    expect(replay.run.status).toBe('completed')
+    expect(replay.run.toolCalls.at(-1)?.output).toEqual({ orderId: 'o-1', n: 1 })
+    expect(executions).toBe(1)
+    // Same key, different input: denied, executor untouched, no output replayed.
+    const reuse = await runtime.invoke(replay.run, 'test.tool', { orderId: 'o-2' }, ['test.use'], {
+      idempotencyKey: 'k-bind',
+    })
+    expect(reuse.run.status).toBe('denied')
+    expect(reuse.run.toolCalls.at(-1)?.status).toBe('denied')
+    expect(reuse.run.toolCalls.at(-1)?.output).toBeUndefined()
+    expect(executions).toBe(1)
+  })
+
   it('refuses a keyless required-idempotency call without executing', async () => {
     let executions = 0
     const runtime = new AgentToolRuntime({

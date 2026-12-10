@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { validateCatalogWrite } from '../../src/modules/commerce/catalog-write'
+import {
+  CatalogVersionConflictError,
+  validateCatalogWrite,
+} from '../../src/modules/commerce/catalog-write'
 const product = () => ({
   catalogContractVersion: 1,
   id: 'test',
@@ -71,6 +74,28 @@ describe('11A native catalog write boundary', () => {
     expect(
       validateCatalogWrite({ variants: [{ ...p.variants[0], title: 'Edited' }] }, p).state,
     ).toBe('draft')
+  })
+  it('409s a product update whose expected updatedAt is stale (HARD-06 F6-8)', () => {
+    const stored = { ...product(), updatedAt: '2026-12-09T10:00:00.000Z' }
+    const seenStale = '2026-12-09T09:00:00.000Z'
+    let thrown: unknown
+    try {
+      validateCatalogWrite({ name: 'Edited tee' }, stored, false, seenStale)
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toBeInstanceOf(CatalogVersionConflictError)
+    expect((thrown as CatalogVersionConflictError).status).toBe(409)
+    // The stored product is untouched by the rejected write.
+    expect(stored.name).toBe('Tee')
+    // The current updatedAt succeeds.
+    expect(
+      validateCatalogWrite({ name: 'Edited tee' }, stored, false, stored.updatedAt),
+    ).toMatchObject({ name: 'Edited tee' })
+    // No expectation supplied: legacy callers keep the old behaviour.
+    expect(validateCatalogWrite({ name: 'Edited tee' }, stored)).toMatchObject({
+      name: 'Edited tee',
+    })
   })
   it('revalidates active offers on partial publication', () => {
     expect(() =>

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { sha256Canonical } from '../core/canonical'
 import {
   assertDonationPaymentBinding,
   donationDisclosures,
@@ -14,17 +15,9 @@ type PayloadLike = {
 
 const relationId = (value: any): string =>
   String(typeof value === 'object' && value ? value.id : (value ?? ''))
-const sha256 = (value: unknown) => createHash('sha256').update(canonical(value)).digest('hex')
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (value && typeof value === 'object') {
-    return `{${Object.entries(value)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`)
-      .join(',')}}`
-  }
-  return JSON.stringify(value) ?? 'null'
-}
+// Canonical stringify + sha256 live in modules/core/canonical (shared
+// with the agent idempotency binding, HARD-06 F6-1) — one implementation.
+const sha256 = sha256Canonical
 
 export type DonationEvidence = Readonly<{
   providerKey: string
