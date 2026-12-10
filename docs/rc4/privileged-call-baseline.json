@@ -2631,6 +2631,12 @@
       "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
     },
     {
+      "file": "src/scripts/operational-lock.ts",
+      "class": "processEnv",
+      "count": 2,
+      "justification": "HARD-10 operational lock helper for operator-invoked CLI scripts: reads and writes exactly one environment marker (RENEGADE_OPERATIONS_LOCK_PID) so an operational command spawned by a lock holder (upgrade's backup child) inherits the parent's lock instead of refusing against it. No other environment access; never imported by the application, never reachable from a route."
+    },
+    {
       "file": "src/scripts/portability.ts",
       "class": "overrideAccess",
       "count": 9,

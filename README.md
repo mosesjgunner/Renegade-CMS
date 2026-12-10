@@ -259,6 +259,9 @@ Start with the [documentation guide](docs/README.md) for development, operations
 - **[Beta Release Notes (historical)](docs/release/BETA_RELEASE_NOTES.md)**: RC1-era release draft, kept as a historical snapshot.
 - **[Production Deployment](docs/PRODUCTION_DEPLOYMENT.md)**: Complete guide to VPS deployment, multi-instance setups, and reverse proxy configuration.
 - **[Operational Backup & Restore](docs/OPERATIONAL_BACKUP.md)**: Zero-data-loss backup manifests and cold-start disaster recovery rehearsals.
+- **[Beginner Quick Start](docs/rc/install-ux/BEGINNER_QUICK_START.md)**: The one-command install and browser finish, written for a first-time owner.
+- **[Operator Recovery Runbook](docs/rc/install-ux/OPERATOR_RECOVERY_RUNBOOK.md)**: Lockouts, interrupted installs, and day-two recovery for the person who runs the server.
+- **[Recovery Decision Tree](docs/operations/recovery-decision-tree.md)**: Symptom → first safe check → fix → escalation, for upgrades and installations in a bad state.
 - **[Project State & Audit Ledger](PROJECT_STATE.md)**: Chronological verification audit and proof history.
 
 ---

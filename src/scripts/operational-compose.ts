@@ -155,6 +155,24 @@ export async function imageSourceSha(target: ComposeTarget) {
   )
 }
 
+/** The APP_VERSION of the currently running web service. */
+export async function currentApplicationVersion(target: ComposeTarget) {
+  return captureDocker(target, ['exec', '-T', 'renegade-web', 'printenv', 'APP_VERSION'])
+}
+
+/** The APP_VERSION baked into the target's web image (not yet running). */
+export async function imageApplicationVersion(target: ComposeTarget) {
+  return captureDocker(target, [
+    'run',
+    '--rm',
+    '--no-deps',
+    '--entrypoint',
+    'printenv',
+    'renegade-web',
+    'APP_VERSION',
+  ])
+}
+
 export async function verifyReadiness(target: ComposeTarget) {
   await runDocker(target, [
     'exec',

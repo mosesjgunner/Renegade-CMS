@@ -128,6 +128,11 @@ The release is not globally atomic. Each action is classified as `idempotent_db`
 
 ## 5. Rollback & Compensating Actions
 
+> This section is about **content-release** rollback (published content,
+> presentation, redirects). For **application** rollback after an
+> upgrade, see `docs/OPERATIONAL_BACKUP.md` → "Lifecycle commands" —
+> different machinery, governed by the migration-ledger rule.
+
 A release in `completed`, `partially-failed`, or `failed` state can be safely rolled back:
 
 - **Deterministic Reversion**: Content and presentation are reverted to their `lastKnownGoodState` (recorded during pre-execution snapshotting), creating a new deliberate published revision.

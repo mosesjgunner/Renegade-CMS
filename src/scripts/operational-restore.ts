@@ -4,6 +4,7 @@ import path from 'node:path'
 import { assertRestoreSafety, verifyOperationalBackup } from '../modules/operations/backup'
 import { assertRestoreVersionCompatibility } from '../modules/operations/lifecycle'
 import { assertOperationalEnv } from './operational-env'
+import { acquireOperationalLock } from './operational-lock'
 import { projectNameFromEnvFile, runningBackupWriters } from './operational-compose'
 
 const args = process.argv.slice(2)
@@ -33,6 +34,10 @@ const composeArgs = [
   compose,
 ]
 await assertOperationalEnv(envFile)
+// HARD-10 / F-06: one operational verb at a time per target env file.
+// (On a mid-script failure the process exits and the lock's exit hook
+// removes the lock file; the holder pid also makes it stale-checkable.)
+const releaseLock = await acquireOperationalLock(envFile, 'restore')
 function run(commandArgs: string[], inputFile?: string) {
   return runOperationalProcess('docker', commandArgs, { inputFile })
 }
@@ -147,3 +152,4 @@ await run([
   "fetch('http://127.0.0.1:3000/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
 ])
 console.log(`Operational restore verified: ${root}`)
+await releaseLock()
