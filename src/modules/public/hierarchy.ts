@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { Payload } from 'payload'
 import { hierarchyId, hierarchyIds } from '../editorial/hierarchy'
 import { canDiscoverPublic } from './contracts'
@@ -32,7 +33,10 @@ const project = (record: Record<string, unknown>): HierarchyNode => ({
   sections: hierarchyIds(record.sections),
 })
 
-export async function loadPublicHierarchy(payload: Payload, site: string): Promise<HierarchyGraph> {
+async function loadPublicHierarchyUncached(
+  payload: Payload,
+  site: string,
+): Promise<HierarchyGraph> {
   const [siteRecord, ...lists] = await Promise.all([
     payload.findByID({ collection: 'sites', id: site, depth: 0, overrideAccess: true }),
     ...(['sections', 'categories', 'albums', 'content'] as const).map((collection) =>
@@ -67,6 +71,22 @@ export async function loadPublicHierarchy(payload: Payload, site: string): Promi
       .map(project),
   }
 }
+
+/**
+ * Per-request dedupe for the public hierarchy graph (PERF-06,
+ * following the `site-scope.ts` / `site-settings.ts` pattern). The
+ * graph is re-derived by the catch-all page, the browse page and
+ * discovery's breadcrumb builder within one request; it is a pure
+ * function of (siteId) over published/public rows. React `cache`
+ * scopes the memo to one request render, so the phases of one request
+ * share one load while separate requests, route handlers and
+ * worker/CLI calls (no request store) resolve fresh exactly as
+ * before.
+ */
+export const loadPublicHierarchy = cache(
+  async (payload: Payload, site: string): Promise<HierarchyGraph> =>
+    loadPublicHierarchyUncached(payload, site),
+)
 
 /** Only same-site nodes from this graph can appear in a public breadcrumb. */
 export function hierarchyTrail(
@@ -104,7 +124,7 @@ export function hierarchyTrail(
   return trail
 }
 
-export async function publicContentHierarchyTrail(
+async function publicContentHierarchyTrailUncached(
   payload: Payload,
   site: string,
   contentId: string,
@@ -128,3 +148,15 @@ export async function publicContentHierarchyTrail(
     ? hierarchyTrail(graph, 'content', node)
     : []
 }
+
+/**
+ * Per-request dedupe for a content node's hierarchy trail (PERF-06,
+ * same pattern as `loadPublicHierarchy` above): keyed on the scalars
+ * (siteId, contentId), scoped to one request render by React `cache`,
+ * fresh on the next request by construction. Its graph load joins the
+ * cached `loadPublicHierarchy` for the same site.
+ */
+export const publicContentHierarchyTrail = cache(
+  async (payload: Payload, site: string, contentId: string) =>
+    publicContentHierarchyTrailUncached(payload, site, contentId),
+)

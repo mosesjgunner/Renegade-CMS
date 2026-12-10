@@ -126,6 +126,18 @@ export type EditorialPresentation = {
     }>
   } | null
   relatedContent: Array<{ id: string; title: string; href: string }>
+  /**
+   * PERF-06: the raw article-family / published-revision records the
+   * presentation bundle already loaded, exposed so a caller that next
+   * resolves the article's discovery document can thread them through
+   * discovery's `preloadedArticleFamily` / `preloadedPublishedRevision`
+   * inputs instead of paying for the same two reads again. Optional
+   * and additive: rendering never reads this field.
+   */
+  discoveryPreloaded?: {
+    articleFamily: Record<string, unknown>
+    publishedRevision: Record<string, unknown>
+  }
 }
 
 type EditorialBundle = {
@@ -1574,6 +1586,10 @@ export async function buildArticlePresentation(
       ? String(bundle.article.firstPublishedAt)
       : null,
     updatedAt: bundle.content.updatedAtEditorial ? String(bundle.content.updatedAtEditorial) : null,
+    discoveryPreloaded: {
+      articleFamily: bundle.article as unknown as Record<string, unknown>,
+      publishedRevision: bundle.revision as unknown as Record<string, unknown>,
+    },
     previewMode: input.previewMode ?? 'desktop',
     preview: Boolean(input.preview),
     relatedContent: publicRelatedContent(bundle.content.relatedContent, bundle.content.site),

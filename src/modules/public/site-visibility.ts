@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { Payload } from 'payload'
 
 import { resolveOperatorGrantContext } from '../operations/operator-grants'
@@ -28,7 +29,7 @@ export function normalizeSiteVisibility(value: unknown): SiteVisibility {
   return value === 'coming-soon' || value === 'private' ? value : 'public'
 }
 
-export async function getSiteVisibility(
+async function getSiteVisibilityUncached(
   payload: Payload,
   siteId: string,
 ): Promise<{ visibility: SiteVisibility; siteName: string }> {
@@ -40,6 +41,23 @@ export async function getSiteVisibility(
     siteName: typeof site?.name === 'string' && site.name.trim() ? site.name : 'This site',
   }
 }
+
+/**
+ * Per-request dedupe for the site visibility read (PERF-06, following
+ * the `site-scope.ts` / `site-settings.ts` pattern). The metadata and
+ * page phases of one request each read the site record to gate
+ * rendering; the read is actor-independent (a public site row, read
+ * with overrideAccess exactly as before), keyed on the scalar
+ * (siteId). React `cache` scopes the memo to one request render, so a
+ * visibility change is honored by the next request, by construction.
+ */
+export const getSiteVisibility = cache(
+  async (
+    payload: Payload,
+    siteId: string,
+  ): Promise<{ visibility: SiteVisibility; siteName: string }> =>
+    getSiteVisibilityUncached(payload, siteId),
+)
 
 /**
  * Whether the request behind `headers` belongs to a signed-in user who
@@ -72,7 +90,7 @@ export type PublicSiteAccess =
  * content. Public sites always pass; non-public sites pass only for
  * authorized previewers.
  */
-export async function resolvePublicSiteAccess(
+async function resolvePublicSiteAccessUncached(
   payload: Payload,
   input: { siteId: string; headers: Headers },
 ): Promise<PublicSiteAccess> {
@@ -82,4 +100,39 @@ export async function resolvePublicSiteAccess(
   return authorized
     ? { allowed: true, visibility, siteName }
     : { allowed: false, visibility, siteName }
+}
+
+/**
+ * Per-request dedupe for the site-access gate (PERF-06). This result
+ * embeds an authorization decision for non-public sites, so the keying
+ * discipline is the whole correctness argument (plan §9:
+ * authorization work may be deduped only within one request for one
+ * actor):
+ *
+ * - The cache key is (payload, siteId, headers) where `headers` is
+ *   the request's own Headers object. React `cache` keys object
+ *   arguments by identity, so two different actors — two different
+ *   Headers objects — can NEVER share an entry. Callers holding the
+ *   identical headers object (the metadata and page phases of one
+ *   request, when they pass the object they resolved once) share
+ *   exactly one evaluation; callers holding distinct wrapper objects
+ *   for the same request simply evaluate again, exactly as before —
+ *   identity keying can under-share, never over-share. This is the
+ *   same identity discipline as PERF-05's WeakMap keyed on the
+ *   request object.
+ * - The memo is scoped to one request render by React `cache`:
+ *   nothing is shared across requests, so a grant revocation or a
+ *   visibility change is honored by the next request, and callers
+ *   without a request store resolve fresh exactly as before.
+ */
+const resolvePublicSiteAccessCached = cache(
+  async (payload: Payload, siteId: string, headers: Headers): Promise<PublicSiteAccess> =>
+    resolvePublicSiteAccessUncached(payload, { siteId, headers }),
+)
+
+export async function resolvePublicSiteAccess(
+  payload: Payload,
+  input: { siteId: string; headers: Headers },
+): Promise<PublicSiteAccess> {
+  return resolvePublicSiteAccessCached(payload, input.siteId, input.headers)
 }

@@ -521,7 +521,7 @@
     {
       "file": "src/app/(frontend)/[...path]/page.tsx",
       "class": "overrideAccess",
-      "count": 14,
+      "count": 13,
       "justification": "Server component/page code under src/app: renders on the server only, behind the session/admin gate of its route segment; local-API reads use overrideAccess because no request user is attached to the local-API call."
     },
     {
@@ -1307,7 +1307,7 @@
     {
       "file": "src/app/(frontend)/layout.tsx",
       "class": "overrideAccess",
-      "count": 2,
+      "count": 1,
       "justification": "Server component/page code under src/app: renders on the server only, behind the session/admin gate of its route segment; local-API reads use overrideAccess because no request user is attached to the local-API call."
     },
     {
@@ -1331,7 +1331,7 @@
     {
       "file": "src/app/(frontend)/page.tsx",
       "class": "overrideAccess",
-      "count": 5,
+      "count": 4,
       "justification": "Server component/page code under src/app: renders on the server only, behind the session/admin gate of its route segment; local-API reads use overrideAccess because no request user is attached to the local-API call."
     },
     {
@@ -2455,6 +2455,12 @@
       "class": "overrideAccess",
       "count": 5,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/public/publications.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Shared public publications loader (PERF-06 F5): reads the site's publication record for public layouts/pages; published/public rows only, extracted verbatim from the three inline copies it replaced."
     },
     {
       "file": "src/modules/public/redirect-manager.ts",
