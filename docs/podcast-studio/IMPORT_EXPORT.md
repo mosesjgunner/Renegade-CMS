@@ -126,6 +126,11 @@ text only; nothing is stored:
 
 ## Honest limits
 
+- Raw RSS import deduplicates using the source episode identity, but does not
+  guarantee that the new feed publishes the original episode GUID. Compare the
+  original and replacement feeds before changing the old feed's URL. The native
+  Renegade show-bundle export/import is a separate path.
+
 - Real external feeds are **UNVERIFIED**: all POD-02 proof uses a local
   fixture server (fixture RSS + small generated audio bytes). No live
   podcast host has been imported from yet.

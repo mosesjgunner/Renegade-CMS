@@ -114,7 +114,10 @@ describe('podcast and video publishing workflows', () => {
       created: 1,
       updated: 0,
       remoteMedia: { requested: true, migrated: 0, skipped: 1 },
-      unsupportedFields: expect.arrayContaining(['remote media byte migration']),
+      unsupportedFields: expect.arrayContaining([
+        'remote media byte migration',
+        'original episode GUIDs in the published feed',
+      ]),
     })
     expect(await importPodcastFeed(store, input)).toMatchObject({
       created: 0,

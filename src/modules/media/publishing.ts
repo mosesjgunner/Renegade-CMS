@@ -531,6 +531,8 @@ export async function importPodcastFeed(
     },
     unsupportedFields: [
       ...(migrationWired ? [] : ['remote media byte migration']),
+      // Import identity deduplicates RSS rows; it is not the outgoing feed GUID.
+      'original episode GUIDs in the published feed',
       'provider-specific analytics, advertisements, and dynamic insertion markers',
     ],
   }
