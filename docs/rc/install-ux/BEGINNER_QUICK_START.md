@@ -56,7 +56,9 @@ continues; it will not wipe or replace anything.
   settings, and choose **Generate new recovery codes**. The old codes
   stop working; save the new set.
 - **Locked out completely (no passkey, no codes)?** Whoever runs the
-  server uses the operator recovery command:
-  `npm run installation:recover`
+  server uses the operator recovery command with the owner's email:
+  `npm run installation:recover -- --owner-email <owner email> --confirm-rotate-owner-codes`
+  (the bare command only rescues an unfinished setup; a completed
+  installation requires this form — see `docs/operations/owner-recovery.md`).
 - **Server trouble, updates, backups:** see
   `OPERATOR_RECOVERY_RUNBOOK.md` in this folder.

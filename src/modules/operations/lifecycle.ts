@@ -19,6 +19,11 @@ function releaseVersion(value: string, label: string) {
   return normalized
 }
 
+/** Validate (and normalize) an operator-supplied release version. */
+export function assertReleaseVersion(value: string, label: string) {
+  return releaseVersion(value, label)
+}
+
 export function assertRestoreVersionCompatibility(options: {
   archiveVersion: string
   targetVersion: string
@@ -49,6 +54,34 @@ export function assertRollbackSchemaCompatibility(options: {
   )
     throw new Error(
       'Application-image rollback is unsafe because the migration ledger changed. Restore the pre-upgrade operational backup instead.',
+    )
+}
+
+/**
+ * HARD-10 / F-03: an existing backup offered as an upgrade's recovery
+ * point must describe THIS installation as it stands now — the same
+ * migration ledger and the same application version. A readable but
+ * stale archive silently predates recent data; verification of its
+ * checksums says nothing about its freshness.
+ */
+export function assertPreUpgradeBackupFreshness(options: {
+  backupMigrationState: readonly string[]
+  currentMigrationState: readonly string[]
+  backupVersion: string
+  currentVersion: string
+}) {
+  const expected = [...options.backupMigrationState].sort()
+  const actual = [...options.currentMigrationState].sort()
+  if (
+    expected.length !== actual.length ||
+    expected.some((migration, index) => migration !== actual[index])
+  )
+    throw new Error(
+      'The supplied backup does not describe the current installation: its migration ledger differs from the live ledger, so it predates (or postdates) the current schema state. Take a fresh backup with --backup-output, or pass --allow-stale-backup to proceed with this archive as the recovery point.',
+    )
+  if (options.backupVersion !== options.currentVersion)
+    throw new Error(
+      `The supplied backup was taken from application version ${options.backupVersion}, but the running installation reports ${options.currentVersion}. Take a fresh backup with --backup-output, or pass --allow-stale-backup to proceed with this archive as the recovery point.`,
     )
 }
 

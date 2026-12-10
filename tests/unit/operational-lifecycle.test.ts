@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   assertDestructiveOperationAuthorized,
+  assertPreUpgradeBackupFreshness,
+  assertReleaseVersion,
   assertRestoreVersionCompatibility,
   assertRollbackSchemaCompatibility,
   createUpgradePlan,
@@ -61,5 +63,45 @@ describe('operational lifecycle guards', () => {
     expect(() =>
       createUpgradePlan({ targetImageTag: '', backup: { kind: 'create', output: 'D:/x' } }),
     ).toThrow('non-empty target image tag')
+  })
+
+  it('validates operator-supplied release versions as SemVer', () => {
+    expect(assertReleaseVersion('1.2.3', 'Target version')).toBe('1.2.3')
+    expect(assertReleaseVersion('v1.2.3', 'Target version')).toBe('1.2.3')
+    expect(() => assertReleaseVersion('latest', 'Target version')).toThrow('must be a valid SemVer')
+    expect(() => assertReleaseVersion('1.2', 'Target version')).toThrow('must be a valid SemVer')
+  })
+
+  it('accepts a pre-upgrade backup that describes the current installation', () => {
+    expect(() =>
+      assertPreUpgradeBackupFreshness({
+        backupMigrationState: ['m02', 'm01'],
+        currentMigrationState: ['m01', 'm02'],
+        backupVersion: '1.2.0',
+        currentVersion: '1.2.0',
+      }),
+    ).not.toThrow()
+  })
+
+  it('refuses a stale pre-upgrade backup whose ledger predates the installation', () => {
+    expect(() =>
+      assertPreUpgradeBackupFreshness({
+        backupMigrationState: ['m01'],
+        currentMigrationState: ['m01', 'm02'],
+        backupVersion: '1.2.0',
+        currentVersion: '1.2.0',
+      }),
+    ).toThrow('--allow-stale-backup')
+  })
+
+  it('refuses a pre-upgrade backup taken from a different application version', () => {
+    expect(() =>
+      assertPreUpgradeBackupFreshness({
+        backupMigrationState: ['m01'],
+        currentMigrationState: ['m01'],
+        backupVersion: '1.1.0',
+        currentVersion: '1.2.0',
+      }),
+    ).toThrow('application version 1.1.0')
   })
 })

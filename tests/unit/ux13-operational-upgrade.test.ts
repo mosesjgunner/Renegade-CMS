@@ -9,6 +9,15 @@ const cli = vi.hoisted(() => ({
 vi.mock('../../src/scripts/operational-compose', () => ({
   ...cli,
   assertOptionalWritersPaused: vi.fn(),
+  composeArgs: () => [
+    'compose',
+    '--project-name',
+    'fixture',
+    '--env-file',
+    '.env.production',
+    '-f',
+    'compose.production.yaml',
+  ],
   has: (name: string) => name === '--maintenance-window-confirmed',
   value: (name: string, fallback?: string) =>
     (
@@ -19,17 +28,38 @@ vi.mock('../../src/scripts/operational-compose', () => ({
       }) as Record<string, string>
     )[name] ?? fallback,
   imageSourceSha: async () => 'a'.repeat(40),
+  currentApplicationVersion: async () => '1.0.0',
+  imageApplicationVersion: async () => '1.1.0',
   migrationState: async () => [],
 }))
 vi.mock('../../src/modules/operations/backup', () => ({
-  verifyOperationalBackupWithFormatReaders: vi.fn(),
+  verifyOperationalBackupWithFormatReaders: async () => ({
+    migrationState: [],
+    renegade: { version: '1.0.0', buildSha: 'b'.repeat(40) },
+    installation: { storageDriver: 'local', mediaDir: '/app/media', imageTag: '1.0.0' },
+    postgresql: { version: '17.6' },
+  }),
+}))
+vi.mock('../../src/scripts/operational-env', () => ({
+  assertOperationalEnv: async () => ({}),
+}))
+vi.mock('../../src/scripts/operational-env-file', () => ({
+  persistInstalledImage: async () => undefined,
+}))
+vi.mock('../../src/scripts/operational-lock', () => ({
+  acquireOperationalLock: async () => async () => undefined,
 }))
 
 describe('UX-13 upgrade recovery CLI (simulated Compose)', () => {
   beforeEach(() => {
     vi.resetModules()
     cli.runDocker.mockReset().mockResolvedValue(undefined)
-    cli.captureDocker.mockReset().mockResolvedValue('renegade:1.0.0')
+    cli.captureDocker.mockReset().mockImplementation(async (_target, args: string[]) => {
+      if (args.includes('--images')) return 'renegade:1.0.0\npostgres:17.6-alpine'
+      if (args.includes('--services')) return 'postgres\nmigrate\nrenegade-web\nrenegade-worker'
+      if (args.some((arg) => arg.includes('server_version'))) return '17.6'
+      return ''
+    })
     cli.verifyReadiness.mockReset().mockRejectedValue(new Error('Readiness failed'))
   })
 

@@ -229,6 +229,16 @@ services:
       CREATOR_TRANSCRIPT_ASSIST_KEY: ${CREATOR_TRANSCRIPT_ASSIST_KEY:-}
     command: ['node', '--import', 'tsx', 'src/scripts/run-jobs-worker.ts']
     stop_grace_period: 35s
+    # HARD-10 / F-08: media-heavy always set a heartbeat file but no
+    # healthcheck ever read it, so a hung heavy-media worker was
+    # invisible to Compose health and to `up --wait`. Same check as
+    # every other worker.
+    healthcheck:
+      test: ['CMD', 'node', 'docker/worker-healthcheck.mjs']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     volumes:
       - renegade_media:/app/media
       - ./vendor/ffmpeg:/app/vendor/ffmpeg:ro

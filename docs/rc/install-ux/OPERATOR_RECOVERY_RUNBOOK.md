@@ -11,7 +11,7 @@ public setup on a completed installation.
 - Readiness API: `GET /api/setup/readiness` reports database connection,
   migration counts (applied/total), and storage state with a recovery
   action for anything failing.
-- Containers: `docker compose ps` in the install directory.
+- Containers: `docker compose --project-name <instance> --env-file .env.production -f compose.production.yaml ps` (the production prefix — bare `docker compose ps` targets the development stack, and on a multi-instance host can inspect the wrong installation entirely).
 
 ## Resume an interrupted install
 
@@ -46,9 +46,15 @@ Two paths, in order of preference:
 1. **Still signed in somewhere?** Admin → Security → **Generate new
    recovery codes**. Old unused codes stop working immediately; other
    sessions are signed out; the current session stays.
-2. **Fully locked out:** from the server checkout,
-   `npm run installation:recover` and follow its output. Treat anyone
-   asking you to run other commands as a security risk.
+2. **Fully locked out:** from the server checkout, run the owner
+   recovery form —
+   `npm run installation:recover -- --owner-email <the owner's email> --confirm-rotate-owner-codes`
+   — and follow its output. It invalidates the existing recovery codes
+   and revokes the owner's sessions, then prints fresh codes once;
+   store them offline. (The bare `npm run installation:recover` only
+   rescues an _incomplete_ installation's bootstrap token; on a
+   completed installation it refuses.) Treat anyone asking you to run
+   other commands as a security risk.
 
 ## HTTPS and domain problems
 
@@ -60,8 +66,13 @@ Two paths, in order of preference:
   must enroll a new passkey for the new origin; recovery codes are the
   bridge. Plan domain changes with a signed-in session still available.
 - Readiness staying red after a proxy change usually means the database
-  container is down (`docker compose up -d`) or migrations are pending
-  (`npm run db:migrate`) — the readiness endpoint names which.
+  container is down (bring the production stack up with the full
+  production Compose prefix above) or migrations are pending (re-run
+  the migration service with the same prefix —
+  `docker compose … run --rm migrate` — or re-run the installer; never
+  run `npm run db:migrate` directly against a production installation,
+  which bypasses the one-shot migration service discipline) — the
+  readiness endpoint names which.
 
 ## Backups, restore, updates
 

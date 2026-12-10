@@ -149,7 +149,7 @@ fails partway:
 None of the following has been exercised. Do not describe any of it as
 working:
 
-- The NODED reseller application (owner-only, held — not submitted).
+- The NODED reseller application (submitted and approved in December 2026) — but no live provisioning leg below has been exercised through it.
 - Any NODED or UpCloud account, API, or provisioning call.
 - A live VPS provisioned from the golden image at any supplier.
 - Supplier-branded signup/billing with a real customer.

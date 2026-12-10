@@ -106,6 +106,15 @@ is false while any blocking finding exists. Live public proof still
 requires a real owner domain and host — the module grades what its
 probes observe at check time and nothing more.
 
+When the product itself is unreachable, diagnose from outside:
+
+| Symptom                             | Likely cause                                                                                                      | First check                                                                                                                    |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 502 from the proxy                  | The app is down, or the proxy targets the wrong loopback port/bind                                                | `docker compose … ps` and the app log; the app listens on `127.0.0.1:3000` only                                                |
+| Certificate never issues            | DNS does not point at this host (a stale AAAA overrides a correct A), or port 80 is closed for the HTTP challenge | `dig +short <domain>` A and AAAA against the host's public addresses; confirm port 80 reaches the proxy                        |
+| Redirect loop                       | The proxy passes (instead of overwrites) `X-Forwarded-Proto`, or the declared hop count is wrong                  | The proxy's forwarded-header block against "Generic proxy contract" above; `PROXY_MODE`/`TRUSTED_PROXY_HOPS` in the env file   |
+| Passkeys fail after a domain change | Passkeys are bound to the exact origin; the origin changed                                                        | Expected behavior — bridge with recovery codes and enroll a new passkey for the new origin (see the operator recovery runbook) |
+
 ## Origin exposure checklist
 
 - App port is private/firewalled.

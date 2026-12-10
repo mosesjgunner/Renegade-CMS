@@ -7,6 +7,7 @@ import {
   verifyOperationalBackup,
 } from '../modules/operations/backup'
 import { assertOperationalEnv } from './operational-env'
+import { acquireOperationalLock } from './operational-lock'
 import { projectNameFromEnvFile, runningBackupWriters } from './operational-compose'
 
 const args = process.argv.slice(2)
@@ -49,6 +50,9 @@ const composeArgs = [
   'email-account',
 ]
 await assertOperationalEnv(envFile)
+// HARD-10 / F-06: one operational verb at a time per installation.
+// When upgrade spawns this backup, the lock is inherited, not retaken.
+const releaseLock = await acquireOperationalLock(envFile, 'backup')
 
 function run(command: string, commandArgs: string[], outputFile?: string, inputFile?: string) {
   return runOperationalProcess(command, commandArgs, { outputFile, inputFile })
@@ -278,4 +282,5 @@ try {
   throw error
 } finally {
   if (writersToResume.length) await run('docker', [...composeArgs, 'start', ...writersToResume])
+  await releaseLock()
 }
