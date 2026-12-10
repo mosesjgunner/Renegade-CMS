@@ -2115,6 +2115,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/media/tasks.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (MEDIA_SHARP_THREADS) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES). PERF-10: the libvips thread bound applied where the media tasks are registered."
+    },
+    {
       "file": "src/modules/media/upload-sessions.ts",
       "class": "overrideAccess",
       "count": 15,
@@ -2129,8 +2135,8 @@
     {
       "file": "src/modules/media/variants.ts",
       "class": "overrideAccess",
-      "count": 18,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 20,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). PERF-10: +2 for the pre-generation rendition lookup (find) and the reusable-blob resolution (findByID) in the deduplication path."
     },
     {
       "file": "src/modules/media/video-workflow.ts",
@@ -3389,8 +3395,8 @@
     {
       "file": "src/modules/media/video.ts",
       "class": "processEnv",
-      "count": 2,
-      "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (VIDEO_FFMPEG_THREADS, VIDEO_PROCESSOR) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES)."
+      "count": 3,
+      "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (VIDEO_FFMPEG_THREADS, VIDEO_PROCESSOR, VIDEO_PROBE_TIMEOUT_MS) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES). PERF-10: +1 for the ffprobe timeout knob in the bounded probe path."
     },
     {
       "file": "src/modules/network/local-peer.ts",

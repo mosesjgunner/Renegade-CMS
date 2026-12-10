@@ -33,6 +33,15 @@ export const supportedMediaTypes = {
 } as const
 
 export type SupportedMimeType = keyof typeof supportedMediaTypes
+
+/**
+ * PERF-10: the media lane's decoded-pixel policy. 50 MP is the largest
+ * image any Renegade surface will fully decode; anything bigger is
+ * refused before libvips allocates the raster, not after. Shared by
+ * metadata extraction, variant generation and the creator/graphics
+ * surfaces that decode uploads.
+ */
+export const MAX_IMAGE_PIXELS = 50_000_000
 export type MediaInspection = {
   mimeType: SupportedMimeType
   kind: (typeof supportedMediaTypes)[SupportedMimeType]['kind']

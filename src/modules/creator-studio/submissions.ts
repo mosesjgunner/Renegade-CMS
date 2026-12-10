@@ -18,6 +18,7 @@ import {
   uploadSessionLock,
   withUploadLock,
 } from '../media/upload-staging'
+import { MAX_IMAGE_PIXELS } from '../media/storage'
 import { MediaWorkflowError, persistReviewedCreatorMedia } from '../media/workflow'
 import { authorizeCreator, type CreatorCapability } from './policy'
 import { prepareSubmissionSource, scanSubmissionSource, type SourceScan } from './submission-source'
@@ -682,7 +683,11 @@ export async function addPortfolioSubmission(
       const hash = createHash('sha256')
       for await (const chunk of createReadStream(filename)) hash.update(chunk)
       const checksum = 'sha256:' + hash.digest('hex')
-      const image = source.kind === 'image' ? await sharp(filename).metadata() : null
+      const image =
+        source.kind === 'image'
+          ? // PERF-10: bound header-declared pixels in the web process too.
+            await sharp(filename, { limitInputPixels: MAX_IMAGE_PIXELS }).metadata()
+          : null
       const extension =
         mimeType === 'audio/mpeg'
           ? 'mp3'
