@@ -1,5 +1,6 @@
 import { ownedEditSource, requireEdit } from '../creator-studio/media-edit-projects'
 import type { TaskConfig } from 'payload'
+import sharp from 'sharp'
 
 import { loadConfig } from '../core/config'
 import { migrateEpisodeEnclosure } from '../podcast-studio/import-media'
@@ -25,12 +26,27 @@ import { processAssetVariants } from './variants'
 import { createPublicMediaIncidents, reconcileMediaUsages } from './workflow'
 import { processVideoAsset } from './video-workflow'
 
+/**
+ * PERF-10: bound libvips worker threads per Sharp operation in any
+ * process that registers the media tasks. Without an explicit bound,
+ * libvips defaults to one thread pool per operation sized by host core
+ * count, so parallel per-asset jobs multiply thread pools on larger
+ * hosts. Two threads per operation is the appliance-profile default;
+ * MEDIA_SHARP_THREADS overrides it.
+ */
+const mediaSharpThreads = (): number => {
+  const parsed = Number(process.env.MEDIA_SHARP_THREADS)
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 2
+}
+sharp.concurrency(mediaSharpThreads())
+
 type MediaTask = {
   input: {
     mediaJobId?: string
     mediaAssetId?: string
     idempotencyKey: string
     recipeKeys?: string[]
+    force?: boolean
   }
   output: { mediaJobId?: string; mediaAssetId?: string; completed: boolean; count?: number }
 }
@@ -116,6 +132,10 @@ const task = (slug: string, label: string): TaskConfig<MediaTask> => ({
         const config = loadConfig()
         const results = await processAssetVariants(req.payload, config, input.mediaAssetId, {
           recipeKeys: input.recipeKeys,
+          // PERF-10: an explicitly forced queueing (operator regenerate)
+          // must reach the worker; retries of an unforced job reuse
+          // ready renditions instead of re-encoding them.
+          force: input.force === true,
         })
         count = results.length
       }
@@ -317,10 +337,18 @@ export async function recoverStaleMediaQueueJobs(
   return recovered
 }
 
+// PERF-10: the variant task declares the force flag its queueing caller
+// supplies, so a forced regeneration survives the queue boundary.
+const mediaVariantGenerateTask = task('media-variant-generate', 'Generate media variants')
+mediaVariantGenerateTask.inputSchema = [
+  ...(mediaVariantGenerateTask.inputSchema ?? []),
+  { name: 'force', type: 'checkbox' },
+]
+
 export const mediaTasks = [
   task('media-import', 'Media import'),
   task('media-render', 'Media rendering'),
-  task('media-variant-generate', 'Generate media variants'),
+  mediaVariantGenerateTask,
   task('media-transcribe', 'Media transcription'),
   task('media-tts', 'Text-to-speech generation'),
   {

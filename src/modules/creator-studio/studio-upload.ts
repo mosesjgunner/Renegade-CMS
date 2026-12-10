@@ -5,6 +5,7 @@ import path from 'node:path'
 import type { Payload } from 'payload'
 import sharp from 'sharp'
 import { loadConfig } from '../core/config'
+import { MAX_IMAGE_PIXELS } from '../media/storage'
 import { MediaWorkflowError, persistReviewedCreatorMedia } from '../media/workflow'
 import {
   readBoundedUploadBody,
@@ -140,7 +141,12 @@ export async function uploadPrivateStudioFile(
                 ? 'jpg'
                 : storedMime.split('/')[1]
         const image =
-          kind === 'image' ? await sharp(restoreChecksum ? bytes : safeBytes).metadata() : undefined
+          kind === 'image'
+            ? await sharp(restoreChecksum ? bytes : safeBytes, {
+                // PERF-10: bound header-declared pixels in the web process too.
+                limitInputPixels: MAX_IMAGE_PIXELS,
+              }).metadata()
+            : undefined
         const sourceRef = 'studio-upload:' + session.id
         const {
           docs: [existing],

@@ -3,7 +3,9 @@ import type { Payload } from 'payload'
 import sharp from 'sharp'
 
 import type { AppConfig } from '../core/config'
-import { mediaStorage, type SupportedMimeType } from './storage'
+import { MAX_IMAGE_PIXELS, mediaStorage, type SupportedMimeType } from './storage'
+
+export { MAX_IMAGE_PIXELS }
 import { MediaWorkflowError } from './workflow'
 
 import {
@@ -65,6 +67,15 @@ export function variantObjectKey(
 }
 
 const clamp = (val: number, min: number, max: number) => Math.max(min, Math.min(max, val))
+
+/**
+ * PERF-10: per-encode wall-clock bound for one variant pipeline. The
+ * slowest measured single encode on the PERF-10 bench fixture (hero
+ * AVIF, 4000x3000 noise JPEG) was ~57 s on a contended host, so 120 s
+ * keeps >2x headroom while still failing a wedged decode long before
+ * the 15-minute stale-claim recovery threshold.
+ */
+export const VARIANT_ENCODE_TIMEOUT_SECONDS = 120
 
 /** Check runtime availability of modern image formats. */
 export function checkRuntimeFormatSupport(): Record<VariantFormat, boolean> {
@@ -169,7 +180,7 @@ export async function extractSafeMediaMetadata(
     }
 
     // Safety limit against decompression bombs (50 megapixels max)
-    if (metadata.width * metadata.height > 50_000_000) {
+    if (metadata.width * metadata.height > MAX_IMAGE_PIXELS) {
       throw new MediaWorkflowError('Image pixel dimensions exceed safe processing limit.', 413)
     }
 
@@ -303,8 +314,13 @@ export async function generateVariantBytes(input: {
   const targetFormat: VariantFormat = supported[format] ? format : 'jpeg'
   const mimeType = formatMimeTypes[targetFormat]
 
-  // Initialize sharp instance and auto-rotate based on EXIF
-  let pipeline = sharp(originalBytes, { failOn: 'error' }).rotate()
+  // Initialize sharp instance and auto-rotate based on EXIF. PERF-10:
+  // bound the decode itself (limitInputPixels) and the encode's wall
+  // clock (timeout) — before this, a high-pixel original was decoded in
+  // full with only Sharp's ~268 MP default ceiling and no time bound.
+  let pipeline = sharp(originalBytes, { failOn: 'error', limitInputPixels: MAX_IMAGE_PIXELS })
+    .rotate()
+    .timeout({ seconds: VARIANT_ENCODE_TIMEOUT_SECONDS })
   const meta = await pipeline.metadata()
   if ((meta.pages ?? 1) > 1) {
     throw new MediaWorkflowError(
@@ -349,14 +365,16 @@ export async function generateVariantBytes(input: {
       break
   }
 
-  const outputBuffer = await pipeline.toBuffer()
-  const finalMeta = await sharp(outputBuffer).metadata()
+  // PERF-10: resolveWithObject returns the encoded dimensions from the
+  // encode itself; the previous code ran a second full Sharp metadata
+  // decode of every output buffer just to read width/height back.
+  const { data: outputBuffer, info } = await pipeline.toBuffer({ resolveWithObject: true })
   const checksum = `sha256:${createHash('sha256').update(outputBuffer).digest('hex')}`
 
   return {
     bytes: new Uint8Array(outputBuffer),
-    width: finalMeta.width || targetW,
-    height: finalMeta.height || targetH,
+    width: info.width || targetW,
+    height: info.height || targetH,
     format: targetFormat,
     mimeType,
     checksum,
@@ -425,6 +443,11 @@ export async function queueAssetVariantGeneration(
       mediaAssetId: input.assetId,
       idempotencyKey,
       recipeKeys: requestedKeys,
+      // PERF-10: carry the caller's force intent into the job so the
+      // handler can pass it to processAssetVariants — without this, an
+      // explicit operator regeneration and an automatic retry were
+      // indistinguishable to the worker.
+      force: Boolean(input.force),
     },
   } as never)) as unknown as { id: string | number; processingStatus?: string }
 
@@ -432,6 +455,85 @@ export async function queueAssetVariantGeneration(
     id: String(queued.id),
     status: String(queued.processingStatus || 'queued'),
     idempotencyKey,
+  }
+}
+
+/** True when the crop stored on a variant record is the crop a new run would use. */
+const storedCropMatches = (
+  stored: unknown,
+  cropRect: CropRectangle | null | undefined,
+  focalPoint: FocalPoint,
+): boolean => {
+  if (!stored || typeof stored !== 'object') return false
+  const record = stored as Record<string, unknown>
+  if (cropRect) {
+    return (
+      Number(record.x) === cropRect.x &&
+      Number(record.y) === cropRect.y &&
+      Number(record.width) === cropRect.width &&
+      Number(record.height) === cropRect.height
+    )
+  }
+  const storedFocal = record.focalPoint as Record<string, unknown> | undefined
+  if (!storedFocal) return false
+  return Number(storedFocal.x) === focalPoint.x && Number(storedFocal.y) === focalPoint.y
+}
+
+/**
+ * PERF-10: decides whether an existing ready variant record can stand in
+ * for a fresh encode. Every generation input must provably match: the
+ * recipe version, the effective crop, and the recipe contract — the
+ * last via the fingerprinted storage key (see variantObjectKey). The
+ * physical object must also still exist in storage; a record whose
+ * object vanished is regenerated, never reused. Returns the result the
+ * generation path would have produced, or null to regenerate.
+ */
+async function reusableVariantResult(
+  payload: Payload,
+  variantDoc: Record<string, unknown>,
+  input: {
+    storage: ReturnType<typeof mediaStorage>
+    recipe: VariantRecipe
+    format: VariantFormat
+    cropRect?: CropRectangle | null
+    focalPoint: FocalPoint
+    originalBytesLength: number
+  },
+): Promise<Omit<VariantGenerationResult, 'recipeKey' | 'label'> | null> {
+  const { storage, recipe, format, cropRect, focalPoint, originalBytesLength } = input
+  if (Number(variantDoc.recipeVersion) !== recipe.version) return null
+  if (!storedCropMatches(variantDoc.crop, cropRect, focalPoint)) return null
+
+  const blobId = String((variantDoc.blob as { id?: string })?.id ?? variantDoc.blob ?? '')
+  if (!blobId) return null
+  const blobDoc = (await payload
+    .findByID({
+      collection: 'media-blobs',
+      id: blobId,
+      depth: 0,
+      overrideAccess: true,
+    } as never)
+    .catch(() => null)) as Record<string, unknown> | null
+  if (!blobDoc?.checksum || !blobDoc?.storageKey) return null
+
+  const expectedSuffix = `/${recipe.key}-v${recipe.version}-${recipeFingerprint(recipe)}.${format}`
+  if (!String(blobDoc.storageKey).endsWith(expectedSuffix)) return null
+
+  const existingBytes = await storage.get(String(blobDoc.storageKey))
+  if (!existingBytes) return null
+
+  const sizeBytes = Number(variantDoc.sizeBytes ?? existingBytes.byteLength)
+  const bytesSaved = Math.max(0, originalBytesLength - sizeBytes)
+  return {
+    format,
+    mimeType: formatMimeTypes[format],
+    width: Number(variantDoc.width ?? 0),
+    height: Number(variantDoc.height ?? 0),
+    sizeBytes,
+    checksum: String(blobDoc.checksum),
+    storageKey: String(blobDoc.storageKey),
+    bytesSaved,
+    percentSaved: Math.round((bytesSaved / originalBytesLength) * 100),
   }
 }
 
@@ -526,6 +628,49 @@ export async function processAssetVariants(
       const label = `${recipe.label} (${format.toUpperCase()})`
 
       try {
+        // PERF-10 deduplication: look the rendition up BEFORE encoding.
+        // An asset's originalBlob is immutable (the collection's update
+        // access preserves it), so a ready variant record whose recipe
+        // version, crop and recipe-fingerprinted storage key all match
+        // the current contract is byte-identical to what generation
+        // would produce — re-encoding it is pure waste, and it is what
+        // made every task retry/recovery re-run cost a full generation
+        // (a full ~95-295 s on the PERF-10 bench fixture, depending on
+        // host contention). `force` (plumbed from the queueing caller
+        // through the job input) always regenerates.
+        const existingVariant = await payload.find({
+          collection: 'media-variants',
+          where: {
+            and: [
+              { asset: { equals: assetId } },
+              { recipeKey: { equals: recipeKey } },
+              { format: { equals: format } },
+            ],
+          },
+          limit: 1,
+          depth: 0,
+          overrideAccess: true,
+        } as never)
+
+        const priorVariant = existingVariant.docs[0] as unknown as
+          | Record<string, unknown>
+          | undefined
+
+        if (!options?.force && priorVariant?.processingState === 'ready') {
+          const reused = await reusableVariantResult(payload, priorVariant, {
+            storage,
+            recipe,
+            format,
+            cropRect,
+            focalPoint,
+            originalBytesLength: originalBytes.byteLength,
+          })
+          if (reused) {
+            results.push({ ...reused, recipeKey: recipe.key, label })
+            continue
+          }
+        }
+
         const generated = await generateVariantBytes({
           originalBytes,
           recipe,
@@ -591,7 +736,13 @@ export async function processAssetVariants(
               overrideAccess: true,
             } as never)
             variantBlob = winner.docs[0] as unknown as Record<string, unknown> | undefined
-            if (!variantBlob) throw error
+            if (!variantBlob) {
+              // PERF-10: no blob row will ever reference the object just
+              // written, and garbage collection only walks blob rows —
+              // remove it instead of stranding it in storage forever.
+              await storage.remove(variantStorageKey).catch(() => undefined)
+              throw error
+            }
           }
         } else {
           // Self-healing storage resilience: verify physical object exists
@@ -605,22 +756,27 @@ export async function processAssetVariants(
           }
         }
 
-        // Check if variant record already exists for this asset, recipeKey, and format
-        const existingVariant = await payload.find({
-          collection: 'media-variants',
-          where: {
-            and: [
-              { asset: { equals: assetId } },
-              { recipeKey: { equals: recipeKey } },
-              { format: { equals: generated.format } },
-            ],
-          },
-          limit: 1,
-          depth: 0,
-          overrideAccess: true,
-        } as never)
-
-        const variantDoc = existingVariant.docs[0] as unknown as Record<string, unknown> | undefined
+        // The variant record was already looked up before generation
+        // (PERF-10 dedupe). It is keyed by the loop format; when the
+        // encoder fell back to a different produced format, re-query by
+        // the produced format exactly as before.
+        let variantDoc = priorVariant
+        if (generated.format !== format) {
+          const byProducedFormat = await payload.find({
+            collection: 'media-variants',
+            where: {
+              and: [
+                { asset: { equals: assetId } },
+                { recipeKey: { equals: recipeKey } },
+                { format: { equals: generated.format } },
+              ],
+            },
+            limit: 1,
+            depth: 0,
+            overrideAccess: true,
+          } as never)
+          variantDoc = byProducedFormat.docs[0] as unknown as Record<string, unknown> | undefined
+        }
 
         if (variantDoc) {
           // Last-known-good variant preservation:

@@ -51,9 +51,20 @@ export type VideoProcessRequest = {
 
 export interface VideoProcessor {
   readonly provider: string
-  probe(source: Uint8Array): Promise<VideoProbe>
+  probe(source: Uint8Array, signal?: AbortSignal): Promise<VideoProbe>
   process(request: VideoProcessRequest): Promise<{ metadata: VideoProbe; outputs: VideoOutput[] }>
 }
+
+/** PERF-10: ffprobe gets the same discipline as the transcode commands —
+ * a wall-clock bound (default 30 s, VIDEO_PROBE_TIMEOUT_MS overrides)
+ * and a cap on accumulated stdout. Before this, probe() spawned ffprobe
+ * with no timeout, no abort signal and unbounded output buffering, so
+ * one malformed file could hold a media worker indefinitely. */
+const probeTimeoutMs = (): number => {
+  const parsed = Number(process.env.VIDEO_PROBE_TIMEOUT_MS)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 30_000
+}
+const PROBE_STDOUT_CAP = 1_000_000
 
 const digest = (bytes: Uint8Array) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`
 
@@ -87,7 +98,7 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
     private readonly ffprobe = resolveFfprobeBinary(),
   ) {}
 
-  async probe(source: Uint8Array): Promise<VideoProbe> {
+  async probe(source: Uint8Array, signal?: AbortSignal): Promise<VideoProbe> {
     const directory = path.join(os.tmpdir(), `renegade-video-probe-${randomUUID()}`)
     await mkdir(directory, { recursive: true })
     const input = path.join(directory, 'source.mp4')
@@ -96,17 +107,34 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
       const child = spawn(
         this.ffprobe,
         ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', input],
-        { stdio: ['ignore', 'pipe', 'pipe'] },
+        { stdio: ['ignore', 'pipe', 'pipe'], signal },
       )
       let stdout = ''
       let stderr = ''
-      child.stdout.on('data', (chunk) => (stdout += String(chunk)))
-      child.stderr.on('data', (chunk) => (stderr += String(chunk)))
+      child.stdout.on('data', (chunk) => {
+        if (stdout.length < PROBE_STDOUT_CAP) stdout += String(chunk)
+      })
+      child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-32_000)))
       await new Promise<void>((resolve, reject) => {
-        child.once('error', reject)
-        child.once('close', (code) =>
-          code === 0 ? resolve() : reject(new Error(`ffprobe failed: ${stderr}`)),
-        )
+        let timedOut = false
+        const timer = setTimeout(() => {
+          timedOut = true
+          child.kill('SIGKILL')
+        }, probeTimeoutMs())
+        child.once('error', (error) => {
+          clearTimeout(timer)
+          reject(error)
+        })
+        child.once('close', (code) => {
+          clearTimeout(timer)
+          if (timedOut) {
+            reject(new Error(`ffprobe timed out after ${probeTimeoutMs()} ms.`))
+          } else if (code === 0) {
+            resolve()
+          } else {
+            reject(new Error(`ffprobe failed: ${stderr.slice(-2000)}`))
+          }
+        })
       })
       const result = JSON.parse(stdout) as {
         streams?: Array<Record<string, unknown>>
@@ -137,7 +165,7 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
   async process({ source, recipe, signal, onProgress }: VideoProcessRequest) {
     if (source.byteLength > recipe.maxInputBytes)
       throw new Error('Video exceeds the local processing byte limit.')
-    const metadata = await this.probe(source)
+    const metadata = await this.probe(source, signal)
     if (metadata.durationSeconds > recipe.maxDurationSeconds)
       throw new Error('Video exceeds the local processing duration limit.')
     const directory = path.join(os.tmpdir(), `renegade-video-${randomUUID()}`)

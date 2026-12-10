@@ -1,0 +1,52 @@
+{
+  "base": "aa7161ed30802bc55c80df08d67e97cdba8d85a8",
+  "budgets": "PROVISIONAL/unratified — no budget PASS claimed",
+  "fixtures": {
+    "image": {
+      "bytes": 10509979,
+      "description": "4000x3000 seeded-PRNG noise JPEG, full catalog (7 recipes, 20 renditions)",
+      "sha256": "52aefd692a4a8ab73d2f8dae5e5c90af8b2572115dee0fea7062d4ec4f89b18c"
+    },
+    "video": {
+      "bytes": 1038917,
+      "description": "3s 1280x720 testsrc2 + 440Hz sine, libx264/aac",
+      "sha256": "2270b4a6b71c8b56f4b23d39edc5e512640887b8648b3b79ac2a8af5fc50664a"
+    }
+  },
+  "lane": "PERF-10",
+  "limits": {
+    "audioHealthDecodeTimeoutMs": 120000,
+    "audioHealthProbeTimeoutMs": 30000,
+    "maxImagePixels": 50000000,
+    "sharpConcurrencyDefault": 2,
+    "sharpConcurrencyEnv": "MEDIA_SHARP_THREADS",
+    "variantEncodeTimeoutSeconds": 120,
+    "videoProbeTimeoutEnv": "VIDEO_PROBE_TIMEOUT_MS",
+    "videoProbeTimeoutMsDefault": 30000
+  },
+  "rig": "shared VM, 1.5 CPU / ~6 GB, Node 24, sharp 0.35.5, libvips 8.18.7, ffmpeg 8.1.2",
+  "variantRuns": {
+    "after": {
+      "coldMs": 149423,
+      "outputBytes": 6775364,
+      "warmBlobCreates": 0,
+      "warmMs": 786,
+      "warmVariantUpdates": 0
+    },
+    "afterWarmSecondSampleMs": 1113,
+    "before": {
+      "coldMs": 298925,
+      "outputBytes": 6775364,
+      "warmBlobCreates": 0,
+      "warmMs": 294571,
+      "warmVariantUpdates": 20
+    },
+    "contentionControl": {
+      "note": "Deterministic video fixture (identical input, byte-identical outputs) measured 3431/5240/6400/12176 ms across the four bench executions: host CPU varies ~3.5x between runs. Cold-run deltas are inside that variance and are NOT claimed; the warm-run delta (>99%) exceeds it by two orders of magnitude.",
+      "videoOutputsByteIdentical": true,
+      "videoProcessMsSamples": [3431, 5240, 6400, 12176]
+    },
+    "method": "bench-perf10.tsx (vitest harness, mock payload + localMediaStorage + real Sharp, real processAssetVariants); before = base tree via git stash of the lane's src changes, identical fixture bytes",
+    "singleHeroAvifMs": { "after": 46455, "worstObservedAcrossRuns": 57000 }
+  }
+}

@@ -193,6 +193,16 @@ export const analyzePcmHealth = (
 
 type ProbedShape = { channels: number; sampleRate: number }
 
+/**
+ * PERF-10: both spawns in this module get the media lane's subprocess
+ * discipline — a SIGKILL timeout and bounded probe output. Before this,
+ * a hung ffprobe/ffmpeg held the caller (room check, cleanup, render)
+ * indefinitely and probe stdout accumulated without a cap.
+ */
+const PROBE_TIMEOUT_MS = 30_000
+const DECODE_TIMEOUT_MS = 120_000
+const PROBE_STDOUT_CAP = 1_000_000
+
 const probeShape = async (filePath: string, ffprobe: string): Promise<ProbedShape> => {
   const stdout = await new Promise<string>((resolve, reject) => {
     const child = spawn(
@@ -202,19 +212,39 @@ const probeShape = async (filePath: string, ffprobe: string): Promise<ProbedShap
     )
     let out = ''
     let err = ''
-    child.stdout.on('data', (chunk: Buffer) => (out += String(chunk)))
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      child.kill('SIGKILL')
+    }, PROBE_TIMEOUT_MS)
+    child.stdout.on('data', (chunk: Buffer) => {
+      if (out.length < PROBE_STDOUT_CAP) out += String(chunk)
+    })
     child.stderr.on('data', (chunk) => (err += String(chunk).slice(-2000)))
-    child.once('error', reject)
-    child.once('close', (code) =>
-      code === 0
-        ? resolve(out)
-        : reject(
-            new AudioHealthError(
-              'AUDIO_HEALTH_PROBE_FAILED',
-              `ffprobe failed (${code ?? 'signal'}) on ${filePath}: ${err.slice(-400)}`,
-            ),
+    child.once('error', (error) => {
+      clearTimeout(timer)
+      reject(error)
+    })
+    child.once('close', (code) => {
+      clearTimeout(timer)
+      if (timedOut) {
+        reject(
+          new AudioHealthError(
+            'AUDIO_HEALTH_PROBE_FAILED',
+            `ffprobe timed out after ${PROBE_TIMEOUT_MS} ms on ${filePath}`,
           ),
-    )
+        )
+      } else if (code === 0) {
+        resolve(out)
+      } else {
+        reject(
+          new AudioHealthError(
+            'AUDIO_HEALTH_PROBE_FAILED',
+            `ffprobe failed (${code ?? 'signal'}) on ${filePath}: ${err.slice(-400)}`,
+          ),
+        )
+      }
+    })
   })
   const parsed = JSON.parse(stdout) as {
     streams?: Array<{ channels?: number; sample_rate?: string }>
@@ -253,19 +283,37 @@ const decodePcm = async (
     )
     const chunks: Buffer[] = []
     let err = ''
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      child.kill('SIGKILL')
+    }, DECODE_TIMEOUT_MS)
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk))
     child.stderr.on('data', (chunk) => (err += String(chunk).slice(-2000)))
-    child.once('error', reject)
-    child.once('close', (code) =>
-      code === 0
-        ? resolve(Buffer.concat(chunks))
-        : reject(
-            new AudioHealthError(
-              'AUDIO_HEALTH_DECODE_FAILED',
-              `ffmpeg PCM decode failed (${code ?? 'signal'}) on ${filePath}: ${err.slice(-400)}`,
-            ),
+    child.once('error', (error) => {
+      clearTimeout(timer)
+      reject(error)
+    })
+    child.once('close', (code) => {
+      clearTimeout(timer)
+      if (timedOut) {
+        reject(
+          new AudioHealthError(
+            'AUDIO_HEALTH_DECODE_FAILED',
+            `ffmpeg PCM decode timed out after ${DECODE_TIMEOUT_MS} ms on ${filePath}`,
           ),
-    )
+        )
+      } else if (code === 0) {
+        resolve(Buffer.concat(chunks))
+      } else {
+        reject(
+          new AudioHealthError(
+            'AUDIO_HEALTH_DECODE_FAILED',
+            `ffmpeg PCM decode failed (${code ?? 'signal'}) on ${filePath}: ${err.slice(-400)}`,
+          ),
+        )
+      }
+    })
   })
   return new Int16Array(
     bytes.buffer.slice(

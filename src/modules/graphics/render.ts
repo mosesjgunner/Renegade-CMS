@@ -26,7 +26,7 @@ import type { Payload } from 'payload'
 import sharp from 'sharp'
 
 import { loadConfig } from '../core/config'
-import { mediaObjectKey, mediaStorage } from '../media/storage'
+import { MAX_IMAGE_PIXELS, mediaObjectKey, mediaStorage } from '../media/storage'
 import { recordMediaUsage } from '../media/usage'
 import { mediaRightsIssue, type DamMetadata } from '../media/workflow'
 
@@ -164,7 +164,13 @@ export async function renderGraphicDerivative(
   }
   const width = Number(recipe.canvas?.width) || 1080
   const height = Number(recipe.canvas?.height) || 1080
-  const rendered = await sharp(sourceBytes, { failOn: 'error' })
+  const rendered = await sharp(sourceBytes, {
+    failOn: 'error',
+    // PERF-10: this encode runs inside a request — bound the decoded
+    // pixels and the wall clock like the worker pipelines.
+    limitInputPixels: MAX_IMAGE_PIXELS,
+  })
+    .timeout({ seconds: 30 })
     .resize(width, height, { fit: 'cover' })
     .composite([{ input: graphicOverlaySvg({ width, height, text: String(recipe.text ?? '') }) }])
     .png()
