@@ -36,4 +36,22 @@ describe('V1-12 WordPress navigation link fidelity', () => {
       { label: 'Contact', href: '/contact#address' },
     ])
   })
+
+  it('does not guess that an absolute link is internal when the source origin is unknown', () => {
+    const url = 'https://partner.example.test/about?from=nav#hours'
+    const plan = reconstructPresentation(
+      undefined,
+      undefined,
+      [
+        {
+          name: 'Main navigation',
+          slug: 'main',
+          items: [{ id: '1', title: 'Partner', url, order: 1 }],
+        },
+      ],
+      { title: 'Example', link: '/' },
+      [],
+    )
+    expect(plan.header.navigation).toEqual([{ label: 'Partner', href: url }])
+  })
 })
