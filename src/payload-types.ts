@@ -71,6 +71,7 @@ export interface Config {
     sites: Site;
     'page-layouts': PageLayout;
     'execution-events': ExecutionEvent;
+    'operations-queue-samples': OperationsQueueSample;
     'api-clients': ApiClient;
     'api-request-records': ApiRequestRecord;
     'extension-records': ExtensionRecord;
@@ -325,6 +326,7 @@ export interface Config {
     sites: SitesSelect<false> | SitesSelect<true>;
     'page-layouts': PageLayoutsSelect<false> | PageLayoutsSelect<true>;
     'execution-events': ExecutionEventsSelect<false> | ExecutionEventsSelect<true>;
+    'operations-queue-samples': OperationsQueueSamplesSelect<false> | OperationsQueueSamplesSelect<true>;
     'api-clients': ApiClientsSelect<false> | ApiClientsSelect<true>;
     'api-request-records': ApiRequestRecordsSelect<false> | ApiRequestRecordsSelect<true>;
     'extension-records': ExtensionRecordsSelect<false> | ExtensionRecordsSelect<true>;
@@ -601,6 +603,8 @@ export interface Config {
       'execution-outbox-handle': TaskExecutionOutboxHandle;
       'webhook-delivery-dispatch': TaskWebhookDeliveryDispatch;
       'operations-jobs-retention': TaskOperationsJobsRetention;
+      'operations-queue-depth-sample': TaskOperationsQueueDepthSample;
+      'operations-audit-retention': TaskOperationsAuditRetention;
       'creator-media-export': TaskCreatorMediaExport;
       'creator-transcript-assist': TaskCreatorTranscriptAssist;
       'creator-synthetic-dub': TaskCreatorSyntheticDub;
@@ -1715,6 +1719,19 @@ export interface ExecutionEvent {
   attempts: number;
   lastError?: string | null;
   jobId?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "operations-queue-samples".
+ */
+export interface OperationsQueueSample {
+  id: string;
+  sampledAt: string;
+  queue: string;
+  pending: number;
+  cap: number;
   updatedAt: string;
   createdAt: string;
 }
@@ -3969,6 +3986,8 @@ export interface PayloadJob {
           | 'execution-outbox-handle'
           | 'webhook-delivery-dispatch'
           | 'operations-jobs-retention'
+          | 'operations-queue-depth-sample'
+          | 'operations-audit-retention'
           | 'creator-media-export'
           | 'creator-transcript-assist'
           | 'creator-synthetic-dub'
@@ -4052,6 +4071,8 @@ export interface PayloadJob {
         | 'execution-outbox-handle'
         | 'webhook-delivery-dispatch'
         | 'operations-jobs-retention'
+        | 'operations-queue-depth-sample'
+        | 'operations-audit-retention'
         | 'creator-media-export'
         | 'creator-transcript-assist'
         | 'creator-synthetic-dub'
@@ -12921,6 +12942,10 @@ export interface PayloadLockedDocument {
         value: string | ExecutionEvent;
       } | null)
     | ({
+        relationTo: 'operations-queue-samples';
+        value: string | OperationsQueueSample;
+      } | null)
+    | ({
         relationTo: 'ai-connections';
         value: string | AiConnection;
       } | null)
@@ -13281,6 +13306,18 @@ export interface ExecutionEventsSelect<T extends boolean = true> {
   attempts?: T;
   lastError?: T;
   jobId?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "operations-queue-samples_select".
+ */
+export interface OperationsQueueSamplesSelect<T extends boolean = true> {
+  sampledAt?: T;
+  queue?: T;
+  pending?: T;
+  cap?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -19361,6 +19398,30 @@ export interface TaskOperationsJobsRetention {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskOperations-queue-depth-sample".
+ */
+export interface TaskOperationsQueueDepthSample {
+  input?: unknown;
+  output: {
+    sampledQueues: number;
+    prunedSamples: number;
+    observedAt: string;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskOperations-audit-retention".
+ */
+export interface TaskOperationsAuditRetention {
+  input?: unknown;
+  output: {
+    identityDeleted: number;
+    staffDeleted: number;
+    observedAt: string;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "TaskCreator-media-export".
  */
 export interface TaskCreatorMediaExport {
@@ -19527,6 +19588,7 @@ export interface TaskMediaVariantGenerate {
       | number
       | boolean
       | null;
+    force?: boolean | null;
   };
   output: {
     mediaJobId?: string | null;

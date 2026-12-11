@@ -47,6 +47,7 @@ const baseDiagnostics = (
   web: { status: 'healthy', observedAt: '2026-11-19T00:00:00.000Z' },
   worker: { status: 'healthy', observedAt: '2026-11-19T00:00:00.000Z', ageMs: 1000 },
   jobs: { queued: 0, running: 0, failed: 0, oldestPendingAt: null, recentFailures: [] },
+  queueHistory: [],
   capabilities: [],
   providers: [],
   email: { provider: 'smtp', status: 'healthy' },

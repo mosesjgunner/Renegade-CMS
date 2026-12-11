@@ -10,8 +10,11 @@ import { executionHandlerFor } from '../execution/service'
 import { deliverWebhook, enqueueWebhookDeliveries } from '../integrations/webhooks'
 import { processIndexingExecutionEvent } from '../public/indexing'
 import { loadConfig } from '../core/config'
+import { logOperationalEvent } from '../core/observability'
 import { runHostNativeOperationalBackup, runOperationalBackupJob } from './backup-job'
 import { loadBackupDestinationConfig } from './guided-operations'
+import { pruneExpiredAuditEvents } from './audit-retention'
+import { recordQueueDepthSamples } from './queue-history'
 
 export const OPERATIONS_QUEUE = 'operations'
 
@@ -476,6 +479,80 @@ export const jobsRetentionTask: TaskConfig<JobsRetentionTask> = {
   },
 }
 
+type QueueDepthSampleTask = {
+  input: Record<string, never>
+  output: { sampledQueues: number; prunedSamples: number; observedAt: string }
+}
+
+export const queueDepthSampleTask: TaskConfig<QueueDepthSampleTask> = {
+  slug: 'operations-queue-depth-sample',
+  label: 'Sample queue depths for history',
+  inputSchema: [],
+  outputSchema: [
+    { name: 'sampledQueues', type: 'number', required: true },
+    { name: 'prunedSamples', type: 'number', required: true },
+    { name: 'observedAt', type: 'date', required: true },
+  ],
+  retries: 0,
+  concurrency: () => 'operations.queue-depth-sample',
+  schedule: [{ cron: '*/5 * * * *', queue: OPERATIONS_QUEUE }],
+  handler: async ({ req }) => {
+    const result = await recordQueueDepthSamples(req.payload as never)
+    logOperationalEvent({
+      actorClass: 'worker',
+      operation: 'operations.queue_depth.sampled',
+      outcome: 'succeeded',
+      detail: { sampledQueues: result.sampled.length, prunedSamples: result.pruned },
+    })
+    return {
+      output: {
+        sampledQueues: result.sampled.length,
+        prunedSamples: result.pruned,
+        observedAt: new Date().toISOString(),
+      },
+    }
+  },
+}
+
+type AuditRetentionTask = {
+  input: Record<string, never>
+  output: { identityDeleted: number; staffDeleted: number; observedAt: string }
+}
+
+export const auditRetentionTask: TaskConfig<AuditRetentionTask> = {
+  slug: 'operations-audit-retention',
+  label: 'Prune expired security audit events',
+  inputSchema: [],
+  outputSchema: [
+    { name: 'identityDeleted', type: 'number', required: true },
+    { name: 'staffDeleted', type: 'number', required: true },
+    { name: 'observedAt', type: 'date', required: true },
+  ],
+  retries: 0,
+  concurrency: () => 'operations.audit-retention',
+  schedule: [{ cron: '41 4 * * *', queue: OPERATIONS_QUEUE }],
+  handler: async ({ req }) => {
+    const result = await pruneExpiredAuditEvents(req.payload as never)
+    logOperationalEvent({
+      actorClass: 'worker',
+      operation: 'operations.audit.retention_pruned',
+      outcome: result.disabled ? 'degraded' : 'succeeded',
+      detail: {
+        identityDeleted: result.identityDeleted,
+        staffDeleted: result.staffDeleted,
+        disabled: result.disabled,
+      },
+    })
+    return {
+      output: {
+        identityDeleted: result.identityDeleted,
+        staffDeleted: result.staffDeleted,
+        observedAt: new Date().toISOString(),
+      },
+    }
+  },
+}
+
 export const operationsTasks = [
   operationalHeartbeatTask,
   forcedFailureTask,
@@ -484,4 +561,6 @@ export const operationsTasks = [
   executionOutboxHandleTask,
   webhookDeliveryDispatchTask,
   jobsRetentionTask,
+  queueDepthSampleTask,
+  auditRetentionTask,
 ]

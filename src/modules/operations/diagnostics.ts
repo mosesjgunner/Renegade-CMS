@@ -1,5 +1,6 @@
 import { access, constants } from 'node:fs/promises'
 import { backupStatusFromMedia, parseBackupStatusRecord, type BackupCoverage } from './backup'
+import { assessQueueHistory, type QueueHistoryAssessment } from './queue-history'
 import { getMigrations, type Payload } from 'payload'
 import { CapabilityLifecycleService, type CapabilityLifecycle } from '../core/capabilities'
 import type { AppConfig } from '../core/config'
@@ -75,6 +76,8 @@ export type OperationsDiagnostics = {
   quality?: { lastScanAt: string | null; lastScanStatus: string | null; openIssues: number }
   email: EmailDeliveryHealth
   mediaStorage: { status: 'healthy' | 'unavailable'; driver: string }
+  /** HARD-12 / HC-111: queue-depth history assessment (24 h window). */
+  queueHistory: QueueHistoryAssessment[]
   backup: {
     status: 'not_configured' | 'healthy' | 'failed'
     lastSuccessfulAt: string | null
@@ -226,6 +229,31 @@ export async function buildOperationsDiagnostics(
       invalid: invalidExperiments.length,
     }
     const email = await selectEmailDeliveryAdapter(config).health()
+    // HARD-12 / HC-111: queue-depth history, read independently so a
+    // samples-table problem can never take the whole diagnostics
+    // snapshot down with it.
+    const queueHistory = await payload
+      .find({
+        collection: 'operations-queue-samples',
+        where: {
+          sampledAt: { greater_than: new Date(now.getTime() - 86_400_000).toISOString() },
+        },
+        sort: 'sampledAt',
+        limit: 10000,
+        depth: 0,
+      } as never)
+      .then((result) =>
+        assessQueueHistory(
+          (docs(result) as Array<Record<string, unknown>>).map((doc) => ({
+            sampledAt: String(doc.sampledAt),
+            queue: String(doc.queue),
+            pending: Number(doc.pending),
+            cap: Number(doc.cap),
+          })),
+          now,
+        ),
+      )
+      .catch(() => [] as QueueHistoryAssessment[])
     let mediaStorage: OperationsDiagnostics['mediaStorage']
     try {
       await (deps.checkMediaStorage ?? (() => access(config.storage.mediaDir, constants.W_OK)))()
@@ -291,6 +319,7 @@ export async function buildOperationsDiagnostics(
       providers,
       email,
       mediaStorage,
+      queueHistory,
       backup: backupDiagnostic(await backupStatusFromMedia(config.storage.mediaDir)),
     }
   } catch {
@@ -320,6 +349,7 @@ export async function buildOperationsDiagnostics(
         status: config.email.mode === 'disabled' ? 'disabled' : 'degraded',
       },
       mediaStorage: { status: 'unavailable', driver: config.storage.driver },
+      queueHistory: [],
       backup: { status: 'not_configured', lastSuccessfulAt: null, lastFailureAt: null },
       quality: { lastScanAt: null, lastScanStatus: null, openIssues: 0 },
     }

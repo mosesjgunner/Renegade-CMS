@@ -1104,6 +1104,11 @@ export const migrations = [
     down: hard07JobsRetentionTask.down,
     name: '20261209_120000_hard07_jobs_retention_task',
   },
+  {
+    up: hard12ObservabilityIr.up,
+    down: hard12ObservabilityIr.down,
+    name: '20261210_180000_hard12_observability_ir',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1145,3 +1150,4 @@ import * as rc412ExtensionRecords from './20261205_240000_rc412_extension_record
 import * as rc413OperationsBackup from './20261206_100000_rc413_operations_backup'
 import * as hard06DataIntegrity from './20261209_120000_hard06_data_integrity'
 import * as hard07JobsRetentionTask from './20261209_120000_hard07_jobs_retention_task'
+import * as hard12ObservabilityIr from './20261210_180000_hard12_observability_ir'
