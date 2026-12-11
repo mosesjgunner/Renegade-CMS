@@ -100,6 +100,36 @@ function guestsMissingConsent(interview: Doc): string[] {
   return guestIds.filter((guestId) => !covered.has(guestId))
 }
 
+/** The operator flow requires consent explicitly covering both uses. */
+export function hasInterviewPublicationConsent(interview: {
+  guests?: unknown
+  guestConsent?: unknown
+}): boolean {
+  const guests = (Array.isArray(interview.guests) ? interview.guests : []).map(id).filter(Boolean)
+  const attestations = Array.isArray(interview.guestConsent) ? interview.guestConsent : []
+  const covered = new Set(
+    attestations
+      .filter(isValidAttestation)
+      .filter((attestation) => attestation.consentScope === 'publication-and-export')
+      .map((attestation) => String(attestation.guestRef)),
+  )
+  return guests.length > 0 && guests.every((guest) => covered.has(guest))
+}
+
+type OperatorReview = { siteId: string; updatedAt: string }
+
+function checkOperatorReview(interview: Doc, review: OperatorReview | undefined) {
+  if (!review) return
+  if (
+    id(interview.site) !== review.siteId ||
+    id(interview.space) ||
+    String(interview.updatedAt) !== review.updatedAt
+  )
+    throw new Error('The interview changed or is unavailable. Reload the review.')
+  if (!hasInterviewPublicationConsent(interview))
+    throw new Error('Publication and export consent is required from every guest.')
+}
+
 export type InterviewQuote = {
   segmentId: string
   speaker: string | null
@@ -225,9 +255,10 @@ export async function createInterviewCapture(
 
 export async function publishInterview(
   payload: Payload,
-  input: { interviewId: string; actorId: string },
+  input: { interviewId: string; actorId: string; operatorReview?: OperatorReview },
 ) {
   const interview = await loadInterview(payload, input.interviewId)
+  checkOperatorReview(interview, input.operatorReview)
   const missing = guestsMissingConsent(interview)
   if (missing.length)
     throw new Error(
@@ -283,9 +314,10 @@ export async function extractInterviewQuotes(payload: Payload, interviewId: stri
 
 export async function exportInterview(
   payload: Payload,
-  input: { interviewId: string; actorId: string },
+  input: { interviewId: string; actorId: string; operatorReview?: OperatorReview },
 ) {
   const interview = await loadInterview(payload, input.interviewId)
+  checkOperatorReview(interview, input.operatorReview)
   if (interview.status !== 'published')
     throw new Error(
       'Interview export requires a published interview; publication is the approval boundary.',

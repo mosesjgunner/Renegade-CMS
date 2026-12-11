@@ -26,14 +26,17 @@ const links = [
   { label: 'Guided setup', href: '/guided-setup' },
 ]
 
-export function OperatorNav() {
+export function OperatorNav({ showInterviews = false }: { showInterviews?: boolean }) {
+  const items = showInterviews
+    ? [...links.slice(0, 4), { label: 'Interviews', href: '/admin/interviews' }, ...links.slice(4)]
+    : links
   const path = usePathname()
   const current =
-    links.find(({ href }) => href !== '/admin' && (path === href || path.startsWith(href + '/'))) ??
-    links[0]
+    items.find(({ href }) => href !== '/admin' && (path === href || path.startsWith(href + '/'))) ??
+    items[0]
   return (
     <nav aria-label="Operator" className="flex flex-wrap gap-2">
-      {links.map(({ label, href }) => (
+      {items.map(({ label, href }) => (
         <Link
           key={href}
           href={href}
