@@ -192,6 +192,22 @@ const disk = await probe(
   },
   { path: null, totalBytes: null, availableBytes: null, freeFraction: null },
 )
+// PERF-12 / F-B11: pipeline temp intermediates are part of storage
+// accounting. The disk probe above says how much room is left; this
+// probe says how much of the used space is staged pipeline temp (and
+// how old the oldest piece is), so a temp leak no longer looks like
+// media growth. The probe accounts the temp root of the host running
+// this command (the same root the app processes use when they run
+// outside a container, and the root operator tooling stages in).
+const tmp = await probe('tmp', async (): Promise<TmpAccounting> => accountPipelineTmp(), {
+  root: '',
+  totalEntries: 0,
+  totalBytes: 0,
+  oldestEntryAgeMs: null,
+  byPrefix: [],
+  truncated: false,
+  unreadable: 0,
+} satisfies TmpAccounting)
 // Provider *mode* only: the four named mode keys are operator-set
 // enums/switches, never credentials. Values are token-sanitized
 // before printing so a mis-pasted secret in a mode key can never
