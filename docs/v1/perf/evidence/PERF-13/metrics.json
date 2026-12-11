@@ -1,0 +1,78 @@
+{
+  "base": "6474bf89e99f10f754eb4c2171ada1092a292311",
+  "branch": "v1-perf-13-build-install",
+  "gauntlet": {
+    "formatCheck": "PASS (repo-wide, pinned Prettier 3.6.2)",
+    "freshMigrationAcceptance": "PASS — 195 migrations applied to the dedicated DB from empty",
+    "harnessNotRunPaths": "PASS — exit 3 NOT_RUN verified for: no standalone artifact (systemd driver); docker unavailable (docker driver)",
+    "harnessSelfTest": "PASS — tests/perf-00/envelope-reproof.sh --self-test on the modified harness (192 MB hog, RSS delta 202,240,000 bytes)",
+    "integration": "PASS — operations-jobs 3/3 on dedicated perf13_release_acceptance",
+    "lint": "PASS",
+    "privilegedCallRatchet": "PASS — baseline untouched at 613 entries; this delivery adds no src code",
+    "typecheck": "PASS",
+    "unit": "PASS — 481 files / 3,922 tests, 0 failed (includes 12 new PERF-13 posture tests)",
+    "workflowYaml": "envelope.yml parses with the repo yaml package; on = workflow_dispatch only; jobs = compose-live, envelope-legs"
+  },
+  "measurements": {
+    "cleanInstall": {
+      "command": "npm ci",
+      "exitCode": 0,
+      "nodeModulesBytes": 1070941968,
+      "wallSeconds": 40
+    },
+    "docsWorkingTreeBytesNote": "docs/ is ~804 MB on disk (evidence bulk); excluded from the Docker build context by .dockerignore and pruned from the standalone artifact by scripts/build.mjs",
+    "lint": { "exitCode": 0, "wallSeconds": 101 },
+    "productionInstall": {
+      "command": "npm ci --omit=dev --omit=peer (Dockerfile production-dependencies stage replicated in a scratch dir)",
+      "exitCode": 0,
+      "prunedBytes": 42167651,
+      "prunedTrees": {
+        "@playwright": 28544,
+        "playwright": 5074152,
+        "playwright-core": 13442086,
+        "typescript": 23622869
+      },
+      "treeBytesAfterPrune": 930200855,
+      "treeBytesBeforePrune": 972368506,
+      "wallSeconds": 34
+    },
+    "productionTreeTopConsumersBytes": {
+      "@img": 47773714,
+      "@next": 199370047,
+      "@payloadcms": 29166785,
+      "drizzle-kit": 18919547,
+      "harper.js": 95809831,
+      "hls.js": 33053419,
+      "monaco-editor": 103494032,
+      "next": 192489756
+    },
+    "runnerCopiedTreesBytes": {
+      "docker": 5771,
+      "public": 1502821,
+      "src": 19593282,
+      "theme-packages": 753
+    },
+    "trackedFiles": 7574,
+    "typecheck": { "exitCode": 0, "wallSeconds": 83 },
+    "unitSuite": { "exitCode": 0, "failed": 0, "files": 481, "tests": 3922, "wallSeconds": 462 }
+  },
+  "notRun": [
+    {
+      "item": "Production build (cold/warm wall time, build peak memory), standalone artifact bytes, OCI image size/layers, image startup/readiness time",
+      "reason": "Production build OOMs on this rig (PERF-00 recorded finding) and Docker is absent (docker: command not found)",
+      "vehicle": ".github/workflows/envelope.yml (compose-live builds the image and times readiness; envelope-legs builds the standalone artifact) and PERF-15 on the frozen candidate"
+    },
+    {
+      "item": "docker compose config / up — first live compose execution of the PERF-12 envelope",
+      "reason": "No Docker on this rig; compose proven here by YAML parse + posture tests only",
+      "vehicle": "envelope.yml compose-live job (manual dispatch)"
+    },
+    {
+      "item": "Envelope production legs (Lean @ 1 GB, Standard @ 2 GB)",
+      "reason": "No production artifact and no Docker/systemd-cap enforcement on this rig (PERF-00 findings stand)",
+      "vehicle": "envelope.yml envelope-legs job via the harness's new --driver docker mode; PERF-15 gives the frozen-candidate verdict"
+    }
+  ],
+  "pass": "PERF-13",
+  "rig": "shared ~6 GB VM, ~1.5 shared CPUs, Node 24 / npm 10, PostgreSQL 16 stock defaults, warm npm cache; single runs, order-of-magnitude developer-efficiency evidence only"
+}

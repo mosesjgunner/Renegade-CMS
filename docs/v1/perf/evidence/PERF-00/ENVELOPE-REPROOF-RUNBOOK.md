@@ -95,6 +95,51 @@ runner is container-only (no systemd), run the same artifact under
 cgroup `memory.peak` / `memory.events` from the host — equivalent
 accounting, different driver; record which driver produced the numbers.
 
+## PERF-13 addendum — the CI variant is wired (Dec 10, 2026)
+
+Two corrections to the section above, recorded rather than rewritten:
+the verify workflow lives in `.github/workflows/ci.yml` (there is no
+`verify.yml`), and the CI variant now exists as its own workflow,
+`.github/workflows/envelope.yml`, so the unproven job can never gate
+the release path. It is **manual dispatch only**
+(Actions → "Envelope proof" → Run workflow) and has two jobs:
+
+- **compose-live** — the first live execution of
+  `compose.production.yaml`: renders the config, builds the production
+  image, brings up postgres + migrate + renegade-web + renegade-worker,
+  and records time-to-live and time-to-ready (`/health/live`,
+  `/health/ready`) in the job summary before tearing the stack down.
+- **envelope-legs** — builds the standalone artifact, prepares the
+  bench world (fresh migration + fixture seed on a dedicated
+  `perf13_bench` database, this runbook's step 2), and runs this
+  harness per leg with the docker driver the section above prescribes:
+
+  ```bash
+  bash tests/perf-00/envelope-reproof.sh --profile lean --cap 1G \
+    --driver docker --env <envfile> --bench-db-url <url> \
+    --out envelope-lean.json --port 3210
+  bash tests/perf-00/envelope-reproof.sh --profile standard --cap 2G \
+    --driver docker --env <envfile> --bench-db-url <url> \
+    --out envelope-standard.json --port 3210
+  ```
+
+  The harness gained the `--driver docker` mode in PERF-13: the staged
+  artifact runs under `docker run --memory=<cap> --memory-swap=<cap>`
+  in the `node:24-alpine` runtime base, and accounting reads the
+  container's own cgroup `memory.peak` / `memory.events`. Verdict JSONs
+  record `"driver": "docker"` and are uploaded as the
+  `perf13-envelope-results` artifact. A leg whose host cannot provide
+  readable container cgroup accounting reports NOT_RUN (exit 3), which
+  the workflow surfaces without failing the run; a leg that runs and
+  does not fit fails it. The harness's session step also no longer
+  requires the rig-local `with-env.py`: where that file is absent it
+  sources the env file directly (the files are KEY=value lines).
+
+Until a dispatcher runs that workflow on a candidate, the production
+legs' status is unchanged: **NOT RUN**, with this workflow as the
+vehicle. Reading a CI result follows "Reading the result" above,
+plus the `driver` field.
+
 ## PERF-00 status of this procedure
 
 - Harness written and syntax-checked; **self-test PASSES on the PERF-00
