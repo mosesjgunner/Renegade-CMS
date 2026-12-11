@@ -24,169 +24,169 @@
       "file": "src/app/(frontend)/api/admin/active-site/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/ai/connections/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/ai/preview/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/ai/proposals/[id]/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/ai/proposals/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/ai/sites/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/audience/campaign/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/audience/command-center/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/audience/crm/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/audience/intake/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/audience/retry/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/audio-engine/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/calendar/schedule/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/catalog/import/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/catalog/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/affiliate/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/dashboard/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/donations/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/receipts/[orderId]/resend/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/reconcile/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/refunds/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/subscriptions/grant/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/subscriptions/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/webhooks/[eventId]/retry/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/content/preview/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/discovery/ai-suggestion/accept/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/discovery/audit/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/discovery/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/earn/ads/route.ts",
@@ -204,7 +204,7 @@
       "file": "src/app/(frontend)/api/admin/earn/catalog/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/earn/import/route.ts",
@@ -240,79 +240,79 @@
       "file": "src/app/(frontend)/api/admin/editorial/change-proposals/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/editorial/grammar/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/editorial/offline/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/fulfillment/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/guided-setup/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/indexing/export/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/indexing/search/reconcile/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/integrations/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/marketplace/listings/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/marketplace/sellers/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/members/deletion/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/navigation/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/notifications/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/public-exports/route.ts",
@@ -324,163 +324,163 @@
       "file": "src/app/(frontend)/api/admin/redirects/export/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/redirects/import/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/redirects/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/releases/[id]/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/releases/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/schedule-health/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/semantic-url/preview/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/accounts/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/analytics/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/dispatch/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/drafts/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/worker/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/youtube-connect/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/staff/invite/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/starters/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/telecom/simulate/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/telemetry/dashboard/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/telemetry/experiment/winner/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/telemetry/funnel/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/themes/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/translations/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/webhooks/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/workflow/actions/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/workflow/audit/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/workflow/bulk/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/workflow/command-center/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/workflow/comments/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/workflow/manifests/route.ts",
@@ -492,19 +492,19 @@
       "file": "src/app/(frontend)/api/admin/workflow/queues/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/workflow/revisions/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/workflow/templates/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(embed)/podcasts/episodes/[slug]/embed/page.tsx",
@@ -516,7 +516,7 @@
       "file": "src/app/(frontend)/.well-known/webfinger/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/[...path]/page.tsx",
@@ -558,613 +558,613 @@
       "file": "src/app/(frontend)/ap/actors/[handle]/followers/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/ap/actors/[handle]/following/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/ap/actors/[handle]/inbox/route.ts",
       "class": "overrideAccess",
       "count": 14,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/ap/actors/[handle]/outbox/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/active-site/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/ai/connections/route.ts",
       "class": "overrideAccess",
       "count": 10,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/ai/proposals/[id]/route.ts",
       "class": "overrideAccess",
       "count": 5,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/ai/proposals/route.ts",
       "class": "overrideAccess",
       "count": 3,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/ai/sites/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/audience/campaign/route.ts",
       "class": "overrideAccess",
       "count": 10,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/audience/command-center/route.ts",
       "class": "overrideAccess",
       "count": 14,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/audience/crm/route.ts",
       "class": "overrideAccess",
       "count": 15,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/audience/intake/route.ts",
       "class": "overrideAccess",
       "count": 4,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/audience/retry/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/calendar/schedule/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/catalog/import/route.ts",
       "class": "overrideAccess",
       "count": 5,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/catalog/route.ts",
       "class": "overrideAccess",
       "count": 10,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/dashboard/route.ts",
       "class": "overrideAccess",
       "count": 7,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/donations/route.ts",
       "class": "overrideAccess",
       "count": 6,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/receipts/[orderId]/resend/route.ts",
       "class": "overrideAccess",
       "count": 5,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/refunds/route.ts",
       "class": "overrideAccess",
       "count": 8,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/subscriptions/grant/route.ts",
       "class": "overrideAccess",
       "count": 7,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/subscriptions/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/webhooks/[eventId]/retry/route.ts",
       "class": "overrideAccess",
       "count": 3,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/discovery/ai-suggestion/accept/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/earn/import/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/fulfillment/route.ts",
       "class": "overrideAccess",
       "count": 21,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/guided-setup/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/indexing/export/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/integrations/route.ts",
       "class": "overrideAccess",
       "count": 40,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/marketplace/listings/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/marketplace/sellers/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/members/deletion/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/navigation/route.ts",
       "class": "overrideAccess",
       "count": 4,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/redirects/route.ts",
       "class": "overrideAccess",
       "count": 4,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/releases/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/schedule-health/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/semantic-url/preview/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/accounts/route.ts",
       "class": "overrideAccess",
       "count": 9,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/analytics/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/drafts/route.ts",
       "class": "overrideAccess",
       "count": 35,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/worker/route.ts",
       "class": "overrideAccess",
       "count": 5,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/youtube-connect/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/staff/invite/route.ts",
       "class": "overrideAccess",
       "count": 3,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/starters/route.ts",
       "class": "overrideAccess",
       "count": 3,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/telemetry/dashboard/route.ts",
       "class": "overrideAccess",
       "count": 3,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/telemetry/experiment/winner/route.ts",
       "class": "overrideAccess",
       "count": 6,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/telemetry/funnel/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/themes/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/workflow/command-center/route.ts",
       "class": "overrideAccess",
       "count": 4,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/admin/workflow/revisions/route.ts",
       "class": "overrideAccess",
       "count": 4,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/analytics/collect/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/analytics/consent/route.ts",
       "class": "overrideAccess",
       "count": 9,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/analytics/report/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/auth/sso/callback/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/auth/sso/start/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/catalog/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/cart/merge/route.ts",
       "class": "overrideAccess",
       "count": 7,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/cart/route.ts",
       "class": "overrideAccess",
       "count": 11,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/checkout/initiate/route.ts",
       "class": "overrideAccess",
       "count": 35,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/checkout/methods/route.ts",
       "class": "overrideAccess",
       "count": 4,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/checkout/status/route.ts",
       "class": "overrideAccess",
       "count": 7,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/checkout/test/confirm/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/crypto/verify/route.ts",
       "class": "overrideAccess",
       "count": 13,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/donations/campaign/[campaignId]/route.ts",
       "class": "overrideAccess",
       "count": 4,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/donations/intent/route.ts",
       "class": "overrideAccess",
       "count": 19,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/donations/privacy/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/download/[grantKey]/route.ts",
       "class": "overrideAccess",
       "count": 5,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/orders/route.ts",
       "class": "overrideAccess",
       "count": 3,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/pod/assets/[id]/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/pod/webhook/route.ts",
       "class": "overrideAccess",
       "count": 5,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/proposal/route.ts",
       "class": "overrideAccess",
       "count": 15,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/subscriptions/checkout/route.ts",
       "class": "overrideAccess",
       "count": 9,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/subscriptions/download/[mediaId]/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/subscriptions/plans/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/subscriptions/route.ts",
       "class": "overrideAccess",
       "count": 6,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/commerce/webhooks/[provider]/route.ts",
       "class": "overrideAccess",
       "count": 11,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/community/comments/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/community/directory/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/community/notifications/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/community/relationships/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/community/threads/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/email/webhook/postmark/route.ts",
       "class": "overrideAccess",
       "count": 5,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/experiences/active/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/experiences/conversion/route.ts",
       "class": "overrideAccess",
       "count": 5,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/experiences/exposure/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/layouts/[id]/choices/route.ts",
       "class": "overrideAccess",
       "count": 3,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/layouts/[id]/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/layouts/overview/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/layouts/patterns/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/media/[id]/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/media/[id]/variants/route.ts",
       "class": "overrideAccess",
       "count": 4,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/member-auth/link/email/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/member-auth/link/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/member-auth/magic-link/request/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/member-auth/me/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/member-auth/passkey/register/options/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/member-auth/reactivate/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/member-auth/unlink/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/oembed/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/podcast-studio/edit-projects/[id]/render/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/podcast-studio/episodes/[episodeId]/transcribe/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/podcast-studio/guests/shared.ts",
@@ -1176,7 +1176,7 @@
       "file": "src/app/(frontend)/api/podcast-studio/member-feeds/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/podcast-studio/member-feeds/shared.ts",
@@ -1188,13 +1188,13 @@
       "file": "src/app/(frontend)/api/podcast-studio/production/guests/consent/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/podcast-studio/production/guests/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/podcast-studio/production/shared.ts",
@@ -1206,43 +1206,43 @@
       "file": "src/app/(frontend)/api/podcasts/[slug]/feed-health/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/realtime/presence/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/realtime/stream/route.ts",
       "class": "overrideAccess",
       "count": 3,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/subscribers/subscribe/route.ts",
       "class": "overrideAccess",
       "count": 4,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/subscribers/unsubscribe/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/v1/[...segments]/route.ts",
       "class": "overrideAccess",
       "count": 17,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/api/v1/sites/[site_id]/threads/[thread_id]/subscriptions/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/builder/[id]/preview/page.tsx",
@@ -1302,7 +1302,7 @@
       "file": "src/app/(frontend)/health/ready/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/layout.tsx",
@@ -1320,7 +1320,7 @@
       "file": "src/app/(frontend)/media/[id]/route.ts",
       "class": "overrideAccess",
       "count": 5,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/network/page.tsx",
@@ -1338,19 +1338,19 @@
       "file": "src/app/(frontend)/podcasts/[slug]/feed.xml/route.ts",
       "class": "overrideAccess",
       "count": 3,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/podcasts/[slug]/member-feed/[token]/episode/[episodeId]/audio/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/podcasts/[slug]/member-feed/[token]/route.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/podcasts/[slug]/page.tsx",
@@ -1362,7 +1362,7 @@
       "file": "src/app/(frontend)/podcasts/episodes/[slug]/chapters.json/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/podcasts/episodes/[slug]/page.tsx",
@@ -1374,7 +1374,7 @@
       "file": "src/app/(frontend)/podcasts/episodes/[slug]/transcript/route.ts",
       "class": "overrideAccess",
       "count": 2,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/podcasts/show-host-binding.ts",
@@ -1398,13 +1398,13 @@
       "file": "src/app/(frontend)/video-captions/[id]/route.ts",
       "class": "overrideAccess",
       "count": 3,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/video-media/[id]/[filename]/route.ts",
       "class": "overrideAccess",
       "count": 4,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate \u2014 spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
       "file": "src/app/(frontend)/videos/[slug]/page.tsx",
@@ -1949,7 +1949,7 @@
     {
       "file": "src/modules/email/outbox.ts",
       "class": "overrideAccess",
-      "count": 9,
+      "count": 10,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
@@ -2115,12 +2115,6 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
-      "file": "src/modules/media/tasks.ts",
-      "class": "processEnv",
-      "count": 1,
-      "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (MEDIA_SHARP_THREADS) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES). PERF-10: the libvips thread bound applied where the media tasks are registered."
-    },
-    {
       "file": "src/modules/media/upload-sessions.ts",
       "class": "overrideAccess",
       "count": 15,
@@ -2205,6 +2199,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/operations/audit-retention.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "HARD-12 audit-retention sweep (HC-112): server-side operations task code. Retention is an operator policy applied across every actor's audit rows, so the identity-audit-events find/delete run as the system; the sweep is bounded by the AUDIT_RETENTION_DAYS window (0 disables it) and logs its counts through the HC-110 envelope."
+    },
+    {
       "file": "src/modules/operations/installation.ts",
       "class": "overrideAccess",
       "count": 6,
@@ -2226,7 +2226,7 @@
       "file": "src/modules/operations/job-runner.ts",
       "class": "overrideAccess",
       "count": 1,
-      "justification": "RC4-16 (#83): the guarded jobs entry point (runJobByIdOnce) reads the payload-jobs row server-side with overrideAccess to enforce claim state (processing/completedAt/hasError/waitUntil) before delegating to payload.jobs.runByID; machine-data access with no request user \u2014 the claim-state guard is itself the control being enforced."
+      "justification": "RC4-16 (#83): the guarded jobs entry point (runJobByIdOnce) reads the payload-jobs row server-side with overrideAccess to enforce claim state (processing/completedAt/hasError/waitUntil) before delegating to payload.jobs.runByID; machine-data access with no request user — the claim-state guard is itself the control being enforced."
     },
     {
       "file": "src/modules/operations/onboarding.ts",
@@ -2239,6 +2239,18 @@
       "class": "overrideAccess",
       "count": 10,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/operations/queue-alerts.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Payload local-API call with overrideAccess inside server-side code; access is enforced by the calling route/task gate (or the code is operator-invoked tooling). Replace with a file-specific justification where the pattern differs."
+    },
+    {
+      "file": "src/modules/operations/queue-history.ts",
+      "class": "overrideAccess",
+      "count": 3,
+      "justification": "HARD-12 queue-depth sampler (HC-111): server-side operations task code. Samples are system-written operations telemetry — the operations-queue-samples collection refuses all API writes (create/update/delete access false), so the sampler's find/create/delete run with overrideAccess as the system; reads elsewhere go through the collection's operator-only read access."
     },
     {
       "file": "src/modules/operations/recipe-execution.ts",
@@ -2637,6 +2649,12 @@
       "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
     },
     {
+      "file": "src/scripts/hard12-drills.ts",
+      "class": "overrideAccess",
+      "count": 7,
+      "justification": "HARD-12 executable incident drills: operator-invoked script that runs only against scratch databases whose names carry the 'hard12' or '_release_acceptance' marker (it refuses any other target before acting). Never imported by the application, never reachable from a route."
+    },
+    {
       "file": "src/scripts/portability.ts",
       "class": "overrideAccess",
       "count": 9,
@@ -2682,7 +2700,7 @@
       "file": "src/app/(frontend)/api/admin/ai/connections/route.ts",
       "class": "payloadDb",
       "count": 6,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/app/(frontend)/api/admin/ai/proposals/[id]/route.ts",
@@ -2694,43 +2712,43 @@
       "file": "src/app/(frontend)/api/admin/calendar/schedule/route.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/app/(frontend)/api/admin/telemetry/experiment/winner/route.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/app/(frontend)/api/analytics/consent/route.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/app/(frontend)/api/commerce/proposal/route.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/app/(frontend)/api/commerce/webhooks/[provider]/route.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/app/(frontend)/api/v1/[...segments]/route.ts",
       "class": "payloadDb",
       "count": 8,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/calendar/move-publish-job.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/commerce/affiliate-offers-runtime.ts",
@@ -2754,13 +2772,13 @@
       "file": "src/modules/commerce/subscription-reconciliation.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/commerce/tasks.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/community/service.ts",
@@ -2778,7 +2796,7 @@
       "file": "src/modules/creator-studio/external-video.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/creator-studio/studio-overview.ts",
@@ -2814,7 +2832,7 @@
       "file": "src/modules/editorial/cmos-persistence.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/editorial/hierarchy.ts",
@@ -2838,25 +2856,25 @@
       "file": "src/modules/identity/member-identity.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/podcast-studio/guests/service.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/portability/legacy-migration/conversion-apply.ts",
       "class": "payloadDb",
       "count": 4,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/presentation/composition.ts",
       "class": "payloadDb",
       "count": 4,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/presentation/layout-write-lock.ts",
@@ -2868,25 +2886,25 @@
       "file": "src/modules/provenance/database.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/releases/transaction.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/social/tasks.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/modules/starters/service.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in \u2014 they are not a data-access bypass."
+      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
       "file": "src/scripts/hard08-lock-exercises.ts",
@@ -2905,6 +2923,12 @@
       "class": "payloadDb",
       "count": 1,
       "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
+    },
+    {
+      "file": "src/scripts/hard12-drills.ts",
+      "class": "payloadDb",
+      "count": 2,
+      "justification": "HARD-12 drills script: reads the adapter pool to backdate and verify fixture rows in the staff audit table (which has no Payload collection) inside the same scratch-database-only drill run; teardown via payload.db.destroy."
     },
     {
       "file": "src/scripts/mint-bootstrap.ts",
@@ -3018,133 +3042,133 @@
       "file": "src/app/(frontend)/api/admin/audience/campaign/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads APP_URL from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads APP_URL from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/refunds/route.ts",
       "class": "processEnv",
       "count": 2,
-      "justification": "Route handler reads COMMERCE_REFUND_DUAL_CONTROL_THRESHOLD_MINOR from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads COMMERCE_REFUND_DUAL_CONTROL_THRESHOLD_MINOR from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/admin/discovery/audit/route.ts",
       "class": "processEnv",
       "count": 3,
-      "justification": "Route handler reads APP_URL from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads APP_URL from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/admin/public-exports/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads RENEGADE_IPFS_NODE_ID from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads RENEGADE_IPFS_NODE_ID from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/worker/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads SOCIAL_WORKER_SECRET from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads SOCIAL_WORKER_SECRET from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/youtube-connect/route.ts",
       "class": "processEnv",
       "count": 2,
-      "justification": "Route handler reads CREATOR_YOUTUBE_PUBLIC_UPLOADS_AUTHORIZED, CREATOR_YOUTUBE_UPLOAD_AUTHORIZED from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads CREATOR_YOUTUBE_PUBLIC_UPLOADS_AUTHORIZED, CREATOR_YOUTUBE_UPLOAD_AUTHORIZED from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/admin/webhooks/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads NODE_ENV from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads NODE_ENV from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/admin/workflow/command-center/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads WORKER_HEARTBEAT_FILE from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads WORKER_HEARTBEAT_FILE from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/commerce/affiliate/conversions/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads AFFILIATE_CALLBACK_SECRETS from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads AFFILIATE_CALLBACK_SECRETS from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/commerce/cart/merge/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads NODE_ENV from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads NODE_ENV from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/commerce/cart/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads NODE_ENV from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads NODE_ENV from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/commerce/checkout/initiate/route.ts",
       "class": "processEnv",
       "count": 7,
-      "justification": "Route handler reads APP_URL, COMMERCE_GUEST_ORDER_SECRET, NODE_ENV from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads APP_URL, COMMERCE_GUEST_ORDER_SECRET, NODE_ENV from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/commerce/checkout/status/route.ts",
       "class": "processEnv",
       "count": 2,
-      "justification": "Route handler reads COMMERCE_GUEST_ORDER_SECRET, NODE_ENV from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads COMMERCE_GUEST_ORDER_SECRET, NODE_ENV from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/commerce/checkout/test/confirm/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads COMMERCE_TEST_WEBHOOK_SECRET from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads COMMERCE_TEST_WEBHOOK_SECRET from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/commerce/crypto/verify/route.ts",
       "class": "processEnv",
       "count": 2,
-      "justification": "Route handler reads LOCAL_E2E_TEST_MODE, NODE_ENV from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads LOCAL_E2E_TEST_MODE, NODE_ENV from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/commerce/donations/intent/route.ts",
       "class": "processEnv",
       "count": 3,
-      "justification": "Route handler reads APP_URL, COMMERCE_GUEST_ORDER_SECRET, NODE_ENV from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads APP_URL, COMMERCE_GUEST_ORDER_SECRET, NODE_ENV from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/commerce/pod/webhook/route.ts",
       "class": "processEnv",
       "count": 2,
-      "justification": "Route handler reads RENEGADE_ENCRYPTION_KEY, RENEGADE_POD_ENCRYPTION_KEY from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads RENEGADE_ENCRYPTION_KEY, RENEGADE_POD_ENCRYPTION_KEY from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/email/webhook/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads EMAIL_WEBHOOK_SECRET from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads EMAIL_WEBHOOK_SECRET from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/forms/[formId]/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads PAYLOAD_SECRET from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads PAYLOAD_SECRET from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/member-auth/link/email/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads NODE_ENV from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads NODE_ENV from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/member-auth/magic-link/request/route.ts",
       "class": "processEnv",
       "count": 1,
-      "justification": "Route handler reads NODE_ENV from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads NODE_ENV from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/app/(frontend)/api/setup/readiness/route.ts",
       "class": "processEnv",
       "count": 10,
-      "justification": "Route handler reads ANTHROPIC_API_KEY, EXPECTED_PUBLIC_ADDRESSES, OPENAI_API_KEY, RENEGADE_WEB_BIND, RESEND_API_KEY, SMTP_HOST from process.env at the request trust boundary \u2014 deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "justification": "Route handler reads ANTHROPIC_API_KEY, EXPECTED_PUBLIC_ADDRESSES, OPENAI_API_KEY, RENEGADE_WEB_BIND, RESEND_API_KEY, SMTP_HOST from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
       "file": "src/collections/Audience.ts",
@@ -3393,6 +3417,12 @@
       "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (MEDIA_MIN_FREE_BYTES) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES)."
     },
     {
+      "file": "src/modules/media/tasks.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (MEDIA_SHARP_THREADS) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES). PERF-10: the libvips thread bound applied where the media tasks are registered."
+    },
+    {
       "file": "src/modules/media/video.ts",
       "class": "processEnv",
       "count": 3,
@@ -3567,6 +3597,24 @@
       "justification": "HARD-11 fault-exercise harness, an operator-invoked drill script in the hardNN-exercises family: reads exactly HARD11_FAULT_DB_URL to locate the scratch database it is permitted to exercise, and refuses to run when the variable is unset or the database name carries no scratch marker. No other environment access; never imported by the application, never reachable from a route."
     },
     {
+      "file": "src/scripts/hard12-drills.ts",
+      "class": "processEnv",
+      "count": 2,
+      "justification": "HARD-12 drills script: reads HARD12_DRILL_DB_URL / DATABASE_URL at startup to enforce the scratch-database marker before any work, and passes process.env through to the sampler/sweep seams it exercises."
+    },
+    {
+      "file": "src/scripts/hard14-fault-suite.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "process.env read at a configuration/provider boundary. Replace with a file-specific justification naming what is read and why this file reads it directly."
+    },
+    {
+      "file": "src/scripts/hard14-soak.ts",
+      "class": "processEnv",
+      "count": 7,
+      "justification": "process.env read at a configuration/provider boundary. Replace with a file-specific justification naming what is read and why this file reads it directly."
+    },
+    {
       "file": "src/scripts/live-destination-worker.ts",
       "class": "processEnv",
       "count": 6,
@@ -3667,36 +3715,6 @@
       "class": "processEnv",
       "count": 13,
       "justification": "CLI script entrypoint (operator-invoked): reads DATABASE_URL, RENEGADE_ALLOW_UNSAFE_COLLECTION_COUNT, RENEGADE_MODULES, UPGRADE_MIGRATION_DATABASE_URL directly from process.env; standalone tooling has no config-module consumer layer."
-    },
-    {
-      "file": "src/modules/operations/audit-retention.ts",
-      "class": "overrideAccess",
-      "count": 2,
-      "justification": "HARD-12 audit-retention sweep (HC-112): server-side operations task code. Retention is an operator policy applied across every actor's audit rows, so the identity-audit-events find/delete run as the system; the sweep is bounded by the AUDIT_RETENTION_DAYS window (0 disables it) and logs its counts through the HC-110 envelope."
-    },
-    {
-      "file": "src/modules/operations/queue-history.ts",
-      "class": "overrideAccess",
-      "count": 3,
-      "justification": "HARD-12 queue-depth sampler (HC-111): server-side operations task code. Samples are system-written operations telemetry \u2014 the operations-queue-samples collection refuses all API writes (create/update/delete access false), so the sampler's find/create/delete run with overrideAccess as the system; reads elsewhere go through the collection's operator-only read access."
-    },
-    {
-      "file": "src/scripts/hard12-drills.ts",
-      "class": "overrideAccess",
-      "count": 7,
-      "justification": "HARD-12 executable incident drills: operator-invoked script that runs only against scratch databases whose names carry the 'hard12' or '_release_acceptance' marker (it refuses any other target before acting). Never imported by the application, never reachable from a route."
-    },
-    {
-      "file": "src/scripts/hard12-drills.ts",
-      "class": "payloadDb",
-      "count": 2,
-      "justification": "HARD-12 drills script: reads the adapter pool to backdate and verify fixture rows in the staff audit table (which has no Payload collection) inside the same scratch-database-only drill run; teardown via payload.db.destroy."
-    },
-    {
-      "file": "src/scripts/hard12-drills.ts",
-      "class": "processEnv",
-      "count": 2,
-      "justification": "HARD-12 drills script: reads HARD12_DRILL_DB_URL / DATABASE_URL at startup to enforce the scratch-database marker before any work, and passes process.env through to the sampler/sweep seams it exercises."
     }
   ]
 }

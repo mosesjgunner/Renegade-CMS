@@ -1,0 +1,18 @@
+{
+  "note": "Curated license record for locked components whose package metadata declares no license field (HARD-14 / HC-143). Every entry names the exact name@version in package-lock.json and the evidence for the license: the published package ships a LICENSE file whose text is the license named here, while its package.json declares neither `license` nor `licenses`. An override is valid only while the lockfile entry still lacks a license field; the completeness gate (tests/unit/hard14-sbom-license-completeness.test.ts) fails on a stale, unneeded, or missing override. When the SBOM generator gains license emission, it must consume this record so the generated SBOM carries these licenses too.",
+  "overrides": [
+    {
+      "evidence": "busboy@1.6.0 ships LICENSE (Copyright Brian White; the MIT permission text) in the published tarball; package.json declares no license field. Verified against the installed package on the HARD-14 base tree, 2026-12-11.",
+      "license": "MIT",
+      "name": "busboy",
+      "version": "1.6.0"
+    },
+    {
+      "evidence": "streamsearch@1.1.0 ships LICENSE (Copyright Brian White; the MIT permission text) in the published tarball; package.json declares no license field. Verified against the installed package on the HARD-14 base tree, 2026-12-11.",
+      "license": "MIT",
+      "name": "streamsearch",
+      "version": "1.1.0"
+    }
+  ],
+  "version": 1
+}

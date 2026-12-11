@@ -10,6 +10,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    setupFiles: ['./tests/setup/unit-network-guard.ts'],
     testTimeout: 15_000,
     exclude: [
       ...configDefaults.exclude,
