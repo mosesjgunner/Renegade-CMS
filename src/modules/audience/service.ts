@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { classifyCsvAddresses, readAudienceCsv } from './csv-preview'
 import { withExecutionLock } from '../operations/execution-lock'
 import { triggerAutomations } from './automation-executor'
+import { CONFIRMED_SUBSCRIPTION_TRIGGER } from './automation-sources'
 import { executeIntakeActions } from './form-runtime'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* Durable commands for public forms, subscriber lifecycle, and bulk delivery. */
@@ -394,7 +395,7 @@ export async function confirmDoubleOptIn(payload: Store, token: string) {
     try {
       await triggerAutomations(payload, {
         siteId,
-        triggerType: 'confirmed-subscription',
+        triggerType: CONFIRMED_SUBSCRIPTION_TRIGGER,
         subscriberId: relationId(confirmation.subscriber) ?? '',
         sourceEventId: `subscriber:${relationId(confirmation.subscriber) ?? ''}`,
       })
