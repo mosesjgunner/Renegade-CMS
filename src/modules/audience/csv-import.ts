@@ -1,5 +1,5 @@
 import { sql } from '@payloadcms/db-postgres'
-import { createLocalReq, type Payload } from 'payload'
+import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
 import { transactionPayload } from '../core/transaction-payload'
 import { audienceDigest, normalizeEmailAddress } from './contracts'
 import {
@@ -38,15 +38,24 @@ export async function readContactImport(request: Request): Promise<unknown> {
 /** The caller must authorize site scope. This only writes CRM leads, never subscribers or consent. */
 export async function saveImportedContacts(
   payload: Payload,
-  siteId: string,
-  input: unknown,
+  input: {
+    siteId: string
+    user: NonNullable<PayloadRequest['user']>
+    headers: Headers
+    addresses: unknown
+  },
 ): Promise<ContactImportResult> {
-  if (!Array.isArray(input) || input.length < 1 || input.length > MAX_CONTACTS_PER_IMPORT)
+  const { siteId, user, headers, addresses } = input
+  if (
+    !Array.isArray(addresses) ||
+    addresses.length < 1 ||
+    addresses.length > MAX_CONTACTS_PER_IMPORT
+  )
     throw new ContactImportInputError(`Choose 1–${MAX_CONTACTS_PER_IMPORT} contacts to save.`)
 
   const byHash = new Map<string, string>()
   try {
-    for (const value of input) {
+    for (const value of addresses) {
       if (typeof value !== 'string') throw new Error()
       const email = normalizeEmailAddress(value)
       byHash.set(audienceDigest(email), email)
@@ -55,7 +64,7 @@ export async function saveImportedContacts(
     throw new ContactImportInputError('A contact has an invalid email address. Nothing was saved.')
   }
 
-  const req = await createLocalReq({}, payload)
+  const req = await createLocalReq({ user, req: { headers } }, payload)
   const transactionId = await payload.db.beginTransaction()
   if (transactionId == null) throw new Error('Contact imports require transactional storage.')
   req.transactionID = transactionId
@@ -76,7 +85,7 @@ export async function saveImportedContacts(
       pagination: false,
       depth: 0,
       select: { emailHash: true },
-      overrideAccess: true,
+      overrideAccess: false,
     })
     const suppressions = await db.find({
       collection: 'suppressions',
@@ -84,7 +93,7 @@ export async function saveImportedContacts(
       pagination: false,
       depth: 0,
       select: { emailHash: true },
-      overrideAccess: true,
+      overrideAccess: false,
     })
     const existingHashes = new Set(contacts.docs.map((contact) => contact.emailHash))
     const suppressedHashes = new Set(suppressions.docs.map((suppression) => suppression.emailHash))
@@ -92,7 +101,7 @@ export async function saveImportedContacts(
       created: 0,
       existing: 0,
       suppressed: 0,
-      duplicates: input.length - byHash.size,
+      duplicates: addresses.length - byHash.size,
     }
     for (const [emailHash, email] of byHash) {
       if (suppressedHashes.has(emailHash)) result.suppressed++
@@ -109,7 +118,7 @@ export async function saveImportedContacts(
             retentionMode: 'permanent',
             retentionHold: 'none',
           },
-          overrideAccess: true,
+          overrideAccess: false,
         })
         result.created++
       }

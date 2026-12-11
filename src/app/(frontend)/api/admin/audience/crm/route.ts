@@ -442,17 +442,17 @@ export async function POST(request: Request) {
       (!grant.isGlobalOwner && !grant.authorizedSiteIds.includes(requestedSiteId))
     )
       return Response.json({ error: 'Staff site access required.' }, { status: 403 })
+    const activeSite = await publicSiteForHost(payload, request.headers.get('host'))
+    if (activeSite !== requestedSiteId)
+      return Response.json({ error: 'Staff site access required.' }, { status: 403 })
     try {
-      const site = await payload.findByID({
-        collection: 'sites',
-        id: requestedSiteId,
-        depth: 0,
-        overrideAccess: true,
-        disableErrors: true,
-      })
-      if (!site) return Response.json({ error: 'Staff site access required.' }, { status: 403 })
       const input = await readContactImport(request)
-      const result = await saveImportedContacts(payload, String(site.id), input)
+      const result = await saveImportedContacts(payload, {
+        siteId: activeSite,
+        user,
+        headers: request.headers,
+        addresses: input,
+      })
       return Response.json(result, { headers: { 'cache-control': 'private, no-store' } })
     } catch (cause) {
       if (cause instanceof ContactImportInputError)
