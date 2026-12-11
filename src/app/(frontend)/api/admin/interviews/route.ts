@@ -1,5 +1,6 @@
 import config from '@payload-config'
-import { getPayload, type Interview } from 'payload'
+import { getPayload } from 'payload'
+import type { Interview } from '@/payload-types'
 import {
   hasInterviewPublicationConsent,
   exportInterview,
