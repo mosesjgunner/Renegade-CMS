@@ -19,7 +19,17 @@
 # Usage:
 #   tests/perf-00/envelope-reproof.sh \
 #     --profile lean|standard --cap 1G|2G \
-#     --env <envfile> --bench-db-url <url> --out <result.json> [--port 3210]
+#     --env <envfile> --bench-db-url <url> --out <result.json> [--port 3210] \
+#     [--driver systemd|docker]
+#
+# Drivers: `systemd` (default) runs the artifact in a systemd scope as
+# described above. `docker` (PERF-13, the runbook's CI variant) runs the
+# same staged artifact under `docker run --memory=<cap>
+# --memory-swap=<cap>` in the repo's runtime base image and reads the
+# container's own cgroup memory.current/memory.peak/memory.events —
+# equivalent accounting, different driver; the verdict JSON records
+# which driver produced the numbers. A host whose container cgroup is
+# not readable yields NOT_RUN, never an estimate.
 #
 #   tests/perf-00/envelope-reproof.sh --self-test [--out <result.json>]
 #     Proves the harness mechanics that this rig supports (scope lifecycle
@@ -29,7 +39,7 @@
 # missing, e.g. no standalone artifact), 1 = harness failure / does not fit.
 set -u
 
-PROFILE="" CAP="" ENVFILE="" BENCH_DB_URL="" OUT="" PORT=3210 SELFTEST=0
+PROFILE="" CAP="" ENVFILE="" BENCH_DB_URL="" OUT="" PORT=3210 SELFTEST=0 DRIVER=systemd
 while [ $# -gt 0 ]; do
   case "$1" in
     --profile) PROFILE="$2"; shift 2 ;;
@@ -38,6 +48,7 @@ while [ $# -gt 0 ]; do
     --bench-db-url) BENCH_DB_URL="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
+    --driver) DRIVER="$2"; shift 2 ;;
     --self-test) SELFTEST=1; shift ;;
     *) echo "unknown arg: $1" >&2; exit 1 ;;
   esac
@@ -187,7 +198,11 @@ PY
 }
 
 [ -f ".next/standalone/server.js" ] || not_run "no production standalone artifact at .next/standalone/server.js - this rig cannot run the production build (documented OOM ceiling); run on a build-capable environment per ENVELOPE-REPROOF-RUNBOOK.md"
-command -v systemd-run >/dev/null || not_run "systemd-run unavailable on this rig"
+case "$DRIVER" in
+  systemd) command -v systemd-run >/dev/null || not_run "systemd-run unavailable on this rig" ;;
+  docker) command -v docker >/dev/null || not_run "docker unavailable on this rig (driver=docker)" ;;
+  *) echo "driver must be systemd|docker" >&2; exit 1 ;;
+esac
 
 case "$PROFILE" in
   lean) MODULES_ENV="" ;;
@@ -203,43 +218,110 @@ cp -r .next/static "$STAGE/.next/static" 2>/dev/null || true
 cp -r public "$STAGE/public" 2>/dev/null || true
 
 UNIT="perf00-envelope-${PROFILE}-$$"
+CONTAINER=""
+CG_DIR=""
+WRAP_PID=""
+
+server_alive() {
+  if [ "$DRIVER" = "docker" ]; then
+    [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" = "true" ]
+  else
+    kill -0 "$WRAP_PID" 2>/dev/null
+  fi
+}
+
+stop_server() {
+  if [ "$DRIVER" = "docker" ]; then
+    docker logs "$CONTAINER" > "/tmp/${UNIT}.log" 2>&1 || true
+    docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+  else
+    # teardown by pid first (degraded-systemd rigs can leave scope
+    # processes alive after `systemctl stop`), then stop the scope
+    local lpid
+    lpid="$(listener_pid "$PORT")"
+    [ -n "$lpid" ] && kill -TERM "$lpid" 2>/dev/null
+    for _ in $(seq 1 50); do
+      [ -z "$(listener_pid "$PORT")" ] && break
+      sleep 0.2
+    done
+    lpid="$(listener_pid "$PORT")"
+    [ -n "$lpid" ] && kill -KILL "$lpid" 2>/dev/null
+    systemctl stop "$UNIT.scope" 2>/dev/null || true
+  fi
+}
+
+if [ "$DRIVER" = "docker" ]; then
+  CONTAINER="$UNIT"
+  docker pull node:24-alpine >/dev/null 2>&1 || {
+    rm -rf "$STAGE"
+    not_run "cannot pull the node:24-alpine runtime image on this rig (driver=docker)"
+  }
+  docker run -d --name "$CONTAINER" \
+    --memory="$CAP" --memory-swap="$CAP" \
+    -p "${PORT}:3000" \
+    --env-file "$ENVFILE" \
+    --env PORT=3000 --env HOSTNAME=0.0.0.0 \
+    ${MODULES_ENV:+--env RENEGADE_MODULES="$MODULES_ENV"} \
+    -v "$STAGE:/app" -w /app \
+    node:24-alpine node server.js >/dev/null 2>&1 || {
+    docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+    rm -rf "$STAGE"
+    not_run "docker run failed to start the staged artifact (driver=docker)"
+  }
+  CID="$(docker inspect -f '{{.Id}}' "$CONTAINER" 2>/dev/null)"
+  for candidate in "/sys/fs/cgroup/system.slice/docker-${CID}.scope" "/sys/fs/cgroup/docker/$CID"; do
+    if [ -n "$CID" ] && [ -f "$candidate/memory.current" ]; then
+      CG_DIR="$candidate"
+      break
+    fi
+  done
+  if [ -z "$CG_DIR" ]; then
+    stop_server
+    rm -rf "$STAGE"
+    not_run "container cgroup accounting not readable on this host (driver=docker) - refusing to estimate"
+  fi
+else
+  systemd-run --scope --unit="$UNIT" \
+    -p MemoryMax="$CAP" -p MemorySwapMax=0 -p MemoryAccounting=yes \
+    -p EnvironmentFile="$ENVFILE" \
+    --setenv=PORT="$PORT" \
+    ${MODULES_ENV:+--setenv=RENEGADE_MODULES="$MODULES_ENV"} \
+    node "$STAGE/server.js" > "/tmp/${UNIT}.log" 2>&1 &
+  WRAP_PID=$!
+fi
+
 SAMPLES="$(mktemp)"
 (
   while true; do
     MP="$(listener_pid "$PORT")"
-    CGD="$(cgroup_dir_for "$UNIT")"
+    CGD="$CG_DIR"
+    [ -z "$CGD" ] && CGD="$(cgroup_dir_for "$UNIT")"
     CGV=-1
     [ -n "$CGD" ] && CGV="$(cat "$CGD/memory.current" 2>/dev/null || echo -1)"
     RSSV=0
-    [ -n "$MP" ] && [ "$MP" != "0" ] && RSSV="$(tree_rss_bytes "$MP")"
+    # Under the docker driver the port listener is the docker proxy, not
+    # the app; its RSS is meaningless, so only cgroup samples count.
+    [ "$DRIVER" = "systemd" ] && [ -n "$MP" ] && [ "$MP" != "0" ] && RSSV="$(tree_rss_bytes "$MP")"
     echo "$CGV $RSSV" >> "$SAMPLES"
     sleep 0.2
   done
 ) &
 SAMPLER_PID=$!
 
-systemd-run --scope --unit="$UNIT" \
-  -p MemoryMax="$CAP" -p MemorySwapMax=0 -p MemoryAccounting=yes \
-  -p EnvironmentFile="$ENVFILE" \
-  --setenv=PORT="$PORT" \
-  ${MODULES_ENV:+--setenv=RENEGADE_MODULES="$MODULES_ENV"} \
-  node "$STAGE/server.js" > "/tmp/${UNIT}.log" 2>&1 &
-WRAP_PID=$!
-
 READY=0
 for _ in $(seq 1 180); do
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:${PORT}/" 2>/dev/null)"
   [ "$code" = "200" ] && { READY=1; break; }
-  kill -0 "$WRAP_PID" 2>/dev/null || break
+  server_alive || break
   sleep 1
 done
 if [ "$READY" != "1" ]; then
   kill "$SAMPLER_PID" 2>/dev/null
-  systemctl stop "$UNIT.scope" 2>/dev/null || true
+  stop_server
   rm -rf "$STAGE" "$SAMPLES"
-  python3 - "$OUT" "$CAP" <<'PY'
+  python3 - "$OUT" "$CAP" "$DRIVER" <<'PY'
 import json, sys
-doc = {"harness": "tests/perf-00/envelope-reproof.sh", "status": "FAIL", "fits": False,
+doc = {"harness": "tests/perf-00/envelope-reproof.sh", "status": "FAIL", "fits": False, "driver": sys.argv[3],
        "note": f"standalone server did not become ready under cap {sys.argv[2]} - if the server log shows an OOM kill, the profile does not fit this cap"}
 with open(sys.argv[1], "w") as fh:
     json.dump(doc, fh, indent=2)
@@ -250,36 +332,36 @@ fi
 
 # ---- session + bench ----------------------------------------------------------
 SESSION_FILE="$(mktemp --suffix=.json)"
-python3 "$HOME/workspace/with-env.py" "$ENVFILE" npx tsx tests/rc4-14/make-session.ts 2>/dev/null | tail -1 > "$SESSION_FILE"
+if [ -f "$HOME/workspace/with-env.py" ]; then
+  python3 "$HOME/workspace/with-env.py" "$ENVFILE" npx tsx tests/rc4-14/make-session.ts 2>/dev/null | tail -1 > "$SESSION_FILE"
+else
+  # Portable path (CI, PERF-13): no rig-local with-env.py exists there.
+  # The env files this harness takes are KEY=value lines, so source the
+  # file in a subshell and run the same helper under the same env.
+  ( set -a; . "$ENVFILE"; set +a; npx tsx tests/rc4-14/make-session.ts ) 2>/dev/null | tail -1 > "$SESSION_FILE"
+fi
 BENCH_OUT="$(dirname "$OUT")/envelope-bench-${PROFILE}.json"
 BENCH_DATABASE_URL="$BENCH_DB_URL" node tests/rc4-14/bench.mjs routes \
   "http://127.0.0.1:${PORT}" "$SESSION_FILE" "$BENCH_OUT" 10 || true
 
 sleep 2 # settle window
-CG_DIR="$(cgroup_dir_for "$UNIT")"
+[ -z "$CG_DIR" ] && CG_DIR="$(cgroup_dir_for "$UNIT")"
 CG_PEAK=0 OOM_KILL="" ACCOUNTING="process-tree-rss"
 if [ -n "$CG_DIR" ]; then
   CG_PEAK="$(cat "$CG_DIR/memory.peak" 2>/dev/null || echo 0)"
   OOM_KILL="$(grep -E '^oom_kill' "$CG_DIR/memory.events" 2>/dev/null | awk '{print $2}')"
   ACCOUNTING="cgroup"
 fi
+if [ "$DRIVER" = "docker" ] && [ -z "$OOM_KILL" ]; then
+  [ "$(docker inspect -f '{{.State.OOMKilled}}' "$CONTAINER" 2>/dev/null)" = "true" ] && OOM_KILL="1"
+fi
 kill "$SAMPLER_PID" 2>/dev/null
-# teardown by pid first (degraded-systemd rigs can leave scope processes
-# alive after `systemctl stop`), then stop the scope as well
-LPID="$(listener_pid "$PORT")"
-[ -n "$LPID" ] && kill -TERM "$LPID" 2>/dev/null
-for _ in $(seq 1 50); do
-  [ -z "$(listener_pid "$PORT")" ] && break
-  sleep 0.2
-done
-LPID="$(listener_pid "$PORT")"
-[ -n "$LPID" ] && kill -KILL "$LPID" 2>/dev/null
-systemctl stop "$UNIT.scope" 2>/dev/null || true
+stop_server
 rm -rf "$STAGE" "$SESSION_FILE"
 
-python3 - "$OUT" "$PROFILE" "$CAP" "$SAMPLES" "$CG_PEAK" "${OOM_KILL:-}" "$ACCOUNTING" "$BENCH_OUT" <<'PY'
+python3 - "$OUT" "$PROFILE" "$CAP" "$SAMPLES" "$CG_PEAK" "${OOM_KILL:-}" "$ACCOUNTING" "$BENCH_OUT" "$DRIVER" <<'PY'
 import json, sys
-(out, profile, cap, samples_path, cg_peak, oom_kill, accounting, bench_out) = sys.argv[1:9]
+(out, profile, cap, samples_path, cg_peak, oom_kill, accounting, bench_out, driver) = sys.argv[1:10]
 cg_samples, rss_samples = [], []
 with open(samples_path) as fh:
     for line in fh:
@@ -308,6 +390,7 @@ fits = (
 doc = {
     "harness": "tests/perf-00/envelope-reproof.sh",
     "status": "PASS" if fits else "FAIL",
+    "driver": driver,
     "profile": profile,
     "cap": cap,
     "fits": fits,
