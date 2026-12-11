@@ -30,6 +30,7 @@
  */
 import { spawn } from 'node:child_process'
 
+import { trackSubprocess, type SubprocessMetrics } from '../../core/subprocess-metrics'
 import { resolveFfmpegBinary } from '../../media/ffmpeg'
 import { editDurationSec, type EditEdl, type EditTrack } from '../edit/edl-engine'
 import { dbToLinear } from '../mixer/processing'
@@ -203,18 +204,27 @@ export const applyLevelingToEdl = (edl: EditEdl, report: LevelingReport): EditEd
 // Measurement (real ffmpeg, through the shared resolver)
 // ---------------------------------------------------------------------------
 
-const runMeasure = (binary: string, args: string[]): Promise<string> =>
+const runMeasure = (
+  binary: string,
+  args: string[],
+  metrics?: SubprocessMetrics[],
+): Promise<string> =>
   new Promise((resolve, reject) => {
     const child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    // PERF-14 / F-B12: lane measurement subprocesses are instrumented
+    // through the shared sampler (sink supplied by the caller).
+    const tracker = trackSubprocess(child)
     let stderr = ''
     const timer = setTimeout(() => child.kill('SIGKILL'), 30 * 60_000)
     child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-64_000)))
     child.once('error', (error) => {
       clearTimeout(timer)
+      metrics?.push(tracker.stop())
       reject(error)
     })
     child.once('close', (code) => {
       clearTimeout(timer)
+      metrics?.push(tracker.stop())
       if (code !== 0) {
         reject(
           new LevelingError(
@@ -262,7 +272,7 @@ export const measureLaneLoudness = async (
   edl: EditEdl,
   track: EditTrack,
   sources: LaneMeasureSource[],
-  options: { channels: 1 | 2; ffmpeg?: string },
+  options: { channels: 1 | 2; ffmpeg?: string; metrics?: SubprocessMetrics[] },
 ): Promise<LaneLoudness> => {
   const ffmpeg = resolveFfmpegBinary(options.ffmpeg)
   const sampleRate = edl.sessionRate
@@ -335,18 +345,22 @@ export const measureLaneLoudness = async (
     `${clipLabels.join('')}${mix}apad=whole_len=${frames},atrim=end_sample=${frames},loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json[lane]`,
   )
 
-  const stderr = await runMeasure(ffmpeg, [
-    '-hide_banner',
-    '-nostdin',
-    ...inputArgs,
-    '-filter_complex',
-    parts.join(';'),
-    '-map',
-    '[lane]',
-    '-f',
-    'null',
-    '-',
-  ])
+  const stderr = await runMeasure(
+    ffmpeg,
+    [
+      '-hide_banner',
+      '-nostdin',
+      ...inputArgs,
+      '-filter_complex',
+      parts.join(';'),
+      '-map',
+      '[lane]',
+      '-f',
+      'null',
+      '-',
+    ],
+    options.metrics,
+  )
   return {
     trackId: track.id,
     label: track.label,
@@ -372,7 +386,7 @@ export type LaneMeasurement = {
 export const measureAllLanesDetailed = async (
   edl: EditEdl,
   sources: LaneMeasureSource[],
-  options: { channels: 1 | 2; ffmpeg?: string },
+  options: { channels: 1 | 2; ffmpeg?: string; metrics?: SubprocessMetrics[] },
 ): Promise<LaneMeasurement> => {
   const measured: LaneLoudness[] = []
   const deferred: DeferredLane[] = []
@@ -396,5 +410,5 @@ export const measureAllLanesDetailed = async (
 export const measureAllLanes = async (
   edl: EditEdl,
   sources: LaneMeasureSource[],
-  options: { channels: 1 | 2; ffmpeg?: string },
+  options: { channels: 1 | 2; ffmpeg?: string; metrics?: SubprocessMetrics[] },
 ): Promise<LaneLoudness[]> => (await measureAllLanesDetailed(edl, sources, options)).measured

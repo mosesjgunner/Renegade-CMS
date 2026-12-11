@@ -44,6 +44,8 @@
     "check:import-cycles": "node scripts/check-import-cycles.mjs",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:privileged-calls": "node scripts/scan-privileged-calls.mjs",
+    "check:regression": "node scripts/performance/check-regression.mjs",
+    "perf:report": "node scripts/performance/report.mjs",
     "verify:release": "node scripts/verify-clean-clone.mjs",
     "release:inventory": "node --import tsx scripts/release-inventory.ts",
     "verify": "npm run verify:release",

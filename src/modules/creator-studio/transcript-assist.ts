@@ -1,11 +1,11 @@
-﻿import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+﻿import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { promisify } from 'node:util'
 import type { Payload, TaskConfig } from 'payload'
 import { z } from 'zod'
 import { readBoundedJson, safeFetch } from '../core/external-boundary'
+import { aggregateSubprocessMetrics, type SubprocessMetrics } from '../core/subprocess-metrics'
+import { execFileTracked } from '../core/tracked-exec'
 import { transcriptChecksum } from '../media/contracts'
 import { withUploadLock } from '../media/upload-staging'
 import { MediaWorkflowError } from '../media/workflow'
@@ -130,7 +130,11 @@ export async function queueTranscriptAssist(
   })
 }
 
-async function runAdapter(input: Assist, segments: ReturnType<typeof revisionSegments>) {
+async function runAdapter(
+  input: Assist,
+  segments: ReturnType<typeof revisionSegments>,
+  metrics?: SubprocessMetrics[],
+) {
   if (adapter() !== input.adapter)
     throw new Error('Transcript adapter changed. Queue a new request.')
   const request = JSON.stringify({ operation: input.operation, language: input.language, segments })
@@ -139,10 +143,14 @@ async function runAdapter(input: Assist, segments: ReturnType<typeof revisionSeg
     try {
       const filename = path.join(directory, 'input.json')
       await writeFile(filename, request, { mode: 0o600 })
-      const { stdout } = await promisify(execFile)(
+      // PERF-14 / F-B12: the local command runs through the tracked
+      // execFile so its resource use is measured like every other
+      // subprocess (same timeout/maxBuffer semantics as before).
+      const { stdout } = await execFileTracked(
         process.env.CREATOR_TRANSCRIPT_ASSIST_COMMAND!,
         [filename],
         { timeout: 120_000, maxBuffer: limit },
+        metrics,
       )
       return JSON.parse(stdout) as unknown
     } finally {
@@ -192,7 +200,15 @@ export const creatorTranscriptAssistTask: TaskConfig<{
       await requireEdit(payload, input)
       await ownedEditSource(payload, input, input.media)
       const { revision, segments } = await loadRevision(payload, input)
-      const raw = await runAdapter(input, segments)
+      const adapterMetrics: SubprocessMetrics[] = []
+      const raw = await runAdapter(input, segments, adapterMetrics)
+      if (adapterMetrics.length > 0) {
+        payload.logger.info({
+          event: 'creator.transcript_assist.subprocess',
+          assistId,
+          subprocess: aggregateSubprocessMetrics(adapterMetrics),
+        })
+      }
       const provenance = {
         adapter: input.adapter,
         sourceRevision: revision.id,

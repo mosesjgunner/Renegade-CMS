@@ -38,6 +38,7 @@
  * `stableLiveMs` earns its restart budget back.
  */
 
+import type { SubprocessMetrics } from '../../core/subprocess-metrics'
 import { getPlayedClipLog } from '../players/played-log'
 import type { StudioSessionDoc } from '../session-engine'
 import { redactStreamSecrets, streamMountPath, type StreamProfile } from './stream-profile'
@@ -60,6 +61,12 @@ export type RelayInput =
 
 export type RelayProcessHandle = {
   pid?: number
+  /**
+   * PERF-14 / F-B12: resource metrics of the underlying process, read
+   * by the supervisor when the process exits. Optional — fake handles
+   * in tests and non-ffmpeg spawners may not instrument.
+   */
+  subprocessMetrics?: () => SubprocessMetrics
   /** Writable stdin when the input kind is `pipe`; null otherwise. */
   stdin: { write(chunk: Uint8Array): boolean; end(): void } | null
   kill(signal?: string): void
@@ -93,6 +100,8 @@ export type RelayHealth = {
   startedAtMs: number | null
   lastStateChangeAtMs: number
   lastExit: { code: number | null; signal: string | null } | null
+  /** PERF-14 / F-B12: subprocess metrics of the most recently exited relay process. */
+  lastSubprocess: SubprocessMetrics | null
   lastError: string | null
   /** Current now-playing title (stream title or the latest played clip). */
   nowPlaying: string | null
@@ -289,6 +298,7 @@ export class RelaySupervisor {
   private startedAtMs: number | null = null
   private lastStateChangeAtMs: number
   private lastExit: RelayHealth['lastExit'] = null
+  private lastSubprocess: RelayHealth['lastSubprocess'] = null
   private lastError: string | null = null
   private nowPlaying: string | null
   private restartTimer: unknown = null
@@ -319,6 +329,7 @@ export class RelaySupervisor {
       startedAtMs: this.startedAtMs,
       lastStateChangeAtMs: this.lastStateChangeAtMs,
       lastExit: this.lastExit,
+      lastSubprocess: this.lastSubprocess,
       lastError: this.lastError,
       nowPlaying: this.nowPlaying,
       mount: streamMountPath(this.options.profile),
@@ -397,6 +408,7 @@ export class RelaySupervisor {
       if (this.process !== handle) return
       this.process = null
       this.lastExit = { code, signal }
+      this.lastSubprocess = handle.subprocessMetrics?.() ?? null
       if (this.stableTimer !== null) this.scheduler.clearTimeout(this.stableTimer)
       this.stableTimer = null
       if (this.stopping) return

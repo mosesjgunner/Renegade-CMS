@@ -1,12 +1,12 @@
-import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { promisify } from 'node:util'
 import type { Payload, TaskConfig } from 'payload'
 import { z } from 'zod'
 import { loadConfig } from '../core/config'
+import { aggregateSubprocessMetrics, type SubprocessMetrics } from '../core/subprocess-metrics'
+import { execFileTracked } from '../core/tracked-exec'
 import { readBoundedUploadBody, withUploadLock } from '../media/upload-staging'
 import { transcriptChecksum } from '../media/contracts'
 import { inspectMedia, mediaStorage } from '../media/storage'
@@ -307,7 +307,11 @@ export async function dubAction(
   })
 }
 
-async function synthesize(input: Scope, parts: Awaited<ReturnType<typeof verifiedInputs>>) {
+async function synthesize(
+  input: Scope,
+  parts: Awaited<ReturnType<typeof verifiedInputs>>,
+  metrics?: SubprocessMetrics[],
+) {
   const body = JSON.stringify({ ...parts, voice: input.voice })
   if (input.adapter === 'byo-http') {
     const { safeFetch } = await import('../core/external-boundary')
@@ -345,10 +349,16 @@ async function synthesize(input: Scope, parts: Awaited<ReturnType<typeof verifie
     const source = path.join(directory, 'request.json')
     const output = path.join(directory, 'dub.wav')
     await writeFile(source, body, { mode: 0o600 })
-    await promisify(execFile)(process.env.CREATOR_DUB_COMMAND!, [source, output], {
-      timeout: 180_000,
-      maxBuffer: 64 * 1024,
-    })
+    // PERF-14 / F-B12: tracked execFile (same timeout/maxBuffer semantics).
+    await execFileTracked(
+      process.env.CREATOR_DUB_COMMAND!,
+      [source, output],
+      {
+        timeout: 180_000,
+        maxBuffer: 64 * 1024,
+      },
+      metrics,
+    )
     const { stat } = await import('node:fs/promises')
     if ((await stat(output)).size > maxAudioBytes)
       throw new Error('Dub audio exceeds the size limit.')
@@ -459,7 +469,15 @@ export const creatorSyntheticDubTask: TaskConfig<{
         revision: input.revision,
         project: input.project,
       }
-      const raw = await synthesize(input, parts)
+      const dubMetrics: SubprocessMetrics[] = []
+      const raw = await synthesize(input, parts, dubMetrics)
+      if (dubMetrics.length > 0) {
+        payload.logger.info({
+          event: 'creator.synthetic_dub.subprocess',
+          dubId,
+          subprocess: aggregateSubprocessMetrics(dubMetrics),
+        })
+      }
       const { bytes, duration } = labelPcmWave(raw, JSON.stringify(provenance))
       const media = inspectMedia(bytes)
       if (Math.abs(duration - parts.duration) > 0.1)

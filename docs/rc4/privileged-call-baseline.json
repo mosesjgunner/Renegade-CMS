@@ -2649,6 +2649,12 @@
       "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
     },
     {
+      "file": "src/scripts/perf14-queue-soak.ts",
+      "class": "processEnv",
+      "count": 7,
+      "justification": "PERF-14 queue-soak measurement vehicle: operator-invoked script that reads its own configuration (PERF14_SOAK_DB_URL / DATABASE_URL target, run size, metrics output path) from the environment. It refuses any database whose name lacks the 'perf14' or '_release_acceptance' scratch marker before acting. Never imported by the application, never reachable from a route."
+    },
+    {
       "file": "src/scripts/portability.ts",
       "class": "overrideAccess",
       "count": 9,

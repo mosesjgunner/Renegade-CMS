@@ -35,6 +35,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Payload } from 'payload'
 
+import { trackSubprocess, type SubprocessMetrics } from '../core/subprocess-metrics'
 import type { AppConfig } from '../core/config'
 import { resolveFfmpegBinary } from './ffmpeg'
 import { mediaStorage, type MediaStorage } from './storage'
@@ -114,6 +115,7 @@ const runFfmpegDecodeToPcm = async (
   inputPath: string,
   ffmpeg: string,
   videoDemuxer?: string,
+  metrics?: SubprocessMetrics[],
 ): Promise<Float32Array> =>
   await new Promise((resolve, reject) => {
     // Decode to the working format (48 kHz, mono mix-down for the
@@ -137,6 +139,8 @@ const runFfmpegDecodeToPcm = async (
       ],
       { stdio: ['ignore', 'pipe', 'pipe'] },
     )
+    // PERF-14 / F-B12: instrumented through the shared sampler.
+    const tracker = trackSubprocess(child)
     const chunks: Buffer[] = []
     let stderr = ''
     const timer = setTimeout(() => child.kill('SIGKILL'), 120_000)
@@ -144,10 +148,12 @@ const runFfmpegDecodeToPcm = async (
     child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-8000)))
     child.once('error', (error) => {
       clearTimeout(timer)
+      metrics?.push(tracker.stop())
       reject(error)
     })
     child.once('close', (code) => {
       clearTimeout(timer)
+      metrics?.push(tracker.stop())
       if (code !== 0) {
         reject(
           new Error(`ffmpeg peaks decode failed (${code ?? 'signal'}): ${stderr.slice(-1000)}`),
@@ -168,7 +174,12 @@ const runFfmpegDecodeToPcm = async (
  */
 export async function generatePeaksForBytes(
   bytes: Uint8Array,
-  options: { ffmpeg?: string; sourceChecksum?: string; videoDemuxer?: string } = {},
+  options: {
+    ffmpeg?: string
+    sourceChecksum?: string
+    videoDemuxer?: string
+    metrics?: SubprocessMetrics[]
+  } = {},
 ): Promise<WaveformPeaksData> {
   const sourceChecksum =
     options.sourceChecksum ?? `sha256:${createHash('sha256').update(bytes).digest('hex')}`
@@ -180,6 +191,7 @@ export async function generatePeaksForBytes(
       input,
       resolveFfmpegBinary(options.ffmpeg),
       options.videoDemuxer,
+      options.metrics,
     )
     if (pcm.length === 0) throw new MediaWorkflowError('Audio decoded to zero samples.', 422)
     return computePeaksFromPcm([pcm], PEAKS_SAMPLE_RATE, sourceChecksum)
@@ -200,6 +212,7 @@ export async function generatePeaksForAsset(
   config: AppConfig,
   assetId: string,
   storageOverride?: MediaStorage,
+  metrics?: SubprocessMetrics[],
 ): Promise<WaveformPeaksData> {
   const asset = (await payload.findByID({
     collection: 'media-assets',
@@ -261,6 +274,7 @@ export async function generatePeaksForAsset(
     videoDemuxer,
     sourceChecksum:
       typeof asset.checksum === 'string' && asset.checksum ? asset.checksum : undefined,
+    metrics,
   })
 
   await payload.update({

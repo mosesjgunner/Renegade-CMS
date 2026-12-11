@@ -35,6 +35,12 @@ import { createHash } from 'node:crypto'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
+import {
+  aggregateSubprocessMetrics,
+  trackSubprocess,
+  type SubprocessAggregate,
+  type SubprocessMetrics,
+} from '../../core/subprocess-metrics'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
 import { PodcastRenderError, type PodcastChapter, type RenderedFile } from './render'
 
@@ -57,10 +63,12 @@ type CommandResult = { stdout: string; stderr: string }
 const runCommand = (
   binary: string,
   args: string[],
-  options: { timeoutMs?: number; captureStdout?: boolean } = {},
+  options: { timeoutMs?: number; captureStdout?: boolean; metrics?: SubprocessMetrics[] } = {},
 ): Promise<CommandResult> =>
   new Promise((resolve, reject) => {
     const child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    // PERF-14 / F-B12: instrumented through the shared sampler.
+    const tracker = trackSubprocess(child)
     const stdoutChunks: Buffer[] = []
     let stderr = ''
     const timer = setTimeout(() => child.kill('SIGKILL'), options.timeoutMs ?? 30 * 60_000)
@@ -70,10 +78,12 @@ const runCommand = (
     child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-64_000)))
     child.once('error', (error) => {
       clearTimeout(timer)
+      options.metrics?.push(tracker.stop())
       reject(error)
     })
     child.once('close', (code) => {
       clearTimeout(timer)
+      options.metrics?.push(tracker.stop())
       if (code !== 0) {
         reject(new Error(`${binary} failed (${code ?? 'signal'}): ${stderr.slice(-1500)}`))
         return
@@ -89,11 +99,12 @@ const ffprobePath = (request: { ffprobe?: string }): string => resolveFfprobeBin
 export async function probeMediaFile(
   filePath: string,
   ffprobe: string = resolveFfprobeBinary(),
+  metrics?: SubprocessMetrics[],
 ): Promise<MediaProbe> {
   const { stdout } = await runCommand(
     ffprobe,
     ['-v', 'quiet', '-print_format', 'json', '-show_format', '-show_streams', filePath],
-    { captureStdout: true },
+    { captureStdout: true, metrics },
   )
   const parsed = JSON.parse(stdout) as {
     streams?: Array<Record<string, unknown>>
@@ -178,6 +189,8 @@ export type VideoRenderResult = {
   width: number
   height: number
   slides?: SlideshowSlide[]
+  /** PERF-14 / F-B12: aggregated subprocess resource use for the whole render. */
+  subprocess: SubprocessAggregate
 }
 
 const fileExists = (filePath: string): Promise<boolean> =>
@@ -197,6 +210,8 @@ const frameFilter = (width: number, height: number): string =>
 export async function renderVideoEpisode(request: VideoRenderRequest): Promise<VideoRenderResult> {
   const ffmpeg = ffmpegPath(request)
   const ffprobe = ffprobePath(request)
+  // PERF-14 / F-B12: one metrics sink for every subprocess this render spawns.
+  const subprocessMetrics: SubprocessMetrics[] = []
   const width = request.width ?? VIDEO_FRAME.width
   const height = request.height ?? VIDEO_FRAME.height
   const tolerance = request.durationToleranceSec ?? VIDEO_DURATION_TOLERANCE_SEC
@@ -206,7 +221,7 @@ export async function renderVideoEpisode(request: VideoRenderRequest): Promise<V
       'VIDEO_SOURCE_MISSING',
       `Program audio "${request.audioPath}" is missing — the video render cannot start.`,
     )
-  const audioProbe = await probeMediaFile(request.audioPath, ffprobe)
+  const audioProbe = await probeMediaFile(request.audioPath, ffprobe, subprocessMetrics)
   if (!(audioProbe.durationSec > 0))
     throw new PodcastRenderError(
       'VIDEO_SOURCE_MISSING',
@@ -228,7 +243,7 @@ export async function renderVideoEpisode(request: VideoRenderRequest): Promise<V
         'VIDEO_SOURCE_MISSING',
         `Camera track "${request.cameraPath ?? ''}" is missing — the camera render cannot start.`,
       )
-    const cameraProbe = await probeMediaFile(request.cameraPath, ffprobe)
+    const cameraProbe = await probeMediaFile(request.cameraPath, ffprobe, subprocessMetrics)
     if (!cameraProbe.videoCodec)
       throw new PodcastRenderError(
         'VIDEO_NO_VIDEO_STREAM',
@@ -312,11 +327,11 @@ export async function renderVideoEpisode(request: VideoRenderRequest): Promise<V
     durationSec.toFixed(3),
     outPath,
   )
-  await runCommand(ffmpeg, args)
+  await runCommand(ffmpeg, args, { metrics: subprocessMetrics })
 
   // The honesty gate: probe the OUTPUT and verify it before any
   // caller may register, attach or publish it.
-  const probe = await probeMediaFile(outPath, ffprobe)
+  const probe = await probeMediaFile(outPath, ffprobe, subprocessMetrics)
   const durationDeltaSec = Math.abs(probe.durationSec - durationSec)
   const problems: string[] = []
   if (!probe.videoCodec) problems.push('no video stream in the rendered file')
@@ -350,5 +365,6 @@ export async function renderVideoEpisode(request: VideoRenderRequest): Promise<V
     width,
     height,
     ...(slides ? { slides } : {}),
+    subprocess: aggregateSubprocessMetrics(subprocessMetrics),
   }
 }
