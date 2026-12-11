@@ -6,7 +6,8 @@
  * measured peak RSS and CPU time of every spawned command (probe +
  * baseline + HLS + poster + contact sheet). The gated assertions are
  * the deterministic facts — the aggregate exists, the accounting
- * source is /proc, all five commands reported, figures are positive.
+ * source for the run is /proc, all five commands reported, and the
+ * aggregate is positive. Short processes can finish before a useful sample.
  * The actual RSS/CPU numbers are host-dependent and are reported in
  * BENCH.md, never thresholded (the PERF-10/11 treatment).
  */
@@ -62,10 +63,21 @@ describe('PERF-12 bench', () => {
       expect(subprocess!.commands).toBe(5)
       expect(subprocess!.perCommand).toHaveLength(5)
       for (const entry of subprocess!.perCommand) {
-        expect(entry.accountingSource).toBe('proc')
-        expect(entry.peakRssBytes).toBeGreaterThan(0)
-        expect(entry.samples).toBeGreaterThan(0)
+        expect(entry.wallMs).toBeGreaterThanOrEqual(0)
+        expect(entry.accountingSource).toBe(entry.samples > 0 ? 'proc' : 'unavailable')
+        expect(entry.peakRssBytes).toBeGreaterThanOrEqual(0)
+        expect(entry.cpuMs).toBeGreaterThanOrEqual(0)
+        if (entry.samples === 0) {
+          expect(entry.peakRssBytes).toBe(0)
+          expect(entry.cpuMs).toBe(0)
+        }
       }
+      expect(subprocess!.peakRssBytes).toBe(
+        Math.max(...subprocess!.perCommand.map((entry) => entry.peakRssBytes)),
+      )
+      expect(subprocess!.cpuMs).toBe(
+        subprocess!.perCommand.reduce((total, entry) => total + entry.cpuMs, 0),
+      )
       expect(subprocess!.peakRssBytes).toBeGreaterThan(10 * 1024 * 1024)
       expect(subprocess!.cpuMs).toBeGreaterThan(0)
     } finally {

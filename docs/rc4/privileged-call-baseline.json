@@ -285,6 +285,12 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
+      "file": "src/app/(frontend)/api/admin/interviews/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Interview review authenticates a site owner or administrator against the request host and operator grant, uses collection access checks, and requires a same-origin confirmation for the current interview revision before publication or private export."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/marketplace/listings/route.ts",
       "class": "adminRoute",
       "count": 1,
