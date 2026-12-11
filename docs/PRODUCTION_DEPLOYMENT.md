@@ -64,6 +64,16 @@ The appliance's resource bounds are configuration, with defaults sized for the S
 
 **Uploads and workers.** A single upload is bounded by `MEDIA_MAX_UPLOAD_BYTES` (default 25 MB, hard maximum 100 MB), enforced before the body is fully read. Worker poll interval (`WORKER_POLL_INTERVAL_MS`, default 10 s), stale-claim recovery (15 min), heartbeat freshness (45 s) and video job concurrency (1, at most 4) are all range-validated at worker boot — an out-of-range value refuses to start rather than running unbounded.
 
+## Observability, audit and retention
+
+**What an operator can see.** `npm run status:operational` is the host-side diagnostic: service state, PostgreSQL version, migration state, per-queue pending depth against its cap, 24 hours of queue-depth history with trend alerts (`near-cap`, `sustained-near-cap`, `at-cap`), backup age and last failure, errored-job counts, worker heartbeat age, disk space, and provider _mode_ (kill-switch and channel modes only — never credential values). Every probe degrades independently, so the report stays useful when the thing that is broken is the database itself. Inside a running app, the owner-gated Operations diagnostics and Security Center show the same families plus per-job failure detail and the merged staff/member audit trail. Public health endpoints (`/health/live`, `/health/ready`) deliberately expose nothing beyond status and check names.
+
+**Queue-depth history.** The `operations-queue-depth-sample` task records one sample per queue every five minutes into `operations-queue-samples`, using the same pending definition the admission caps judge. Samples are kept for `QUEUE_SAMPLE_RETENTION_DAYS` (default 7) and pruned by the sampler itself.
+
+**Audit retention.** Staff auth events (`admin_auth_audit_events`) and member identity audit events (`identity-audit-events`) are kept for `AUDIT_RETENTION_DAYS` (default 365), enforced daily by the `operations-audit-retention` task in bounded batches. Set `AUDIT_RETENTION_DAYS=0` to disable the sweep explicitly. Job rows have their own windows (`JOBS_RETENTION_COMPLETED_DAYS` 90 / `JOBS_RETENTION_ERRORED_DAYS` 180).
+
+**Metrics export.** The `status:operational` JSON _is_ the metrics export: local, on-demand, and complete enough to feed any external system the operator chooses to pipe it into. Renegade ships no hosted telemetry and phones nothing home; forwarding the JSON (or the watcher's JSONL decisions) to an external monitor is the operator's own plumbing, opt-in by construction. Incident response for the named scenarios lives in `docs/operations/incident-response.md`.
+
 ## PostgreSQL requirements and migration behavior
 
 Renegade requires **no non-default PostgreSQL settings**. The Compose stack runs the stock `postgres:17.6-alpine` image exactly as shipped; the supported minimum is PostgreSQL 16 with stock configuration. Do not raise `max_locks_per_transaction` or other server settings for Renegade — the product is verified against the defaults, and a setting an operator had to raise would hide exactly the failures the defaults expose.

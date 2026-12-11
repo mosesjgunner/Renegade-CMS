@@ -3667,6 +3667,36 @@
       "class": "processEnv",
       "count": 13,
       "justification": "CLI script entrypoint (operator-invoked): reads DATABASE_URL, RENEGADE_ALLOW_UNSAFE_COLLECTION_COUNT, RENEGADE_MODULES, UPGRADE_MIGRATION_DATABASE_URL directly from process.env; standalone tooling has no config-module consumer layer."
+    },
+    {
+      "file": "src/modules/operations/audit-retention.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "HARD-12 audit-retention sweep (HC-112): server-side operations task code. Retention is an operator policy applied across every actor's audit rows, so the identity-audit-events find/delete run as the system; the sweep is bounded by the AUDIT_RETENTION_DAYS window (0 disables it) and logs its counts through the HC-110 envelope."
+    },
+    {
+      "file": "src/modules/operations/queue-history.ts",
+      "class": "overrideAccess",
+      "count": 3,
+      "justification": "HARD-12 queue-depth sampler (HC-111): server-side operations task code. Samples are system-written operations telemetry \u2014 the operations-queue-samples collection refuses all API writes (create/update/delete access false), so the sampler's find/create/delete run with overrideAccess as the system; reads elsewhere go through the collection's operator-only read access."
+    },
+    {
+      "file": "src/scripts/hard12-drills.ts",
+      "class": "overrideAccess",
+      "count": 7,
+      "justification": "HARD-12 executable incident drills: operator-invoked script that runs only against scratch databases whose names carry the 'hard12' or '_release_acceptance' marker (it refuses any other target before acting). Never imported by the application, never reachable from a route."
+    },
+    {
+      "file": "src/scripts/hard12-drills.ts",
+      "class": "payloadDb",
+      "count": 2,
+      "justification": "HARD-12 drills script: reads the adapter pool to backdate and verify fixture rows in the staff audit table (which has no Payload collection) inside the same scratch-database-only drill run; teardown via payload.db.destroy."
+    },
+    {
+      "file": "src/scripts/hard12-drills.ts",
+      "class": "processEnv",
+      "count": 2,
+      "justification": "HARD-12 drills script: reads HARD12_DRILL_DB_URL / DATABASE_URL at startup to enforce the scratch-database marker before any work, and passes process.env through to the sampler/sweep seams it exercises."
     }
   ]
 }

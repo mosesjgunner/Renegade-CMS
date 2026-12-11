@@ -123,6 +123,7 @@ describe('operations diagnostics', () => {
         providers: [],
         email: { provider: 'smtp', status: 'healthy' },
         mediaStorage: { status: 'healthy', driver: 'local' },
+        queueHistory: [],
         backup: { status: 'not_configured', lastSuccessfulAt: null, lastFailureAt: null },
       },
       config,

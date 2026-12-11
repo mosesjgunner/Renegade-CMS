@@ -1,5 +1,5 @@
 {
-  "description": "V1-PERF-02 registration golden snapshot: ordered collection/global/task slugs for the Lean (floor) and all-modules profiles, executed from the registry composition at candidate 76a47a3 (Worker A registration-snapshot.json). The parity gate in tests/unit/module-registry.test.ts compares the live composition against this file; a deliberate registry change updates it in the same change.",
+  "description": "V1-PERF-02 registration golden snapshot: ordered collection/global/task slugs for the Lean (floor) and all-modules profiles, executed from the registry composition at candidate 76a47a3 (Worker A registration-snapshot.json). The parity gate in tests/unit/module-registry.test.ts compares the live composition against this file; a deliberate registry change updates it in the same change. Amended by HARD-12 (HC-117): +operations-queue-samples collection, +operations-queue-depth-sample and +operations-audit-retention tasks in both profiles.",
   "candidate": "76a47a3cddc552a3a77c746e7fc3cb036fea8954",
   "lean": {
     "collections": [
@@ -7,6 +7,7 @@
       "sites",
       "page-layouts",
       "execution-events",
+      "operations-queue-samples",
       "ai-connections",
       "ai-credentials",
       "ai-proposals",
@@ -89,6 +90,8 @@
       "execution-outbox-dispatch",
       "execution-outbox-handle",
       "operations-jobs-retention",
+      "operations-queue-depth-sample",
+      "operations-audit-retention",
       "creator-media-export",
       "creator-transcript-assist",
       "creator-synthetic-dub",
@@ -117,6 +120,7 @@
       "sites",
       "page-layouts",
       "execution-events",
+      "operations-queue-samples",
       "api-clients",
       "api-request-records",
       "extension-records",
@@ -369,6 +373,8 @@
       "execution-outbox-handle",
       "webhook-delivery-dispatch",
       "operations-jobs-retention",
+      "operations-queue-depth-sample",
+      "operations-audit-retention",
       "creator-media-export",
       "creator-transcript-assist",
       "creator-synthetic-dub",
