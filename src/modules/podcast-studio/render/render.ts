@@ -75,8 +75,9 @@ import {
   type SubprocessAggregate,
   type SubprocessMetrics,
 } from '../../core/subprocess-metrics'
-import { measurePcmLoudness } from '../../media/audio'
+import { createPcmLoudnessAccumulator } from '../../media/audio'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
+import { TailBuffer } from '../../media/tail-buffer'
 import { parseEdl, type EdlChapter } from '../contracts/edl'
 import { measureFileHealth, type ClippedRange } from '../intelligence/audio-health'
 import {
@@ -290,12 +291,12 @@ const runCommand = (
     // metrics for the render's aggregate.
     const tracker = trackSubprocess(child)
     const stdoutChunks: Buffer[] = []
-    let stderr = ''
+    const stderr = new TailBuffer(64_000)
     const timer = setTimeout(() => child.kill('SIGKILL'), options.timeoutMs ?? 30 * 60_000)
     child.stdout.on('data', (chunk: Buffer) => {
       if (options.captureStdout) stdoutChunks.push(chunk)
     })
-    child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-64_000)))
+    child.stderr.on('data', (chunk) => stderr.append(chunk))
     child.once('error', (error) => {
       clearTimeout(timer)
       options.metrics?.push(tracker.stop())
@@ -305,10 +306,10 @@ const runCommand = (
       clearTimeout(timer)
       options.metrics?.push(tracker.stop())
       if (code !== 0) {
-        reject(new Error(`${binary} failed (${code ?? 'signal'}): ${stderr.slice(-1500)}`))
+        reject(new Error(`${binary} failed (${code ?? 'signal'}): ${stderr.tail(1500)}`))
         return
       }
-      resolve({ stdout: Buffer.concat(stdoutChunks).toString('utf8'), stderr })
+      resolve({ stdout: Buffer.concat(stdoutChunks).toString('utf8'), stderr: stderr.text() })
     })
   })
 
@@ -1006,42 +1007,69 @@ const parseEbur128 = (
   }
 }
 
+/** PERF-11 F-B1: the master PCM measurement gets the media lane's
+ * subprocess discipline — a SIGKILL wall-clock bound aligned with the
+ * audio-health decode (120 s) — and streams through the loudness
+ * accumulator instead of buffering the whole decode. Before this, the
+ * spawn had no timeout at all and a long master materialized entirely
+ * in memory, twice per render. */
+const MASTER_PCM_MEASURE_TIMEOUT_MS = 120_000
+
 async function measureMasterPcm(
   masterPath: string,
   ffmpeg: string,
   channels: number,
   metrics?: SubprocessMetrics[],
 ): Promise<{ integratedLufs: number; truePeakDbfs?: number }> {
-  const pcmBytes = await new Promise<Buffer>((resolve, reject) => {
+  const accumulator = createPcmLoudnessAccumulator()
+  await new Promise<void>((resolve, reject) => {
     const child = spawn(
       ffmpeg,
       ['-v', 'error', '-i', masterPath, '-f', 's16le', '-acodec', 'pcm_s16le', '-'],
       { stdio: ['ignore', 'pipe', 'pipe'] },
     )
     const tracker = trackSubprocess(child)
-    const chunks: Buffer[] = []
-    let stderr = ''
-    child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk))
-    child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-4000)))
+    const stderr = new TailBuffer(4000)
+    let timedOut = false
+    let leftoverByte: Buffer | undefined
+    const timer = setTimeout(() => {
+      timedOut = true
+      child.kill('SIGKILL')
+    }, MASTER_PCM_MEASURE_TIMEOUT_MS)
+    child.stdout.on('data', (chunk: Buffer) => {
+      const data = leftoverByte ? Buffer.concat([leftoverByte, chunk]) : chunk
+      const usable = data.length - (data.length % 2)
+      leftoverByte = usable < data.length ? Buffer.from(data.subarray(usable)) : undefined
+      if (usable > 0) {
+        accumulator.push(
+          new Int16Array(data.buffer.slice(data.byteOffset, data.byteOffset + usable)),
+        )
+      }
+    })
+    child.stderr.on('data', (chunk) => stderr.append(chunk))
     child.once('error', (error) => {
+      clearTimeout(timer)
       metrics?.push(tracker.stop())
       reject(error)
     })
     child.once('close', (code) => {
+      clearTimeout(timer)
       metrics?.push(tracker.stop())
-      return code === 0
-        ? resolve(Buffer.concat(chunks))
-        : reject(new Error(`ffmpeg PCM decode failed (${code ?? 'signal'}): ${stderr.slice(-500)}`))
+      if (timedOut) {
+        reject(
+          new Error(
+            `ffmpeg PCM decode timed out after ${MASTER_PCM_MEASURE_TIMEOUT_MS} ms while measuring the master.`,
+          ),
+        )
+      } else if (code === 0) {
+        resolve()
+      } else {
+        reject(new Error(`ffmpeg PCM decode failed (${code ?? 'signal'}): ${stderr.tail(500)}`))
+      }
     })
   })
-  const samples = new Int16Array(
-    pcmBytes.buffer.slice(
-      pcmBytes.byteOffset,
-      pcmBytes.byteOffset + pcmBytes.byteLength - (pcmBytes.byteLength % 2),
-    ),
-  )
   void channels
-  const loudness = measurePcmLoudness(samples)
+  const loudness = accumulator.result()
   return { integratedLufs: loudness.integratedLufs, truePeakDbfs: loudness.truePeakDbfs }
 }
 

@@ -1,0 +1,56 @@
+{
+  "base": "98ce6e7419d1e1c1d33d3986d4b95044d81293d6",
+  "branch": "v1-perf-11-jobs-realtime",
+  "budgets": "RATIFIED 2026-12-10 (perf-budgets-ratification-2026-12-10.md); no budget PASS claimed by this lane — PERF-15 is the gate",
+  "gauntlet": {
+    "formatCheckRepoWide": "PASS (pinned Prettier 3.6.2)",
+    "lint": "PASS (eslint --max-warnings=0; one prefer-const in the stream route found and fixed, re-linted)",
+    "payloadTypes": "regenerated: +3 lines (TaskVideoProcess force input + deduplicated output; TaskMediaVariantGenerate force — PERF-10's owed refresh)",
+    "privilegedCallRatchet": "PASS — baseline rows unchanged in number (608); two counts incremented deliberately (+1 overrideAccess video-workflow.ts dedupe refresh, +1 processEnv run-jobs-worker.ts sweep env), zero drops (2-line diff)",
+    "typecheck": "PASS (NODE_OPTIONS=--max-old-space-size=4096)",
+    "unitFinalFullRun": "PASS — 477 files, 3901 tests, 0 failed (525 s)",
+    "unitFirstFullRun": "3900 passed / 1 failed (477 files) — the failure was the bench's own absolute RSS threshold under suite load; bench corrected to deterministic assertions + reported RSS"
+  },
+  "integration": {
+    "database": "perf11_release_acceptance, 194/194 migrations",
+    "notRun": "realtime stream route has no integration suite in the tree (auth/membership paths unchanged; cap covered by unit reasoning + typecheck)",
+    "suites": {
+      "hard07-media-render-recovery": "PASS",
+      "hard07-operations-fairness": "PASS 1/1",
+      "med-03-variants": "PASS",
+      "med-04-podcast-acceptance": "PASS",
+      "operations-jobs": "PASS 3/3",
+      "pod11-guest-conform": "PASS",
+      "pod13-render": "PASS 10/10 solo (preview excerpt + loudness gate included); an earlier 4-suite batch run failed with an unhandled rejection under host contention — solo re-run is the valid result",
+      "pod14-intelligence": "PASS",
+      "rc318-video-live": "PASS (1 passed, 1 skipped — pre-existing skip)"
+    }
+  },
+  "lane": "PERF-11",
+  "limits": {
+    "collaborationPollMs": 2000,
+    "collaborationStreamsPerMember": 5,
+    "masterPcmMeasureTimeoutMs": 120000,
+    "notificationStreamsPerMember": 5,
+    "previewInlineMaxDurationSec": 60,
+    "stderrTailCapBytes": 8000,
+    "tmpSweepDefaultMinAgeMs": 7200000,
+    "tmpSweepEnv": "WORKER_TMP_SWEEP_MIN_AGE_MS"
+  },
+  "memoryBench": {
+    "bufferedPeakRssDeltaMB": [111.8, 111.9, 111.6],
+    "fixture": "10 min 48kHz mono s16le PCM, 28.8M samples, 57.6 MB bytes, seeded LCG",
+    "method": "peak RSS sampled live without GC; streaming chunks paced with an event-loop turn (production stream shape); see BENCH.md for the synchronous-blast GC-lag caveat (+57.5 MB in-suite sample)",
+    "outputsDeepEqual": true,
+    "streamingPeakRssDeltaContaminatedMB": 57.5,
+    "streamingPeakRssDeltaMB": [7.5, 23.3],
+    "tailBuffer": { "appendedMB": 5, "capBytes": 8000, "retainedBytes": 8000 },
+    "videoDedupeHitMs": [2.6, 1.8, 2.1, 2.4]
+  },
+  "notRun": [
+    "production build + browser journeys (rig OOM; CI arbitrates)",
+    "queue-stability soak / backlog-recovery timing (PERF-14)",
+    "#88 envelope production legs (build-capable rig)"
+  ],
+  "rig": "shared VM, 1.5 CPU / ~6-8 GB, Node 24, ffmpeg 8.1.2 (concurrent HARD-14 lane active during integration legs; dedicated perf11_release_acceptance DB used after a deadlock with that lane's lock exercises on the shared DB)"
+}

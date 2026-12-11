@@ -39,6 +39,7 @@ import { trackSubprocess, type SubprocessMetrics } from '../core/subprocess-metr
 import type { AppConfig } from '../core/config'
 import { resolveFfmpegBinary } from './ffmpeg'
 import { mediaStorage, type MediaStorage } from './storage'
+import { TailBuffer } from './tail-buffer'
 import { MediaWorkflowError } from './workflow'
 
 export const PEAKS_FORMAT_VERSION = 1
@@ -111,15 +112,79 @@ export function computePeaksFromPcm(
   }
 }
 
-const runFfmpegDecodeToPcm = async (
+/**
+ * Streaming peaks reducer (PERF-11 F-B2): consumes s16le mono PCM in
+ * arbitrary chunks and emits exactly the WaveformPeaksData that
+ * computePeaksFromPcm produces for the same samples — but holds only the
+ * output arrays plus one partial bucket in memory, instead of the whole
+ * decoded PCM. The previous decode buffered every sample of the input
+ * (a multi-hour audio file decodes to gigabytes of Float32Array) before
+ * reducing; the reduction only ever needs the running min/max of the
+ * current 480-sample bucket.
+ */
+export class PeaksStreamReducer {
+  private readonly bucketFrames: number
+  private readonly min: number[] = []
+  private readonly max: number[] = []
+  private frames = 0
+  private bucketCount = 0
+  private bucketMin = Infinity
+  private bucketMax = -Infinity
+  private leftover: Buffer | undefined
+
+  constructor(
+    private readonly sampleRate: number,
+    private readonly sourceChecksum: string,
+  ) {
+    this.bucketFrames = Math.max(1, Math.round(sampleRate / PEAKS_PER_SECOND))
+  }
+
+  push(chunk: Buffer): void {
+    const data = this.leftover ? Buffer.concat([this.leftover, chunk]) : chunk
+    const usable = data.length - (data.length % 2)
+    this.leftover = usable < data.length ? Buffer.from(data.subarray(usable)) : undefined
+    for (let i = 0; i < usable; i += 2) {
+      const sample = data.readInt16LE(i) / 32768
+      if (sample < this.bucketMin) this.bucketMin = sample
+      if (sample > this.bucketMax) this.bucketMax = sample
+      this.frames++
+      if (++this.bucketCount === this.bucketFrames) this.flushBucket()
+    }
+  }
+
+  private flushBucket(): void {
+    this.min.push(round4(Number.isFinite(this.bucketMin) ? this.bucketMin : 0))
+    this.max.push(round4(Number.isFinite(this.bucketMax) ? this.bucketMax : 0))
+    this.bucketMin = Infinity
+    this.bucketMax = -Infinity
+    this.bucketCount = 0
+  }
+
+  finish(): WaveformPeaksData {
+    if (this.bucketCount > 0) this.flushBucket()
+    return {
+      version: PEAKS_FORMAT_VERSION,
+      peaksPerSecond: PEAKS_PER_SECOND,
+      sampleRate: PEAKS_SAMPLE_RATE,
+      durationSec: Math.round((this.frames / this.sampleRate) * 1000) / 1000,
+      sourceChecksum: this.sourceChecksum,
+      min: this.min,
+      max: this.max,
+    }
+  }
+}
+
+const runFfmpegDecodeToPeaks = async (
   inputPath: string,
   ffmpeg: string,
+  sourceChecksum: string,
   videoDemuxer?: string,
   metrics?: SubprocessMetrics[],
-): Promise<Float32Array> =>
+): Promise<WaveformPeaksData> =>
   await new Promise((resolve, reject) => {
     // Decode to the working format (48 kHz, mono mix-down for the
-    // overview lane) as signed 16-bit PCM on stdout.
+    // overview lane) as signed 16-bit PCM on stdout, reduced to peaks
+    // as it streams (see PeaksStreamReducer).
     const child = spawn(
       ffmpeg,
       [
@@ -139,13 +204,13 @@ const runFfmpegDecodeToPcm = async (
       ],
       { stdio: ['ignore', 'pipe', 'pipe'] },
     )
+    const reducer = new PeaksStreamReducer(PEAKS_SAMPLE_RATE, sourceChecksum)
     // PERF-14 / F-B12: instrumented through the shared sampler.
     const tracker = trackSubprocess(child)
-    const chunks: Buffer[] = []
-    let stderr = ''
+    const stderr = new TailBuffer(8000)
     const timer = setTimeout(() => child.kill('SIGKILL'), 120_000)
-    child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk))
-    child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-8000)))
+    child.stdout.on('data', (chunk: Buffer) => reducer.push(chunk))
+    child.stderr.on('data', (chunk) => stderr.append(chunk))
     child.once('error', (error) => {
       clearTimeout(timer)
       metrics?.push(tracker.stop())
@@ -155,15 +220,10 @@ const runFfmpegDecodeToPcm = async (
       clearTimeout(timer)
       metrics?.push(tracker.stop())
       if (code !== 0) {
-        reject(
-          new Error(`ffmpeg peaks decode failed (${code ?? 'signal'}): ${stderr.slice(-1000)}`),
-        )
+        reject(new Error(`ffmpeg peaks decode failed (${code ?? 'signal'}): ${stderr.tail(1000)}`))
         return
       }
-      const bytes = Buffer.concat(chunks)
-      const samples = new Float32Array(bytes.length / 2)
-      for (let i = 0; i < samples.length; i++) samples[i] = bytes.readInt16LE(i * 2) / 32768
-      resolve(samples)
+      resolve(reducer.finish())
     })
   })
 
@@ -187,14 +247,15 @@ export async function generatePeaksForBytes(
   const input = path.join(directory, 'source')
   try {
     await writeFile(input, bytes)
-    const pcm = await runFfmpegDecodeToPcm(
+    const peaks = await runFfmpegDecodeToPeaks(
       input,
       resolveFfmpegBinary(options.ffmpeg),
+      sourceChecksum,
       options.videoDemuxer,
       options.metrics,
     )
-    if (pcm.length === 0) throw new MediaWorkflowError('Audio decoded to zero samples.', 422)
-    return computePeaksFromPcm([pcm], PEAKS_SAMPLE_RATE, sourceChecksum)
+    if (peaks.min.length === 0) throw new MediaWorkflowError('Audio decoded to zero samples.', 422)
+    return peaks
   } finally {
     await rm(directory, { recursive: true, force: true }).catch(() => undefined)
   }

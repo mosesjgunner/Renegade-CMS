@@ -32,6 +32,7 @@ import { spawn } from 'node:child_process'
 
 import { trackSubprocess, type SubprocessMetrics } from '../../core/subprocess-metrics'
 import { resolveFfmpegBinary } from '../../media/ffmpeg'
+import { TailBuffer } from '../../media/tail-buffer'
 import { editDurationSec, type EditEdl, type EditTrack } from '../edit/edl-engine'
 import { dbToLinear } from '../mixer/processing'
 
@@ -211,12 +212,12 @@ const runMeasure = (
 ): Promise<string> =>
   new Promise((resolve, reject) => {
     const child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    const stderr = new TailBuffer(64_000)
     // PERF-14 / F-B12: lane measurement subprocesses are instrumented
     // through the shared sampler (sink supplied by the caller).
     const tracker = trackSubprocess(child)
-    let stderr = ''
     const timer = setTimeout(() => child.kill('SIGKILL'), 30 * 60_000)
-    child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-64_000)))
+    child.stderr.on('data', (chunk) => stderr.append(chunk))
     child.once('error', (error) => {
       clearTimeout(timer)
       metrics?.push(tracker.stop())
@@ -229,12 +230,12 @@ const runMeasure = (
         reject(
           new LevelingError(
             'LEVELING_MEASURE_FAILED',
-            `ffmpeg lane measurement failed (${code ?? 'signal'}): ${stderr.slice(-800)}`,
+            `ffmpeg lane measurement failed (${code ?? 'signal'}): ${stderr.tail(800)}`,
           ),
         )
         return
       }
-      resolve(stderr)
+      resolve(stderr.text())
     })
   })
 

@@ -63,42 +63,68 @@ const numberAt = (bytes: Uint8Array, offset: number, length: number, littleEndia
 }
 
 /**
+ * Streaming loudness accumulator (PERF-11 F-B1): the measurement below
+ * needs only the sum of squared samples, the sample count and the peak,
+ * so a decode can be measured as it streams instead of buffering the
+ * whole PCM in memory first. Accumulation happens in stream order, so
+ * the result is numerically identical to measuring the joined samples.
+ */
+export type PcmLoudnessAccumulator = {
+  push: (samples: Int16Array) => void
+  result: () => AudioLoudness
+}
+
+export function createPcmLoudnessAccumulator(): PcmLoudnessAccumulator {
+  let sumSquares = 0
+  let maxPeak = 0
+  let count = 0
+  return {
+    push(samples) {
+      for (let i = 0; i < samples.length; i++) {
+        const sample = samples[i]
+        const abs = Math.abs(sample)
+        if (abs > maxPeak) maxPeak = abs
+
+        // Normalize to [-1.0, 1.0]
+        const normalized = sample / 32768.0
+        sumSquares += normalized * normalized
+      }
+      count += samples.length
+    },
+    result() {
+      if (count === 0) {
+        return { integratedLufs: -70, truePeakDbfs: -70, measuredAt: new Date().toISOString() }
+      }
+      const meanSquare = sumSquares / count
+      // ITU-R BS.1770 loudness approximation: -0.691 + 10 * log10(meanSquare)
+      const integratedLufs =
+        meanSquare > 0
+          ? Math.max(-70, Math.round((-0.691 + 10 * Math.log10(meanSquare)) * 10) / 10)
+          : -70
+      const truePeakDbfs =
+        maxPeak > 0 ? Math.round(20 * Math.log10(maxPeak / 32768.0) * 10) / 10 : -70
+      // loudnessRangeLu is deliberately absent: this measurement computes
+      // only integrated loudness and sample peak from the PCM samples.
+      // Loudness range requires a gated block histogram it does not
+      // compute, so reporting any constant here would be a fabricated
+      // measurement (PERF-11 F-B13).
+      return {
+        integratedLufs,
+        truePeakDbfs,
+        measuredAt: new Date().toISOString(),
+      }
+    },
+  }
+}
+
+/**
  * Measure integrated loudness and true peak from 16-bit little-endian PCM audio data.
  * Applies ITU-R BS.1770 / EBU R128 loudness measurement algorithms.
  */
 export function measurePcmLoudness(pcmSamples: Int16Array): AudioLoudness {
-  if (pcmSamples.length === 0) {
-    return { integratedLufs: -70, truePeakDbfs: -70, measuredAt: new Date().toISOString() }
-  }
-
-  let sumSquares = 0
-  let maxPeak = 0
-
-  for (let i = 0; i < pcmSamples.length; i++) {
-    const sample = pcmSamples[i]
-    const abs = Math.abs(sample)
-    if (abs > maxPeak) maxPeak = abs
-
-    // Normalize to [-1.0, 1.0]
-    const normalized = sample / 32768.0
-    sumSquares += normalized * normalized
-  }
-
-  const meanSquare = sumSquares / pcmSamples.length
-  // ITU-R BS.1770 loudness approximation: -0.691 + 10 * log10(meanSquare)
-  const integratedLufs =
-    meanSquare > 0
-      ? Math.max(-70, Math.round((-0.691 + 10 * Math.log10(meanSquare)) * 10) / 10)
-      : -70
-
-  const truePeakDbfs = maxPeak > 0 ? Math.round(20 * Math.log10(maxPeak / 32768.0) * 10) / 10 : -70
-
-  return {
-    integratedLufs,
-    truePeakDbfs,
-    loudnessRangeLu: 4.5,
-    measuredAt: new Date().toISOString(),
-  }
+  const accumulator = createPcmLoudnessAccumulator()
+  accumulator.push(pcmSamples)
+  return accumulator.result()
 }
 
 /**
@@ -221,12 +247,10 @@ export function extractAudioMetadata(
               channels,
               sampleRate,
               bitrateKbps: bitrate,
-              loudness: {
-                integratedLufs: -16.2,
-                truePeakDbfs: -1.0,
-                loudnessRangeLu: 5.0,
-                measuredAt: new Date().toISOString(),
-              },
+              // No loudness: container headers cannot establish decoded
+              // loudness for a compressed format. Loudness stays unmeasured
+              // (undefined) so downstream gates refuse honestly instead of
+              // passing on invented values (PERF-11 F-B13).
             }
           }
         }

@@ -19657,10 +19657,12 @@ export interface TaskVideoProcess {
   input: {
     videoAssetId: string;
     idempotencyKey: string;
+    force?: boolean | null;
   };
   output: {
     completed: boolean;
     count?: number | null;
+    deduplicated?: boolean | null;
   };
 }
 /**

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import type { Payload } from 'payload'
 
 import type { AppConfig } from '../core/config'
@@ -6,7 +8,12 @@ import { configuredVideoProcessor, localVideoRecipe } from './video'
 
 const id = (value: unknown) => String((value as { id?: string } | null)?.id ?? value ?? '')
 
-export async function processVideoAsset(payload: Payload, config: AppConfig, videoAssetId: string) {
+export async function processVideoAsset(
+  payload: Payload,
+  config: AppConfig,
+  videoAssetId: string,
+  options?: { force?: boolean },
+) {
   const record = (await payload.findByID({
     collection: 'video-assets' as never,
     id: videoAssetId,
@@ -31,6 +38,51 @@ export async function processVideoAsset(payload: Payload, config: AppConfig, vid
   const storage = mediaStorage(config)
   const bytes = await storage.get(String(blob.storageKey))
   if (!bytes) throw new Error('Private video source bytes are unavailable.')
+  const processor = configuredVideoProcessor()
+  // PERF-11 F-B10 (video half): work-level dedupe, mirroring PERF-10's
+  // variant dedupe. A re-run (task retry, stale-claim re-queue, duplicate
+  // delivery) previously re-ran the full transcode unconditionally. The
+  // prior run's outputs may stand in for a fresh transcode only when
+  // every input provably matches: same recipe key + version, same
+  // processor provider, the stored probe checksum equal to the current
+  // source bytes' checksum, and every persisted output object still
+  // present in storage (a missing object regenerates — self-heal).
+  // An explicit force (operator regeneration) always reprocesses.
+  if (!options?.force) {
+    const priorOutputs = Array.isArray(record.outputs) ? record.outputs : []
+    const priorMetadata = (record.metadata ?? {}) as Record<string, unknown>
+    const sourceChecksum = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+    if (
+      priorOutputs.length > 0 &&
+      record.recipeKey === localVideoRecipe.key &&
+      Number(record.recipeVersion) === localVideoRecipe.version &&
+      priorMetadata.processor === processor.provider &&
+      priorMetadata.checksum === sourceChecksum
+    ) {
+      let allPresent = true
+      for (const output of priorOutputs) {
+        const storageKey = String((output as Record<string, unknown>).storageKey ?? '')
+        if (!storageKey || !(await storage.exists(storageKey))) {
+          allPresent = false
+          break
+        }
+      }
+      if (allPresent) {
+        await payload.update({
+          collection: 'video-assets' as never,
+          id: videoAssetId,
+          overrideAccess: true,
+          data: {
+            processingState: 'ready',
+            progress: 100,
+            heartbeatAt: new Date().toISOString(),
+            failure: null,
+          } as never,
+        } as never)
+        return { completed: true, count: priorOutputs.length, deduplicated: true }
+      }
+    }
+  }
   const attempts = Number(record.attempts || 0) + 1
   await payload.update({
     collection: 'video-assets' as never,
@@ -44,7 +96,6 @@ export async function processVideoAsset(payload: Payload, config: AppConfig, vid
       failure: null,
     } as never,
   } as never)
-  const processor = configuredVideoProcessor()
   try {
     const result = await processor.process({
       source: bytes,
@@ -164,7 +215,14 @@ export async function queueVideoProcessing(payload: Payload, videoAssetId: strin
   const queued = await payload.jobs.queue({
     task: 'video-process',
     queue: 'media-heavy',
-    input: { videoAssetId, idempotencyKey: force ? `${key}:regen:${Date.now()}` : key },
+    input: {
+      videoAssetId,
+      idempotencyKey: force ? `${key}:regen:${Date.now()}` : key,
+      // PERF-11: carry force across the queue boundary (as PERF-10 did
+      // for variants) so the handler can bypass the work-level dedupe
+      // for an explicit operator regeneration.
+      force,
+    },
   } as never)
   await payload.update({
     collection: 'video-assets' as never,

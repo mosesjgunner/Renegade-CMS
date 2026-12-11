@@ -25,6 +25,7 @@ import { spawn } from 'node:child_process'
 
 import { trackSubprocess, type SubprocessMetrics } from '../../core/subprocess-metrics'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
+import { TailBuffer } from '../../media/tail-buffer'
 
 export type ClippedRange = {
   startSec: number
@@ -75,117 +76,164 @@ export type ClipDetectionOptions = {
  * taken over window RMS values so a few loud bursts cannot move the
  * noise floor and a few pauses cannot move the speech level.
  */
+/**
+ * Streaming PCM health analyzer (PERF-11 F-B2). The analysis is a single
+ * sequential pass over frames, so it never needed the whole decode in
+ * memory: this class carries only the running statistics, the 50 ms
+ * window RMS series (output-sized) and any partial frame split across a
+ * chunk boundary. `analyzePcmHealth` below is the same computation fed
+ * one in-memory array; `measureFileHealth` streams the ffmpeg decode
+ * through it, so a multi-hour file no longer materializes a full
+ * Int16Array of its samples before analysis can start.
+ */
+export class PcmHealthAnalyzer {
+  private readonly channels: number
+  private readonly sampleRate: number
+  private readonly minClipFrames: number
+  private readonly mergeGapFrames: number
+  private readonly rail: number
+  private readonly windowFrames: number
+  private frames = 0
+  private peak = 0
+  private sumSquares = 0
+  private readonly windowRms: number[] = []
+  private windowSum = 0
+  private windowCount = 0
+  private readonly ranges: ClippedRange[] = []
+  private atRailFrames = 0
+  private runStart = -1
+  private runLength = 0
+  private runPeak = 0
+  private carry: number[] = []
+
+  constructor(
+    input: { channels: number; sampleRate: number },
+    clipOptions: ClipDetectionOptions = {},
+  ) {
+    this.channels = Math.max(1, Math.floor(input.channels) || 1)
+    this.sampleRate = input.sampleRate > 0 ? input.sampleRate : 48000
+    this.minClipFrames = clipOptions.minClipFrames ?? 4
+    this.mergeGapFrames = Math.round((clipOptions.mergeGapSec ?? 0.05) * this.sampleRate)
+    this.rail = clipOptions.railThreshold ?? 32767
+    this.windowFrames = Math.max(1, Math.round(this.sampleRate * 0.05))
+  }
+
+  private closeRun(endFrame: number): void {
+    if (this.runStart >= 0 && this.runLength >= this.minClipFrames) {
+      this.ranges.push({
+        startSec: this.runStart / this.sampleRate,
+        endSec: endFrame / this.sampleRate,
+        peakDbfs: toDb(this.runPeak / 32768),
+        frames: this.runLength,
+      })
+    }
+    this.runStart = -1
+    this.runLength = 0
+    this.runPeak = 0
+  }
+
+  push(samples: Int16Array): void {
+    let data: Int16Array = samples
+    if (this.carry.length > 0) {
+      const merged = new Int16Array(this.carry.length + samples.length)
+      merged.set(this.carry)
+      merged.set(samples, this.carry.length)
+      data = merged
+      this.carry = []
+    }
+    const wholeFrames = Math.floor(data.length / this.channels)
+    for (let local = 0; local < wholeFrames; local++) {
+      const frame = this.frames + local
+      let framePeak = 0
+      let frameSquareSum = 0
+      for (let ch = 0; ch < this.channels; ch++) {
+        const value = data[local * this.channels + ch]
+        const abs = Math.abs(value)
+        if (abs > framePeak) framePeak = abs
+        frameSquareSum += value * value
+      }
+      if (framePeak > this.peak) this.peak = framePeak
+      const meanSquare = frameSquareSum / this.channels / (32768 * 32768)
+      this.sumSquares += meanSquare
+      this.windowSum += meanSquare
+      this.windowCount++
+      if (this.windowCount === this.windowFrames) {
+        this.windowRms.push(Math.sqrt(this.windowSum / this.windowCount))
+        this.windowSum = 0
+        this.windowCount = 0
+      }
+      if (framePeak >= this.rail) {
+        this.atRailFrames++
+        if (this.runStart < 0) {
+          this.runStart = frame
+          this.runLength = 1
+          this.runPeak = framePeak
+        } else {
+          this.runLength++
+          if (framePeak > this.runPeak) this.runPeak = framePeak
+        }
+      } else if (this.runStart >= 0) {
+        this.closeRun(frame)
+      }
+    }
+    this.frames += wholeFrames
+    const used = wholeFrames * this.channels
+    if (used < data.length) this.carry = Array.from(data.subarray(used))
+  }
+
+  finish(): PcmHealth {
+    const { channels, sampleRate, frames } = this
+    if (this.windowCount > 0) this.windowRms.push(Math.sqrt(this.windowSum / this.windowCount))
+    this.closeRun(frames)
+
+    // Merge ranges separated by less than the merge gap (a clipped
+    // passage with brief dips below the rail is one damaged section).
+    const merged: ClippedRange[] = []
+    for (const range of this.ranges) {
+      const prev = merged[merged.length - 1]
+      if (prev && range.startSec - prev.endSec <= this.mergeGapFrames / sampleRate) {
+        prev.endSec = range.endSec
+        prev.frames += range.frames
+        prev.peakDbfs = Math.max(prev.peakDbfs, range.peakDbfs)
+      } else {
+        merged.push({ ...range })
+      }
+    }
+
+    const sorted = [...this.windowRms].sort((a, b) => a - b)
+    const percentile = (p: number): number => {
+      if (sorted.length === 0) return 0
+      const index = Math.min(sorted.length - 1, Math.max(0, Math.floor(p * sorted.length)))
+      return sorted[index]
+    }
+
+    return {
+      durationSec: frames / sampleRate,
+      sampleRate,
+      channels,
+      peakDbfs: toDb(this.peak / 32768),
+      rmsDbfs: frames > 0 ? toDb(Math.sqrt(this.sumSquares / frames)) : DB_FLOOR,
+      noiseFloorDbfs: toDb(percentile(0.1)),
+      speechLevelDbfs: toDb(percentile(0.9)),
+      clippedRanges: merged.map((range) => ({
+        ...range,
+        startSec: Math.round(range.startSec * 1000) / 1000,
+        endSec: Math.round(range.endSec * 1000) / 1000,
+        peakDbfs: Math.round(range.peakDbfs * 10) / 10,
+      })),
+      atRailFrames: this.atRailFrames,
+    }
+  }
+}
+
 export const analyzePcmHealth = (
   samples: Int16Array,
   input: { channels: number; sampleRate: number },
   clipOptions: ClipDetectionOptions = {},
 ): PcmHealth => {
-  const channels = Math.max(1, Math.floor(input.channels) || 1)
-  const sampleRate = input.sampleRate > 0 ? input.sampleRate : 48000
-  const frames = Math.floor(samples.length / channels)
-  const minClipFrames = clipOptions.minClipFrames ?? 4
-  const mergeGapFrames = Math.round((clipOptions.mergeGapSec ?? 0.05) * sampleRate)
-  const rail = clipOptions.railThreshold ?? 32767
-
-  let peak = 0
-  let sumSquares = 0
-  const windowFrames = Math.max(1, Math.round(sampleRate * 0.05))
-  const windowRms: number[] = []
-  let windowSum = 0
-  let windowCount = 0
-
-  const ranges: ClippedRange[] = []
-  let atRailFrames = 0
-  let runStart = -1
-  let runLength = 0
-  let runPeak = 0
-  const closeRun = (endFrame: number) => {
-    if (runStart >= 0 && runLength >= minClipFrames) {
-      ranges.push({
-        startSec: runStart / sampleRate,
-        endSec: endFrame / sampleRate,
-        peakDbfs: toDb(runPeak / 32768),
-        frames: runLength,
-      })
-    }
-    runStart = -1
-    runLength = 0
-    runPeak = 0
-  }
-
-  for (let frame = 0; frame < frames; frame++) {
-    let framePeak = 0
-    let frameSquareSum = 0
-    for (let ch = 0; ch < channels; ch++) {
-      const value = samples[frame * channels + ch]
-      const abs = Math.abs(value)
-      if (abs > framePeak) framePeak = abs
-      frameSquareSum += value * value
-    }
-    if (framePeak > peak) peak = framePeak
-    const meanSquare = frameSquareSum / channels / (32768 * 32768)
-    sumSquares += meanSquare
-    windowSum += meanSquare
-    windowCount++
-    if (windowCount === windowFrames) {
-      windowRms.push(Math.sqrt(windowSum / windowCount))
-      windowSum = 0
-      windowCount = 0
-    }
-    if (framePeak >= rail) {
-      atRailFrames++
-      if (runStart < 0) {
-        runStart = frame
-        runLength = 1
-        runPeak = framePeak
-      } else {
-        runLength++
-        if (framePeak > runPeak) runPeak = framePeak
-      }
-    } else if (runStart >= 0) {
-      closeRun(frame)
-    }
-  }
-  if (windowCount > 0) windowRms.push(Math.sqrt(windowSum / windowCount))
-  closeRun(frames)
-
-  // Merge ranges separated by less than the merge gap (a clipped
-  // passage with brief dips below the rail is one damaged section).
-  const merged: ClippedRange[] = []
-  for (const range of ranges) {
-    const prev = merged[merged.length - 1]
-    if (prev && range.startSec - prev.endSec <= mergeGapFrames / sampleRate) {
-      prev.endSec = range.endSec
-      prev.frames += range.frames
-      prev.peakDbfs = Math.max(prev.peakDbfs, range.peakDbfs)
-    } else {
-      merged.push({ ...range })
-    }
-  }
-
-  const sorted = [...windowRms].sort((a, b) => a - b)
-  const percentile = (p: number): number => {
-    if (sorted.length === 0) return 0
-    const index = Math.min(sorted.length - 1, Math.max(0, Math.floor(p * sorted.length)))
-    return sorted[index]
-  }
-
-  return {
-    durationSec: frames / sampleRate,
-    sampleRate,
-    channels,
-    peakDbfs: toDb(peak / 32768),
-    rmsDbfs: frames > 0 ? toDb(Math.sqrt(sumSquares / frames)) : DB_FLOOR,
-    noiseFloorDbfs: toDb(percentile(0.1)),
-    speechLevelDbfs: toDb(percentile(0.9)),
-    clippedRanges: merged.map((range) => ({
-      ...range,
-      startSec: Math.round(range.startSec * 1000) / 1000,
-      endSec: Math.round(range.endSec * 1000) / 1000,
-      peakDbfs: Math.round(range.peakDbfs * 10) / 10,
-    })),
-    atRailFrames,
-  }
+  const analyzer = new PcmHealthAnalyzer(input, clipOptions)
+  analyzer.push(samples)
+  return analyzer.finish()
 }
 
 // ---------------------------------------------------------------------------
@@ -218,7 +266,7 @@ const probeShape = async (
     // PERF-14 / F-B12: instrumented through the shared sampler.
     const tracker = trackSubprocess(child)
     let out = ''
-    let err = ''
+    const err = new TailBuffer(2000)
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
@@ -227,7 +275,7 @@ const probeShape = async (
     child.stdout.on('data', (chunk: Buffer) => {
       if (out.length < PROBE_STDOUT_CAP) out += String(chunk)
     })
-    child.stderr.on('data', (chunk) => (err += String(chunk).slice(-2000)))
+    child.stderr.on('data', (chunk) => err.append(chunk))
     child.once('error', (error) => {
       clearTimeout(timer)
       metrics?.push(tracker.stop())
@@ -249,7 +297,7 @@ const probeShape = async (
         reject(
           new AudioHealthError(
             'AUDIO_HEALTH_PROBE_FAILED',
-            `ffprobe failed (${code ?? 'signal'}) on ${filePath}: ${err.slice(-400)}`,
+            `ffprobe failed (${code ?? 'signal'}) on ${filePath}: ${err.tail(400)}`,
           ),
         )
       }
@@ -265,13 +313,21 @@ const probeShape = async (
   }
 }
 
-const decodePcm = async (
+/**
+ * Streams the ffmpeg PCM decode through the health analyzer (PERF-11
+ * F-B2): stdout chunks are reduced as they arrive — carrying a split
+ * sample's odd byte across chunks — instead of concatenating the whole
+ * decode into one Buffer and Int16Array before analysis.
+ */
+const decodeAndAnalyze = async (
   filePath: string,
   ffmpeg: string,
   shape: ProbedShape,
+  clip?: ClipDetectionOptions,
   metrics?: SubprocessMetrics[],
-): Promise<Int16Array> => {
-  const bytes = await new Promise<Buffer>((resolve, reject) => {
+): Promise<PcmHealth> => {
+  const analyzer = new PcmHealthAnalyzer(shape, clip)
+  await new Promise<void>((resolve, reject) => {
     const child = spawn(
       ffmpeg,
       [
@@ -291,17 +347,24 @@ const decodePcm = async (
       ],
       { stdio: ['ignore', 'pipe', 'pipe'] },
     )
+    const err = new TailBuffer(2000)
     // PERF-14 / F-B12: instrumented through the shared sampler.
     const tracker = trackSubprocess(child)
-    const chunks: Buffer[] = []
-    let err = ''
     let timedOut = false
+    let leftoverByte: Buffer | undefined
     const timer = setTimeout(() => {
       timedOut = true
       child.kill('SIGKILL')
     }, DECODE_TIMEOUT_MS)
-    child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk))
-    child.stderr.on('data', (chunk) => (err += String(chunk).slice(-2000)))
+    child.stdout.on('data', (chunk: Buffer) => {
+      const data = leftoverByte ? Buffer.concat([leftoverByte, chunk]) : chunk
+      const usable = data.length - (data.length % 2)
+      leftoverByte = usable < data.length ? Buffer.from(data.subarray(usable)) : undefined
+      if (usable > 0) {
+        analyzer.push(new Int16Array(data.buffer.slice(data.byteOffset, data.byteOffset + usable)))
+      }
+    })
+    child.stderr.on('data', (chunk) => err.append(chunk))
     child.once('error', (error) => {
       clearTimeout(timer)
       metrics?.push(tracker.stop())
@@ -318,23 +381,18 @@ const decodePcm = async (
           ),
         )
       } else if (code === 0) {
-        resolve(Buffer.concat(chunks))
+        resolve()
       } else {
         reject(
           new AudioHealthError(
             'AUDIO_HEALTH_DECODE_FAILED',
-            `ffmpeg PCM decode failed (${code ?? 'signal'}) on ${filePath}: ${err.slice(-400)}`,
+            `ffmpeg PCM decode failed (${code ?? 'signal'}) on ${filePath}: ${err.tail(400)}`,
           ),
         )
       }
     })
   })
-  return new Int16Array(
-    bytes.buffer.slice(
-      bytes.byteOffset,
-      bytes.byteOffset + bytes.byteLength - (bytes.byteLength % 2),
-    ),
-  )
+  return analyzer.finish()
 }
 
 /** Decodes a file through the resolved engine and analyses its PCM health. */
@@ -350,6 +408,5 @@ export const measureFileHealth = async (
   const ffmpeg = resolveFfmpegBinary(options.ffmpeg)
   const ffprobe = resolveFfprobeBinary(options.ffprobe)
   const shape = await probeShape(filePath, ffprobe, options.metrics)
-  const samples = await decodePcm(filePath, ffmpeg, shape, options.metrics)
-  return analyzePcmHealth(samples, shape, options.clip)
+  return decodeAndAnalyze(filePath, ffmpeg, shape, options.clip, options.metrics)
 }
