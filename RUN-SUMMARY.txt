@@ -1,0 +1,6 @@
+run_id: 48813410206
+sha: 5d1aa8b4bb82ef96e3035f72025dd0a248c4e966
+ref: refs/heads/main
+harness_outcome: failure
+compose_outcome: skipped
+REPOSITORY                                   TAG         DIGEST                                                                    IMAGE ID       CREATED       SIZE
