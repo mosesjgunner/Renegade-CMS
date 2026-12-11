@@ -10,6 +10,11 @@ import {
 } from './operational-compose'
 import { assertOperationalEnv } from './operational-env'
 import { parseEnvFileText } from './operational-env-file'
+import {
+  containerTmpCommand,
+  parseContainerTmpOutput,
+  type ContainerTmpAccount,
+} from '../modules/operations/container-tmp'
 import { assessQueueDepths, parseQueueDepthRows } from '../modules/operations/job-admission'
 import { assessQueueHistory, parseQueueSampleRows } from '../modules/operations/queue-history'
 import { accountPipelineTmp, type TmpAccounting } from '../modules/operations/tmp-accounting'
@@ -187,22 +192,6 @@ const disk = await probe(
   },
   { path: null, totalBytes: null, availableBytes: null, freeFraction: null },
 )
-// PERF-12 / F-B11: pipeline temp intermediates are part of storage
-// accounting. The disk probe above says how much room is left; this
-// probe says how much of the used space is staged pipeline temp (and
-// how old the oldest piece is), so a temp leak no longer looks like
-// media growth. The probe accounts the temp root of the host running
-// this command (the same root the app processes use when they run
-// outside a container, and the root operator tooling stages in).
-const tmp = await probe('tmp', async (): Promise<TmpAccounting> => accountPipelineTmp(), {
-  root: '',
-  totalEntries: 0,
-  totalBytes: 0,
-  oldestEntryAgeMs: null,
-  byPrefix: [],
-  truncated: false,
-  unreadable: 0,
-} satisfies TmpAccounting)
 // Provider *mode* only: the four named mode keys are operator-set
 // enums/switches, never credentials. Values are token-sanitized
 // before printing so a mis-pasted secret in a mode key can never
@@ -229,6 +218,38 @@ const providers = await probe(
     }
   },
   { messagingHalt: null, emailMode: null, telecomMode: null, telecomAllowOutbound: null },
+)
+// PERF-14 (PERF-12 filing): pipeline tmp accounting, host + containers.
+// PERF-12 accounted the temp root of whatever process ran the probe —
+// on the host that misses the worker containers, which stage their
+// intermediates in their own /tmp. The host read stays exact; each
+// running compose service additionally gets a bounded in-container
+// enumeration (du-based, flagged approximate). The whole section sits
+// inside the standard probe wrapper: no Docker degrades the container
+// half to probeErrors while the host half still reports.
+type TmpReport = { host: TmpAccounting | null; containers: ContainerTmpAccount[] }
+const tmp = await probe(
+  'tmp',
+  async (): Promise<TmpReport> => {
+    const host = await accountPipelineTmp()
+    const containers: ContainerTmpAccount[] = []
+    const serviceNames = (services as Array<Record<string, unknown>>)
+      .map((service) => (typeof service.Service === 'string' ? service.Service : null))
+      .filter((name): name is string => name !== null)
+    for (const service of serviceNames) {
+      const text = await captureDocker(target, [
+        'exec',
+        '-T',
+        service,
+        'sh',
+        '-c',
+        containerTmpCommand(),
+      ])
+      containers.push(parseContainerTmpOutput(service, text ?? ''))
+    }
+    return { host, containers }
+  },
+  { host: null, containers: [] } as TmpReport,
 )
 let applicationVersion: string | null = null
 let ready = false

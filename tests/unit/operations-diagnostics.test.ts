@@ -116,7 +116,11 @@ describe('operations diagnostics', () => {
         version: { app: '1', buildSha: null },
         database: { status: 'healthy' },
         migrations: { status: 'current', applied: 1, expected: 1, missing: [] },
-        web: { status: 'healthy', observedAt: '2026-08-28T00:00:00.000Z' },
+        web: {
+          status: 'healthy',
+          observedAt: '2026-08-28T00:00:00.000Z',
+          eventLoop: { available: true, meanMs: 10, p50Ms: 9, p95Ms: 20, p99Ms: 30, maxMs: 40 },
+        },
         worker: { status: 'healthy', observedAt: '2026-08-28T00:00:00.000Z', ageMs: 0 },
         jobs: { queued: 0, running: 0, failed: 1, oldestPendingAt: null, recentFailures: [job] },
         capabilities: [],

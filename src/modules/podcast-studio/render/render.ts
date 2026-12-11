@@ -69,6 +69,12 @@ import { createHash } from 'node:crypto'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
+import {
+  aggregateSubprocessMetrics,
+  trackSubprocess,
+  type SubprocessAggregate,
+  type SubprocessMetrics,
+} from '../../core/subprocess-metrics'
 import { measurePcmLoudness } from '../../media/audio'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
 import { parseEdl, type EdlChapter } from '../contracts/edl'
@@ -258,6 +264,8 @@ export type RenderResult = {
   filterGraph: string
   approximations: string[]
   loudnormLinearFallback: boolean
+  /** PERF-14 / F-B12: aggregated subprocess resource use for the whole render. */
+  subprocess: SubprocessAggregate
 }
 
 // ---------------------------------------------------------------------------
@@ -273,10 +281,14 @@ type CommandResult = { stdout: string; stderr: string }
 const runCommand = (
   binary: string,
   args: string[],
-  options: { timeoutMs?: number; captureStdout?: boolean } = {},
+  options: { timeoutMs?: number; captureStdout?: boolean; metrics?: SubprocessMetrics[] } = {},
 ): Promise<CommandResult> =>
   new Promise((resolve, reject) => {
     const child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    // PERF-14 / F-B12: every render subprocess is instrumented through
+    // the shared sampler; callers pass a sink to collect per-command
+    // metrics for the render's aggregate.
+    const tracker = trackSubprocess(child)
     const stdoutChunks: Buffer[] = []
     let stderr = ''
     const timer = setTimeout(() => child.kill('SIGKILL'), options.timeoutMs ?? 30 * 60_000)
@@ -286,10 +298,12 @@ const runCommand = (
     child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-64_000)))
     child.once('error', (error) => {
       clearTimeout(timer)
+      options.metrics?.push(tracker.stop())
       reject(error)
     })
     child.once('close', (code) => {
       clearTimeout(timer)
+      options.metrics?.push(tracker.stop())
       if (code !== 0) {
         reject(new Error(`${binary} failed (${code ?? 'signal'}): ${stderr.slice(-1500)}`))
         return
@@ -316,6 +330,7 @@ export type ProbedAudio = {
 export async function probeAudioFile(
   filePath: string,
   ffprobe: string = resolveFfprobeBinary(),
+  metrics?: SubprocessMetrics[],
 ): Promise<ProbedAudio> {
   const { stdout } = await runCommand(
     ffprobe,
@@ -329,7 +344,7 @@ export async function probeAudioFile(
       '-show_chapters',
       filePath,
     ],
-    { captureStdout: true },
+    { captureStdout: true, metrics },
   )
   const parsed = JSON.parse(stdout) as {
     streams?: Array<Record<string, unknown>>
@@ -995,6 +1010,7 @@ async function measureMasterPcm(
   masterPath: string,
   ffmpeg: string,
   channels: number,
+  metrics?: SubprocessMetrics[],
 ): Promise<{ integratedLufs: number; truePeakDbfs?: number }> {
   const pcmBytes = await new Promise<Buffer>((resolve, reject) => {
     const child = spawn(
@@ -1002,18 +1018,21 @@ async function measureMasterPcm(
       ['-v', 'error', '-i', masterPath, '-f', 's16le', '-acodec', 'pcm_s16le', '-'],
       { stdio: ['ignore', 'pipe', 'pipe'] },
     )
+    const tracker = trackSubprocess(child)
     const chunks: Buffer[] = []
     let stderr = ''
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk))
     child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-4000)))
-    child.once('error', reject)
-    child.once('close', (code) =>
-      code === 0
+    child.once('error', (error) => {
+      metrics?.push(tracker.stop())
+      reject(error)
+    })
+    child.once('close', (code) => {
+      metrics?.push(tracker.stop())
+      return code === 0
         ? resolve(Buffer.concat(chunks))
-        : reject(
-            new Error(`ffmpeg PCM decode failed (${code ?? 'signal'}): ${stderr.slice(-500)}`),
-          ),
-    )
+        : reject(new Error(`ffmpeg PCM decode failed (${code ?? 'signal'}): ${stderr.slice(-500)}`))
+    })
   })
   const samples = new Int16Array(
     pcmBytes.buffer.slice(
@@ -1054,6 +1073,10 @@ const fileResult = async (
 export async function renderEdlToFiles(request: RenderRequest): Promise<RenderResult> {
   const ffmpeg = ffmpegPath(request)
   const ffprobe = ffprobePath(request)
+  // PERF-14 / F-B12: one metrics sink for every subprocess this render
+  // spawns (render graph, loudnorm passes, PCM cross-checks, source
+  // health, lane leveling, output probes); aggregated onto the result.
+  const subprocessMetrics: SubprocessMetrics[] = []
   parseEdl(request.edl)
 
   let edl = request.range
@@ -1105,7 +1128,11 @@ export async function renderEdlToFiles(request: RenderRequest): Promise<RenderRe
   // clipping is named, never silently repaired away.
   const healthSources: SourceHealth[] = []
   for (const source of audibleSources) {
-    const health = await measureFileHealth(source.path, { ffmpeg, ffprobe }).catch(() => null)
+    const health = await measureFileHealth(source.path, {
+      ffmpeg,
+      ffprobe,
+      metrics: subprocessMetrics,
+    }).catch(() => null)
     if (health)
       healthSources.push({
         sourceId: source.sourceId,
@@ -1143,7 +1170,7 @@ export async function renderEdlToFiles(request: RenderRequest): Promise<RenderRe
         channels: source.channels,
         rateCorrection: sourceMeta.get(source.sourceId)?.rateCorrection,
       })),
-      { channels, ffmpeg },
+      { channels, ffmpeg, metrics: subprocessMetrics },
     )
     if (measurement.measured.length > 0) {
       levelingReport = planLeveling(measurement.measured, request.leveling, measurement.deferred)
@@ -1188,37 +1215,45 @@ export async function renderEdlToFiles(request: RenderRequest): Promise<RenderRe
   const inputArgs = audibleSources.flatMap((source) => ['-i', source.path])
 
   // 1. Pre-norm program render.
-  await runCommand(ffmpeg, [
-    '-hide_banner',
-    '-nostdin',
-    '-y',
-    ...inputArgs,
-    '-filter_complex',
-    graph.filterComplex,
-    '-map',
-    '[program]',
-    '-ar',
-    String(edl.sessionRate),
-    '-ac',
-    String(channels),
-    '-c:a',
-    'pcm_s16le',
-    prenormPath,
-  ])
+  await runCommand(
+    ffmpeg,
+    [
+      '-hide_banner',
+      '-nostdin',
+      '-y',
+      ...inputArgs,
+      '-filter_complex',
+      graph.filterComplex,
+      '-map',
+      '[program]',
+      '-ar',
+      String(edl.sessionRate),
+      '-ac',
+      String(channels),
+      '-c:a',
+      'pcm_s16le',
+      prenormPath,
+    ],
+    { metrics: subprocessMetrics },
+  )
   await request.faultHook?.('after-prenorm')
 
   // 2. Loudnorm pass 1 (measure).
-  const pass1Run = await runCommand(ffmpeg, [
-    '-hide_banner',
-    '-nostdin',
-    '-i',
-    prenormPath,
-    '-af',
-    `loudnorm=I=${fmt(target.I)}:TP=${fmt(target.TP)}:LRA=${fmt(target.LRA)}:print_format=json`,
-    '-f',
-    'null',
-    '-',
-  ])
+  const pass1Run = await runCommand(
+    ffmpeg,
+    [
+      '-hide_banner',
+      '-nostdin',
+      '-i',
+      prenormPath,
+      '-af',
+      `loudnorm=I=${fmt(target.I)}:TP=${fmt(target.TP)}:LRA=${fmt(target.LRA)}:print_format=json`,
+      '-f',
+      'null',
+      '-',
+    ],
+    { metrics: subprocessMetrics },
+  )
   const pass1 = parseLoudnormJson(pass1Run.stderr)
   await request.faultHook?.('after-loudnorm-measure')
 
@@ -1227,7 +1262,7 @@ export async function renderEdlToFiles(request: RenderRequest): Promise<RenderRe
   // with the pre-norm measurements instead of feeding -inf into
   // pass 2. The -70 values are the measurement floor, stated as such.
   if (!Number.isFinite(pass1.inputI) || !Number.isFinite(pass1.targetOffset)) {
-    const pcm = await measureMasterPcm(prenormPath, ffmpeg, channels)
+    const pcm = await measureMasterPcm(prenormPath, ffmpeg, channels, subprocessMetrics)
     throw new PodcastRenderError(
       'RENDER_LOUDNESS_GATE',
       `Rendered program is silent (loudnorm pass 1 measured -inf LUFS): it cannot be normalized to the ${target.I} LUFS target. No master was promoted.`,
@@ -1249,57 +1284,59 @@ export async function renderEdlToFiles(request: RenderRequest): Promise<RenderRe
     `,aresample=${edl.sessionRate},apad=whole_len=${graph.frames},atrim=end_sample=${graph.frames}`
   let linearFallback = false
   try {
-    await runCommand(ffmpeg, [
-      '-hide_banner',
-      '-nostdin',
-      '-y',
-      '-i',
-      prenormPath,
-      '-af',
-      loudnormFilter(true),
-      '-ar',
-      String(edl.sessionRate),
-      '-ac',
-      String(channels),
-      '-c:a',
-      'pcm_s16le',
-      masterPath,
-    ])
+    await runCommand(
+      ffmpeg,
+      [
+        '-hide_banner',
+        '-nostdin',
+        '-y',
+        '-i',
+        prenormPath,
+        '-af',
+        loudnormFilter(true),
+        '-ar',
+        String(edl.sessionRate),
+        '-ac',
+        String(channels),
+        '-c:a',
+        'pcm_s16le',
+        masterPath,
+      ],
+      { metrics: subprocessMetrics },
+    )
   } catch {
     linearFallback = true
-    await runCommand(ffmpeg, [
-      '-hide_banner',
-      '-nostdin',
-      '-y',
-      '-i',
-      prenormPath,
-      '-af',
-      loudnormFilter(false),
-      '-ar',
-      String(edl.sessionRate),
-      '-ac',
-      String(channels),
-      '-c:a',
-      'pcm_s16le',
-      masterPath,
-    ])
+    await runCommand(
+      ffmpeg,
+      [
+        '-hide_banner',
+        '-nostdin',
+        '-y',
+        '-i',
+        prenormPath,
+        '-af',
+        loudnormFilter(false),
+        '-ar',
+        String(edl.sessionRate),
+        '-ac',
+        String(channels),
+        '-c:a',
+        'pcm_s16le',
+        masterPath,
+      ],
+      { metrics: subprocessMetrics },
+    )
   }
   await request.faultHook?.('after-loudnorm')
 
   // 4. Independent verification: ebur128 summary + the repo PCM measure.
-  const eburRun = await runCommand(ffmpeg, [
-    '-hide_banner',
-    '-nostdin',
-    '-i',
-    masterPath,
-    '-af',
-    'ebur128=peak=true',
-    '-f',
-    'null',
-    '-',
-  ])
+  const eburRun = await runCommand(
+    ffmpeg,
+    ['-hide_banner', '-nostdin', '-i', masterPath, '-af', 'ebur128=peak=true', '-f', 'null', '-'],
+    { metrics: subprocessMetrics },
+  )
   const ebur = parseEbur128(eburRun.stderr)
-  const pcm = await measureMasterPcm(masterPath, ffmpeg, channels)
+  const pcm = await measureMasterPcm(masterPath, ffmpeg, channels, subprocessMetrics)
   const measurements: RenderMeasurements = {
     integratedLufs: ebur.integratedLufs,
     truePeakDb: ebur.truePeakDb,
@@ -1324,7 +1361,7 @@ export async function renderEdlToFiles(request: RenderRequest): Promise<RenderRe
 
   // 5. Exports from the verified master.
   const outputs: RenderResult['outputs'] = {}
-  const masterProbe = await probeAudioFile(masterPath, ffprobe)
+  const masterProbe = await probeAudioFile(masterPath, ffprobe, subprocessMetrics)
   outputs.wavMaster = {
     ...(await fileResult(masterPath, `${base}.wav`, 'audio/wav')),
     durationSec: masterProbe.durationSec,
@@ -1386,8 +1423,8 @@ export async function renderEdlToFiles(request: RenderRequest): Promise<RenderRe
     if (artworkInput >= 0)
       mp3Args.push('-metadata:s:v', 'title=Album cover', '-metadata:s:v', 'comment=Cover (front)')
     mp3Args.push(mp3Path)
-    await runCommand(ffmpeg, mp3Args)
-    const mp3Probe = await probeAudioFile(mp3Path, ffprobe)
+    await runCommand(ffmpeg, mp3Args, { metrics: subprocessMetrics })
+    const mp3Probe = await probeAudioFile(mp3Path, ffprobe, subprocessMetrics)
     outputs.mp3 = {
       ...(await fileResult(mp3Path, `${base}.mp3`, 'audio/mpeg')),
       durationSec: mp3Probe.durationSec,
@@ -1403,20 +1440,24 @@ export async function renderEdlToFiles(request: RenderRequest): Promise<RenderRe
     if (tags.description) metadataArgs.push('-metadata', `description=${tags.description}`)
     if (tags.date) metadataArgs.push('-metadata', `date=${tags.date}`)
     const opusPath = path.join(outDir, `${base}.opus`)
-    await runCommand(ffmpeg, [
-      '-hide_banner',
-      '-nostdin',
-      '-y',
-      '-i',
-      masterPath,
-      '-c:a',
-      'libopus',
-      '-b:a',
-      `${request.opusBitrateKbps ?? 96}k`,
-      ...metadataArgs,
-      opusPath,
-    ])
-    const opusProbe = await probeAudioFile(opusPath, ffprobe)
+    await runCommand(
+      ffmpeg,
+      [
+        '-hide_banner',
+        '-nostdin',
+        '-y',
+        '-i',
+        masterPath,
+        '-c:a',
+        'libopus',
+        '-b:a',
+        `${request.opusBitrateKbps ?? 96}k`,
+        ...metadataArgs,
+        opusPath,
+      ],
+      { metrics: subprocessMetrics },
+    )
+    const opusProbe = await probeAudioFile(opusPath, ffprobe, subprocessMetrics)
     outputs.opus = {
       ...(await fileResult(opusPath, `${base}.opus`, 'audio/ogg')),
       durationSec: opusProbe.durationSec,
@@ -1471,8 +1512,8 @@ export async function renderEdlToFiles(request: RenderRequest): Promise<RenderRe
       '-shortest',
       mp4Path,
     )
-    await runCommand(ffmpeg, args)
-    const mp4Probe = await probeAudioFile(mp4Path, ffprobe)
+    await runCommand(ffmpeg, args, { metrics: subprocessMetrics })
+    const mp4Probe = await probeAudioFile(mp4Path, ffprobe, subprocessMetrics)
     outputs.audiogramMp4 = {
       ...(await fileResult(mp4Path, `${base}.audiogram.mp4`, 'video/mp4')),
       durationSec: mp4Probe.durationSec,
@@ -1501,5 +1542,6 @@ export async function renderEdlToFiles(request: RenderRequest): Promise<RenderRe
     filterGraph: graph.filterComplex,
     approximations: graph.approximations,
     loudnormLinearFallback: linearFallback,
+    subprocess: aggregateSubprocessMetrics(subprocessMetrics),
   }
 }

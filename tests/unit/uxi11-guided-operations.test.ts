@@ -44,7 +44,11 @@ const baseDiagnostics = (
   version: { app: '1.0.0', buildSha: 'abc', schemaVersion: '1.0.0', deploymentProfile: 'Standard' },
   database: { status: 'healthy' },
   migrations: { status: 'current', applied: 3, expected: 3, missing: [] },
-  web: { status: 'healthy', observedAt: '2026-11-19T00:00:00.000Z' },
+  web: {
+    status: 'healthy',
+    observedAt: '2026-11-19T00:00:00.000Z',
+    eventLoop: { available: true, meanMs: 10, p50Ms: 9, p95Ms: 20, p99Ms: 30, maxMs: 40 },
+  },
   worker: { status: 'healthy', observedAt: '2026-11-19T00:00:00.000Z', ageMs: 1000 },
   jobs: { queued: 0, running: 0, failed: 0, oldestPendingAt: null, recentFailures: [] },
   queueHistory: [],

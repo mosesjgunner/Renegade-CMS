@@ -285,12 +285,6 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks \u2014 spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
-      "file": "src/app/(frontend)/api/admin/interviews/route.ts",
-      "class": "adminRoute",
-      "count": 1,
-      "justification": "Interview review authenticates a site owner or administrator against the request host and operator grant, uses collection access checks, and requires a same-origin confirmation for the current interview revision before publication or private export."
-    },
-    {
       "file": "src/app/(frontend)/api/admin/marketplace/listings/route.ts",
       "class": "adminRoute",
       "count": 1,
@@ -2643,6 +2637,12 @@
       "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
     },
     {
+      "file": "src/scripts/perf14-queue-soak.ts",
+      "class": "processEnv",
+      "count": 7,
+      "justification": "PERF-14 queue-soak measurement vehicle: operator-invoked script that reads its own configuration (PERF14_SOAK_DB_URL / DATABASE_URL target, run size, metrics output path) from the environment. It refuses any database whose name lacks the 'perf14' or '_release_acceptance' scratch marker before acting. Never imported by the application, never reachable from a route."
+    },
+    {
       "file": "src/scripts/portability.ts",
       "class": "overrideAccess",
       "count": 9,
@@ -3703,18 +3703,6 @@
       "class": "processEnv",
       "count": 2,
       "justification": "HARD-12 drills script: reads HARD12_DRILL_DB_URL / DATABASE_URL at startup to enforce the scratch-database marker before any work, and passes process.env through to the sampler/sweep seams it exercises."
-    },
-    {
-      "file": "src/modules/operations/audit-archive.ts",
-      "class": "overrideAccess",
-      "count": 1,
-      "justification": "HARD-13 (HC-127): the audit-archive export reads identity-audit-events with overrideAccess so it can archive exactly the expired rows the HC-112 retention sweep would delete, across all members; invoked only by the operator-run audit:archive script (or a future operator-gated task), never by a request path. The collection's field-level guard on private details is an API-read guard; the archive is a 0600 operator artifact and the export logs counts and digests only."
-    },
-    {
-      "file": "src/scripts/operational-audit-archive.ts",
-      "class": "processEnv",
-      "count": 1,
-      "justification": "HARD-13 (HC-127): the operator CLI reads AUDIT_ARCHIVE_DIR (archive destination default) directly from process.env at the script boundary; the retention window itself is read inside audit-archive.ts from AUDIT_RETENTION_DAYS so the export window cannot drift from the prune window."
     }
   ]
 }

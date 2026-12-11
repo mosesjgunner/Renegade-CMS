@@ -4,6 +4,7 @@ import { assessQueueHistory, type QueueHistoryAssessment } from './queue-history
 import { getMigrations, type Payload } from 'payload'
 import { CapabilityLifecycleService, type CapabilityLifecycle } from '../core/capabilities'
 import type { AppConfig } from '../core/config'
+import { eventLoopSnapshot, type EventLoopSnapshot } from '../core/event-loop'
 import { configuredSecretValues, redact } from '../core/logging'
 import { selectEmailDeliveryAdapter, type EmailDeliveryHealth } from '../email/delivery'
 
@@ -56,7 +57,12 @@ export type OperationsDiagnostics = {
     expected: number
     missing: string[]
   }
-  web: { status: 'healthy'; observedAt: string }
+  web: {
+    status: 'healthy'
+    observedAt: string
+    /** PERF-14: in-process event-loop delay snapshot (operator surface only). */
+    eventLoop: EventLoopSnapshot
+  }
   worker: { status: 'healthy' | 'unavailable'; observedAt: string | null; ageMs: number | null }
   jobs: {
     queued: number
@@ -305,7 +311,7 @@ export async function buildOperationsDiagnostics(
         expected: expected.length,
         missing,
       },
-      web: { status: 'healthy', observedAt: now.toISOString() },
+      web: { status: 'healthy', observedAt: now.toISOString(), eventLoop: eventLoopSnapshot() },
       worker: { status: workerHealthy ? 'healthy' : 'unavailable', observedAt, ageMs },
       jobs: {
         queued: pending.filter((job) => !job.processing).length,
@@ -339,7 +345,7 @@ export async function buildOperationsDiagnostics(
         expected: expected.length,
         missing: [...expected],
       },
-      web: { status: 'healthy', observedAt: now.toISOString() },
+      web: { status: 'healthy', observedAt: now.toISOString(), eventLoop: eventLoopSnapshot() },
       worker: { status: 'unavailable', observedAt: null, ageMs: null },
       jobs: { queued: 0, running: 0, failed: 0, oldestPendingAt: null, recentFailures: [] },
       capabilities: [],
