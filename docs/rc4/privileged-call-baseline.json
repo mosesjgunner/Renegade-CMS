@@ -1551,6 +1551,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/audience/csv-import.ts",
+      "class": "payloadDb",
+      "count": 3,
+      "justification": "Begin, commit, and roll back one atomic CRM import in the authenticated operator’s current site. A transaction-scoped site lock prevents duplicate concurrent CSV saves; all contact and suppression reads and contact writes still enforce Payload access for the operator."
+    },
+    {
       "file": "src/modules/audience/form-access.ts",
       "class": "overrideAccess",
       "count": 3,

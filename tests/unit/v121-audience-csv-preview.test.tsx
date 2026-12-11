@@ -64,7 +64,9 @@ describe('V1-21 contact CSV preview', () => {
   })
 
   it('renders a labeled local preview, not an upload or import form', () => {
-    const html = renderToStaticMarkup(createElement(AudienceCsvPreview))
+    const html = renderToStaticMarkup(
+      createElement(AudienceCsvPreview, { siteId: 'fixture-site', onSaved: () => undefined }),
+    )
     expect(html).toContain('Choose a CSV file')
     expect(html).toContain('type="file"')
     expect(html).toContain('stays in this browser')
