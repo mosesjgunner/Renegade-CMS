@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { classifyCsvAddresses, readAudienceCsv } from './csv-preview'
 import { withExecutionLock } from '../operations/execution-lock'
 import { triggerAutomations } from './automation-executor'
 import { executeIntakeActions } from './form-runtime'
@@ -1861,49 +1862,31 @@ export async function deriveAudienceEligibility(
 export function previewAudienceCsv(
   csv: string,
   siteId: string,
-  consent: { basis?: string; source?: string } = {},
+  consent: { basis?: string; source?: string; emailColumn?: string } = {},
 ) {
-  const [headerLine = '', ...lines] = csv
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .filter(Boolean)
-  const headers = headerLine.split(',').map((cell) => cell.trim().toLowerCase())
-  const emailIndex = headers.indexOf('email')
-  if (emailIndex < 0) throw new Error('CSV requires an email column.')
-  const seen = new Set<string>()
-  const rows: Doc[] = []
-  for (let index = 0; index < lines.length; index++) {
-    const cells = lines[index].split(',').map((cell) => cell.trim())
-    try {
-      const email = normalizeEmailAddress(cells[emailIndex] ?? '')
-      const duplicate = seen.has(email)
-      seen.add(email)
-      rows.push({
-        row: index + 2,
-        email,
-        emailHash: audienceDigest(email),
-        action: duplicate
-          ? 'quarantine'
-          : consent.basis && consent.source
-            ? 'review'
-            : 'quarantine',
-        reason: duplicate
-          ? 'duplicate in file'
+  const table = readAudienceCsv(csv)
+  const rows = classifyCsvAddresses(table, consent.emailColumn).map((row) => ({
+    row: row.record,
+    ...(row.email ? { email: row.email, emailHash: audienceDigest(row.email) } : {}),
+    action: row.status === 'valid' && consent.basis && consent.source ? 'review' : 'quarantine',
+    reason:
+      row.status === 'duplicate'
+        ? 'duplicate in file'
+        : row.status === 'invalid'
+          ? 'invalid email'
           : consent.basis && consent.source
             ? 'requires operator approval; consent is not inferred'
             : 'missing explicit consent basis/source',
-      })
-    } catch {
-      rows.push({ row: index + 2, action: 'quarantine', reason: 'invalid email' })
-    }
-  }
+  }))
   return {
     siteId,
-    headers,
+    headers: table.headers,
     rows,
-    accepted: rows.filter((r) => r.action === 'review').length,
-    quarantined: rows.filter((r) => r.action === 'quarantine').length,
-    idempotencyKey: audienceDigest(`${siteId}:${csv}`),
+    accepted: rows.filter((row) => row.action === 'review').length,
+    quarantined: rows.filter((row) => row.action === 'quarantine').length,
+    idempotencyKey: audienceDigest(
+      consent.emailColumn ? JSON.stringify([siteId, consent.emailColumn, csv]) : `${siteId}:${csv}`,
+    ),
   }
 }
 

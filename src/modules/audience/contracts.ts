@@ -1,4 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { normalizeEmailAddress } from './email-address'
+
+export { normalizeEmailAddress }
 
 export const FORM_TEMPLATES = [
   'contact',
@@ -50,14 +53,6 @@ export type FormSchemaSnapshot = {
 }
 export const audienceDigest = (value: string) =>
   createHash('sha256').update(value).digest('base64url')
-
-/** Canonical channel keys are deliberately small: provider ids never become identity. */
-export function normalizeEmailAddress(value: string) {
-  const email = value.normalize('NFKC').trim().toLocaleLowerCase('en-US')
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email) || email.length > 254)
-    throw new Error('Enter a valid email address.')
-  return email
-}
 
 /** E.164 storage avoids locale-dependent telephone comparisons. */
 export function normalizePhoneAddress(value: string) {
