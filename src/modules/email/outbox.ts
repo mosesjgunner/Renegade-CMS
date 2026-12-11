@@ -13,6 +13,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 
 import { loadConfig, type AppConfig } from '../core/config'
+import { logOperationalEvent } from '../core/observability'
 import { decryptSecret, encryptSecret } from '../social/security'
 import { audienceDigest, normalizeEmailAddress } from '../audience/contracts'
 import { withExecutionLock } from '../operations/execution-lock'
@@ -174,6 +175,49 @@ export type DispatchOutcome =
  * before the provider call — a pause that commits after enqueue still blocks.
  */
 export async function dispatchEmailIntent(
+  payload: Store,
+  intentId: string,
+  config: AppConfig = loadConfig(),
+  adapterOverride?: EmailDeliveryAdapter,
+): Promise<DispatchOutcome> {
+  const outcome = await dispatchEmailIntentLocked(payload, intentId, config, adapterOverride)
+  // HARD-14 / HC-138: every dispatch outcome joins the HC-110
+  // envelope timeline. The intent row remains the durable record
+  // (purpose, class, provider, events); the envelope adds the
+  // cross-seam operational record. No recipient data is emitted —
+  // the envelope refuses recipient-shaped detail keys by design.
+  const intent = (await payload
+    .findByID({ collection: 'email-intents', id: intentId, depth: 0, overrideAccess: true })
+    .catch(() => null)) as Doc | null
+  logOperationalEvent({
+    actorClass: 'system',
+    siteId:
+      intent && typeof intent.site === 'object' && intent.site !== null
+        ? String((intent.site as Doc).id)
+        : intent?.site
+          ? String(intent.site)
+          : null,
+    operation: 'comms.email.dispatched',
+    outcome:
+      outcome === 'accepted'
+        ? 'succeeded'
+        : outcome === 'held'
+          ? 'denied'
+          : outcome === 'rejected'
+            ? 'failed'
+            : 'degraded',
+    ...(outcome === 'rejected' ? { errorCode: 'provider_rejected' } : {}),
+    detail: {
+      dispatchOutcome: outcome,
+      purpose: intent ? String(intent.purpose) : null,
+      trafficClass: intent ? String(intent.trafficClass) : null,
+      provider: intent?.provider ? String(intent.provider) : null,
+    },
+  })
+  return outcome
+}
+
+async function dispatchEmailIntentLocked(
   payload: Store,
   intentId: string,
   config: AppConfig = loadConfig(),

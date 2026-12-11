@@ -1,0 +1,67 @@
+{
+  "description": "HARD-14 / HC-133: the hardening gate classification. The PR gate is the canonical release verification and contains no destructive, drill, or soak stage. Everything under rcOnly runs against scratch or acceptance databases only, is scheduled or release-candidate-only, and is a mandatory receipt for a release verdict: the final gate (HARD-15) consumes this manifest and treats a missing or NOT RUN rcOnly receipt as an incomplete gate, never as a pass.",
+  "posture": {
+    "network": "The unit suite runs under a fixture-only network guard (loopback only), wired as a vitest setup file (HARD-14 / HC-136). External credentials are never required by any test stage; provider interaction in tests resolves to local sinks and fixtures.",
+    "retries": "No test runner retries anywhere: vitest and Playwright run with their default retry of zero, no config raises it, CI has no retry wrapper and no continue-on-error. Pinned by tests/unit/hard14-gate-posture.test.ts."
+  },
+  "prGate": {
+    "command": "npm run verify:release",
+    "entry": "src/scripts/verify-release.ts",
+    "informationalStages": ["dependency audit report"],
+    "notes": "The dependency audit report stage is informational by design (its content depends on newly published advisories); it never gates. Every other stage gates. No stage retries.",
+    "stages": [
+      "fresh migration acceptance",
+      "fixture seed",
+      "upgrade migration acceptance",
+      "format",
+      "lint",
+      "typecheck",
+      "unit",
+      "integration",
+      "production build",
+      "production boot, health, and persistence smoke",
+      "browser journeys"
+    ]
+  },
+  "rcOnly": [
+    {
+      "command": "npm run test:faults",
+      "destructive": true,
+      "entry": "src/scripts/hard14-fault-suite.ts",
+      "id": "fault-suite",
+      "mandatoryForRelease": true,
+      "name": "Fault-injection suite: HARD-08 lock exercises, HARD-11 fault exercises, HARD-12 drills",
+      "targetGuard": "Suite preflight refuses any database whose name lacks a scratch marker; each leg additionally enforces its own marker guard (hardNN / _release_acceptance / _acceptance)."
+    },
+    {
+      "command": "bash scripts/hard09-dr-proof.sh",
+      "destructive": true,
+      "entry": "scripts/hard09-dr-proof.sh",
+      "id": "dr-proof",
+      "mandatoryForRelease": true,
+      "name": "Backup/restore disaster-recovery proof (wipe and restore from the backup set alone)",
+      "targetGuard": "Creates, wipes, and drops only the hard09_source / hard09_restore scratch databases and a scratch work directory."
+    },
+    {
+      "command": "npm run restore:rehearsal -- <backup-root>",
+      "destructive": true,
+      "entry": "src/scripts/operational-restore-rehearsal.ts",
+      "id": "restore-rehearsal",
+      "mandatoryForRelease": true,
+      "name": "Operational restore rehearsal against a prepared environment",
+      "targetGuard": "Operator-invoked against a prepared restore environment; never part of the PR gate."
+    },
+    {
+      "command": "npm run test:soak",
+      "destructive": false,
+      "entry": "src/scripts/hard14-soak.ts",
+      "id": "soak",
+      "mandatoryForRelease": true,
+      "name": "Mixed-workload soak, standard profile (with PERF-14): durable-job mix, queue backlog, scheduled backup verification, resource trends, provider sinks",
+      "requiredDurationHours": 72,
+      "status": "Harness shipped in HARD-14 and smoke-proven over a short window in that lane. The 72-hour run itself is an RC receipt and was NOT RUN in HARD-14; do not describe any shorter run as 72-hour proof.",
+      "targetGuard": "Refuses any database whose name lacks a scratch marker (_release_acceptance / soak / scratch)."
+    }
+  ],
+  "version": 1
+}

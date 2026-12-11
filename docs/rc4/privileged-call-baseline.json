@@ -1955,7 +1955,7 @@
     {
       "file": "src/modules/email/outbox.ts",
       "class": "overrideAccess",
-      "count": 9,
+      "count": 10,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
@@ -3573,6 +3573,18 @@
       "justification": "HARD-11 fault-exercise harness, an operator-invoked drill script in the hardNN-exercises family: reads exactly HARD11_FAULT_DB_URL to locate the scratch database it is permitted to exercise, and refuses to run when the variable is unset or the database name carries no scratch marker. No other environment access; never imported by the application, never reachable from a route."
     },
     {
+      "file": "src/scripts/hard14-fault-suite.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "process.env read at a configuration/provider boundary. Replace with a file-specific justification naming what is read and why this file reads it directly."
+    },
+    {
+      "file": "src/scripts/hard14-soak.ts",
+      "class": "processEnv",
+      "count": 7,
+      "justification": "process.env read at a configuration/provider boundary. Replace with a file-specific justification naming what is read and why this file reads it directly."
+    },
+    {
       "file": "src/scripts/live-destination-worker.ts",
       "class": "processEnv",
       "count": 6,
@@ -3679,6 +3691,12 @@
       "class": "overrideAccess",
       "count": 2,
       "justification": "HARD-12 audit-retention sweep (HC-112): server-side operations task code. Retention is an operator policy applied across every actor's audit rows, so the identity-audit-events find/delete run as the system; the sweep is bounded by the AUDIT_RETENTION_DAYS window (0 disables it) and logs its counts through the HC-110 envelope."
+    },
+    {
+      "file": "src/modules/operations/queue-alerts.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Payload local-API call with overrideAccess inside server-side code; access is enforced by the calling route/task gate (or the code is operator-invoked tooling). Replace with a file-specific justification where the pattern differs."
     },
     {
       "file": "src/modules/operations/queue-history.ts",
