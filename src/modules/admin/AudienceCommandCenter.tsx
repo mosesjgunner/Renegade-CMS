@@ -8,6 +8,10 @@ import Link from 'next/link'
 import EmailComposer from './EmailComposer'
 import { ConfirmDestructive } from './forms'
 import {
+  AUTOMATION_SOURCE_STATUS_COPY,
+  type AutomationSourceStatus,
+} from '../audience/automation-sources'
+import {
   AUDIENCE_METRIC_DICTIONARY,
   type AudienceCommandCenterHealth,
   type MetricDictionaryEntry,
@@ -40,7 +44,13 @@ type CommandCenterData = {
     status: string
     scheduledFor?: string
   }>
-  automations: Array<{ id: string; name: string; status: string; version: string }>
+  automations: Array<{
+    id: string
+    name: string
+    status: string
+    version: string
+    sourceStatus?: AutomationSourceStatus
+  }>
   experiments: Array<{ id: string; title: string; status: string }>
   suppressionLedger: Array<{
     id: string
@@ -1979,9 +1989,9 @@ export default function AudienceCommandCenter() {
               Automations & Notifications
             </h2>
             <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#94a3b8' }}>
-              Saved automation definitions are review records; general event-driven automation
-              execution is unavailable. Supported form actions create contacts and tasks. Community
-              notifications use their own delivery pipeline.
+              Subscription confirmation is the connected event source. Other saved definitions do
+              not start automatically. Form intake and community notifications use separate
+              workflows.
             </p>
           </div>
 
@@ -2019,13 +2029,18 @@ export default function AudienceCommandCenter() {
                       <span style={{ fontSize: '11px', color: '#94a3b8', marginLeft: '8px' }}>
                         v{a.version}
                       </span>
+                      <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#cbd5e1' }}>
+                        {a.sourceStatus
+                          ? AUTOMATION_SOURCE_STATUS_COPY[a.sourceStatus]
+                          : 'Event source status unavailable'}
+                      </p>
                     </div>
                     <span
                       style={{
                         fontSize: '11px',
                         fontWeight: 600,
                         textTransform: 'uppercase',
-                        color: a.status === 'active' ? '#6ee7b7' : '#94a3b8',
+                        color: a.sourceStatus === 'connected' ? '#6ee7b7' : '#94a3b8',
                       }}
                     >
                       {a.status}

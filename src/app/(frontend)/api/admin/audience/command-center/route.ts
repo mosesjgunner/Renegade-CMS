@@ -9,6 +9,7 @@ import {
   projectUnifiedAudienceCalendar,
   type RawCalendarItemInput,
 } from '@/modules/audience/command-center-service'
+import { automationSourceStatus } from '@/modules/audience/automation-sources'
 import { AUDIENCE_METRIC_DICTIONARY } from '@/modules/audience/command-center-contracts'
 import { boundaryFrom, boundaryIsolationState } from '@/modules/email/delivery'
 import { telecomProviderTruth } from '@/modules/telecom/tasks'
@@ -407,6 +408,7 @@ export async function GET(request: Request) {
             name: def.name,
             status: def.status,
             version: def.version,
+            sourceStatus: automationSourceStatus(def),
           })) ?? [],
         experiments:
           experiments?.docs.map((experiment) => ({

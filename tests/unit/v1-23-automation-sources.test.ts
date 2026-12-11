@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import {
+  AUTOMATION_SOURCE_STATUS_COPY,
+  automationSourceStatus,
+  CONFIRMED_SUBSCRIPTION_TRIGGER,
+} from '../../src/modules/audience/automation-sources'
+
+const confirmed = {
+  trigger: { type: CONFIRMED_SUBSCRIPTION_TRIGGER },
+  status: 'active',
+  requiresApproval: true,
+}
+
+describe('V1-23 automation source status', () => {
+  it.each([
+    'form-action',
+    'published-content',
+    'release-published',
+    'anniversary',
+    'community-event',
+    'commerce-event',
+    'unknown',
+  ])('does not represent a saved %s definition as connected', (type) => {
+    const status = automationSourceStatus({
+      ...confirmed,
+      trigger: { type },
+      approvedAt: '2026-12-11T00:00:00.000Z',
+    })
+    expect(status).toBe('not-connected')
+    expect(AUTOMATION_SOURCE_STATUS_COPY[status]).toBe('No connected event source')
+  })
+
+  it('distinguishes active, approval, and paused definitions for the wired source', () => {
+    expect(automationSourceStatus(confirmed)).toBe('approval-required')
+    expect(automationSourceStatus({ ...confirmed, status: 'paused' })).toBe('not-active')
+    expect(automationSourceStatus({ ...confirmed, approvedAt: '2026-12-11' })).toBe('connected')
+    expect(automationSourceStatus({ ...confirmed, requiresApproval: false })).toBe('connected')
+  })
+
+  it('treats malformed source data as disconnected', () => {
+    expect(automationSourceStatus({ ...confirmed, trigger: null })).toBe('not-connected')
+    expect(automationSourceStatus({ ...confirmed, trigger: 'confirmed-subscription' })).toBe(
+      'not-connected',
+    )
+  })
+})
