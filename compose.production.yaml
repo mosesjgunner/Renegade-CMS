@@ -26,6 +26,14 @@ services:
       timeout: 3s
       retries: 12
       start_period: 10s
+    # PERF-12: every long-running service carries an explicit memory
+    # limit (see docs/PRODUCTION_DEPLOYMENT.md, "Resource envelope").
+    # Limits are guardrails sized above measured demand, not
+    # reservations; the installer writes tighter values for Lean.
+    deploy:
+      resources:
+        limits:
+          memory: ${POSTGRES_MEMORY_LIMIT:-384M}
 
   migrate:
     build:
@@ -107,6 +115,10 @@ services:
       postgres:
         condition: service_healthy
     restart: 'no'
+    deploy:
+      resources:
+        limits:
+          memory: ${MIGRATE_MEMORY_LIMIT:-512M}
 
   renegade-web:
     image: ${RENEGADE_IMAGE:-renegade-cms}:${RENEGADE_IMAGE_TAG:-local}
@@ -133,6 +145,10 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: ${WEB_MEMORY_LIMIT:-1280M}
 
   renegade-worker:
     image: ${RENEGADE_IMAGE:-renegade-cms}:${RENEGADE_IMAGE_TAG:-local}
@@ -158,6 +174,10 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: ${WORKER_MEMORY_LIMIT:-384M}
 
   # RC3-EMAIL-01: dedicated account-mail worker. Runs ONLY the
   # account/operational outbox sweep (WORKER_PROFILE=account), so audience
@@ -186,6 +206,10 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: ${EMAIL_ACCOUNT_WORKER_MEMORY_LIMIT:-256M}
 
   media-worker:
     profiles: ['media-worker']

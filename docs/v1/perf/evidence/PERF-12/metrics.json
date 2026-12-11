@@ -1,0 +1,67 @@
+{
+  "base": "6474bf89e99f10f754eb4c2171ada1092a292311",
+  "branch": "v1-perf-12-appliance-envelope",
+  "budgets": {
+    "status": "RATIFIED by owner 2026-12-10; promises and zero-tolerance rows are law; exact numeric values lock at the frozen 1.0 candidate. This lane claims no budget PASS — PERF-15 is the gate."
+  },
+  "envelopeDefaultsMb": {
+    "email-account-worker": 256,
+    "leanInstallerMb": {
+      "email-account-worker": 128,
+      "migrate": 384,
+      "postgres": 256,
+      "renegade-web": 960,
+      "renegade-worker": 192
+    },
+    "media-heavy": 2048,
+    "media-worker": 768,
+    "migrate": 512,
+    "postgres": 384,
+    "renegade-web": 1280,
+    "renegade-worker": 384,
+    "standardCoreSumMb": 2048
+  },
+  "fb11LiveReading": {
+    "note": "All pipeline temp directories had been removed by their finally-cleanup at reading time; stranding occurs only on SIGKILL. Correctness is pinned by fixture tests, not by this reading.",
+    "root": "/tmp (shared rig)",
+    "totalBytes": 0,
+    "totalEntries": 0
+  },
+  "fb12Bench": {
+    "aggregate": { "commands": 5, "cpuMs": 2820, "peakRssBytes": 99504128, "wallMs": 8341 },
+    "fixture": "6s 640x360 testsrc2@24fps + 440Hz sine, lavfi-generated, localVideoRecipe via LocalFfmpegVideoProcessor.process()",
+    "perCommand": [
+      { "cpuMs": 50, "name": "ffprobe", "peakRssBytes": 41877504, "samples": 4, "wallMs": 307 },
+      {
+        "cpuMs": 1160,
+        "name": "baseline-encode",
+        "peakRssBytes": 99504128,
+        "samples": 30,
+        "wallMs": 2794
+      },
+      {
+        "cpuMs": 1220,
+        "name": "hls-encode",
+        "peakRssBytes": 98103296,
+        "samples": 33,
+        "wallMs": 3203
+      },
+      { "cpuMs": 130, "name": "poster", "peakRssBytes": 57966592, "samples": 8, "wallMs": 712 },
+      {
+        "cpuMs": 260,
+        "name": "contact-sheet",
+        "peakHwmBytes": 63516672,
+        "peakRssBytes": 62930944,
+        "samples": 15,
+        "wallMs": 1325
+      }
+    ]
+  },
+  "notRun": [
+    "Production build and browser journeys (rig OOM; CI arbitrates)",
+    "Envelope production legs Lean@1GB / Standard@2GB on the standalone artifact under enforced cgroup caps (no build, no Docker, sandbox cgroup does not enforce — PERF-00 finding; runbook: docs/v1/perf/evidence/PERF-00/ENVELOPE-REPROOF-RUNBOOK.md)",
+    "Mixed-workload soak / burst / restart-settling against the production artifact (same rig block; queue soak is PERF-14, final appliance suite is PERF-15)"
+  ],
+  "pass": "PERF-12",
+  "rig": "shared VM, ~1.5 CPU / ~6-8 GB, Node 24, PostgreSQL 16 stock defaults, system ffmpeg"
+}

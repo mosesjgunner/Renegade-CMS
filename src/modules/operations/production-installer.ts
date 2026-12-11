@@ -90,6 +90,18 @@ export function renderProductionConfig(
     `TRUSTED_PROXY_HOPS=${input.trustedProxyHops}`,
     `RENEGADE_WEB_BIND=${input.webBind}`,
     `DEPLOYMENT_PROFILE=${input.profile}`,
+    // PERF-12: the Lean (1 GB-class) profile pins tighter per-service
+    // memory limits than the compose defaults (which are sized for
+    // Standard). See docs/PRODUCTION_DEPLOYMENT.md, "Resource envelope".
+    ...(input.profile === 'Lean'
+      ? [
+          'POSTGRES_MEMORY_LIMIT=256M',
+          'WEB_MEMORY_LIMIT=960M',
+          'WORKER_MEMORY_LIMIT=192M',
+          'EMAIL_ACCOUNT_WORKER_MEMORY_LIMIT=128M',
+          'MIGRATE_MEMORY_LIMIT=384M',
+        ]
+      : []),
     'STORAGE_DRIVER=local',
     'MEDIA_DIR=/app/media',
     'EMAIL_MODE=disabled',
