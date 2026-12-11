@@ -51,6 +51,16 @@ describe('production installer decisions', () => {
     expect(hasInstallerManagedConfig(config)).toBe(true)
     expect(hasUnsafeProductionConfig(config)).toBe(false)
   })
+  it('pins the PERF-12 Lean memory envelope and leaves Standard to the compose defaults', () => {
+    const lean = renderProductionConfig(input, secrets)
+    expect(lean).toContain('POSTGRES_MEMORY_LIMIT=256M')
+    expect(lean).toContain('WEB_MEMORY_LIMIT=960M')
+    expect(lean).toContain('WORKER_MEMORY_LIMIT=192M')
+    expect(lean).toContain('EMAIL_ACCOUNT_WORKER_MEMORY_LIMIT=128M')
+    expect(lean).toContain('MIGRATE_MEMORY_LIMIT=384M')
+    const standard = renderProductionConfig({ ...input, profile: 'Standard' }, secrets)
+    expect(standard).not.toContain('MEMORY_LIMIT')
+  })
   it('refuses an unsafe Compose project identity', () => {
     expect(() => validateProductionInstallInput({ ...input, instance: 'Renegade Party' })).toThrow(
       ProductionInstallError,
