@@ -191,6 +191,15 @@ describe('CAT-01 frozen contract — typed allowlist', () => {
       .sort()
     // The layout template's header slot allowlist, exactly — publisher.hero is
     // registered in the theme but not allowed here, and never appears.
-    expect(palette).toEqual(['publisher.cta', 'publisher.pattern', 'publisher.rich-content'])
+    // SITE-02 PX-07 extended the header slot with the navigation blocks.
+    expect(palette).toEqual([
+      'publisher.cta',
+      'publisher.header-nav',
+      'publisher.mega-menu',
+      'publisher.navigation',
+      'publisher.pattern',
+      'publisher.rich-content',
+      'publisher.sticky-bar',
+    ])
   })
 })

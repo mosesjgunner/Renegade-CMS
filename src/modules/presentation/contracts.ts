@@ -108,6 +108,63 @@ export type HydratedPlaylist = {
 }
 
 /**
+ * Resolved public query item (SITE-02 PX-08). The single projection
+ * shape every bounded content query lands in, produced by the query
+ * adapter layer (`query-adapters.ts`) under the same permission
+ * discipline the public query path has always used: same site,
+ * publicly discoverable, no required entitlement, canonical path
+ * present and site-relative. Only public fields cross — the record's
+ * own excerpt/summary (truncated), its publication date, and its tag
+ * names. A members-gated record resolved as a single item projects
+ * as `locked: true` with NO href/excerpt/date — the title is all a
+ * public page may say about it (the POD-14 rule, applied to items).
+ */
+export type HydratedQueryItem = {
+  id: string
+  title: string
+  href?: string
+  locked?: boolean
+  excerpt?: string
+  dateISO?: string
+  tags?: readonly string[]
+}
+
+/**
+ * Resolved product slide for `commerce.product-carousel` (SITE-02
+ * PX-08, the commerce resolver variant PX-05 filed forward). The
+ * projection mirrors the public catalog route's own presentation
+ * rules exactly: canonical path as href, the first active offer's
+ * price formatted from integer minor units, availability decided by
+ * the first purchasable variant. A product with no active offer
+ * carries the catalog's own "Price unavailable" — never an invented
+ * price.
+ */
+export type HydratedProductSlide = {
+  id: string
+  name: string
+  href: string
+  price: string
+  available: boolean
+  summary?: string
+}
+
+/**
+ * Resolved portfolio entry for `publisher.portfolio-grid` (SITE-02
+ * PX-08, the filterable portfolio surface PX-05 filed forward). One
+ * published, publicly visible portfolio page — an album or a creator
+ * project — projected through the portfolio module's own published
+ * gate: members-visibility and private pages never appear here at
+ * all, so the projection needs no locked shape.
+ */
+export type HydratedPortfolioEntry = {
+  id: string
+  title: string
+  href: string
+  kind: 'album' | 'project'
+  summary?: string
+}
+
+/**
  * Resolved linked pattern (S2-07). Link policy: a linked instance follows
  * the pattern's latest PUBLISHED revision — draft edits stay private
  * until the pattern itself is published. `version` is the published
