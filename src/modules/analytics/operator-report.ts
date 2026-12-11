@@ -104,16 +104,19 @@ export function summarizeOperatorEvents(events: Row[], orders: Row[]) {
     (row) =>
       row.trusted === true && ['form_submit', 'payment_completed'].includes(String(row.eventType)),
   )
+  const canonicalSources = new Set<string>()
   const attributed = new Map<string, { event: Row; first: Row; last: Row; order?: Row }>()
   for (const event of conversions) {
     const source = String(object(event.context).sourceEventId ?? '')
-    const order =
-      event.eventType === 'payment_completed'
-        ? byId.get(String(object(event.properties).canonicalOutcomeId))
-        : undefined
-    if (event.eventType === 'payment_completed' && (!order || source !== `orders:${order.id}`))
-      continue
-    if (!source) continue
+    const outcomeId = String(object(event.properties).canonicalOutcomeId ?? '')
+    const isPayment = event.eventType === 'payment_completed'
+    const collection = isPayment ? 'orders' : 'form-submissions'
+    const order = isPayment ? byId.get(outcomeId) : undefined
+    // Forms are matched to their scoped canonical submissions by loadOperatorReport.
+    // Count only one outcome per canonical source, even without an attribution touch.
+    if (!outcomeId || source !== `${collection}:${outcomeId}` || (isPayment && !order)) continue
+    canonicalSources.add(source)
+    if (typeof event.anonymousHash !== 'string' || !event.anonymousHash) continue
     const journey = touches
       .filter(
         (touch) =>
@@ -183,7 +186,7 @@ export function summarizeOperatorEvents(events: Row[], orders: Row[]) {
   return {
     financialSummary,
     campaignFunnels,
-    unattributedConversions: conversions.length - attributed.size,
+    unattributedConversions: canonicalSources.size - attributed.size,
   }
 }
 
