@@ -916,7 +916,11 @@ export default function AudienceCommandCenter() {
             </form>
           )}
 
-          <AudienceCsvPreview />
+          <AudienceCsvPreview
+            key={data?.siteId}
+            siteId={data?.siteId}
+            onSaved={() => void loadContacts()}
+          />
 
           {/* SEARCH & STATUS FILTER */}
           <div

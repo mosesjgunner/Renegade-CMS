@@ -12,6 +12,11 @@ import {
   subscriberSuppressionReason,
 } from '@/modules/audience/service'
 import { executeDbQuery } from '@/modules/community/comment-composer'
+import {
+  ContactImportInputError,
+  readContactImport,
+  saveImportedContacts,
+} from '@/modules/audience/csv-import'
 import { exportAudienceSummaryReport } from '@/modules/audience/command-center-service'
 
 export const runtime = 'nodejs'
@@ -426,6 +431,37 @@ export async function POST(request: Request) {
   const { payload, user, grant } = session
   if (!(await samePublicOrigin(payload, request, true))) {
     return Response.json({ error: 'Same-origin CRM action required.' }, { status: 403 })
+  }
+  const url = new URL(request.url)
+  if (url.searchParams.get('action') === 'import-contacts') {
+    if (!payload.collections.contacts || !payload.collections.suppressions)
+      return Response.json({ error: 'CRM import is unavailable.' }, { status: 404 })
+    const requestedSiteId = url.searchParams.get('siteId')
+    if (
+      !requestedSiteId ||
+      (!grant.isGlobalOwner && !grant.authorizedSiteIds.includes(requestedSiteId))
+    )
+      return Response.json({ error: 'Staff site access required.' }, { status: 403 })
+    try {
+      const site = await payload.findByID({
+        collection: 'sites',
+        id: requestedSiteId,
+        depth: 0,
+        overrideAccess: true,
+        disableErrors: true,
+      })
+      if (!site) return Response.json({ error: 'Staff site access required.' }, { status: 403 })
+      const input = await readContactImport(request)
+      const result = await saveImportedContacts(payload, String(site.id), input)
+      return Response.json(result, { headers: { 'cache-control': 'private, no-store' } })
+    } catch (cause) {
+      if (cause instanceof ContactImportInputError)
+        return Response.json({ error: cause.message }, { status: 400 })
+      return Response.json(
+        { error: 'Could not confirm the import. Retry safely.' },
+        { status: 503 },
+      )
+    }
   }
   const body = await request.json().catch(() => ({}))
   const siteIdFromParam = new URL(request.url).searchParams.get('siteId') || body.siteId
