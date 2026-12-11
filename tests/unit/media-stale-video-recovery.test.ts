@@ -62,9 +62,9 @@ describe('recoverStaleVideoJobs', () => {
     expect(queuedArgs.task).toBe('video-process')
     expect(queuedArgs.queue).toBe('media-heavy')
     expect((queuedArgs.input as Doc).videoAssetId).toBe('video-asset-1')
-    // Forced requeue uses a fresh idempotency key so it is not deduped
-    // against the dead worker's claim.
-    expect(String((queuedArgs.input as Doc).idempotencyKey)).toContain(':regen:')
+    // A recovery requeues ordinary work without forcing a second encode.
+    expect(queuedArgs.input).toMatchObject({ force: false })
+    expect(String((queuedArgs.input as Doc).idempotencyKey)).not.toContain(':regen:')
     const reset = update.mock.calls.find((call) => (call[0] as Doc).collection === 'video-assets')
     expect(reset).toBeTruthy()
     expect((reset![0] as Doc).data).toMatchObject({

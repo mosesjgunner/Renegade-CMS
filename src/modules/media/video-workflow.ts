@@ -324,7 +324,9 @@ export async function recoverStaleVideoJobs(payload: Payload, staleMs = 15 * 60_
 
   for (const item of stale.docs) {
     if (exhaustedUnknownClaim || exhaustedAssetIds.has(String(item.id))) continue
-    await queueVideoProcessing(payload, String(item.id), true)
+    // Recovery is a redelivery, not an operator-requested regeneration.
+    // If the original job finishes first, reuse its verified outputs.
+    await queueVideoProcessing(payload, String(item.id))
   }
   return stale.docs.length
 }

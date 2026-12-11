@@ -4,8 +4,8 @@
  *
  * VIDEO (upload → process → captioned public playback, end to end):
  * a real MP4 is generated with ffmpeg, uploaded through the media
- * workflow, processed by the product's own worker function
- * (processVideoAsset, the media job handler's core) with the local
+ * workflow, processed by the product's worker after stale-claim
+ * recovery and redelivery, using the local
  * ffmpeg recipe, published as a native video, and read back through
  * the exact query the public /videos/[slug] page runs — baseline MP4,
  * poster and caption track present — plus the real /video-captions/[id]
@@ -33,13 +33,14 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPayload, type Payload } from 'payload'
+import { Client } from 'pg'
 
 import config from '../../src/payload.config'
 import { loadConfig, type AppConfig } from '../../src/modules/core/config'
 import { seed } from '../../src/scripts/seed'
 import { uploadMedia } from '../../src/modules/media/workflow'
 import { mediaStorage } from '../../src/modules/media/storage'
-import { processVideoAsset } from '../../src/modules/media/video-workflow'
+import { queueVideoProcessing, recoverStaleVideoJobs } from '../../src/modules/media/video-workflow'
 import { validateWebVtt } from '../../src/modules/media/video'
 import { hasFfmpegBinaries } from '../helpers/ffmpeg-availability'
 import {
@@ -140,7 +141,7 @@ afterAll(async () => {
 
 describe('RC3-18 #16 video journey', () => {
   it.skipIf(!hasFfmpegBinaries)(
-    'uploads, processes, publishes and publicly plays back a captioned video',
+    'recovers interrupted processing without re-encoding on redelivery and publishes a captioned video',
     async () => {
       const mp4Path = path.join(tmpDir, `source-${suffix}.mp4`)
       await execFileAsync(resolveFfmpegBinary(), [
@@ -183,8 +184,57 @@ describe('RC3-18 #16 video journey', () => {
         overrideAccess: true,
       } as never)
       createdVideoAssetId = String(videoAsset.id)
-      const processed = await processVideoAsset(payload, appConfig, String(videoAsset.id))
-      expect(processed.completed).toBe(true)
+      const videoId = String(videoAsset.id)
+      const originalJob = await queueVideoProcessing(payload, videoId)
+      // Simulate a worker that exited after claiming the job and recording its
+      // first attempt. Only this fixture's rows are aged.
+      const abandonedAt = new Date(Date.now() - 60 * 60_000).toISOString()
+      await payload.update({
+        collection: 'video-assets',
+        id: videoId,
+        data: { processingState: 'processing', attempts: 1, heartbeatAt: abandonedAt },
+        overrideAccess: true,
+      })
+      const client = new Client({ connectionString: process.env.DATABASE_URL })
+      await client.connect()
+      try {
+        const aged = await client.query(
+          'UPDATE payload_jobs SET processing = true, updated_at = $1 WHERE id = $2',
+          [abandonedAt, originalJob.id],
+        )
+        expect(aged.rowCount).toBe(1)
+      } finally {
+        await client.end()
+      }
+
+      await recoverStaleVideoJobs(payload)
+      const videoJobs = await payload.find({
+        collection: 'payload-jobs',
+        where: { taskSlug: { equals: 'video-process' } },
+        limit: 0,
+        pagination: false,
+        overrideAccess: true,
+      })
+      const replacement = videoJobs.docs.find(
+        (job) =>
+          job.id !== originalJob.id &&
+          (job.input as { videoAssetId?: string })?.videoAssetId === videoId,
+      )
+      if (!replacement) throw new Error('Video recovery did not queue a replacement')
+      const drain = (jobId: string | number) =>
+        payload.jobs.run({ queue: 'media-heavy', where: { id: { equals: jobId } }, silent: true })
+      const readJob = (jobId: string | number) =>
+        payload.findByID({ collection: 'payload-jobs', id: jobId, overrideAccess: true })
+      const released = await readJob(originalJob.id)
+      expect(released.processing).toBe(false)
+      expect(released.waitUntil).toBeTruthy()
+      // Exercise the order that used to transcode twice: the original
+      // recovers after backoff and finishes before the replacement runs.
+      await waitFor(() => Date.now() > Date.parse(released.waitUntil!), 'original job backoff')
+      await drain(originalJob.id)
+      expect((await readJob(originalJob.id)).completedAt).toBeTruthy()
+      await drain(replacement.id)
+      expect((await readJob(replacement.id)).completedAt).toBeTruthy()
       const readyAsset: any = await payload.findByID({
         collection: 'video-assets',
         id: videoAsset.id,
@@ -192,9 +242,12 @@ describe('RC3-18 #16 video journey', () => {
         overrideAccess: true,
       } as never)
       expect(readyAsset.processingState).toBe('ready')
+      expect(readyAsset.attempts).toBe(2)
       const outputs = readyAsset.outputs as Array<Record<string, unknown>>
       const baseline = outputs.find((output) => output.filename === 'baseline.mp4')
       const poster = outputs.find((output) => output.filename === 'poster.jpg')
+      expect(outputs.filter((output) => output.filename === 'baseline.mp4')).toHaveLength(1)
+      expect(new Set(outputs.map((output) => output.storageKey)).size).toBe(outputs.length)
       expect(baseline).toBeTruthy()
       expect(poster).toBeTruthy()
       const baselineBytes = await mediaStorage(appConfig).get(String(baseline!.storageKey))
