@@ -49,6 +49,11 @@ function blockToEditorItem(block: LayoutBlock, theme: ThemeManifest): EditorItem
   // style map surfaces as one custom field and is extracted back onto
   // the block in editorItemToBlock — never persisted as a prop.
   if (block.style) props.__style = block.style
+  // Revision-R1 interaction declarations ride the same way as the
+  // `__interactions` pseudo-prop (SITE-02 PX-06): one custom field
+  // (the InteractionsInspector), extracted back onto the block in
+  // editorItemToBlock — never persisted as a prop.
+  if (block.interactions) props.__interactions = block.interactions
   const definition = theme.componentRegistry[block.component]
   if (definition) {
     for (const field of slotFieldNames(definition)) {
@@ -99,6 +104,18 @@ function editorItemToBlock(
     styleValue && typeof styleValue === 'object' && !Array.isArray(styleValue)
       ? (styleValue as LayoutBlock['style'])
       : undefined
+  // Extract the `__interactions` pseudo-prop back onto the block,
+  // with the same presence semantics as `__style`: an explicit
+  // undefined (the inspector's clear) removes the declarations;
+  // absence leaves the previous block's declarations untouched via
+  // the `...previous` spread below.
+  const hasInteractions = Object.hasOwn(props, '__interactions')
+  const interactionsValue = props.__interactions
+  delete props.__interactions
+  const interactions =
+    Array.isArray(interactionsValue) && interactionsValue.length > 0
+      ? (interactionsValue as LayoutBlock['interactions'])
+      : undefined
   const definition = context.theme.componentRegistry[item.type]
   if (definition) {
     for (const field of slotFieldNames(definition)) {
@@ -120,6 +137,7 @@ function editorItemToBlock(
   return {
     ...previous,
     ...(hasStyle ? { style } : {}),
+    ...(hasInteractions ? { interactions } : {}),
     id,
     component: item.type,
     componentVersion: previous?.component === item.type ? previous.componentVersion : 1,

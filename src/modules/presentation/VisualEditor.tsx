@@ -6,17 +6,43 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import {
   slotFieldNames,
+  type BlockInteraction,
   type BlockStyleOverrides,
+  type LayoutBlock,
   type PageLayout,
   type PresentationField,
   type ReferenceValue,
 } from '../public/page-builder'
 import { paletteFor, puckVisualEditor } from './puck-adapter'
-import type { PresentationDocument } from './contracts'
+import type { PresentationDocument, ResponsivePolicyId } from './contracts'
 import { resolveTheme } from './registry'
 import { BlockStyleScope } from './BlockStyle'
+import { InteractionsInspector } from './InteractionsInspector'
 import { StyleInspector } from './StyleInspector'
 import { styleableProperties } from './style-engine'
+
+/** Every block id in a layout, slot children included — the target
+ * list the InteractionsInspector offers beside 'self' (PX-06). */
+function layoutBlockIds(layout: PageLayout): string[] {
+  const ids: string[] = []
+  const walk = (blocks: LayoutBlock[]) => {
+    for (const block of blocks) {
+      ids.push(block.id)
+      for (const value of Object.values(block.props)) {
+        if (
+          Array.isArray(value) &&
+          value.length > 0 &&
+          typeof value[0] === 'object' &&
+          value[0] !== null &&
+          'component' in (value[0] as Record<string, unknown>)
+        )
+          walk(value as LayoutBlock[])
+      }
+    }
+  }
+  walk(layout.blocks)
+  return ids
+}
 
 function documentFor(layout: PageLayout): PresentationDocument {
   const theme = resolveTheme(layout.themeId)
@@ -299,12 +325,24 @@ export function VisualEditor({
   layout,
   onChange,
   onPublish,
+  responsivePolicy,
 }: {
   layout: PageLayout
   onChange: (layout: PageLayout) => void
   onPublish: (layout: PageLayout) => void
+  /**
+   * The site package's derived responsive policy, threaded from
+   * BuilderShell (SITE-02 PX-06, the PX-02 filed-forward item). The
+   * canvas applies style overrides under this policy so what the
+   * editor shows is what the public path publishes for the site.
+   * Until the shell's overview lands (or for callers that never
+   * provide one) the canvas keeps the PX-02 default of v2.
+   */
+  responsivePolicy?: ResponsivePolicyId
 }) {
   const { id, siteId, themeId, slot = 'main' } = layout
+  const blockIds = layoutBlockIds(layout)
+  const blockIdKey = blockIds.join(',')
   const config = useMemo(() => {
     const theme = resolveTheme(themeId)
     const document: PresentationDocument = {
@@ -367,6 +405,24 @@ export function VisualEditor({
                       } as Field,
                     }
                   : {}),
+                // The revision-R1 interaction declarations surface as
+                // one custom field (the InteractionsInspector) on
+                // every component — the vocabulary is not
+                // component-dependent (PX-06). Targets are the other
+                // blocks in the layout being edited.
+                __interactions: {
+                  type: 'custom',
+                  label: 'Interactions',
+                  render: ({
+                    value,
+                    onChange,
+                  }: {
+                    value?: readonly BlockInteraction[]
+                    onChange: (value: readonly BlockInteraction[] | undefined) => void
+                  }) => (
+                    <InteractionsInspector value={value} onChange={onChange} targets={blockIds} />
+                  ),
+                } as unknown as Field,
               },
               defaultProps: {
                 title: definition.label,
@@ -375,10 +431,11 @@ export function VisualEditor({
                 ...(definition.fields.variant ? { variant: 'default' } : {}),
                 ...Object.fromEntries(slotFieldNames(definition).map((name) => [name, []])),
               },
-              // The canvas applies overrides under v2 so what the editor
-              // shows is what the v2 public path publishes (PX-02).
-              // Threading the site package's actual policy into
-              // BuilderShell is filed forward in the PX-02 evidence.
+              // The canvas applies overrides under the site package's
+              // derived policy, threaded from BuilderShell (PX-06,
+              // closing the PX-02 filed-forward item), so what the
+              // editor shows is what the public path publishes for
+              // this site. Default v2 until the shell provides one.
               render: (props: Record<string, unknown>) => (
                 <BlockStyleScope
                   block={{
@@ -388,7 +445,7 @@ export function VisualEditor({
                     props,
                     style: props.__style as BlockStyleOverrides | undefined,
                   }}
-                  policy="core-responsive-v2"
+                  policy={responsivePolicy ?? 'core-responsive-v2'}
                 >
                   {definition.render(props)}
                 </BlockStyleScope>
@@ -397,7 +454,11 @@ export function VisualEditor({
           ]),
       ),
     } as unknown as Config
-  }, [id, siteId, themeId, slot])
+    // blockIdKey: the InteractionsInspector's target list is derived
+    // from the layout's block ids, so the config rebuilds when the
+    // set of blocks changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, siteId, themeId, slot, responsivePolicy, blockIdKey])
 
   return (
     <Puck

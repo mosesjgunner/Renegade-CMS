@@ -51,6 +51,9 @@ type StudioOverview = {
     label: string
     version: string
   }
+  /** The site package's derived responsive policy (SITE-02 PX-06);
+   * null until the overview lands or when no theme state exists. */
+  responsivePolicy?: 'core-responsive-v1' | 'core-responsive-v2' | null
   previewPresets: Array<{
     id: string
     label: string
@@ -1260,6 +1263,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
           <VisualEditor
             key={editorEpoch}
             layout={layout}
+            responsivePolicy={overview?.responsivePolicy ?? undefined}
             onChange={applyDraft}
             onPublish={(next) => {
               if (busy || conflict || requiresSignIn || manualSaveOnly) return

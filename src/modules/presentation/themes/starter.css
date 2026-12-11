@@ -1492,3 +1492,218 @@ section[data-component='publisher.hero-media'][data-overlay='strong'] .rg-hero-m
     }
   }
 }
+
+/* Premium editor interactions (SITE-02 PX-06): the R1 interaction
+ * engine's execution layer, the styled tabs/accordion, and the
+ * timeline. The interaction wrapper is layout-transparent like
+ * .rg-styled; state the runtime applies (hidden, overlay, animating)
+ * is expressed on the wrapper and consumed by its direct child, so
+ * nothing leaks across blocks. Every recipe animation is declared
+ * only under `prefers-reduced-motion: no-preference`, and the reduce
+ * block at the end of this section kills the recipe layer outright
+ * under `reduce` — the runtime independently no-ops `animate` there.
+ * Tracks and rows use minmax(0, …)/min-width: 0 so nothing overflows
+ * at 320px. */
+.rg-interactions {
+  display: contents;
+}
+.rg-interactions.rg-interaction-hidden > * {
+  display: none;
+}
+.rg-interactions.rg-overlay-open > * {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  z-index: 60;
+  max-width: min(90vw, 40rem);
+  max-height: 90vh;
+  overflow: auto;
+  background: var(--color-bg, #fff);
+  box-shadow:
+    0 0 0 100vmax rgb(0 0 0 / 0.45),
+    0 1.5rem 3rem rgb(0 0 0 / 0.35);
+}
+.rg-interactions.rg-recipe-progress > * {
+  transform-origin: left center;
+  transform: scaleX(var(--rg-scroll-progress, 0));
+}
+.rg-tabs [role='tablist'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 2px solid var(--color-border);
+}
+.rg-tabs [role='tab'] {
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 0.5rem 0.5rem 0 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.rg-tabs [role='tab'][aria-selected='true'] {
+  border-color: var(--color-border);
+  background: var(--color-bg-subtle);
+  font-weight: 600;
+}
+.rg-tabs [role='tabpanel'] {
+  padding: 1rem 0.25rem;
+}
+.rg-tabs [role='tabpanel'][hidden],
+.rg-accordion-panel[hidden] {
+  display: none;
+}
+.rg-accordion {
+  display: grid;
+  gap: 0.5rem;
+}
+.rg-accordion-item {
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  min-width: 0;
+}
+.rg-accordion-button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: none;
+  background: var(--color-bg-subtle);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+.rg-accordion-button::after {
+  content: '+';
+  font-weight: 400;
+}
+.rg-accordion-button[aria-expanded='true']::after {
+  content: '−';
+}
+.rg-accordion-panel {
+  padding: 0.75rem 1rem;
+}
+.rg-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 1.25rem;
+  border-left: 2px solid var(--color-border);
+  display: grid;
+  gap: 1.25rem;
+}
+.rg-timeline-entry {
+  position: relative;
+  min-width: 0;
+}
+.rg-timeline-entry::before {
+  content: '';
+  position: absolute;
+  left: calc(-1.25rem - 5px);
+  top: 0.35rem;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--presentation-accent, var(--color-accent));
+}
+.rg-timeline-entry time,
+.rg-timeline-date {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.rg-timeline-title {
+  font-weight: 600;
+  margin: 0.125rem 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rg-interactions.rg-animating > * {
+    animation-duration: var(--rg-interaction-duration, 200ms);
+    animation-timing-function: ease-out;
+    animation-fill-mode: both;
+  }
+  .rg-interactions.rg-animating.rg-recipe-fade-in > *,
+  .rg-interactions.rg-animating.rg-recipe-stagger > * > * {
+    animation-name: rg-px06-fade-in;
+  }
+  .rg-interactions.rg-animating.rg-recipe-slide-up > * {
+    animation-name: rg-px06-slide-up;
+  }
+  .rg-interactions.rg-animating.rg-recipe-slide-down > * {
+    animation-name: rg-px06-slide-down;
+  }
+  .rg-interactions.rg-animating.rg-recipe-scale-in > * {
+    animation-name: rg-px06-scale-in;
+  }
+  .rg-interactions.rg-animating.rg-recipe-reveal > * {
+    animation-name: rg-px06-reveal;
+  }
+  .rg-interactions.rg-animating.rg-recipe-stagger > * > * {
+    animation-delay: calc(var(--rg-stagger-i, 0) * 60ms);
+    animation-duration: var(--rg-interaction-duration, 200ms);
+    animation-timing-function: ease-out;
+    animation-fill-mode: both;
+  }
+  @keyframes rg-px06-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes rg-px06-slide-up {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes rg-px06-slide-down {
+    from {
+      opacity: 0;
+      transform: translateY(-16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes rg-px06-scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes rg-px06-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rg-interactions.rg-animating > *,
+  .rg-interactions.rg-animating.rg-recipe-stagger > * > * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .rg-interactions.rg-recipe-progress > * {
+    transform: none;
+  }
+}

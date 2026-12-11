@@ -62,8 +62,10 @@ export type LayoutBlock = {
   /**
    * Typed interaction recipes (revision R1): bounded trigger/action
    * pairs with an optional named motion recipe. Data only — no code,
-   * selectors, or expressions. The motion engine that executes these
-   * is PX-06; until then they are preserved, never executed.
+   * selectors, or expressions. Executed by the PX-06 runtime
+   * (presentation/BlockInteraction + InteractionRuntime) wherever the
+   * public renderer emits them; renderers that do not execute them
+   * (the editor canvas) preserve them losslessly.
    */
   interactions?: readonly BlockInteraction[]
 }
@@ -225,7 +227,10 @@ const STYLE_PROPERTIES: readonly string[] = [
 ]
 const STYLE_BREAKPOINTS: readonly string[] = ['mobile', 'tablet', 'desktop']
 const STYLE_STATES: readonly string[] = ['hover', 'focus-visible', 'active', 'disabled']
-const INTERACTION_TRIGGERS: readonly string[] = [
+/** The closed interaction vocabularies (revision R1), exported so the
+ * editor's interaction controls (PX-06) offer exactly the sets the
+ * validator enforces — one source of truth. */
+export const INTERACTION_TRIGGERS: readonly string[] = [
   'load',
   'viewport-enter',
   'click',
@@ -233,7 +238,7 @@ const INTERACTION_TRIGGERS: readonly string[] = [
   'hover',
   'scroll-progress',
 ]
-const INTERACTION_ACTIONS: readonly string[] = [
+export const INTERACTION_ACTIONS: readonly string[] = [
   'show',
   'hide',
   'toggle',
@@ -241,7 +246,7 @@ const INTERACTION_ACTIONS: readonly string[] = [
   'scroll-to-anchor',
   'open-overlay',
 ]
-const INTERACTION_DURATIONS: readonly string[] = ['0ms', '50ms', '100ms', '150ms', '200ms']
+export const INTERACTION_DURATIONS: readonly string[] = ['0ms', '50ms', '100ms', '150ms', '200ms']
 const BLOCK_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/
 
 /**
