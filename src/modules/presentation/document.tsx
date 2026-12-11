@@ -1,5 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import type { PresentationDocument, ResponsivePolicyId, ThemeManifest } from './contracts'
+import { BlockMotionScope } from './BlockMotion'
+import { resolveBlockMotion } from './block-motion'
 import { BlockStyleScope } from './BlockStyle'
 import { BlockVisibility } from './responsive'
 import { resolveTemplate } from './registry'
@@ -9,6 +11,11 @@ import {
   slotFieldNames,
   type LayoutBlock,
 } from '../public/page-builder'
+
+function withMotion(block: LayoutBlock, children: ReactNode): ReactNode {
+  const motion = resolveBlockMotion(block.interactions)
+  return motion?.ms ? <BlockMotionScope motion={motion}>{children}</BlockMotionScope> : children
+}
 
 function unavailableSection(component: string): ReactNode {
   return <section data-unavailable-component={component}>This section is unavailable.</section>
@@ -104,7 +111,7 @@ export function renderPresentation(
                 <Fragment key={child.id}>
                   <BlockVisibility block={child}>
                     <BlockStyleScope block={child} policy={options?.responsivePolicy}>
-                      {renderBlock(child, null)}
+                      {withMotion(child, renderBlock(child, null))}
                     </BlockStyleScope>
                   </BlockVisibility>
                 </Fragment>
@@ -138,7 +145,7 @@ export function renderPresentation(
           <Fragment key={child.id}>
             <BlockVisibility block={child}>
               <BlockStyleScope block={child} policy={options?.responsivePolicy}>
-                {renderChild(child)}
+                {withMotion(child, renderChild(child))}
               </BlockStyleScope>
             </BlockVisibility>
           </Fragment>
@@ -160,7 +167,7 @@ export function renderPresentation(
             <Fragment key={block.id}>
               <BlockVisibility block={block}>
                 <BlockStyleScope block={block} policy={options?.responsivePolicy}>
-                  {renderBlock(block, definition.allowedComponents)}
+                  {withMotion(block, renderBlock(block, definition.allowedComponents))}
                 </BlockStyleScope>
               </BlockVisibility>
             </Fragment>

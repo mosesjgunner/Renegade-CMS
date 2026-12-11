@@ -49,6 +49,7 @@ function blockToEditorItem(block: LayoutBlock, theme: ThemeManifest): EditorItem
   // style map surfaces as one custom field and is extracted back onto
   // the block in editorItemToBlock — never persisted as a prop.
   if (block.style) props.__style = block.style
+  if (block.interactions) props.__interactions = block.interactions
   const definition = theme.componentRegistry[block.component]
   if (definition) {
     for (const field of slotFieldNames(definition)) {
@@ -95,6 +96,14 @@ function editorItemToBlock(
   const hasStyle = Object.hasOwn(props, '__style')
   const styleValue = props.__style
   delete props.__style
+  // An empty list is an explicit removal; omission preserves opaque data.
+  const hasInteractions = Object.hasOwn(props, '__interactions')
+  const interactionValue = props.__interactions
+  delete props.__interactions
+  const interactions =
+    Array.isArray(interactionValue) && interactionValue.length
+      ? (interactionValue as LayoutBlock['interactions'])
+      : undefined
   const style =
     styleValue && typeof styleValue === 'object' && !Array.isArray(styleValue)
       ? (styleValue as LayoutBlock['style'])
@@ -120,6 +129,7 @@ function editorItemToBlock(
   return {
     ...previous,
     ...(hasStyle ? { style } : {}),
+    ...(hasInteractions ? { interactions } : {}),
     id,
     component: item.type,
     componentVersion: previous?.component === item.type ? previous.componentVersion : 1,

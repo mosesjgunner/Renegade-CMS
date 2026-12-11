@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import {
   slotFieldNames,
+  type BlockInteraction,
   type BlockStyleOverrides,
   type PageLayout,
   type PresentationField,
@@ -15,8 +16,47 @@ import { paletteFor, puckVisualEditor } from './puck-adapter'
 import type { PresentationDocument } from './contracts'
 import { resolveTheme } from './registry'
 import { BlockStyleScope } from './BlockStyle'
+import { BlockMotionScope } from './BlockMotion'
+import {
+  MAX_INTERACTIONS_PER_BLOCK,
+  motionRecipes,
+  resolveBlockMotion,
+  setBlockMotion,
+  type MotionRecipe,
+} from './block-motion'
 import { StyleInspector } from './StyleInspector'
 import { styleableProperties } from './style-engine'
+
+function MotionInspector({
+  value,
+  onChange,
+}: {
+  value?: readonly BlockInteraction[]
+  onChange: (next: readonly BlockInteraction[]) => void
+}) {
+  const motion = resolveBlockMotion(value)
+  const full = !motion && (value?.length ?? 0) >= MAX_INTERACTIONS_PER_BLOCK
+  return (
+    <label>
+      Block motion
+      <select
+        value={motion?.recipe ?? ''}
+        disabled={full}
+        onChange={(event) =>
+          onChange(setBlockMotion(value, event.currentTarget.value as MotionRecipe | '') ?? [])
+        }
+      >
+        <option value="">None</option>
+        {motionRecipes.map((recipe) => (
+          <option key={recipe} value={recipe}>
+            {recipe[0].toUpperCase() + recipe.slice(1)}
+          </option>
+        ))}
+      </select>
+      {full ? <small>This block has reached its interaction limit.</small> : null}
+    </label>
+  )
+}
 
 function documentFor(layout: PageLayout): PresentationDocument {
   const theme = resolveTheme(layout.themeId)
@@ -343,6 +383,11 @@ export function VisualEditor({
                     puckField(field, id),
                   ]),
                 ),
+                __interactions: {
+                  type: 'custom',
+                  label: 'Motion',
+                  render: MotionInspector,
+                } as Field,
                 // The revision-R1 style overrides surface as one custom
                 // field (the shared StyleInspector), only when the
                 // component declares a styleable property (PX-02).
@@ -390,7 +435,9 @@ export function VisualEditor({
                   }}
                   policy="core-responsive-v2"
                 >
-                  {definition.render(props)}
+                  <BlockMotionScope motion={resolveBlockMotion(props.__interactions)}>
+                    {definition.render(props)}
+                  </BlockMotionScope>
                 </BlockStyleScope>
               ),
             },

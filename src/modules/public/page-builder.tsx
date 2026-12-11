@@ -4,6 +4,7 @@
  * format. Canonical content continues to live in Payload collections.
  */
 import type { ReactNode } from 'react'
+import { MAX_INTERACTIONS_PER_BLOCK } from '../presentation/block-motion'
 import { renderPresentation } from '../presentation/document'
 import type { ResponsivePolicyId } from '../presentation/contracts'
 
@@ -93,7 +94,7 @@ export type BlockInteraction = {
   recipe?: string
   duration?: '0ms' | '50ms' | '100ms' | '150ms' | '200ms'
 }
-export const MAX_INTERACTIONS_PER_BLOCK = 4
+export { MAX_INTERACTIONS_PER_BLOCK }
 export type LayoutSurface = 'page' | 'global' | 'template' | 'pattern'
 export type LayoutSlot = 'main' | 'header' | 'footer' | 'announcement' | 'cta'
 export type TemplateInheritanceMode = 'inherited' | 'explicit' | 'detached'
