@@ -147,6 +147,38 @@ describe('15B canonical operator metrics', () => {
         .conversions,
     ).toBe(0)
   })
+  it('counts distinct canonical outcomes even when they have no attributed landing', () => {
+    const lead = {
+      eventType: 'form_submit',
+      anonymousHash: 's3',
+      occurredAt: '2026-11-01T04:00:00Z',
+      trusted: true,
+      context: { sourceEventId: 'form-submissions:f1' },
+      properties: { canonicalOutcomeId: 'f1' },
+    }
+    const result = summarizeOperatorEvents(
+      [
+        touch('a', 's1', 'launch'),
+        { ...touch('no-subject', 's2', 'unlinked'), anonymousHash: undefined },
+        conversion(),
+        conversion(),
+        { ...conversion('s2', 'o2'), anonymousHash: undefined },
+        { ...conversion('s2', 'o2'), anonymousHash: undefined },
+        conversion('s1', 'unpaid'),
+        { ...conversion(), context: { sourceEventId: 'orders:mismatch' } },
+        lead,
+        lead,
+        { ...lead, context: { sourceEventId: 'form-submissions:wrong' } },
+      ],
+      [order(), order('o2'), { ...order('unpaid'), state: 'pending-payment' }],
+    )
+    expect(result.campaignFunnels.find((row) => row.campaign === 'launch')).toMatchObject({
+      conversions: 1,
+      conversionAmounts: { USD: '2500' },
+    })
+    expect(result.campaignFunnels.find((row) => row.campaign === 'unlinked')?.conversions).toBe(0)
+    expect(result.unattributedConversions).toBe(2)
+  })
   it('returns empty collections for no data', () => {
     expect(summarizeOperatorEvents([], [])).toEqual({
       financialSummary: [],
