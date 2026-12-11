@@ -57,7 +57,12 @@ export default async function OperatorLayout({ children }: { children: React.Rea
         ) : (
           <span />
         )}
-        <OperatorNav />
+        <OperatorNav
+          showInterviews={
+            Boolean(payload.collections.interviews) &&
+            ['owner', 'administrator'].includes(String(user.role))
+          }
+        />
       </div>
       {children}
     </>

@@ -30,6 +30,12 @@ import {
   type InterviewConsentAttestation,
 } from '../../src/modules/media/interviews'
 
+import {
+  GET as listInterviewReviews,
+  POST as runInterviewReview,
+} from '../../src/app/(frontend)/api/admin/interviews/route'
+import { buildRc2World, operatorSession, teardownRc2World } from '../fixtures/rc2-world'
+
 let payload: Payload
 let appConfig: AppConfig
 let site: any
@@ -225,5 +231,84 @@ describe('RC4-06 interviews consent enforcement', () => {
     expect(Array.isArray(artifact.consent)).toBe(true)
     expect(artifact.consent).toHaveLength(1)
     expect(String(artifact.consent[0].guestRef)).toBe(String(guest.id))
+  })
+  it('publishes and exports a consented interview through the operator handler', async () => {
+    const world = await buildRc2World(payload)
+    try {
+      const scope = world.siteA
+      const input = {
+        site: scope.siteId,
+        title: `Interview for review ${suffix}`,
+        slug: `interview-for-review-${suffix}`,
+        guestIds: [String(guest.id)],
+      }
+      const interview = await createInterviewCapture(payload, {
+        ...input,
+        consent: consentFor(String(guest.id)),
+      })
+      const recordingOnly = await createInterviewCapture(payload, {
+        ...input,
+        title: `Recording only ${suffix}`,
+        slug: `recording-only-${suffix}`,
+        consent: consentFor(String(guest.id)).map((attestation) => ({
+          ...attestation,
+          consentScope: 'recording-only',
+        })),
+      })
+      const headers = await operatorSession(payload, scope.owner)
+      headers.set('host', scope.host)
+      headers.set('origin', scope.origin)
+      const endpoint = scope.origin + '/api/admin/interviews'
+      const call = (action: 'export' | 'publish', row = interview) =>
+        runInterviewReview(
+          new Request(endpoint, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              action,
+              interviewId: row.id,
+              updatedAt: row.updatedAt,
+              confirmed: true,
+            }),
+          }),
+        )
+      const listing = await listInterviewReviews(new Request(endpoint, { headers }))
+      expect(listing.status).toBe(200)
+      const outcomes = (await listing.json()).interviews
+      expect(outcomes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: interview.id, hasConsent: true }),
+          expect.objectContaining({ id: recordingOnly.id, hasConsent: false }),
+        ]),
+      )
+      expect(outcomes[0]).not.toHaveProperty('guestConsent')
+      expect((await call('export')).status).toBe(409)
+      expect((await call('publish', recordingOnly)).status).toBe(409)
+      const published = await call('publish')
+      expect(published.status, await published.text()).toBe(200)
+      expect((await call('export')).status).toBe(409)
+      const current = await payload.findByID({
+        collection: 'interviews',
+        id: interview.id,
+        depth: 0,
+      })
+      const exported = await call('export', current)
+      expect(exported.status).toBe(200)
+      expect(exported.headers.get('content-disposition')).toBe(
+        'attachment; filename="interview-export.json"',
+      )
+      expect(exported.headers.get('cache-control')).toBe('private, no-store')
+      expect(await exported.json()).toMatchObject({
+        interview: { id: interview.id, status: 'published' },
+        guests: ['Casey Guest'],
+      })
+      const staff = await operatorSession(payload, scope.editor)
+      staff.set('host', scope.host)
+      expect((await listInterviewReviews(new Request(endpoint, { headers: staff }))).status).toBe(
+        403,
+      )
+    } finally {
+      await teardownRc2World(payload, world)
+    }
   })
 })
