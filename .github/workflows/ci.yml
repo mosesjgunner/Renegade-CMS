@@ -4,6 +4,14 @@ on:
   push:
   pull_request:
 
+# HARD-13 / HC-121: least privilege. The verify job only reads the
+# repository (checkout + the canonical clean-clone verification);
+# nothing in it pushes, comments or writes. The one workflow that
+# writes (rc1-17c evidence mirroring) scopes its own permission in
+# its own file.
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -34,8 +42,11 @@ jobs:
       FFMPEG_PATH: ${{ github.workspace }}/vendor/ffmpeg/ffmpeg
       FFPROBE_PATH: ${{ github.workspace }}/vendor/ffmpeg/ffprobe
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      # HARD-13 / HC-122: third-party actions pinned to the commit SHA
+      # the major tag resolved to at pin time (2026-12-11); the tag is
+      # kept as a comment so the pin stays human-auditable.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: npm

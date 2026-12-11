@@ -1,0 +1,178 @@
+name: Envelope proof
+
+# V1-PERF-13 — the CI variant of the PERF-00 envelope re-proof runbook
+# (docs/v1/perf/evidence/PERF-00/ENVELOPE-REPROOF-RUNBOOK.md) plus the
+# first live execution of the production Compose stack (the PERF-12
+# filing). Manual dispatch ONLY: this workflow never gates a push or a
+# pull request, and a NOT_RUN verdict from the harness is uploaded and
+# reported as-is — never converted into a pass.
+
+on:
+  workflow_dispatch:
+    inputs:
+      legs:
+        description: Envelope legs to run
+        type: choice
+        options:
+          - both
+          - lean
+          - standard
+          - none
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  compose-live:
+    name: Compose live execution (postgres + migrate + web + worker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      POSTGRES_PASSWORD: ci-envelope-only
+      PAYLOAD_SECRET: ci-envelope-only-secret-with-32-plus-chars
+      APP_URL: http://127.0.0.1:3000
+      PROXY_MODE: direct
+      BUILD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the pinned bundled audio engine
+        # The web/worker services bind-mount ./vendor/ffmpeg; install the
+        # exact pinned build customers get, as the verify workflow does.
+        run: node scripts/install-bundled-ffmpeg.mjs
+      - name: Render the production compose configuration
+        run: docker compose -f compose.production.yaml config --quiet
+      - name: Build the production image
+        run: docker compose -f compose.production.yaml build migrate
+      - name: Bring the stack up and time liveness/readiness
+        run: |
+          start=$(date +%s)
+          docker compose -f compose.production.yaml up -d postgres migrate renegade-web renegade-worker
+          live_at=""
+          ready_at=""
+          for i in $(seq 1 180); do
+            now=$(date +%s)
+            if [ -z "$live_at" ] && curl -sf -o /dev/null http://127.0.0.1:3000/health/live; then
+              live_at=$((now - start))
+            fi
+            if curl -sf -o /dev/null http://127.0.0.1:3000/health/ready; then
+              ready_at=$((now - start))
+              break
+            fi
+            sleep 5
+          done
+          {
+            echo "## Compose live execution"
+            echo "- time to /health/live: ${live_at:-never}s"
+            echo "- time to /health/ready: ${ready_at:-never}s"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$ready_at" ]; then
+            echo "stack never became ready" >&2
+            exit 1
+          fi
+      - name: Service status
+        run: docker compose -f compose.production.yaml ps
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose -f compose.production.yaml logs --no-color --tail 200
+      - name: Tear down
+        if: always()
+        run: docker compose -f compose.production.yaml down -v
+
+  envelope-legs:
+    name: Memory envelope legs (PERF-00 harness, docker driver)
+    if: inputs.legs != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    services:
+      postgres:
+        image: postgres:17.6-alpine
+        env:
+          POSTGRES_DB: renegade_release_acceptance
+          POSTGRES_USER: renegade
+          POSTGRES_PASSWORD: ci_test_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U renegade -d renegade_release_acceptance"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      PAYLOAD_SECRET: ci-only-test-value-with-at-least-32-characters
+      APP_URL: http://127.0.0.1:3210
+      FFMPEG_PATH: ${{ github.workspace }}/vendor/ffmpeg/ffmpeg
+      FFPROBE_PATH: ${{ github.workspace }}/vendor/ffmpeg/ffprobe
+      BENCH_DATABASE_URL: postgresql://renegade:ci_test_only@127.0.0.1:5432/perf13_bench
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install the pinned bundled audio engine
+        run: node scripts/install-bundled-ffmpeg.mjs
+      - name: Create the bench database
+        run: >-
+          PGPASSWORD=ci_test_only psql
+          --host=127.0.0.1 --username=renegade
+          --dbname=renegade_release_acceptance
+          --command='CREATE DATABASE perf13_bench'
+      - name: Install dependencies
+        run: npm ci
+      - name: Production build (standalone artifact)
+        run: NODE_OPTIONS=--max-old-space-size=6144 npm run build
+      - name: Write the bench env file and prepare the bench world
+        run: |
+          {
+            echo "DATABASE_URL=$BENCH_DATABASE_URL"
+            echo "PAYLOAD_SECRET=$PAYLOAD_SECRET"
+            echo "APP_URL=$APP_URL"
+            echo "ALLOW_FIXTURE_SEED=true"
+            echo "FFMPEG_PATH=$FFMPEG_PATH"
+            echo "FFPROBE_PATH=$FFPROBE_PATH"
+          } > "$RUNNER_TEMP/perf13-bench.env"
+          export DATABASE_URL="$BENCH_DATABASE_URL"
+          npm run db:migrate
+          ALLOW_FIXTURE_SEED=true npm run db:seed
+      - name: Run the envelope legs
+        run: |
+          mkdir -p perf13-envelope-results
+          failed=0
+          run_leg() {
+            bash tests/perf-00/envelope-reproof.sh \
+              --profile "$1" --cap "$2" --driver docker \
+              --env "$RUNNER_TEMP/perf13-bench.env" \
+              --bench-db-url "$BENCH_DATABASE_URL" \
+              --out "perf13-envelope-results/envelope-$1.json" \
+              --port 3210
+            rc=$?
+            # 0 = fits, 3 = NOT RUN (recorded, not a failure of the job),
+            # anything else = the leg ran and did not fit / harness error.
+            if [ "$rc" != "0" ] && [ "$rc" != "3" ]; then failed=1; fi
+          }
+          case "${{ inputs.legs }}" in
+            both)
+              run_leg lean 1G
+              run_leg standard 2G
+              ;;
+            lean) run_leg lean 1G ;;
+            standard) run_leg standard 2G ;;
+          esac
+          cp /tmp/perf00-envelope-*.log perf13-envelope-results/ 2>/dev/null || true
+          {
+            echo "## Envelope legs"
+            for f in perf13-envelope-results/envelope-*.json; do
+              [ -f "$f" ] || continue
+              echo "### $f"
+              cat "$f"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+      - name: Upload envelope verdicts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf13-envelope-results
+          path: perf13-envelope-results/
+          if-no-files-found: warn
