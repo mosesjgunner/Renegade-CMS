@@ -69,6 +69,22 @@ describe('RC4-03 SBOM generator (real lockfile)', () => {
     // Components are sorted by purl.
     const purls = sbom.components.map((component: { purl: string }) => component.purl)
     expect(purls).toEqual([...purls].sort())
+
+    // HARD-13 / HC-129: license data from the lockfile travels into the
+    // SBOM. Every component whose lockfile entry declares a license
+    // carries exactly that expression; the licensed count reconciles.
+    const licensedEntries = Object.entries(lockfile.packages).filter(
+      ([key, entry]) =>
+        key !== '' &&
+        (entry as { link?: boolean }).link !== true &&
+        typeof (entry as { license?: unknown }).license === 'string',
+    )
+    const licensedComponents = sbom.components.filter(
+      (component: { licenses?: unknown }) => component.licenses !== undefined,
+    )
+    expect(licensedComponents.length).toBe(licensedEntries.length)
+    const mit = sbom.components.find((component: { name: string }) => component.name === 'next')
+    expect(mit?.licenses).toEqual([{ expression: 'MIT' }])
   })
 })
 
@@ -93,6 +109,11 @@ describe('RC4-03 SBOM generator (synthetic lockfile)', () => {
           integrity: `sha1-${Buffer.from(sha1Hex, 'hex').toString('base64')}`,
         },
         'node_modules/plain/node_modules/child': { version: '0.1.0' },
+        'node_modules/licensed': { version: '3.0.0', license: 'Apache-2.0' },
+        'node_modules/odd-license': {
+          version: '0.0.1',
+          license: 'SEE LICENSE IN LICENSE.txt',
+        },
         'node_modules/linked': { resolved: 'plain', link: true },
       },
     }
@@ -124,6 +145,22 @@ describe('RC4-03 SBOM generator (synthetic lockfile)', () => {
         version: '0.1.0',
         purl: 'pkg:npm/child@0.1.0',
         scope: 'required',
+      },
+      {
+        type: 'library',
+        name: 'licensed',
+        version: '3.0.0',
+        purl: 'pkg:npm/licensed@3.0.0',
+        scope: 'required',
+        licenses: [{ expression: 'Apache-2.0' }],
+      },
+      {
+        type: 'library',
+        name: 'odd-license',
+        version: '0.0.1',
+        purl: 'pkg:npm/odd-license@0.0.1',
+        scope: 'required',
+        licenses: [{ license: { name: 'SEE LICENSE IN LICENSE.txt' } }],
       },
       {
         type: 'library',
