@@ -42,6 +42,7 @@ import {
   type SubprocessMetrics,
 } from '../../core/subprocess-metrics'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
+import { TailBuffer } from '../../media/tail-buffer'
 import { PodcastRenderError, type PodcastChapter, type RenderedFile } from './render'
 
 export const VIDEO_FRAME = { width: 1280, height: 720 } as const
@@ -70,12 +71,12 @@ const runCommand = (
     // PERF-14 / F-B12: instrumented through the shared sampler.
     const tracker = trackSubprocess(child)
     const stdoutChunks: Buffer[] = []
-    let stderr = ''
+    const stderr = new TailBuffer(64_000)
     const timer = setTimeout(() => child.kill('SIGKILL'), options.timeoutMs ?? 30 * 60_000)
     child.stdout.on('data', (chunk: Buffer) => {
       if (options.captureStdout) stdoutChunks.push(chunk)
     })
-    child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-64_000)))
+    child.stderr.on('data', (chunk) => stderr.append(chunk))
     child.once('error', (error) => {
       clearTimeout(timer)
       options.metrics?.push(tracker.stop())
@@ -85,10 +86,10 @@ const runCommand = (
       clearTimeout(timer)
       options.metrics?.push(tracker.stop())
       if (code !== 0) {
-        reject(new Error(`${binary} failed (${code ?? 'signal'}): ${stderr.slice(-1500)}`))
+        reject(new Error(`${binary} failed (${code ?? 'signal'}): ${stderr.tail(1500)}`))
         return
       }
-      resolve({ stdout: Buffer.concat(stdoutChunks).toString('utf8'), stderr })
+      resolve({ stdout: Buffer.concat(stdoutChunks).toString('utf8'), stderr: stderr.text() })
     })
   })
 

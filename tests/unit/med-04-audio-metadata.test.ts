@@ -112,6 +112,48 @@ describe('MED-04 audio metadata extraction and recipes', () => {
     expect(metadata?.channels).toBe(2)
     expect(metadata?.durationSeconds).toBeGreaterThan(1.0)
     expect(metadata?.checksum).toMatch(/^sha256:[a-f0-9]{64}$/)
+    // PERF-11 F-B13: container metadata must not fabricate decoded loudness
+    // for a compressed format — loudness stays unmeasured for MP3.
+    expect(metadata?.loudness).toBeUndefined()
+  })
+
+  it('refuses the loudness recipe for MP3 instead of passing on invented values', async () => {
+    const mp3Bytes = createMp3Buffer(50)
+    const assetRecord = {
+      id: 'audio-asset-mp3',
+      kind: 'audio',
+      storageLocation: 'local://audio/sample.mp3',
+      mimeType: 'audio/mpeg',
+      checksum: 'sha256:abc123mock',
+      audioMetadata: { container: 'mp3', codec: 'MP3' },
+    }
+    const payloadMock = {
+      async findByID() {
+        return assetRecord
+      },
+      async update() {
+        throw new Error('update must not run when loudness is unmeasured')
+      },
+    }
+    const configMock = {
+      storage: { driver: 'local', mediaDir: './media', maxUploadBytes: 10000000 },
+    } as unknown as import('../../src/modules/core/config').AppConfig
+    const mockStorage = {
+      provider: 'local' as const,
+      capabilities: { atomicWrite: true, privateObjects: true, checksumAddressed: true },
+      put: async () => undefined,
+      get: async () => mp3Bytes,
+      remove: async () => undefined,
+    }
+    await expect(
+      processAudioRecipe(
+        payloadMock as unknown as import('payload').Payload,
+        configMock,
+        'audio-asset-mp3',
+        'measure-loudness',
+        mockStorage,
+      ),
+    ).rejects.toThrow(/Loudness measurement currently requires 16-bit PCM WAV/)
   })
 
   it('measures PCM loudness accurately adhering to ITU-R BS.1770 standards', () => {
@@ -124,6 +166,9 @@ describe('MED-04 audio metadata extraction and recipes', () => {
     expect(loudness.integratedLufs).toBeCloseTo(-9.7, 1)
     expect(loudness.truePeakDbfs).toBeCloseTo(-6.0, 1)
     expect(loudness.measuredAt).toBeDefined()
+    // PERF-11 F-B13: this measurement does not compute loudness range, so it
+    // must not report a constant as if it had.
+    expect(loudness.loudnessRangeLu).toBeUndefined()
   })
 
   it('executes versioned audio loudness recipe without destructive modifications', async () => {

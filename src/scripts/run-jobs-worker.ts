@@ -6,6 +6,10 @@ import config from '../payload.config'
 import { getPayload, type Where } from 'payload'
 
 import { runOperationsQueueOnce, runQueueOnce } from '../modules/operations/job-runner'
+import {
+  DEFAULT_TMP_SWEEP_MIN_AGE_MS,
+  sweepStrandedTempDirs,
+} from '../modules/operations/tmp-sweep'
 
 const pollInterval = Number(process.env.WORKER_POLL_INTERVAL_MS ?? 10_000)
 const mediaStaleClaimMs = Number(process.env.MEDIA_STALE_CLAIM_MS ?? 15 * 60_000)
@@ -41,6 +45,27 @@ if (
 }
 
 const payload = await getPayload({ config })
+
+// PERF-11 F-B8: reap temp directories stranded by SIGKILLed/crashed
+// pipeline processes before the first cycle. Age-gated (default 2 h,
+// WORKER_TMP_SWEEP_MIN_AGE_MS overrides) so a live sibling worker's
+// in-flight directory is never touched; a sweep failure is logged and
+// never blocks the worker.
+{
+  const parsedAge = Number(process.env.WORKER_TMP_SWEEP_MIN_AGE_MS)
+  const minAgeMs =
+    Number.isInteger(parsedAge) && parsedAge >= 60_000 && parsedAge <= 7 * 24 * 60 * 60_000
+      ? parsedAge
+      : DEFAULT_TMP_SWEEP_MIN_AGE_MS
+  await sweepStrandedTempDirs({ minAgeMs })
+    .then((report) => {
+      if (report.removed.length || report.failures.length)
+        payload.logger.info({ event: 'operations.worker.tmp_sweep', workerProfile, ...report })
+    })
+    .catch((error) =>
+      payload.logger.error({ err: error, event: 'operations.worker.tmp_sweep_failed' }),
+    )
+}
 // Module switches may leave durable jobs from a previously enabled profile.
 // Payload permanently fails unregistered task slugs if they reach its runner;
 // leave those rows queued so re-enabling the module can resume them normally.

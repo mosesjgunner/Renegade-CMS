@@ -16,6 +16,16 @@ import { editProjectErrorResponse, privateJson, projectContext, readJson } from 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+/**
+ * PERF-11 F-B5: previews render INLINE in the web request, so the
+ * excerpt is hard-bounded — at most this many seconds of program go
+ * through the graph per request. Longer ranges belong to the queued
+ * clip profile. Before this bound, a caller could hand the route an
+ * unbounded durationSec (validated only as > 0) and hold a web worker
+ * on a full-length render.
+ */
+const PREVIEW_INLINE_MAX_DURATION_SEC = 60
+
 type RouteContext = { params: Promise<{ id: string }> }
 
 /**
@@ -25,7 +35,8 @@ type RouteContext = { params: Promise<{ id: string }> }
  *        reports and registered outputs.
  * POST — `{ profile: 'preview', range? }` renders an excerpt INLINE
  *        through the same ffmpeg graph as the master (selection or
- *        the first 15 s) and returns the render record + report +
+ *        the first 15 s; selections are hard-bounded to 60 s) and
+ *        returns the render record + report +
  *        the excerpt's media asset id. `{ profile: 'master' | 'clip'
  *        | 'audiogram', range? }` queues the `podcast-render` task
  *        (deduplicated by the render idempotency key) and returns
@@ -76,10 +87,27 @@ export async function POST(request: Request, { params }: RouteContext) {
     if (profile === 'preview') {
       const duration = editDurationSec(context.record.project.edl)
       const excerptRange = range ?? { startSec: 0, durationSec: Math.min(15, duration) }
+      if (
+        !Number.isFinite(excerptRange.startSec) ||
+        excerptRange.startSec < 0 ||
+        excerptRange.startSec >= duration
+      )
+        return privateJson({ error: 'range.startSec must be within the project.' }, 400)
+      if (excerptRange.durationSec > PREVIEW_INLINE_MAX_DURATION_SEC)
+        return privateJson(
+          {
+            error: `Preview renders are limited to ${PREVIEW_INLINE_MAX_DURATION_SEC} s excerpts; queue a clip render for longer ranges.`,
+          },
+          400,
+        )
+      const boundedRange = {
+        startSec: excerptRange.startSec,
+        durationSec: Math.min(excerptRange.durationSec, duration - excerptRange.startSec),
+      }
       const result = await renderProject(payload as never, undefined, {
         projectId: id,
         profile: 'preview',
-        range: excerptRange,
+        range: boundedRange,
         attachToEpisode: false,
       })
       return privateJson({
