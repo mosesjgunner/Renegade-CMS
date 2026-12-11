@@ -68,6 +68,10 @@ const makeTheme = (legacy: (typeof legacyThemes)[string]): ThemeManifest => ({
                     'publisher.cta',
                     'publisher.rich-content',
                     'publisher.pattern',
+                    'publisher.header-nav',
+                    'publisher.mega-menu',
+                    'publisher.navigation',
+                    'publisher.sticky-bar',
                   ],
                 },
                 footer: {
@@ -77,6 +81,8 @@ const makeTheme = (legacy: (typeof legacyThemes)[string]): ThemeManifest => ({
                     'publisher.cta',
                     'publisher.newsletter-cta',
                     'publisher.pattern',
+                    'publisher.footer-nav',
+                    'publisher.navigation',
                   ],
                 },
                 announcement: {
@@ -85,6 +91,8 @@ const makeTheme = (legacy: (typeof legacyThemes)[string]): ThemeManifest => ({
                     'publisher.cta',
                     'publisher.rich-content',
                     'publisher.pattern',
+                    'publisher.sticky-bar',
+                    'publisher.announcement-bar',
                   ],
                 },
                 cta: {

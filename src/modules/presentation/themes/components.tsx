@@ -22,13 +22,21 @@ import type {
   HydratedGalleryItem,
   HydratedAudio,
   HydratedPlaylist,
+  HydratedPortfolioEntry,
+  HydratedProductSlide,
+  HydratedQueryItem,
   HydratedVideo,
 } from '../contracts'
 import { KIT_ICON_NAMES, KitIcon, isKitIconName } from '../icons'
 import { NewsletterCapture } from '../NewsletterCapture'
+import { AnnouncementBar } from '../AnnouncementBar'
+import { EmbeddedForm } from '../EmbeddedForm'
+import { NavCurrentScope, NavMenu, type NavMenuItem } from '../NavMenu'
+import { StickyBarDismiss } from '../StickyBar'
 import { Accordion } from '../Accordion'
 import { BeforeAfter } from '../BeforeAfter'
 import { Carousel } from '../Carousel'
+import { QueryFilter } from '../QueryFilter'
 import { EmbedFacade } from '../EmbedFacade'
 import { HeroMedia } from '../HeroMedia'
 import { MediaLightbox } from '../MediaLightbox'
@@ -445,6 +453,11 @@ function formFieldControl(field: FormField): ReactNode {
  * (site-scoped; draft or foreign forms never resolve). The form posts to
  * the form's normal public endpoint; consent wording ships with the
  * schema snapshot and the endpoint's honeypot contract is rendered.
+ * PX-09 wraps the unchanged server form in the EmbeddedForm island,
+ * the client half of the journey (JSON submit, per-answer-set
+ * idempotency key, honest delivery state) — the same semantics as the
+ * dedicated form page's PublicForm, so embedded and standalone forms
+ * behave identically.
  */
 starterComponents['publisher.form'] = {
   id: 'publisher.form',
@@ -485,30 +498,32 @@ starterComponents['publisher.form'] = {
     return compositionShell(
       'publisher.form',
       props,
-      <form method="post" action={definition.endpoint} data-form-id={definition.id}>
-        {definition.fields.map((field) => (
-          <div className="rg-form-field" key={field.key}>
-            <label>
-              {field.label}
-              {field.required ? <span aria-hidden="true"> *</span> : null}
-              {formFieldControl(field)}
-            </label>
-            {field.helpText ? <p className="rg-form-help">{field.helpText}</p> : null}
-          </div>
-        ))}
-        <input
-          type="text"
-          name="honeypot"
-          tabIndex={-1}
-          autoComplete="off"
-          aria-hidden="true"
-          className="rg-honeypot"
-        />
-        {definition.consentText ? (
-          <p className="rg-form-consent">{definition.consentText}</p>
-        ) : null}
-        <button type="submit">Submit</button>
-      </form>,
+      <EmbeddedForm endpoint={definition.endpoint} fields={definition.fields}>
+        <form method="post" action={definition.endpoint} data-form-id={definition.id}>
+          {definition.fields.map((field) => (
+            <div className="rg-form-field" key={field.key}>
+              <label>
+                {field.label}
+                {field.required ? <span aria-hidden="true"> *</span> : null}
+                {formFieldControl(field)}
+              </label>
+              {field.helpText ? <p className="rg-form-help">{field.helpText}</p> : null}
+            </div>
+          ))}
+          <input
+            type="text"
+            name="honeypot"
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className="rg-honeypot"
+          />
+          {definition.consentText ? (
+            <p className="rg-form-consent">{definition.consentText}</p>
+          ) : null}
+          <button type="submit">Submit</button>
+        </form>
+      </EmbeddedForm>,
     )
   },
 }
@@ -1350,6 +1365,30 @@ const kitShell = (
     </section>
   )
 }
+
+/** Shell for commerce kit components (SITE-02 PX-08): the kitShell
+ * attribute set, but NO heading — commerce blocks render no heading
+ * by design (the RC4-03 component contracts), matching the existing
+ * commerce family, which also carries no title/heading fields. */
+const commerceShell = (
+  id: string,
+  label: string,
+  props: Record<string, unknown>,
+  children: ReactNode,
+): ReactNode => (
+  <section
+    data-block={label}
+    data-component={id}
+    data-align={text(props, 'alignment', 'left')}
+    data-spacing={text(props, 'spacing', 'normal')}
+    data-width={text(props, 'width', 'standard')}
+    data-bg={text(props, 'background', 'canvas')}
+    data-emphasis={text(props, 'emphasis', 'normal')}
+    data-variant={text(props, 'variant', 'default')}
+  >
+    {children}
+  </section>
+)
 
 /** The generic body/query rendering the factory shipped, kept as the
  * fallback for kit blocks whose new slots are all unfilled. */
@@ -3330,6 +3369,1005 @@ starterComponents['publisher.timeline'] = {
       'Timeline',
       props,
       props.motion === 'reveal' ? <MotionReveal>{list}</MotionReveal> : list,
+    )
+  },
+  fallback: kitFallback,
+}
+
+/* ------------------------------------------------------------------ */
+/* SITE-02 PX-07 — navigation & global surfaces. These blocks are    */
+/* built for the EXISTING global slots (the layout template's        */
+/* header/footer/announcement regions, rendered from published       */
+/* snapshots by the frontend layout): header-nav is the global-      */
+/* header block, footer-nav the global-footer block, sticky-bar the  */
+/* announcement block; mega-menu and breadcrumbs also serve page     */
+/* mains. Behavior lives in two small islands (NavMenu,              */
+/* StickyBarDismiss); everything else is server-rendered and         */
+/* current-marked by NavCurrentScope. Link data uses the substrate's */
+/* bounded numbered `link` fields — there is no repeatable field     */
+/* type, and none is faked.                                          */
+/* ------------------------------------------------------------------ */
+
+/** A `link` field value → a renderable nav entry, or null. Hrefs are
+ * limited to internal paths, fragments, and http(s)/mailto URLs —
+ * anything else (including script URLs) drops the entry silently,
+ * the same fail-closed shape as the public navigation normalizer. */
+const navLink = (
+  props: Record<string, unknown>,
+  key: string,
+): { label: string; href: string } | null => {
+  const value = props[key]
+  if (!value || typeof value !== 'object') return null
+  const href =
+    typeof (value as { href?: unknown }).href === 'string'
+      ? String((value as { href: string }).href).trim()
+      : ''
+  const label =
+    typeof (value as { label?: unknown }).label === 'string'
+      ? String((value as { label: string }).label).trim()
+      : ''
+  if (!href) return null
+  if (
+    !href.startsWith('#') &&
+    !href.startsWith('mailto:') &&
+    !(href.startsWith('/') && !href.startsWith('//')) &&
+    !/^https?:\/\//i.test(href)
+  )
+    return null
+  return { href, label: label || href }
+}
+
+const navLinkFields = (count: number, labelPrefix: string, keyPrefix = 'item') =>
+  numberedFields(count, (n) => ({
+    [`${keyPrefix}${n}Link`]: { ...link, label: `${labelPrefix} ${n} destination` },
+  }))
+
+/** Navigation — EXTENDED in place (PX-07). The shipped field set is
+ * kept exactly and only added to (the PX-04 rule): with `display`
+ * unset every already-published layout renders the shipped 3-link
+ * nav unchanged; `display: 'menu'` opts into the NavMenu island over
+ * all six link slots. */
+starterComponents['publisher.navigation'] = {
+  id: 'publisher.navigation',
+  version: 1,
+  label: 'Navigation',
+  category: 'Navigation',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  fields: {
+    ...common,
+    link,
+    secondaryLink: { ...link, label: 'Second destination' },
+    tertiaryLink: { ...link, label: 'Third destination' },
+    display: {
+      type: 'select',
+      label: 'Display',
+      options: ['links', 'menu'],
+    },
+    ...numberedFields(3, (n) => ({
+      [`item${n + 3}Link`]: { ...link, label: `Menu item ${n + 3} destination` },
+    })),
+  },
+  validate: () => [],
+  render: (props) => {
+    const slots = ['link', 'secondaryLink', 'tertiaryLink', 'item4Link', 'item5Link', 'item6Link']
+    const items = slots
+      .map((key) => navLink(props, key))
+      .filter((item): item is { label: string; href: string } => item !== null)
+    if (props.display === 'menu' && items.length) {
+      return kitShell(
+        'publisher.navigation',
+        'Navigation',
+        props,
+        <NavMenu label={propText(props, 'title') || 'Navigation'} items={items} />,
+      )
+    }
+    // Legacy rendering: the factory's section body for this component —
+    // query results, body text, then the 3-link nav (slots 4–6 are new
+    // props and cannot exist in a pre-PX-07 layout).
+    return kitShell(
+      'publisher.navigation',
+      'Navigation',
+      props,
+      <>
+        {genericBody(props)}
+        <nav aria-label={propText(props, 'title') || 'Page navigation'}>
+          {items.slice(0, 3).map((item) => (
+            <a key={`${item.label}:${item.href}`} href={item.href}>
+              {item.label}
+            </a>
+          ))}
+        </nav>
+      </>,
+    )
+  },
+  fallback: kitFallback,
+}
+
+/** Header navigation — the global-header block: brand link, the
+ * NavMenu island (items 1–6, dropdown children on items 1–4), an
+ * optional CTA, and an optional sticky placement. Placed in the
+ * layout template's header slot it renders on every page from the
+ * region's published snapshot. */
+starterComponents['publisher.header-nav'] = {
+  id: 'publisher.header-nav',
+  version: 1,
+  label: 'Header navigation',
+  category: 'Navigation',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  variantStyles: { contained: { background: 'surface', spacing: 'compact' } },
+  fields: {
+    ...common,
+    variant,
+    brandLink: { ...link, label: 'Brand destination' },
+    brandText: textField('Brand text (defaults to the destination label)', 80),
+    ctaLink: { ...link, label: 'Call-to-action destination' },
+    sticky: {
+      type: 'select',
+      label: 'Placement',
+      options: ['static', 'sticky'],
+    },
+    toggleLabel: textField('Mobile menu button label', 40),
+    ...navLinkFields(6, 'Menu item'),
+    ...numberedFields(4, (n) => ({
+      [`item${n}Child1Link`]: { ...link, label: `Menu item ${n} dropdown item 1` },
+      [`item${n}Child2Link`]: { ...link, label: `Menu item ${n} dropdown item 2` },
+      [`item${n}Child3Link`]: { ...link, label: `Menu item ${n} dropdown item 3` },
+    })),
+  },
+  validate: () => [],
+  render: (props) => {
+    const items: NavMenuItem[] = [1, 2, 3, 4, 5, 6]
+      .map((n) => {
+        const item = navLink(props, `item${n}Link`)
+        if (!item) return null
+        const children =
+          n <= 4
+            ? [1, 2, 3]
+                .map((m) => navLink(props, `item${n}Child${m}Link`))
+                .filter((child): child is { label: string; href: string } => child !== null)
+            : []
+        return children.length ? { ...item, children } : item
+      })
+      .filter((item): item is NavMenuItem => item !== null)
+    const brand = navLink(props, 'brandLink')
+    const brandLabel = propText(props, 'brandText') || brand?.label
+    const cta = navLink(props, 'ctaLink')
+    if (!items.length && !brand && !cta)
+      return kitShell('publisher.header-nav', 'Header navigation', props, genericBody(props))
+    return kitShell(
+      'publisher.header-nav',
+      'Header navigation',
+      props,
+      <div className="rg-header-nav" data-sticky={props.sticky === 'sticky' ? 'sticky' : undefined}>
+        {brand ? (
+          <a className="rg-header-nav-brand" href={brand.href}>
+            {brandLabel}
+          </a>
+        ) : null}
+        {items.length ? (
+          <NavMenu
+            label={propText(props, 'title') || 'Site'}
+            items={items}
+            toggleLabel={propText(props, 'toggleLabel') || 'Menu'}
+          />
+        ) : null}
+        {cta ? (
+          <a className="btn btn-primary rg-header-nav-cta" href={cta.href}>
+            {cta.label}
+          </a>
+        ) : null}
+      </div>,
+    )
+  },
+  fallback: kitFallback,
+}
+
+/** Mega menu — a columned navigation panel: up to four columns, each
+ * with a heading (optionally a link) and up to four links. Server
+ * rendered; NavCurrentScope marks the current route. */
+starterComponents['publisher.mega-menu'] = {
+  id: 'publisher.mega-menu',
+  version: 1,
+  label: 'Mega menu',
+  category: 'Navigation',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  variantStyles: { contained: { background: 'surface' } },
+  fields: {
+    ...common,
+    variant,
+    ...numberedFields(4, (n) => ({
+      [`col${n}Title`]: textField(`Column ${n} heading`, 80),
+      [`col${n}Link`]: { ...link, label: `Column ${n} heading destination` },
+      [`col${n}Item1Link`]: { ...link, label: `Column ${n} item 1` },
+      [`col${n}Item2Link`]: { ...link, label: `Column ${n} item 2` },
+      [`col${n}Item3Link`]: { ...link, label: `Column ${n} item 3` },
+      [`col${n}Item4Link`]: { ...link, label: `Column ${n} item 4` },
+    })),
+  },
+  validate: () => [],
+  render: (props) => {
+    const columns = [1, 2, 3, 4]
+      .map((n) => ({
+        title: propText(props, `col${n}Title`),
+        heading: navLink(props, `col${n}Link`),
+        items: [1, 2, 3, 4]
+          .map((m) => navLink(props, `col${n}Item${m}Link`))
+          .filter((item): item is { label: string; href: string } => item !== null),
+      }))
+      .filter((column) => column.items.length || column.heading || column.title)
+    if (!columns.length)
+      return kitShell('publisher.mega-menu', 'Mega menu', props, genericBody(props))
+    return kitShell(
+      'publisher.mega-menu',
+      'Mega menu',
+      props,
+      <NavCurrentScope>
+        <nav aria-label={propText(props, 'title') || 'Mega menu'} className="rg-mega">
+          <div className="rg-mega-grid">
+            {columns.map((column, index) => (
+              <div className="rg-mega-col" key={index}>
+                {column.heading ? (
+                  <a className="rg-mega-col-title" href={column.heading.href}>
+                    {column.title || column.heading.label}
+                  </a>
+                ) : column.title ? (
+                  <p className="rg-mega-col-title">{column.title}</p>
+                ) : null}
+                {column.items.length ? (
+                  <ul>
+                    {column.items.map((item) => (
+                      <li key={`${item.label}:${item.href}`}>
+                        <a href={item.href}>{item.label}</a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </nav>
+      </NavCurrentScope>,
+    )
+  },
+  fallback: kitFallback,
+}
+
+/** Breadcrumbs — an author-declared trail: optional home link, up to
+ * five crumbs, and an explicit current-page label rendered as the
+ * trail's `aria-current` end. (Hierarchy-derived trails are PX-08's
+ * resolver work; nothing here guesses the page's ancestry.) */
+starterComponents['publisher.breadcrumbs'] = {
+  id: 'publisher.breadcrumbs',
+  version: 1,
+  label: 'Breadcrumbs',
+  category: 'Navigation',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  fields: {
+    ...common,
+    variant,
+    homeLink: { ...link, label: 'Home destination' },
+    ...numberedFields(5, (n) => ({
+      [`crumb${n}Link`]: { ...link, label: `Crumb ${n} destination` },
+    })),
+    currentLabel: textField('Current page label', 120),
+  },
+  validate: () => [],
+  render: (props) => {
+    const home = navLink(props, 'homeLink')
+    const crumbs = [1, 2, 3, 4, 5]
+      .map((n) => navLink(props, `crumb${n}Link`))
+      .filter((item): item is { label: string; href: string } => item !== null)
+    const trail = [...(home ? [home] : []), ...crumbs]
+    const current = propText(props, 'currentLabel')
+    if (!trail.length && !current)
+      return kitShell('publisher.breadcrumbs', 'Breadcrumbs', props, genericBody(props))
+    return kitShell(
+      'publisher.breadcrumbs',
+      'Breadcrumbs',
+      props,
+      <nav aria-label="Breadcrumb" className="rg-breadcrumbs">
+        <ol>
+          {trail.map((item) => (
+            <li key={`${item.label}:${item.href}`}>
+              <a href={item.href}>{item.label}</a>
+            </li>
+          ))}
+          {current ? (
+            <li>
+              <span aria-current="page">{current}</span>
+            </li>
+          ) : null}
+        </ol>
+      </nav>,
+    )
+  },
+  fallback: kitFallback,
+}
+
+/** Footer navigation — the global-footer block: up to three link
+ * columns, a legal line, and privacy/terms links. */
+starterComponents['publisher.footer-nav'] = {
+  id: 'publisher.footer-nav',
+  version: 1,
+  label: 'Footer navigation',
+  category: 'Navigation',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  variantStyles: { contained: { background: 'muted' } },
+  fields: {
+    ...common,
+    variant,
+    ...numberedFields(3, (n) => ({
+      [`col${n}Title`]: textField(`Column ${n} heading`, 80),
+      [`col${n}Item1Link`]: { ...link, label: `Column ${n} item 1` },
+      [`col${n}Item2Link`]: { ...link, label: `Column ${n} item 2` },
+      [`col${n}Item3Link`]: { ...link, label: `Column ${n} item 3` },
+      [`col${n}Item4Link`]: { ...link, label: `Column ${n} item 4` },
+    })),
+    legalText: longField('Legal line', 500),
+    privacyLink: { ...link, label: 'Privacy policy destination' },
+    termsLink: { ...link, label: 'Terms destination' },
+  },
+  validate: () => [],
+  render: (props) => {
+    const columns = [1, 2, 3]
+      .map((n) => ({
+        title: propText(props, `col${n}Title`),
+        items: [1, 2, 3, 4]
+          .map((m) => navLink(props, `col${n}Item${m}Link`))
+          .filter((item): item is { label: string; href: string } => item !== null),
+      }))
+      .filter((column) => column.items.length || column.title)
+    const legal = propText(props, 'legalText')
+    const legalLinks = [navLink(props, 'privacyLink'), navLink(props, 'termsLink')].filter(
+      (item): item is { label: string; href: string } => item !== null,
+    )
+    if (!columns.length && !legal && !legalLinks.length)
+      return kitShell('publisher.footer-nav', 'Footer navigation', props, genericBody(props))
+    return kitShell(
+      'publisher.footer-nav',
+      'Footer navigation',
+      props,
+      <NavCurrentScope>
+        <div className="rg-footer-nav">
+          {columns.length ? (
+            <nav aria-label={propText(props, 'title') || 'Footer'} className="rg-footer-main">
+              <div className="rg-footer-grid">
+                {columns.map((column, index) => (
+                  <div className="rg-footer-col" key={index}>
+                    {column.title ? <p className="rg-footer-col-title">{column.title}</p> : null}
+                    {column.items.length ? (
+                      <ul>
+                        {column.items.map((item) => (
+                          <li key={`${item.label}:${item.href}`}>
+                            <a href={item.href}>{item.label}</a>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </nav>
+          ) : null}
+          {legal || legalLinks.length ? (
+            <div className="rg-footer-legal">
+              {legal ? <p>{legal}</p> : null}
+              {legalLinks.length ? (
+                <ul>
+                  {legalLinks.map((item) => (
+                    <li key={`${item.label}:${item.href}`}>
+                      <a href={item.href}>{item.label}</a>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </NavCurrentScope>,
+    )
+  },
+  fallback: kitFallback,
+}
+
+/** Sticky bar — the announcement-slot surface: a message, an optional
+ * link, an optional dismiss button, and an optional sticky-top
+ * placement. Dismissal lasts the page view only (see StickyBar). */
+starterComponents['publisher.sticky-bar'] = {
+  id: 'publisher.sticky-bar',
+  version: 1,
+  label: 'Sticky bar',
+  category: 'Navigation',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  variantStyles: { contained: { background: 'brand', spacing: 'compact' } },
+  fields: {
+    ...common,
+    variant,
+    message: textField('Message', 200),
+    link,
+    dismissible: {
+      type: 'boolean',
+      label: 'Visitor can dismiss (this page view only)',
+    },
+    placement: {
+      type: 'select',
+      label: 'Placement',
+      options: ['sticky', 'static'],
+    },
+  },
+  validate: () => [],
+  render: (props) => {
+    const message = propText(props, 'message')
+    const action = navLink(props, 'link')
+    if (!message && !action)
+      return kitShell('publisher.sticky-bar', 'Sticky bar', props, genericBody(props))
+    return kitShell(
+      'publisher.sticky-bar',
+      'Sticky bar',
+      props,
+      <div
+        className="rg-sticky-bar"
+        role="region"
+        aria-label={propText(props, 'title') || 'Announcement'}
+        data-sticky={props.placement === 'static' ? undefined : 'sticky'}
+      >
+        {message ? <p className="rg-sticky-bar-message">{message}</p> : null}
+        {action ? (
+          <a className="rg-sticky-bar-link" href={action.href}>
+            {action.label}
+          </a>
+        ) : null}
+        {props.dismissible === true ? <StickyBarDismiss /> : null}
+      </div>,
+    )
+  },
+  fallback: kitFallback,
+}
+
+/* ------------------------------------------------------------------ */
+/* SITE-02 PX-08 — dynamic bindings and queries. Every component     */
+/* below renders a bounded, permission-aware projection produced     */
+/* server-side by the query adapter layer (query-adapters.ts): the   */
+/* query prop's results, the block binding's results, or a typed     */
+/* resolver's projection. States are explicit — results, an honest   */
+/* empty message, or an unavailable reason — never fabricated items. */
+/* The only client code is the dependency-free QueryFilter island,   */
+/* which filters the already-rendered bounded set and fetches        */
+/* nothing.                                                          */
+/* ------------------------------------------------------------------ */
+
+const queryItemArticle = (item: HydratedQueryItem): ReactNode => (
+  <article className="rg-query-item">
+    <p className="rg-query-item-title">
+      {item.href ? <a href={item.href}>{item.title}</a> : item.title}
+    </p>
+    {item.dateISO ? <time dateTime={item.dateISO}>{item.dateISO.slice(0, 10)}</time> : null}
+    {item.excerpt ? <p>{item.excerpt}</p> : null}
+    {item.tags?.length ? (
+      <ul className="rg-query-tags">
+        {item.tags.map((tag) => (
+          <li key={tag}>{tag}</li>
+        ))}
+      </ul>
+    ) : null}
+  </article>
+)
+
+/** Query list — the bounded content query (the block's `query` prop,
+ * or its revision-R1 query binding) rendered as a list or grid of
+ * item templates: title link, date, excerpt, tags. Optional visitor
+ * tag filtering runs over the projected set only. */
+starterComponents['publisher.query-list'] = {
+  id: 'publisher.query-list',
+  version: 1,
+  label: 'Query list',
+  category: 'Queries',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  variantStyles: { contained: { background: 'surface' } },
+  fields: {
+    ...common,
+    body,
+    query,
+    variant,
+    layout: { type: 'select', label: 'Layout', options: ['list', 'grid'] },
+    filter: { type: 'select', label: 'Visitor filter', options: ['none', 'tags'] },
+    emptyMessage: { type: 'text', label: 'Empty message', maxLength: 200 },
+  },
+  validate: () => [],
+  render: (props) => {
+    if (typeof props.bindingUnavailable === 'string')
+      return kitShell(
+        'publisher.query-list',
+        'Query list',
+        props,
+        <p data-query-unavailable>{props.bindingUnavailable}</p>,
+      )
+    if (typeof props.queryUnavailable === 'string' && !Array.isArray(props.bindingResults))
+      return kitShell(
+        'publisher.query-list',
+        'Query list',
+        props,
+        <p data-query-unavailable>{props.queryUnavailable}</p>,
+      )
+    const results = (
+      Array.isArray(props.bindingResults)
+        ? props.bindingResults
+        : Array.isArray(props.queryResults)
+          ? props.queryResults
+          : null
+    ) as HydratedQueryItem[] | null
+    if (!results)
+      return kitShell(
+        'publisher.query-list',
+        'Query list',
+        props,
+        <div data-query-state="sample">{genericBody(props)}</div>,
+      )
+    if (!results.length)
+      return kitShell(
+        'publisher.query-list',
+        'Query list',
+        props,
+        <p data-query-empty>{propText(props, 'emptyMessage') || 'Nothing to show yet.'}</p>,
+      )
+    const items = results.map((item) => (
+      <li
+        key={item.id}
+        data-filter-item
+        data-filter-values={(item.tags ?? []).map((tag) => tag.replaceAll('|', ' ')).join('|')}
+      >
+        {queryItemArticle(item)}
+      </li>
+    ))
+    const list =
+      text(props, 'layout', 'list') === 'grid' ? (
+        <ul className="rg-query-grid">{items}</ul>
+      ) : (
+        <ul className="rg-query-list">{items}</ul>
+      )
+    const distinctTags = [...new Set(results.flatMap((item) => [...(item.tags ?? [])]))]
+    return kitShell(
+      'publisher.query-list',
+      'Query list',
+      props,
+      props.filter === 'tags' && distinctTags.length > 1 ? (
+        <QueryFilter label="Filter by tag" filters={distinctTags}>
+          {list}
+        </QueryFilter>
+      ) : (
+        list
+      ),
+    )
+  },
+  fallback: kitFallback,
+}
+
+/** Query item — ONE item, resolved through the item adapter from the
+ * block's reference binding or its own reference + collection props.
+ * A members-gated item renders its title with a lock note and NO
+ * link; the adapter never projects its payload. */
+starterComponents['publisher.query-item'] = {
+  id: 'publisher.query-item',
+  version: 1,
+  label: 'Query item',
+  category: 'Queries',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  variantStyles: { contained: { background: 'surface' } },
+  fields: {
+    ...common,
+    body,
+    variant,
+    reference: { type: 'link', label: 'Item reference' },
+    collection: {
+      type: 'select',
+      label: 'Collection',
+      options: ['content', 'events', 'albums', 'discussions'],
+    },
+  },
+  validate: () => [],
+  render: (props) => {
+    const unavailable =
+      typeof props.bindingUnavailable === 'string'
+        ? props.bindingUnavailable
+        : typeof props.queryItemUnavailable === 'string'
+          ? props.queryItemUnavailable
+          : null
+    if (unavailable)
+      return kitShell(
+        'publisher.query-item',
+        'Query item',
+        props,
+        <p data-query-unavailable>{unavailable}</p>,
+      )
+    const item = (
+      props.bindingItem && typeof props.bindingItem === 'object'
+        ? props.bindingItem
+        : props.queryItem && typeof props.queryItem === 'object'
+          ? props.queryItem
+          : null
+    ) as HydratedQueryItem | null
+    if (!item)
+      return kitShell(
+        'publisher.query-item',
+        'Query item',
+        props,
+        <div data-query-state="sample">{genericBody(props)}</div>,
+      )
+    if (item.locked)
+      return kitShell(
+        'publisher.query-item',
+        'Query item',
+        props,
+        <article className="rg-query-item">
+          <p className="rg-query-item-title">{item.title}</p>
+          <p data-query-locked>Members only</p>
+        </article>,
+      )
+    return kitShell('publisher.query-item', 'Query item', props, queryItemArticle(item))
+  },
+  fallback: kitFallback,
+}
+
+/** Product carousel — PX-05's filed-forward commerce resolver
+ * variant: the shared carousel island over server-resolved product
+ * projections (the catalog route's own price and availability rules),
+ * instead of the content query's title cards. */
+starterComponents['commerce.product-carousel'] = {
+  id: 'commerce.product-carousel',
+  version: 1,
+  label: 'Product carousel',
+  category: 'Commerce',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  requiresModules: ['commerce'],
+  variants: [...layoutVariantNames],
+  variantStyles: { contained: { background: 'surface' } },
+  fields: {
+    variant,
+    limit: { type: 'number', label: 'Maximum products', min: 1, max: 24 },
+    featuredOnly: {
+      type: 'select',
+      label: 'Featured products only',
+      options: ['no', 'yes'],
+    },
+    autoplay: { type: 'select', label: 'Autoplay', options: ['off', 'on'] },
+  },
+  validate: () => [],
+  render: (props) => {
+    if (typeof props.productsUnavailable === 'string')
+      return commerceShell(
+        'commerce.product-carousel',
+        'Product carousel',
+        props,
+        <p data-products-unavailable>{props.productsUnavailable}</p>,
+      )
+    const slides = (Array.isArray(props.productSlides) ? props.productSlides : null) as
+      | HydratedProductSlide[]
+      | null
+    if (!slides)
+      return commerceShell(
+        'commerce.product-carousel',
+        'Product carousel',
+        props,
+        genericBody(props),
+      )
+    if (!slides.length)
+      return commerceShell(
+        'commerce.product-carousel',
+        'Product carousel',
+        props,
+        <p data-products-empty>No products to show yet.</p>,
+      )
+    return commerceShell(
+      'commerce.product-carousel',
+      'Product carousel',
+      props,
+      <Carousel label="Product carousel" autoplay={props.autoplay === 'on'}>
+        {slides.map((slide, index) => (
+          <div
+            className="rg-carousel-slide"
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`${index + 1} of ${slides.length}`}
+            key={slide.id}
+          >
+            <article className="rg-product-slide">
+              <p className="rg-product-slide-name">
+                <a href={slide.href}>{slide.name}</a>
+              </p>
+              {slide.summary ? <p>{slide.summary}</p> : null}
+              <p className="rg-product-slide-price">{slide.price}</p>
+              <p className="rg-product-slide-availability">
+                {slide.available ? 'Available' : 'Unavailable'}
+              </p>
+            </article>
+          </div>
+        ))}
+      </Carousel>,
+    )
+  },
+  fallback: kitFallback,
+}
+
+/** Portfolio grid — PX-05's filed-forward filterable portfolio
+ * surface: the site's publicly visible albums and creator projects
+ * (the portfolio module's own published gate decides visibility;
+ * members and private pages never reach this projection), with an
+ * optional visitor filter by kind. */
+starterComponents['publisher.portfolio-grid'] = {
+  id: 'publisher.portfolio-grid',
+  version: 1,
+  label: 'Portfolio grid',
+  category: 'Media',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  variantStyles: { contained: { background: 'surface' } },
+  fields: {
+    ...common,
+    body,
+    variant,
+    limit: { type: 'number', label: 'Maximum entries', min: 1, max: 24 },
+    filter: { type: 'select', label: 'Visitor filter', options: ['none', 'kind'] },
+  },
+  validate: () => [],
+  render: (props) => {
+    if (typeof props.portfolioUnavailable === 'string')
+      return kitShell(
+        'publisher.portfolio-grid',
+        'Portfolio grid',
+        props,
+        <p data-portfolio-unavailable>{props.portfolioUnavailable}</p>,
+      )
+    const entries = (Array.isArray(props.portfolioItems) ? props.portfolioItems : null) as
+      | HydratedPortfolioEntry[]
+      | null
+    if (!entries)
+      return kitShell(
+        'publisher.portfolio-grid',
+        'Portfolio grid',
+        props,
+        <div data-query-state="sample">{genericBody(props)}</div>,
+      )
+    if (!entries.length)
+      return kitShell(
+        'publisher.portfolio-grid',
+        'Portfolio grid',
+        props,
+        <p data-portfolio-empty>This portfolio has no public work yet.</p>,
+      )
+    const grid = (
+      <ul className="rg-portfolio-grid">
+        {entries.map((entry) => (
+          <li key={entry.id} data-filter-item data-filter-values={entry.kind}>
+            <article className="rg-portfolio-entry">
+              <p className="rg-portfolio-kind">{entry.kind === 'album' ? 'Album' : 'Project'}</p>
+              <p className="rg-portfolio-title">
+                <a href={entry.href}>{entry.title}</a>
+              </p>
+              {entry.summary ? <p>{entry.summary}</p> : null}
+            </article>
+          </li>
+        ))}
+      </ul>
+    )
+    const kinds = [...new Set(entries.map((entry) => entry.kind))]
+    return kitShell(
+      'publisher.portfolio-grid',
+      'Portfolio grid',
+      props,
+      props.filter === 'kind' && kinds.length > 1 ? (
+        <QueryFilter label="Filter by kind" filters={kinds}>
+          {grid}
+        </QueryFilter>
+      ) : (
+        grid
+      ),
+    )
+  },
+  fallback: kitFallback,
+}
+
+/* ------------------------------------------------------------------ */
+/* SITE-02 PX-09 — forms and overlays. The canonical form block gains */
+/* its client journey (the EmbeddedForm island above, in the form's   */
+/* own render), and the conversion overlays the PX-00 audit found     */
+/* missing arrive as two components: an announcement bar for the      */
+/* announcement region, and a popup whose content is a native         */
+/* <dialog> the PX-06 runtime opens through its existing              */
+/* open-overlay action. No parallel form builder, no parallel         */
+/* overlay runtime, and no new dependency: the spam/rate machinery    */
+/* stays the audience endpoint's (honeypot, per-client limit,         */
+/* same-origin), and overlay frequency caps are data the PX-06        */
+/* runtime enforces, not a second settings system.                   */
+/* ------------------------------------------------------------------ */
+
+/** Deterministic content key (FNV-1a) for dismissal/frequency
+ * storage: derived from the content itself, so editing the content
+ * resets the cap — an owner who changes the message or the popup
+ * gets a fresh audience, by construction. */
+const contentKey = (value: string): string => {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return (hash >>> 0).toString(36)
+}
+
+/** Announcement bar — the announcement region's dedicated block
+ * (PX-00: EXTEND — the slot existed, only cta/rich-content/pattern
+ * were allowed in it). Server-rendered visible: an announcement is
+ * content, not a teaser. The AnnouncementBar island adds dismissal,
+ * remembered for the browser session under the content key, so a
+ * dismissed bar stays dismissed and an edited message returns. */
+starterComponents['publisher.announcement-bar'] = {
+  id: 'publisher.announcement-bar',
+  version: 1,
+  label: 'Announcement bar',
+  category: 'Actions',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  variantStyles: { contained: { background: 'brand', alignment: 'center' } },
+  fields: {
+    ...common,
+    message: longField('Message', 400),
+    ctaLabel: textField('Call to action label', 80),
+    link,
+    dismissible: { type: 'boolean', label: 'Allow visitors to dismiss the bar' },
+    closeLabel: textField('Dismiss button label', 80),
+  },
+  validate: () => [],
+  render: (props) => {
+    const message = propText(props, 'message')
+    if (!message)
+      return compositionShell(
+        'publisher.announcement-bar',
+        props,
+        <p data-announcement-configuration>Write an announcement to show it here.</p>,
+      )
+    const ctaLabel = propText(props, 'ctaLabel')
+    const linkObject =
+      props.link && typeof props.link === 'object' ? (props.link as { href?: string }) : null
+    const href = linkObject?.href ? String(linkObject.href) : ''
+    const inner = (
+      <>
+        <p className="rg-announcement-message">{message}</p>
+        {href && ctaLabel ? (
+          <a className="rg-announcement-cta" href={href}>
+            {ctaLabel}
+          </a>
+        ) : null}
+      </>
+    )
+    if (props.dismissible === false)
+      return compositionShell(
+        'publisher.announcement-bar',
+        props,
+        <div className="rg-announcement-bar">
+          <div className="rg-announcement-content">{inner}</div>
+        </div>,
+      )
+    return compositionShell(
+      'publisher.announcement-bar',
+      props,
+      <AnnouncementBar
+        storageKey={`rg-announce:${contentKey(`${message}|${href}|${ctaLabel}`)}`}
+        closeLabel={propText(props, 'closeLabel') || 'Dismiss'}
+      >
+        {inner}
+      </AnnouncementBar>,
+    )
+  },
+  fallback: kitFallback,
+}
+
+/** Popup — a conversion overlay whose content is a native <dialog>
+ * (PX-00: NEW — no overlay system existed). The block renders its
+ * slot children inside the dialog; a closed dialog is hidden by the
+ * UA stylesheet, so the page carries no visible trace of the popup
+ * until it opens. Opening is the PX-06 engine's work: any block may
+ * declare an `open-overlay` interaction targeting this block (a CTA
+ * click is the canonical pattern), and the runtime supplies
+ * showModal, the focus trap, Escape, and focus return. The close
+ * button carries the runtime's `data-overlay-close` hook.
+ *
+ * Frequency is an annoyance cap the runtime enforces for AUTOMATIC
+ * opens only (load / viewport-enter / scroll-progress): `session`
+ * (default) opens at most once per browser session, `once` at most
+ * once until storage clears, `always` never caps. Visitor-initiated
+ * opens are never capped. Exit-intent is deliberately absent: the
+ * frozen R1 trigger vocabulary has no exit-intent trigger, and
+ * inventing one inside a component would fork it — filed forward
+ * for a recorded contract revision.
+ *
+ * The dialog's title is the block's one heading (the RC4-03
+ * contract: exactly one heading per block, honouring the
+ * `headingLevel` prop) rendered inside the dialog, which also takes
+ * its accessible name from `aria-label`. In the editor canvas the
+ * dialog stays closed — the PX-06 precedent: the canvas does not
+ * execute interactions, and the popup's fields and slot are edited
+ * through the outline. */
+starterComponents['publisher.popup'] = {
+  id: 'publisher.popup',
+  version: 1,
+  label: 'Popup',
+  category: 'Actions',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  fields: {
+    ...common,
+    presentation: {
+      type: 'select',
+      label: 'Presentation',
+      options: ['modal', 'slide-in'],
+    },
+    frequency: {
+      type: 'select',
+      label: 'Automatic-open frequency cap',
+      options: ['session', 'once', 'always'],
+    },
+    closeLabel: textField('Close button label', 80),
+    children: { type: 'slot', label: 'Popup content' },
+  },
+  validate: () => [],
+  render: (props) => {
+    const presentation = text(props, 'presentation', 'modal')
+    const frequency = text(props, 'frequency', 'session')
+    const title = propText(props, 'title')
+    const Heading = headingTag(props, 'h2')
+    const capped = frequency === 'session' || frequency === 'once'
+    return (
+      <section
+        data-block="Popup"
+        data-component="publisher.popup"
+        data-align={text(props, 'alignment', 'left')}
+        data-spacing={text(props, 'spacing', 'normal')}
+        data-width={text(props, 'width', 'standard')}
+        data-bg={text(props, 'background', 'canvas')}
+        data-emphasis={text(props, 'emphasis', 'normal')}
+        data-variant={text(props, 'variant', 'default')}
+      >
+        <dialog
+          className="rg-popup-dialog"
+          data-presentation={presentation}
+          {...(capped
+            ? {
+                'data-frequency': frequency,
+                'data-frequency-key': contentKey(`${title}|${presentation}|${frequency}`),
+              }
+            : {})}
+          aria-label={title || 'Popup'}
+        >
+          <button
+            type="button"
+            className="rg-popup-close"
+            data-overlay-close
+            aria-label={propText(props, 'closeLabel') || 'Close'}
+          >
+            <KitIcon name="close" />
+          </button>
+          {title ? <Heading className="rg-popup-title">{title}</Heading> : null}
+          {slotNode(props.children)}
+        </dialog>
+      </section>
     )
   },
   fallback: kitFallback,

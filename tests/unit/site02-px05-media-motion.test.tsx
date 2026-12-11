@@ -117,7 +117,10 @@ describe('PX-05 — registry', () => {
     // The registry grew by exactly the PX-05 kit over the PX-04 shelf
     // (53 at the PX-00 base + 4 PX-03 primitives + 13 PX-04 kit + 7).
     // PX-06 adds tabs, accordion and timeline on top: 77 + 3 = 80.
-    expect(Object.keys(starterComponents)).toHaveLength(80)
+    // PX-07 adds the five navigation surfaces (85), PX-08 adds
+    // query-list, query-item, product-carousel and portfolio-grid (89),
+    // and PX-09 adds the announcement bar and the popup: 91.
+    expect(Object.keys(starterComponents)).toHaveLength(91)
   })
 
   it('counts no social-embed component — the provider policy approves YouTube only', () => {

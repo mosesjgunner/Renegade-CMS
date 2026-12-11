@@ -58,7 +58,16 @@ describe('PRE-03 controlled visual editor', () => {
       paletteFor(global)
         .flatMap((category) => category.components)
         .sort(),
-    ).toEqual(['publisher.cta', 'publisher.pattern', 'publisher.rich-content'])
+      // SITE-02 PX-07 extended the header slot with the navigation blocks.
+    ).toEqual([
+      'publisher.cta',
+      'publisher.header-nav',
+      'publisher.mega-menu',
+      'publisher.navigation',
+      'publisher.pattern',
+      'publisher.rich-content',
+      'publisher.sticky-bar',
+    ])
   })
 
   it('round-trips reorder, duplicate, configure and remove operations without touching other slots', () => {

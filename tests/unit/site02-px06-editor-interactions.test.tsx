@@ -812,8 +812,11 @@ describe('PX-06 — starter.css execution layer (CSS contract)', () => {
 })
 
 describe('PX-06 — registry growth is exactly the three new components', () => {
-  it('counts 80 components with tabs, accordion and timeline registered', () => {
-    expect(Object.keys(starterComponents)).toHaveLength(80)
+  it('registers tabs, accordion and timeline (91 total after PX-07 + PX-08 + PX-09)', () => {
+    // PX-07 adds five navigation surfaces, PX-08 four query
+    // components and PX-09 the popup on top of the PX-06-era shelf
+    // counted here.
+    expect(Object.keys(starterComponents)).toHaveLength(91)
     for (const id of ['publisher.tabs', 'publisher.accordion', 'publisher.timeline']) {
       expect(starterComponents[id]).toBeDefined()
       expect(starterComponents[id].category).toBe('Content')

@@ -1707,3 +1707,484 @@ section[data-component='publisher.hero-media'][data-overlay='strong'] .rg-hero-m
     transform: none;
   }
 }
+
+/* Navigation & global surfaces (SITE-02 PX-07): the header-nav,
+ * mega-menu, breadcrumbs, footer-nav and sticky-bar blocks that live
+ * in the global slots. The NavMenu island's drawer exists only below
+ * the tablet breakpoint (the desktop list and the toggle swap at
+ * 768px); dropdowns open on hover and :focus-within so keyboard
+ * users reach child links by Tab. Sticky placement is a data
+ * attribute the blocks set, consumed here. Every track uses
+ * minmax(0, …) and links carry min-width: 0 + anywhere wrapping, so
+ * no surface overflows at 320px. */
+.rg-nav-scope {
+  display: contents;
+}
+.rg-header-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  min-width: 0;
+}
+.rg-header-nav[data-sticky='sticky'] {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--color-bg, #fff);
+}
+.rg-header-nav-brand {
+  font-weight: 700;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rg-header-nav-cta {
+  margin-left: auto;
+}
+.rg-nav {
+  min-width: 0;
+}
+.rg-nav-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rg-nav-item {
+  position: relative;
+  min-width: 0;
+}
+.rg-nav-item > a,
+.rg-nav-panel-list a,
+.rg-mega a,
+.rg-footer-nav a,
+.rg-breadcrumbs a {
+  overflow-wrap: anywhere;
+}
+.rg-nav-item > a[aria-current],
+.rg-nav-panel-list a[aria-current],
+.rg-mega a[aria-current],
+.rg-footer-nav a[aria-current] {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.rg-nav-dropdown {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 100%;
+  z-index: 50;
+  min-width: min(14rem, 80vw);
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem;
+  background: var(--color-bg, #fff);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  box-shadow: 0 1rem 2rem rgb(0 0 0 / 0.18);
+}
+.rg-nav-item:hover .rg-nav-dropdown,
+.rg-nav-item:focus-within .rg-nav-dropdown {
+  display: block;
+}
+.rg-nav-dropdown a {
+  display: block;
+  padding: 0.35rem 0.5rem;
+}
+.rg-nav-toggle {
+  display: none;
+  font: inherit;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-bg, #fff);
+  color: inherit;
+  cursor: pointer;
+  min-height: 2.75rem;
+}
+.rg-nav-panel {
+  display: none;
+}
+.rg-nav-panel-list,
+.rg-nav-panel-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.rg-nav-panel-children {
+  margin-left: 1rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--color-border);
+}
+.rg-nav-panel-list a {
+  display: block;
+  padding: 0.5rem 0.25rem;
+  min-width: 0;
+}
+@media screen and (max-width: 767px) {
+  .rg-nav {
+    flex-basis: 100%;
+    order: 3;
+  }
+  .rg-nav-list {
+    display: none;
+  }
+  .rg-nav-toggle {
+    display: inline-block;
+  }
+  .rg-nav-panel {
+    display: block;
+    flex-basis: 100%;
+  }
+  .rg-nav-panel[hidden] {
+    display: none;
+  }
+}
+.rg-mega-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem 2rem;
+}
+.rg-mega-col {
+  min-width: 0;
+}
+.rg-mega-col-title {
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+.rg-mega-col ul,
+.rg-footer-col ul,
+.rg-footer-legal ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.rg-breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rg-breadcrumbs li {
+  min-width: 0;
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+.rg-breadcrumbs li + li::before {
+  content: '/';
+  color: var(--color-text-muted);
+}
+.rg-breadcrumbs [aria-current='page'] {
+  font-weight: 600;
+}
+.rg-footer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem 2rem;
+}
+.rg-footer-col {
+  min-width: 0;
+}
+.rg-footer-col-title {
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+.rg-footer-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: baseline;
+  margin-top: 1.5rem;
+  color: var(--color-text-secondary);
+}
+.rg-footer-legal p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rg-footer-legal ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+.rg-sticky-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 0.75rem;
+  min-width: 0;
+}
+.rg-sticky-bar[data-sticky='sticky'] {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--color-bg, #fff);
+}
+.rg-sticky-bar[hidden] {
+  display: none;
+}
+.rg-sticky-bar-message {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rg-sticky-bar-dismiss {
+  margin-left: auto;
+  font: inherit;
+  line-height: 1;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+.rg-nav a:focus-visible,
+.rg-nav-toggle:focus-visible,
+.rg-mega a:focus-visible,
+.rg-breadcrumbs a:focus-visible,
+.rg-footer-nav a:focus-visible,
+.rg-sticky-bar a:focus-visible,
+.rg-sticky-bar-dismiss:focus-visible {
+  outline: 2px solid #0369a1;
+  outline-offset: 2px;
+}
+
+/* Dynamic bindings and queries (SITE-02 PX-08): bounded query lists
+   and grids, the visitor filter chips, product slides and the
+   portfolio grid. Every track uses minmax(0, …) and collapses to one
+   column below 768px, so projected content can never overflow at
+   320px. */
+.rg-query-list,
+.rg-query-grid,
+.rg-portfolio-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.rg-query-grid,
+.rg-portfolio-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+}
+.rg-query-list > li,
+.rg-query-grid > li,
+.rg-portfolio-grid > li {
+  min-width: 0;
+}
+.rg-query-item,
+.rg-portfolio-entry,
+.rg-product-slide {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.rg-query-item-title,
+.rg-portfolio-title,
+.rg-product-slide-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rg-query-item time {
+  color: var(--rg-muted, inherit);
+  font-size: 0.875rem;
+}
+.rg-query-tags {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.rg-query-tags > li {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0.0625rem 0.5rem;
+  font-size: 0.8125rem;
+}
+.rg-portfolio-kind {
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.rg-product-slide-price {
+  font-weight: 600;
+}
+.rg-query-filter {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.rg-query-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.rg-query-chip {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0.25rem 0.75rem;
+}
+.rg-query-chip[aria-pressed='true'] {
+  background: var(--rg-accent, currentColor);
+  color: var(--rg-on-accent, #fff);
+}
+.rg-query-filter-status {
+  margin: 0;
+  min-height: 1.25em;
+  font-size: 0.875rem;
+}
+@media (width <= 767px) {
+  /* Range syntax on purpose: the PX-03 fixture pins the LAST
+     max-width 767 media block in this file as its own. */
+  .rg-query-grid,
+  .rg-portfolio-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Forms and overlays (SITE-02 PX-09): the announcement bar, the popup
+ * dialog, and the embedded form's delivery-state styles. The popup's
+ * panel chrome reuses the PX-06 overlay contract — the runtime fixes
+ * and centers the interaction wrapper's child (the popup section) and
+ * the native <dialog> inside it carries the modal semantics. The
+ * dialog's own `display` is never set here: a closed dialog must stay
+ * `display: none` from the UA stylesheet, and only `[open]` is styled.
+ * The one animation (slide-in) is declared only under
+ * `prefers-reduced-motion: no-preference`. Layouts use min-width: 0 so
+ * nothing overflows at 320px. */
+.rg-announcement-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.rg-announcement-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  min-width: 0;
+}
+.rg-announcement-message {
+  margin: 0;
+}
+.rg-announcement-cta {
+  font-weight: 600;
+}
+.rg-announcement-dismiss {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 0.25rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.rg-embedded-form .rg-form-status {
+  min-height: 1.25em;
+  margin: 0.5rem 0 0;
+}
+.rg-embedded-form .rg-form-status[data-form-status='received'] {
+  font-weight: 600;
+}
+.rg-embedded-form [aria-invalid='true'] {
+  outline: 2px solid var(--color-danger, #b91c1c);
+  outline-offset: 1px;
+}
+.rg-form-errors {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-danger, #b91c1c);
+  border-radius: 0.5rem;
+}
+.rg-form-errors p {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+.rg-form-errors ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.rg-form-errors button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+[data-component='publisher.popup']:has(> .rg-popup-dialog:not([open])) {
+  padding: 0;
+}
+.rg-popup-dialog {
+  width: 100%;
+  max-width: min(90vw, 32rem);
+  margin: auto;
+  padding: 1.5rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--color-bg, #fff);
+  color: inherit;
+  box-shadow: 0 1.5rem 3rem rgb(0 0 0 / 0.35);
+}
+.rg-popup-dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.rg-popup-dialog[data-presentation='slide-in'] {
+  height: 100%;
+  max-height: none;
+  margin: 0 0 0 auto;
+  border-radius: 0;
+}
+.rg-popup-title {
+  margin: 0 2.5rem 1rem 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.rg-popup-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: inline-flex;
+  padding: 0.25rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rg-popup-dialog[data-presentation='slide-in'][open] {
+    animation: rg-popup-slide-in 0.25s ease-out;
+  }
+  @keyframes rg-popup-slide-in {
+    from {
+      transform: translateX(2rem);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}

@@ -3,9 +3,15 @@ import { publishedPortfolio, resolvePortfolioAsset } from '../creator-studio/por
 import { portfolioMediaKind } from '../creator-studio/portfolio-service'
 import type { Payload } from 'payload'
 import type { HydratedGalleryItem, PresentationDocument } from './contracts'
-import { canDiscoverPublic } from '../public/contracts'
-import { isRegisteredCollection } from '../public/registered-collections'
 import { slotFieldNames, type LayoutBlock } from '../public/page-builder'
+import {
+  createQueryAdapterCache,
+  resolvePublicReference,
+  runPortfolioQuery,
+  runProductQuery,
+  runPublicQuery,
+  type QueryAdapterCache,
+} from './query-adapters'
 import { resolveTheme } from './registry'
 import { isHiddenEverywhere } from './responsive'
 import { readPublishedPresentation } from './snapshots'
@@ -33,6 +39,12 @@ export async function hydratePublicLayoutRecord(payload: Payload, record: Record
 /** Resolve public query blocks on a copy, never in the stored presentation. */
 export async function hydratePublicQueries(payload: Payload, document: PresentationDocument) {
   const next = structuredClone(document)
+  // SITE-02 PX-08: query execution lives in the adapter layer now —
+  // one find per distinct query per document (this cache), the frozen
+  // vocabulary's tag filter applied, and the richer HydratedQueryItem
+  // projection. The component set and the article content-type rule
+  // are unchanged from the inline implementation this replaces.
+  const cache = createQueryAdapterCache()
   for (const blocks of Object.values(next.slots)) {
     for (const block of blocks ?? []) {
       if (
@@ -43,6 +55,7 @@ export async function hydratePublicQueries(payload: Payload, document: Presentat
           'publisher.article-grid',
           'publisher.event-list',
           'publisher.content-carousel',
+          'publisher.query-list',
         ].includes(block.component)
       )
         continue
@@ -54,61 +67,20 @@ export async function hydratePublicQueries(payload: Payload, document: Presentat
         query.collection ?? (block.component === 'publisher.event-list' ? 'events' : 'content'),
       )
       block.props.queryResults = []
-      if (
-        !['content', 'events', 'albums', 'discussions'].includes(collection) ||
-        !isRegisteredCollection(payload, collection)
-      )
-        continue
-      const limit = Math.min(24, Math.max(1, Math.trunc(Number(query.limit)) || 6))
-      const statuses =
-        collection === 'content'
-          ? ['published', 'updated', 'scheduled']
-          : collection === 'events'
-            ? ['published', 'scheduled']
-            : collection === 'discussions'
-              ? ['open']
-              : undefined
-      const result = await payload.find({
-        collection,
-        where: {
-          and: [
-            { site: { equals: document.siteId } },
-            ...(collection === 'content' &&
-            ['publisher.article-list', 'publisher.article-grid'].includes(block.component)
-              ? [{ contentType: { equals: 'article' } }]
-              : []),
-            ...(statuses ? [{ status: { in: statuses } }] : []),
-          ],
+      const outcome = await runPublicQuery(
+        payload,
+        document.siteId,
+        { ...query, collection },
+        {
+          cache,
+          ...(collection === 'content' &&
+          ['publisher.article-list', 'publisher.article-grid'].includes(block.component)
+            ? { contentType: 'article' }
+            : {}),
         },
-        limit: limit * 4,
-        sort:
-          query.sort === 'oldest' ? 'createdAt' : query.sort === 'title' ? 'title' : '-createdAt',
-        depth: 1,
-        overrideAccess: true,
-      } as never)
-      block.props.queryResults = (result.docs as unknown as Record<string, unknown>[])
-        .filter((row) => {
-          const site = typeof row.site === 'string' ? row.site : (row.site as { id?: string })?.id
-          const forum =
-            row.forum && typeof row.forum === 'object'
-              ? (row.forum as Record<string, unknown>)
-              : undefined
-          return (
-            site === document.siteId &&
-            canDiscoverPublic(row) &&
-            !row.requiredEntitlement &&
-            (!forum || canDiscoverPublic(forum)) &&
-            typeof row.canonicalPath === 'string' &&
-            row.canonicalPath.startsWith('/') &&
-            !row.canonicalPath.startsWith('//')
-          )
-        })
-        .slice(0, limit)
-        .map((row) => ({
-          id: String(row.id),
-          title: String(row.title ?? row.name),
-          href: row.canonicalPath,
-        }))
+      )
+      if (outcome.state === 'ok') block.props.queryResults = outcome.items
+      else if (outcome.state === 'unavailable') block.props.queryUnavailable = outcome.reason
     }
   }
   return next
@@ -493,6 +465,94 @@ async function resolvePlaylistBlock(payload: Payload, siteId: string, block: Lay
   block.props.playlistProjection = projection
 }
 
+/**
+ * Resolve a query-item block (SITE-02 PX-08) to ONE public item. The
+ * block's reference binding, when present, is executed by the binding
+ * pass below and wins; otherwise the block's own reference + collection
+ * props go through the item adapter. A members-gated item projects
+ * locked (title only) — the renderer shows the lock, never a link.
+ */
+async function resolveQueryItemBlock(payload: Payload, siteId: string, block: LayoutBlock) {
+  if (block.props.bindingItem || typeof block.props.bindingUnavailable === 'string') return
+  const reference = referenceOf(block.props.reference)
+  if (!reference?.id) return
+  const collection = typeof block.props.collection === 'string' ? block.props.collection : 'content'
+  const outcome = await resolvePublicReference(payload, siteId, collection, reference.id)
+  if (outcome.state === 'unavailable') block.props.queryItemUnavailable = outcome.reason
+  else block.props.queryItem = outcome.item
+}
+
+/**
+ * Resolve a product carousel (SITE-02 PX-08) through the commerce
+ * adapter: published, same-site products with the catalog route's own
+ * price/availability presentation. An empty catalog is a state, not
+ * an error — the renderer shows its empty message; only a missing or
+ * unreadable catalog is unavailable.
+ */
+async function resolveProductCarouselBlock(payload: Payload, siteId: string, block: LayoutBlock) {
+  const outcome = await runProductQuery(payload, siteId, {
+    limit: block.props.limit,
+    featuredOnly: block.props.featuredOnly === 'yes',
+  })
+  if (outcome.state === 'ok') block.props.productSlides = outcome.items
+  else if (outcome.state === 'empty') block.props.productSlides = []
+  else block.props.productsUnavailable = outcome.reason
+}
+
+/**
+ * Resolve a portfolio grid (SITE-02 PX-08) through the portfolio
+ * adapter: the site's publicly visible albums and creator projects,
+ * gated by the portfolio module itself. Members-visibility pages
+ * never reach the projection.
+ */
+async function resolvePortfolioGridBlock(payload: Payload, siteId: string, block: LayoutBlock) {
+  const outcome = await runPortfolioQuery(payload, siteId, { limit: block.props.limit })
+  if (outcome.state === 'ok') block.props.portfolioItems = outcome.items
+  else if (outcome.state === 'empty') block.props.portfolioItems = []
+  else block.props.portfolioUnavailable = outcome.reason
+}
+
+/**
+ * Execute a block's revision-R1 binding (SITE-02 PX-08). Until this
+ * packet the vocabulary was validated and preserved but executed
+ * nowhere — a bound block rendered sample content forever. Query
+ * bindings run through the adapter layer on the document's shared
+ * cache; reference bindings project the reference's own public face
+ * (the canonical pointer selected from this site at authoring time,
+ * re-checked here) — a reference carries no collection, so no record
+ * payload is ever fetched for it, and a foreign-site reference
+ * resolves to an explicit unavailable reason.
+ */
+async function resolveBindingBlock(context: VisitContext, block: LayoutBlock) {
+  const binding = block.binding
+  if (!binding) return
+  if (binding.kind === 'query') {
+    const outcome = await runPublicQuery(context.payload, context.siteId, binding.query, {
+      cache: context.cache,
+    })
+    if (outcome.state === 'ok') block.props.bindingResults = outcome.items
+    else if (outcome.state === 'empty') block.props.bindingResults = []
+    else block.props.bindingUnavailable = outcome.reason
+    return
+  }
+  const reference = binding.reference
+  if (!reference?.id || reference.siteId !== context.siteId) {
+    block.props.bindingUnavailable = 'The bound item belongs to another site.'
+    return
+  }
+  const href =
+    typeof reference.href === 'string' &&
+    reference.href.startsWith('/') &&
+    !reference.href.startsWith('//')
+      ? reference.href
+      : undefined
+  block.props.bindingItem = {
+    id: reference.id,
+    title: reference.label,
+    ...(href ? { href } : {}),
+  }
+}
+
 const compositionResolvers: Record<
   string,
   (payload: Payload, siteId: string, block: LayoutBlock) => Promise<void>
@@ -513,6 +573,10 @@ const compositionResolvers: Record<
   // The retired contact-form placeholder resolves its selected form
   // exactly like the real form block (SITE-02 PX-04).
   'publisher.contact-form-placeholder': resolveFormBlock,
+  // SITE-02 PX-08: dynamic bindings and queries.
+  'publisher.query-item': resolveQueryItemBlock,
+  'commerce.product-carousel': resolveProductCarouselBlock,
+  'publisher.portfolio-grid': resolvePortfolioGridBlock,
 }
 
 const MAX_PATTERN_DEPTH = 5
@@ -544,6 +608,9 @@ type VisitContext = {
   payload: Payload
   siteId: string
   theme: ReturnType<typeof resolveTheme>
+  /** SITE-02 PX-08: the document's shared query-adapter cache, so
+   * identical bound queries across blocks execute exactly once. */
+  cache: QueryAdapterCache
 }
 
 /**
@@ -614,6 +681,7 @@ async function visitBlock(
   chain: string[],
 ): Promise<void> {
   if (isHiddenEverywhere(block)) return
+  await resolveBindingBlock(context, block)
   const resolver = compositionResolvers[block.component]
   if (resolver) await resolver(context.payload, context.siteId, block)
   if (block.component === 'publisher.pattern') await resolvePatternBlock(context, block, chain)
@@ -642,6 +710,7 @@ export async function hydratePublicComposition(
     payload,
     siteId: document.siteId,
     theme: resolveTheme(document.theme.id),
+    cache: createQueryAdapterCache(),
   }
   for (const blocks of Object.values(next.slots))
     for (const block of blocks ?? []) await visitBlock(context, block, [])
@@ -662,6 +731,7 @@ export async function hydrateLayoutPatterns(
     payload,
     siteId: layout.siteId,
     theme: resolveTheme(layout.themeId),
+    cache: createQueryAdapterCache(),
   }
   for (const block of blocks) await visitBlock(context, block, [])
   return blocks

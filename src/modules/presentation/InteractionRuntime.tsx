@@ -36,6 +36,10 @@ import {
  *   reads only scroll metrics.
  * - A declaration whose target is absent at runtime (for example a
  *   target removed by viewport filtering) is skipped silently.
+ * - Frequency caps (PX-09): an overlay target may declare a session
+ *   or once-ever cap on AUTOMATIC opens; visitor-initiated opens are
+ *   never capped, and dismissal records the cap so a dismissed popup
+ *   stays dismissed.
  *
  * Installation is idempotent: element binding is per-element guarded
  * and the global listeners install once per page, so the several
@@ -109,7 +113,65 @@ function applyAnimate(declaration: CompiledInteraction, target: HTMLElement): vo
 
 const overlayOpeners = new WeakMap<HTMLElement, HTMLElement>()
 
+/**
+ * Frequency caps for automatic overlay opens (SITE-02 PX-09). A popup
+ * block declares its cap through data attributes its renderer emits on
+ * the panel element inside the target wrapper (`data-frequency` of
+ * `session` or `once`, plus `data-frequency-key` derived from the
+ * popup's content). The cap binds ONLY automatic triggers — load,
+ * viewport-enter, scroll-progress: a visitor-initiated open (click,
+ * focus, hover) always works, because the visitor asked for it. Any
+ * successful open records the key, and closing records it too, so a
+ * dismissed popup never auto-reopens inside its cap window. Storage
+ * failures (private mode, disabled storage) fail open — the popup
+ * still shows — because a frequency cap is an annoyance control, not
+ * a security boundary.
+ */
+type FrequencyCap = { mode: 'session' | 'once'; key: string }
+
+const AUTOMATIC_TRIGGERS: ReadonlySet<string> = new Set([
+  'load',
+  'viewport-enter',
+  'scroll-progress',
+])
+
+function frequencyCapOf(target: HTMLElement): FrequencyCap | null {
+  const panel = target.querySelector<HTMLElement>('[data-frequency][data-frequency-key]')
+  if (!panel) return null
+  const mode = panel.getAttribute('data-frequency')
+  if (mode !== 'session' && mode !== 'once') return null
+  const key = panel.getAttribute('data-frequency-key')
+  if (!key) return null
+  return { mode, key: `rg-popup:${key}` }
+}
+
+function frequencyStore(cap: FrequencyCap): Storage | null {
+  try {
+    return cap.mode === 'session' ? window.sessionStorage : window.localStorage
+  } catch {
+    return null
+  }
+}
+
+function frequencySeen(cap: FrequencyCap): boolean {
+  try {
+    return frequencyStore(cap)?.getItem(cap.key) !== null
+  } catch {
+    return false
+  }
+}
+
+function frequencyRecord(cap: FrequencyCap): void {
+  try {
+    frequencyStore(cap)?.setItem(cap.key, '1')
+  } catch {
+    // Best-effort: a cap that cannot be recorded simply does not bind.
+  }
+}
+
 function closeOverlay(target: HTMLElement): void {
+  const cap = frequencyCapOf(target)
+  if (cap) frequencyRecord(cap)
   target.classList.remove(OVERLAY_CLASS)
   const dialog = target.querySelector('dialog')
   if (dialog?.open) dialog.close()
@@ -117,7 +179,14 @@ function closeOverlay(target: HTMLElement): void {
   if (opener && opener.isConnected) opener.focus()
 }
 
-function applyOpenOverlay(target: HTMLElement, source: HTMLElement): void {
+function applyOpenOverlay(
+  target: HTMLElement,
+  source: HTMLElement,
+  declaration: CompiledInteraction,
+): void {
+  const cap = frequencyCapOf(target)
+  if (cap && AUTOMATIC_TRIGGERS.has(declaration.trigger) && frequencySeen(cap)) return
+  if (cap) frequencyRecord(cap)
   overlayOpeners.set(target, source)
   if (isHidden(target)) setHidden(target, false)
   target.classList.add(OVERLAY_CLASS)
@@ -177,7 +246,7 @@ function applyAction(
         target.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' })
       break
     case 'open-overlay':
-      if (phase === 'apply') applyOpenOverlay(target, source)
+      if (phase === 'apply') applyOpenOverlay(target, source, declaration)
       break
   }
 }
