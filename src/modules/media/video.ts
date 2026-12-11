@@ -4,6 +4,12 @@ import { spawn } from 'node:child_process'
 import path from 'node:path'
 import os from 'node:os'
 
+import {
+  aggregateSubprocessMetrics,
+  trackSubprocess,
+  type SubprocessAggregate,
+  type SubprocessMetrics,
+} from '../core/subprocess-metrics'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from './ffmpeg'
 import { TailBuffer } from './tail-buffer'
 
@@ -53,7 +59,9 @@ export type VideoProcessRequest = {
 export interface VideoProcessor {
   readonly provider: string
   probe(source: Uint8Array, signal?: AbortSignal): Promise<VideoProbe>
-  process(request: VideoProcessRequest): Promise<{ metadata: VideoProbe; outputs: VideoOutput[] }>
+  process(
+    request: VideoProcessRequest,
+  ): Promise<{ metadata: VideoProbe; outputs: VideoOutput[]; subprocess?: SubprocessAggregate }>
 }
 
 /** PERF-10: ffprobe gets the same discipline as the transcode commands —
@@ -72,19 +80,26 @@ const digest = (bytes: Uint8Array) => `sha256:${createHash('sha256').update(byte
 async function command(
   binary: string,
   args: string[],
-  options: { signal?: AbortSignal; timeoutMs: number },
+  options: { signal?: AbortSignal; timeoutMs: number; metrics?: SubprocessMetrics[] },
 ): Promise<string> {
   return await new Promise((resolve, reject) => {
     const child = spawn(binary, args, {
       stdio: ['ignore', 'ignore', 'pipe'],
       signal: options.signal,
     })
+    // PERF-12 / F-B12: every transcode spawn is resource-instrumented;
+    // the sample joins the caller's sink on any exit path.
+    const tracker = trackSubprocess(child)
     const stderr = new TailBuffer(32_000)
     const timer = setTimeout(() => child.kill('SIGKILL'), options.timeoutMs)
     child.stderr.on('data', (chunk) => stderr.append(chunk))
-    child.once('error', reject)
+    child.once('error', (error) => {
+      options.metrics?.push(tracker.stop())
+      reject(error)
+    })
     child.once('close', (code) => {
       clearTimeout(timer)
+      options.metrics?.push(tracker.stop())
       if (code === 0) resolve(stderr.text())
       else reject(new Error(`${binary} failed (${code ?? 'signal'}): ${stderr.tail(2000)}`))
     })
@@ -100,6 +115,14 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
   ) {}
 
   async probe(source: Uint8Array, signal?: AbortSignal): Promise<VideoProbe> {
+    return this.probeMeasured(source, signal)
+  }
+
+  private async probeMeasured(
+    source: Uint8Array,
+    signal?: AbortSignal,
+    metrics?: SubprocessMetrics[],
+  ): Promise<VideoProbe> {
     const directory = path.join(os.tmpdir(), `renegade-video-probe-${randomUUID()}`)
     await mkdir(directory, { recursive: true })
     const input = path.join(directory, 'source.mp4')
@@ -110,6 +133,9 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
         ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', input],
         { stdio: ['ignore', 'pipe', 'pipe'], signal },
       )
+      // PERF-12 / F-B12: the probe spawn is instrumented like the
+      // transcode commands; its sample joins the caller's sink.
+      const tracker = trackSubprocess(child)
       let stdout = ''
       const stderr = new TailBuffer(32_000)
       child.stdout.on('data', (chunk) => {
@@ -124,10 +150,12 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
         }, probeTimeoutMs())
         child.once('error', (error) => {
           clearTimeout(timer)
+          metrics?.push(tracker.stop())
           reject(error)
         })
         child.once('close', (code) => {
           clearTimeout(timer)
+          metrics?.push(tracker.stop())
           if (timedOut) {
             reject(new Error(`ffprobe timed out after ${probeTimeoutMs()} ms.`))
           } else if (code === 0) {
@@ -166,7 +194,10 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
   async process({ source, recipe, signal, onProgress }: VideoProcessRequest) {
     if (source.byteLength > recipe.maxInputBytes)
       throw new Error('Video exceeds the local processing byte limit.')
-    const metadata = await this.probe(source, signal)
+    // PERF-12 / F-B12: probe + every transcode command report their
+    // subprocess resource use; the aggregate rides the job result.
+    const subprocessSamples: SubprocessMetrics[] = []
+    const metadata = await this.probeMeasured(source, signal, subprocessSamples)
     if (metadata.durationSeconds > recipe.maxDurationSeconds)
       throw new Error('Video exceeds the local processing duration limit.')
     const directory = path.join(os.tmpdir(), `renegade-video-${randomUUID()}`)
@@ -212,7 +243,7 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
           '+faststart',
           baseline,
         ],
-        { signal, timeoutMs: 20 * 60_000 },
+        { signal, timeoutMs: 20 * 60_000, metrics: subprocessSamples },
       )
       await onProgress?.(45)
       await command(
@@ -241,7 +272,7 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
           path.join(directory, 'segment-%03d.ts'),
           playlist,
         ],
-        { signal, timeoutMs: 20 * 60_000 },
+        { signal, timeoutMs: 20 * 60_000, metrics: subprocessSamples },
       )
       await onProgress?.(75)
       await command(
@@ -260,7 +291,7 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
           "scale='min(1280,iw)':-2",
           poster,
         ],
-        { signal, timeoutMs: 120_000 },
+        { signal, timeoutMs: 120_000, metrics: subprocessSamples },
       )
       await command(
         this.ffmpeg,
@@ -276,7 +307,7 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
           '1',
           sheet,
         ],
-        { signal, timeoutMs: 180_000 },
+        { signal, timeoutMs: 180_000, metrics: subprocessSamples },
       )
       const files = await Promise.all([
         readFile(baseline),
@@ -312,7 +343,7 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
         outputs.push({ key: 'hls', mimeType: 'video/mp2t', bytes, checksum: digest(bytes) })
       }
       await onProgress?.(100)
-      return { metadata, outputs }
+      return { metadata, outputs, subprocess: aggregateSubprocessMetrics(subprocessSamples) }
     } finally {
       await rm(directory, { recursive: true, force: true })
     }

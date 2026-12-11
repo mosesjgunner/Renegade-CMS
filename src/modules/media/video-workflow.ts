@@ -178,7 +178,10 @@ export async function processVideoAsset(
         processingState: 'ready',
       } as never,
     } as never)
-    return { completed: true, count: persisted.length }
+    // PERF-12 / F-B12: the job record carries the transcode's measured
+    // subprocess resource use (peak RSS / CPU), so the media-heavy
+    // envelope has per-job evidence instead of folklore.
+    return { completed: true, count: persisted.length, subprocess: result.subprocess ?? null }
   } catch (error) {
     await payload
       .update({
