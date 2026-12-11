@@ -116,7 +116,8 @@ describe('PX-05 — registry', () => {
     expect(starterComponents['publisher.hero-media'].requiresModules).toEqual(['media-studio'])
     // The registry grew by exactly the PX-05 kit over the PX-04 shelf
     // (53 at the PX-00 base + 4 PX-03 primitives + 13 PX-04 kit + 7).
-    expect(Object.keys(starterComponents)).toHaveLength(77)
+    // PX-06 adds tabs, accordion and timeline on top: 77 + 3 = 80.
+    expect(Object.keys(starterComponents)).toHaveLength(80)
   })
 
   it('counts no social-embed component — the provider policy approves YouTube only', () => {

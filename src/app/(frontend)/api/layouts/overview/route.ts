@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { resolveTheme } from '@/modules/presentation/registry'
+import { requestTheme } from '@/modules/presentation/request-theme'
 import { resolveRedirectSite } from '@/modules/operations/redirect-site'
 
 const staff = (user: { role?: string } | null | undefined) =>
@@ -99,8 +100,17 @@ export async function GET(request: Request) {
   const themeId = String(siteSettings?.themeId ?? 'neutral-starter')
   const theme = resolveTheme(themeId)
 
+  // The site package's derived responsive policy (preflight-derived
+  // from the installed package on every read — never trusted from
+  // stored state), so the builder canvas applies style overrides
+  // under the same policy the public path publishes with (SITE-02
+  // PX-06, closing the PX-02 filed-forward item). Absent theme state
+  // is a null policy, not an error: the canvas keeps its default.
+  const themeConfiguration = await requestTheme(payload, siteId).catch(() => null)
+
   return NextResponse.json({
     site: site ? { id: String(site.id), name: site.name, visibility: site.visibility } : null,
+    responsivePolicy: themeConfiguration?.responsivePolicy ?? null,
     pages,
     templates,
     globals,

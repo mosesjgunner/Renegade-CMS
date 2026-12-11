@@ -26,6 +26,7 @@ import type {
 } from '../contracts'
 import { KIT_ICON_NAMES, KitIcon, isKitIconName } from '../icons'
 import { NewsletterCapture } from '../NewsletterCapture'
+import { Accordion } from '../Accordion'
 import { BeforeAfter } from '../BeforeAfter'
 import { Carousel } from '../Carousel'
 import { EmbedFacade } from '../EmbedFacade'
@@ -33,6 +34,7 @@ import { HeroMedia } from '../HeroMedia'
 import { MediaLightbox } from '../MediaLightbox'
 import { MotionReveal } from '../MotionReveal'
 import { PlaylistPlayer } from '../PlaylistPlayer'
+import { Tabs } from '../Tabs'
 
 /** Human label for an approved embed provider id (PX-05 consent
  * facade). The media policy currently approves YouTube only; the
@@ -3149,6 +3151,185 @@ starterComponents['publisher.download-card'] = {
           </a>
         </div>
       </MotionReveal>,
+    )
+  },
+  fallback: kitFallback,
+}
+
+/* ------------------------------------------------------------------ */
+/* SITE-02 PX-06 — premium editor interactions: the styled tabs and  */
+/* accordion (ARIA-complete counterparts to the native patterns)     */
+/* and the timeline. Items are numbered props, the substrate's       */
+/* repeatable-item shape (faq's question1..6 pattern): a dynamic     */
+/* slot-per-item is not expressible in the fixed-slot IR and is      */
+/* not faked. Item titles are styled text, never headings — the      */
+/* RC4-03 one-heading contract reserves the heading for the title.   */
+/* ------------------------------------------------------------------ */
+
+/** Tabs — the APG tabs pattern on the Tabs island: every panel is in
+ * the server render; the island hides the inactive panels and wires
+ * arrow/Home/End keyboard operation with a roving tabindex. */
+starterComponents['publisher.tabs'] = {
+  id: 'publisher.tabs',
+  version: 1,
+  label: 'Tabs',
+  category: 'Content',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  fields: {
+    ...common,
+    body,
+    query,
+    variant,
+    ...numberedFields(4, (n) => ({
+      [`tab${n}Label`]: textField(`Tab ${n} label`, 80),
+      [`tab${n}Body`]: longField(`Tab ${n} content`),
+    })),
+  },
+  validate: () => [],
+  render: (props) => {
+    const items = [1, 2, 3, 4]
+      .map((n) => ({
+        id: `tab-${n}`,
+        label: propText(props, `tab${n}Label`),
+        body: propText(props, `tab${n}Body`),
+      }))
+      .filter((item) => item.label)
+    if (!items.length) return kitShell('publisher.tabs', 'Tabs', props, genericBody(props))
+    return kitShell(
+      'publisher.tabs',
+      'Tabs',
+      props,
+      <Tabs
+        label={propText(props, 'title') || 'Tabs'}
+        items={items.map((item) => ({
+          id: item.id,
+          label: item.label,
+          body: item.body ? <p>{item.body}</p> : <p>No content yet.</p>,
+        }))}
+      />,
+    )
+  },
+  fallback: kitFallback,
+}
+
+/** Accordion — the styled APG accordion on the Accordion island.
+ * `publisher.faq`'s native <details> accordion stays the JS-free
+ * option; this is the variant with controlled single/multi-open
+ * behavior and full keyboard navigation. */
+starterComponents['publisher.accordion'] = {
+  id: 'publisher.accordion',
+  version: 1,
+  label: 'Accordion',
+  category: 'Content',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  fields: {
+    ...common,
+    body,
+    query,
+    variant,
+    allowMultiple: { type: 'boolean', label: 'Allow several sections open at once' },
+    openFirst: { type: 'boolean', label: 'Open the first section by default' },
+    ...numberedFields(6, (n) => ({
+      [`item${n}Title`]: textField(`Section ${n} title`, 160),
+      [`item${n}Body`]: longField(`Section ${n} content`),
+    })),
+  },
+  validate: () => [],
+  render: (props) => {
+    const items = [1, 2, 3, 4, 5, 6]
+      .map((n) => ({
+        id: `item-${n}`,
+        title: propText(props, `item${n}Title`),
+        body: propText(props, `item${n}Body`),
+      }))
+      .filter((item) => item.title)
+    if (!items.length)
+      return kitShell('publisher.accordion', 'Accordion', props, genericBody(props))
+    return kitShell(
+      'publisher.accordion',
+      'Accordion',
+      props,
+      <Accordion
+        allowMultiple={props.allowMultiple === true}
+        openFirst={props.openFirst === true}
+        items={items.map((item) => ({
+          id: item.id,
+          title: item.title,
+          body: item.body ? <p>{item.body}</p> : <p>No content yet.</p>,
+        }))}
+      />,
+    )
+  },
+  fallback: kitFallback,
+}
+
+/** Timeline — a semantic ordered list of dated entries. Server
+ * rendered with no runtime of its own; the optional reveal reuses
+ * the PX-05 component-scoped MotionReveal island rather than
+ * forking a second reveal path. Entry titles are styled text (the
+ * one-heading contract); a date renders as <time> only when it is
+ * an ISO calendar date, otherwise as plain text. */
+starterComponents['publisher.timeline'] = {
+  id: 'publisher.timeline',
+  version: 1,
+  label: 'Timeline',
+  category: 'Content',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  variants: [...layoutVariantNames],
+  fields: {
+    ...common,
+    body,
+    query,
+    variant,
+    motion: {
+      type: 'select',
+      label: 'Motion',
+      options: ['none', 'reveal'],
+    },
+    ...numberedFields(6, (n) => ({
+      [`entry${n}Date`]: textField(`Entry ${n} date`, 40),
+      [`entry${n}Title`]: textField(`Entry ${n} title`, 160),
+      [`entry${n}Body`]: longField(`Entry ${n} content`),
+    })),
+  },
+  validate: () => [],
+  render: (props) => {
+    const entries = [1, 2, 3, 4, 5, 6]
+      .map((n) => ({
+        date: propText(props, `entry${n}Date`),
+        title: propText(props, `entry${n}Title`),
+        body: propText(props, `entry${n}Body`),
+      }))
+      .filter((entry) => entry.title || entry.date)
+    if (!entries.length)
+      return kitShell('publisher.timeline', 'Timeline', props, genericBody(props))
+    const list = (
+      <ol className="rg-timeline">
+        {entries.map((entry, index) => (
+          <li key={index} className="rg-timeline-entry">
+            {entry.date ? (
+              /^\d{4}-\d{2}-\d{2}$/.test(entry.date) ? (
+                <time dateTime={entry.date}>{entry.date}</time>
+              ) : (
+                <span className="rg-timeline-date">{entry.date}</span>
+              )
+            ) : null}
+            {entry.title ? <p className="rg-timeline-title">{entry.title}</p> : null}
+            {entry.body ? <p>{entry.body}</p> : null}
+          </li>
+        ))}
+      </ol>
+    )
+    return kitShell(
+      'publisher.timeline',
+      'Timeline',
+      props,
+      props.motion === 'reveal' ? <MotionReveal>{list}</MotionReveal> : list,
     )
   },
   fallback: kitFallback,

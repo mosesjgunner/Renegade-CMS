@@ -1,6 +1,8 @@
 import { Fragment, type ReactNode } from 'react'
 import type { PresentationDocument, ResponsivePolicyId, ThemeManifest } from './contracts'
+import { BlockInteractionScope } from './BlockInteraction'
 import { BlockStyleScope } from './BlockStyle'
+import { interactionAddressableIds } from './interaction-engine'
 import { BlockVisibility } from './responsive'
 import { resolveTemplate } from './registry'
 import {
@@ -12,6 +14,33 @@ import {
 
 function unavailableSection(component: string): ReactNode {
   return <section data-unavailable-component={component}>This section is unavailable.</section>
+}
+
+/**
+ * Flatten a document's blocks — top level, container slot children,
+ * and resolved pattern bodies, recursively — so the interaction
+ * addressability set (SITE-02 PX-06) sees the same graph the
+ * renderer walks. Pattern bodies matter: a pattern instance's
+ * children render through renderBlock like any other block, and a
+ * declaration may target any of them.
+ */
+function collectBlocks(blocks: LayoutBlock[], theme: ThemeManifest, into: LayoutBlock[]): void {
+  for (const block of blocks) {
+    into.push(block)
+    const definition = Object.hasOwn(theme.componentRegistry, block.component)
+      ? theme.componentRegistry[block.component]
+      : undefined
+    if (definition) {
+      for (const field of slotFieldNames(definition)) {
+        const children = block.props[field]
+        if (Array.isArray(children)) collectBlocks(children as LayoutBlock[], theme, into)
+      }
+    }
+    if (block.component === 'publisher.pattern') {
+      const resolution = block.props.patternResolution as { blocks?: LayoutBlock[] } | undefined
+      if (Array.isArray(resolution?.blocks)) collectBlocks(resolution.blocks, theme, into)
+    }
+  }
 }
 
 /**
@@ -37,6 +66,19 @@ export function renderPresentation(
   const template = resolveTemplate(theme, document.surface, document.template.id)
   if (template.id === document.template.id && template.version !== document.template.version)
     throw new Error('Template migration required; original preserved.')
+
+  // SITE-02 PX-06: the interaction graph for this document — blocks
+  // that declare interactions and blocks those declarations target
+  // get an addressable BlockInteractionScope; all other blocks render
+  // exactly as before (the scope returns its children unwrapped).
+  const allBlocks: LayoutBlock[] = []
+  for (const blocks of Object.values(document.slots)) collectBlocks(blocks ?? [], theme, allBlocks)
+  const interactionAddressable = interactionAddressableIds(allBlocks)
+  const withInteractions = (block: LayoutBlock, node: ReactNode): ReactNode => (
+    <BlockInteractionScope block={block} addressable={interactionAddressable.has(block.id)}>
+      {node}
+    </BlockInteractionScope>
+  )
 
   const renderChild = (child: LayoutBlock): ReactNode => {
     const definition = Object.hasOwn(theme.componentRegistry, child.component)
@@ -104,7 +146,7 @@ export function renderPresentation(
                 <Fragment key={child.id}>
                   <BlockVisibility block={child}>
                     <BlockStyleScope block={child} policy={options?.responsivePolicy}>
-                      {renderBlock(child, null)}
+                      {withInteractions(child, renderBlock(child, null))}
                     </BlockStyleScope>
                   </BlockVisibility>
                 </Fragment>
@@ -138,7 +180,7 @@ export function renderPresentation(
           <Fragment key={child.id}>
             <BlockVisibility block={child}>
               <BlockStyleScope block={child} policy={options?.responsivePolicy}>
-                {renderChild(child)}
+                {withInteractions(child, renderChild(child))}
               </BlockStyleScope>
             </BlockVisibility>
           </Fragment>
@@ -160,7 +202,7 @@ export function renderPresentation(
             <Fragment key={block.id}>
               <BlockVisibility block={block}>
                 <BlockStyleScope block={block} policy={options?.responsivePolicy}>
-                  {renderBlock(block, definition.allowedComponents)}
+                  {withInteractions(block, renderBlock(block, definition.allowedComponents))}
                 </BlockStyleScope>
               </BlockVisibility>
             </Fragment>
