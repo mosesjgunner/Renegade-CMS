@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ConfirmDestructive } from '@/modules/admin/forms'
+import { ConfirmDestructive } from '@/modules/admin/confirmation'
 
 const endpoint = '/api/admin/interviews'
 type Interview = {
