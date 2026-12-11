@@ -54,6 +54,36 @@ export function nameFromPackagePath(packagePath) {
   return idx >= 0 ? packagePath.slice(idx + marker.length) : packagePath
 }
 
+// HARD-13 / HC-129: carry the lockfile's license data into the SBOM so
+// the artifact's bill of materials preserves the AGPL/notices surface.
+// Lockfile v3 entries carry either `license` (string) or the legacy
+// `licenses` array. Values that are well-formed SPDX expressions (the
+// overwhelming norm in this lockfile: MIT, Apache-2.0, compound
+// AND/OR/WITH expressions) are emitted as CycloneDX expressions;
+// anything else is preserved verbatim as a license name rather than
+// being dropped or dressed up as an expression it is not.
+const SPDX_EXPRESSION = /^[A-Za-z0-9.+\-() ]+$/
+
+export function licensesFromEntry(entry) {
+  let raw
+  if (typeof entry?.license === 'string') raw = entry.license
+  else if (Array.isArray(entry?.licenses)) {
+    const first = entry.licenses.find(
+      (item) => typeof item === 'string' || typeof item?.type === 'string',
+    )
+    raw = typeof first === 'string' ? first : first?.type
+  }
+  if (typeof raw !== 'string') return undefined
+  const value = raw.trim()
+  if (!value || /^SEE LICENSE/i.test(value)) {
+    return value ? [{ license: { name: value } }] : undefined
+  }
+  if (SPDX_EXPRESSION.test(value) && /[A-Za-z]/.test(value) && !value.includes('  ')) {
+    return [{ expression: value }]
+  }
+  return [{ license: { name: value } }]
+}
+
 export function buildSbom(lockfile) {
   const packages = lockfile.packages ?? {}
   const rootEntry = packages[''] ?? {}
@@ -74,6 +104,8 @@ export function buildSbom(lockfile) {
     }
     const hashes = hashesFromIntegrity(entry?.integrity)
     if (hashes) component.hashes = hashes
+    const licenses = licensesFromEntry(entry)
+    if (licenses) component.licenses = licenses
     components.push(component)
   }
   components.sort((a, b) => (a.purl < b.purl ? -1 : a.purl > b.purl ? 1 : 0))
