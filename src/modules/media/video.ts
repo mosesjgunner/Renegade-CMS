@@ -5,6 +5,7 @@ import path from 'node:path'
 import os from 'node:os'
 
 import { resolveFfmpegBinary, resolveFfprobeBinary } from './ffmpeg'
+import { TailBuffer } from './tail-buffer'
 
 export type VideoProbe = {
   durationSeconds: number
@@ -78,14 +79,14 @@ async function command(
       stdio: ['ignore', 'ignore', 'pipe'],
       signal: options.signal,
     })
-    let stderr = ''
+    const stderr = new TailBuffer(32_000)
     const timer = setTimeout(() => child.kill('SIGKILL'), options.timeoutMs)
-    child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-32_000)))
+    child.stderr.on('data', (chunk) => stderr.append(chunk))
     child.once('error', reject)
     child.once('close', (code) => {
       clearTimeout(timer)
-      if (code === 0) resolve(stderr)
-      else reject(new Error(`${binary} failed (${code ?? 'signal'}): ${stderr.slice(-2000)}`))
+      if (code === 0) resolve(stderr.text())
+      else reject(new Error(`${binary} failed (${code ?? 'signal'}): ${stderr.tail(2000)}`))
     })
   })
 }
@@ -110,11 +111,11 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
         { stdio: ['ignore', 'pipe', 'pipe'], signal },
       )
       let stdout = ''
-      let stderr = ''
+      const stderr = new TailBuffer(32_000)
       child.stdout.on('data', (chunk) => {
         if (stdout.length < PROBE_STDOUT_CAP) stdout += String(chunk)
       })
-      child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-32_000)))
+      child.stderr.on('data', (chunk) => stderr.append(chunk))
       await new Promise<void>((resolve, reject) => {
         let timedOut = false
         const timer = setTimeout(() => {
@@ -132,7 +133,7 @@ export class LocalFfmpegVideoProcessor implements VideoProcessor {
           } else if (code === 0) {
             resolve()
           } else {
-            reject(new Error(`ffprobe failed: ${stderr.slice(-2000)}`))
+            reject(new Error(`ffprobe failed: ${stderr.tail(2000)}`))
           }
         })
       })

@@ -45,6 +45,7 @@ import path from 'node:path'
 
 import { loadConfig, type AppConfig } from '../../core/config'
 import { resolveFfmpegBinary } from '../../media/ffmpeg'
+import { TailBuffer } from '../../media/tail-buffer'
 import type { MediaPublishingStore } from '../../media/publishing'
 import {
   int16BytesToFloat,
@@ -147,9 +148,9 @@ export async function runFfmpegRateCorrection(
       const child = spawn(resolveFfmpegBinary(options.ffmpeg), args, {
         stdio: ['ignore', 'ignore', 'pipe'],
       })
-      let stderr = ''
+      const stderr = new TailBuffer(8000)
       const timer = setTimeout(() => child.kill('SIGKILL'), 120_000)
-      child.stderr.on('data', (chunk) => (stderr += String(chunk).slice(-8000)))
+      child.stderr.on('data', (chunk) => stderr.append(chunk))
       child.once('error', (error) => {
         clearTimeout(timer)
         reject(error)
@@ -157,7 +158,7 @@ export async function runFfmpegRateCorrection(
       child.once('close', (code) => {
         clearTimeout(timer)
         if (code !== 0) {
-          reject(new Error(`ffmpeg conform failed (${code ?? 'signal'}): ${stderr.slice(-1000)}`))
+          reject(new Error(`ffmpeg conform failed (${code ?? 'signal'}): ${stderr.tail(1000)}`))
           return
         }
         resolve()

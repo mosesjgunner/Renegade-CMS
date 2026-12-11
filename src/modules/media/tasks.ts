@@ -357,10 +357,12 @@ export const mediaTasks = [
     inputSchema: [
       { name: 'videoAssetId', type: 'text', required: true },
       { name: 'idempotencyKey', type: 'text', required: true },
+      { name: 'force', type: 'checkbox' },
     ],
     outputSchema: [
       { name: 'completed', type: 'checkbox', required: true },
       { name: 'count', type: 'number' },
+      { name: 'deduplicated', type: 'checkbox' },
     ],
     retries: { attempts: 4, backoff: { delay: 10_000, type: 'exponential' } },
     concurrency: () => 'media.video-process:global',
@@ -368,9 +370,13 @@ export const mediaTasks = [
       input,
       req,
     }: {
-      input: { videoAssetId: string }
+      input: { videoAssetId: string; force?: boolean }
       req: { payload: import('payload').Payload }
-    }) => ({ output: await processVideoAsset(req.payload, loadConfig(), input.videoAssetId) }),
+    }) => ({
+      output: await processVideoAsset(req.payload, loadConfig(), input.videoAssetId, {
+        force: Boolean(input.force),
+      }),
+    }),
   } as unknown as TaskConfig<MediaTask>,
   {
     slug: 'media-usage-reconcile',

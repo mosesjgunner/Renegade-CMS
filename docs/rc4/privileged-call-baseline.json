@@ -2141,8 +2141,8 @@
     {
       "file": "src/modules/media/video-workflow.ts",
       "class": "overrideAccess",
-      "count": 14,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). HARD-07 F7-1: +2 for the video-process stranded-claim reset inside recoverStaleVideoJobs (find + reset/terminate update on payload-jobs)."
+      "count": 15,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). HARD-07 F7-1: +2 for the video-process stranded-claim reset inside recoverStaleVideoJobs (find + reset/terminate update on payload-jobs). PERF-11 F-B10: +1 for the video dedupe state refresh (record -> ready on a verified work-level dedupe hit) inside processVideoAsset."
     },
     {
       "file": "src/modules/media/workflow.ts",
@@ -3617,8 +3617,8 @@
     {
       "file": "src/scripts/run-jobs-worker.ts",
       "class": "processEnv",
-      "count": 7,
-      "justification": "CLI script entrypoint (operator-invoked): reads MEDIA_STALE_CLAIM_MS, OPERATIONS_STALE_CLAIM_MS (RC4-16 #83 stale-claim threshold), VIDEO_JOB_CONCURRENCY, WORKER_DELEGATE_MEDIA, WORKER_HEARTBEAT_FILE, WORKER_POLL_INTERVAL_MS, WORKER_PROFILE directly from process.env; standalone tooling has no config-module consumer layer."
+      "count": 8,
+      "justification": "CLI script entrypoint (operator-invoked): reads MEDIA_STALE_CLAIM_MS, OPERATIONS_STALE_CLAIM_MS (RC4-16 #83 stale-claim threshold), VIDEO_JOB_CONCURRENCY, WORKER_DELEGATE_MEDIA, WORKER_HEARTBEAT_FILE, WORKER_POLL_INTERVAL_MS, WORKER_PROFILE, WORKER_TMP_SWEEP_MIN_AGE_MS (PERF-11 F-B8 stranded-temp sweep) directly from process.env; standalone tooling has no config-module consumer layer."
     },
     {
       "file": "src/scripts/run-migrations.ts",
