@@ -1,0 +1,221 @@
+{
+  "base": "6474bf89e99f10f754eb4c2171ada1092a292311",
+  "budgets": [
+    {
+      "baseline": "PERF-00 reference workload definition (plan section 7)",
+      "budget": "<= 200 ms",
+      "candidate": null,
+      "evidence": "docs/v1/perf/evidence/PERF-00/",
+      "id": "public-warm-p95",
+      "metric": "Public origin response, warm p95 (home/article and comparable reads, controlled reference workload)",
+      "reason": "No production build can be produced on this rig (build OOM, PERF-00 finding); latency is judged on the frozen candidate by PERF-15.",
+      "status": "not-run"
+    },
+    {
+      "baseline": "PERF-00 reference workload definition (plan section 7)",
+      "budget": "<= 250 ms",
+      "candidate": null,
+      "evidence": "docs/v1/perf/evidence/PERF-00/",
+      "id": "admin-read-p95",
+      "metric": "Ordinary authenticated read API, warm p95 (long-running async operations excluded)",
+      "reason": "Same rig limit as public-warm-p95; PERF-15 judges the frozen candidate.",
+      "status": "not-run"
+    },
+    {
+      "baseline": null,
+      "budget": "<= 150 KB",
+      "candidate": null,
+      "evidence": "docs/v1/perf/evidence/PERF-07/",
+      "id": "initial-public-js",
+      "metric": "Initial compressed public JS per representative ordinary public route",
+      "reason": "Per-class budget values in scripts/presentation-bundle-budgets.json are null by ratified design until the first full build's gate report populates them (PERF-07); the gate itself runs against CI builds.",
+      "status": "not-run"
+    },
+    {
+      "baseline": null,
+      "budget": "<= 300 MB",
+      "candidate": null,
+      "evidence": "PERF-13 lane evidence (unmerged): docs/v1/perf/evidence/PERF-13/MEASUREMENTS.md",
+      "id": "standalone-artifact",
+      "metric": "Standalone artifact size (actual runnable directory; Docker image reported separately)",
+      "reason": "No production build on this rig. PERF-13 (parked lane 1f16f3f) measured the inputs — production dependency tree 930,200,855 bytes after the Dockerfile prune, before standalone assembly — and shipped the CI vehicle; the artifact figure itself awaits a build-capable run.",
+      "status": "not-run"
+    },
+    {
+      "baseline": "0 (PERF-07 verified on its build)",
+      "budget": "0 bytes",
+      "candidate": null,
+      "evidence": "docs/v1/perf/evidence/PERF-07/",
+      "id": "bundle-leakage",
+      "metric": "Editor/admin-only bundle leakage onto ordinary public routes",
+      "reason": "The presentation-bundle gate is deterministic but needs a production build, which this rig cannot produce; it executes in CI (verify:release). Locally the consolidated gate reports it skipped-with-reason, never passed.",
+      "status": "not-run"
+    },
+    {
+      "baseline": null,
+      "budget": "0",
+      "candidate": null,
+      "evidence": "docs/v1/perf/evidence/PERF-00/ENVELOPE-REPROOF-RUNBOOK.md",
+      "id": "oom-kills",
+      "metric": "OOM kills / unexplained sustained memory growth under the defined capped workload and soak",
+      "reason": "Envelope production legs cannot run on this rig (no Docker; sandbox cgroup does not enforce caps — PERF-00 findings). Vehicle: envelope workflow (PERF-13 lane) / PERF-15 frozen-candidate run.",
+      "status": "not-run"
+    },
+    {
+      "baseline": "docs/rc4/import-cycle-baseline.json (justified legacy set)",
+      "budget": "0",
+      "candidate": "0 new",
+      "evidence": "check:import-cycles PASS on this tree (PERF-14 gauntlet, docs/v1/perf/evidence/PERF-14/RESULT.md)",
+      "id": "module-cycles",
+      "metric": "New prohibited module cycles",
+      "status": "pass"
+    },
+    {
+      "baseline": "613 baseline entries on the base commit",
+      "budget": "0",
+      "candidate": "0 undocumented; 1 deliberate entry added with a file-specific justification (src/scripts/perf14-queue-soak.ts, processEnv x7)",
+      "evidence": "check:privileged-calls PASS on this tree at 614 entries, set-compare zero drops (PERF-14 gauntlet)",
+      "id": "undocumented-privileged-ops",
+      "metric": "New undocumented privileged operations",
+      "status": "pass"
+    },
+    {
+      "baseline": "0",
+      "budget": "0",
+      "candidate": "0",
+      "evidence": "typecheck and lint PASS on this tree (PERF-14 gauntlet)",
+      "id": "type-lint-errors",
+      "metric": "TypeScript errors / ESLint warnings",
+      "status": "pass"
+    },
+    {
+      "baseline": "0",
+      "budget": "0",
+      "candidate": "0 known",
+      "evidence": "Full unit suite and touched-seam integration PASS on this tree (PERF-14 gauntlet); PERF-15 renders the release-level verdict on the frozen candidate.",
+      "id": "unaccepted-regressions",
+      "metric": "Unaccepted functional regressions",
+      "status": "pass"
+    }
+  ],
+  "envelope": {
+    "dispatchResults": [],
+    "note": "PERF-13 filing folded in: envelope-workflow results join this record when a dispatch produces them. No dispatch has ever run, so there are no results to fold yet. A weekly scheduled dispatch is NOT added: the filing conditions it on manual runs being proven first.",
+    "status": "not-run",
+    "vehicle": ".github/workflows/envelope.yml (shipped by the PERF-13 lane, commit 1f16f3f, parked unmerged)"
+  },
+  "exceptions": [
+    {
+      "expires": "1.0 candidate freeze",
+      "id": "EX-P14-1",
+      "justification": "Owner-ratified budget basis (Dec 10, 2026): the promises and zero-tolerance rows are law; exact numeric values lock at the frozen 1.0 candidate from the first full build's gate report (PERF-07 evidence). Populating them from an unrepresentative rig would be a fabricated measurement.",
+      "owner": "Release authority (project owner)",
+      "subject": "Per-class presentation-bundle budget values are null"
+    },
+    {
+      "expires": "PERF-15 frozen-candidate run",
+      "id": "EX-P14-2",
+      "justification": "PERF-00 rig findings: no production build (OOM), no Docker, sandbox cgroup does not enforce memory caps. Vehicles exist and are shipped (CI verify:release; envelope workflow in the PERF-13 lane). PERF-15 runs both against the frozen candidate; this exception never converts a not-run into a pass.",
+      "owner": "PERF program (PERF-15 acceptance)",
+      "subject": "Envelope production legs and the mixed HTTP workload are not run on this rig"
+    }
+  ],
+  "generatedBy": "PERF-14",
+  "note": "The consolidated performance regression record (V1-PERF-01 plan PERF-14): budgets, deterministic ratchets, workload-profile coverage and exceptions in one machine-readable place, rendered by scripts/performance/report.mjs and enforced by scripts/performance/check-regression.mjs (wired into verify:release). Status vocabulary is pass / fail / not-run; a not-run always carries its reason — a missing proof is never a pass. Budget promises and zero-tolerance rows are the owner-ratified package (Dec 10, 2026); exact numeric values lock at the frozen 1.0 candidate, and PERF-15 renders the candidate verdict.",
+  "profiles": [
+    {
+      "evidence": "docs/v1/perf/evidence/PERF-14/soak-metrics.json (3 comparative runs; drain wall median 38,941 ms, min 38,674, max 39,024; all recovery invariants held every run)",
+      "id": "queue-soak-backlog-recovery",
+      "status": "executed",
+      "workload": "Operations-queue backlog: 120 singleton-keyed heartbeat jobs + 12 poison jobs per run, drained through the sanctioned runOperationsQueueOnce"
+    },
+    {
+      "evidence": "docs/v1/perf/evidence/PERF-14/soak-metrics.json (12/12 terminal every run; healthy drain never obstructed)",
+      "id": "failure-injection",
+      "status": "executed",
+      "workload": "Poison jobs (operations-forced-failure: 2 attempts, exponential backoff, terminal error) mixed into a healthy backlog"
+    },
+    {
+      "evidence": "docs/v1/perf/evidence/PERF-14/soak-metrics.json (shipped cap 20,000: nearCap false at 132 pending; tightened cap 100: nearCap true). Admission REFUSAL on the jobs.queue path is not claimed: the collection admission hook is inert there (PERF-11 F7-8, framework-level) — the assessor is the shipped shedding signal.",
+      "id": "load-shedding-assessment",
+      "status": "executed",
+      "workload": "Queue-depth admission assessment under backlog (HC-103 assessor vs shipped and tightened caps)"
+    },
+    {
+      "id": "mixed-http-workload",
+      "reason": "No production build can be produced on this rig (build OOM, PERF-00 finding). The vehicle is release CI (verify:release build + smoke + browser stages); PERF-15 runs the final full suite against the frozen candidate.",
+      "status": "blocked",
+      "workload": "Concurrent public reading, administration, search, publishing, checkout, community, campaigns, uploads and media jobs over HTTP against a production build"
+    },
+    {
+      "id": "envelope-lean-1g",
+      "reason": "No Docker on this rig and the sandbox cgroup does not enforce caps (PERF-00 findings). Vehicle: .github/workflows/envelope.yml (PERF-13 lane, unmerged) on a Docker host.",
+      "status": "blocked",
+      "workload": "Lean profile whole stack under a 1 GB enforced cap (PERF-00 reproof legs)"
+    },
+    {
+      "id": "envelope-standard-2g",
+      "reason": "Same rig limits as envelope-lean-1g; same vehicle.",
+      "status": "blocked",
+      "workload": "Standard profile whole stack under a 2 GB enforced cap (PERF-00 reproof legs)"
+    }
+  ],
+  "ratchets": [
+    {
+      "command": "check:privileged-calls",
+      "gatedIn": "verify:release (regression ratchets stage) + unit suite",
+      "id": "privileged-calls",
+      "kind": "deterministic",
+      "name": "Privileged-call ratchet (overrideAccess / payload.db / process.env / admin routes vs justified baseline)"
+    },
+    {
+      "command": "check:import-cycles",
+      "gatedIn": "verify:release (regression ratchets stage) + unit suite",
+      "id": "import-cycles",
+      "kind": "deterministic",
+      "name": "Import-cycle ratchet (src-wide value-import SCCs vs justified baseline)"
+    },
+    {
+      "command": "check:boundaries",
+      "gatedIn": "verify:release (regression ratchets stage) + unit suite",
+      "id": "boundaries",
+      "kind": "deterministic",
+      "name": "Architecture-boundary ratchet (cross-domain internal edges may only shrink; zero client -> server-only imports)"
+    },
+    {
+      "command": "check:rc4-ledger",
+      "gatedIn": "verify:release (regression ratchets stage)",
+      "id": "rc4-ledger",
+      "kind": "deterministic",
+      "name": "RC4 evidence-ledger consistency check"
+    },
+    {
+      "command": "verify:presentation-bundles",
+      "gatedIn": "verify:release (production build stage produces the tree it verifies; the consolidated gate runs it when a build is present and reports skipped-with-reason otherwise)",
+      "id": "presentation-bundles",
+      "kind": "deterministic-requires-build",
+      "name": "Presentation-bundle gate (per-class initial-JS budgets + leakage classification)"
+    },
+    {
+      "command": "check:regression",
+      "gatedIn": "verify:release (regression ratchets stage)",
+      "id": "regression-record",
+      "kind": "deterministic",
+      "name": "Regression-record self-consistency (this file: statuses, evidence, owned time-bounded exceptions)"
+    }
+  ],
+  "soak": {
+    "artifact": "docs/v1/perf/evidence/PERF-14/soak-metrics.json",
+    "drainWallMs": { "max": 39024, "median": 38941, "min": 38674 },
+    "failuresPerRun": 12,
+    "invariants": {
+      "allFailuresTerminal": true,
+      "allHealthyCompleted": true,
+      "queueReturnedToEmpty": true
+    },
+    "jobsPerRun": 120,
+    "runs": 3,
+    "vehicle": "src/scripts/perf14-queue-soak.ts (PERF14_SOAK_DB_URL scratch-database guard)"
+  },
+  "version": 1
+}

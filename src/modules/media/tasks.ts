@@ -3,6 +3,7 @@ import type { TaskConfig } from 'payload'
 import sharp from 'sharp'
 
 import { loadConfig } from '../core/config'
+import { aggregateSubprocessMetrics, type SubprocessMetrics } from '../core/subprocess-metrics'
 import { migrateEpisodeEnclosure } from '../podcast-studio/import-media'
 import {
   cleanupExpiredRecordings,
@@ -833,6 +834,9 @@ export const mediaTasks = [
       { name: 'mediaAssetId', type: 'text', required: true },
       { name: 'completed', type: 'checkbox', required: true },
       { name: 'peakCount', type: 'number' },
+      { name: 'subprocessPeakRssBytes', type: 'number' },
+      { name: 'subprocessCpuMs', type: 'number' },
+      { name: 'subprocessWallMs', type: 'number' },
     ],
     retries: { attempts: 3, backoff: { delay: 1_000, type: 'exponential' } },
     concurrency: ({ input }: { input: { mediaAssetId: string } }) =>
@@ -854,9 +858,27 @@ export const mediaTasks = [
         await requireEdit(req.payload, actor)
         await ownedEditSource(req.payload, actor, input.mediaAssetId)
       }
-      const peaks = await generatePeaksForAsset(req.payload, loadConfig(), input.mediaAssetId)
+      // PERF-14 / F-B12: the peaks decode's subprocess resource use
+      // rides the job output (0 commands when the stored peaks were
+      // reused — the idempotent no-op path spawns nothing).
+      const peaksMetrics: SubprocessMetrics[] = []
+      const peaks = await generatePeaksForAsset(
+        req.payload,
+        loadConfig(),
+        input.mediaAssetId,
+        undefined,
+        peaksMetrics,
+      )
+      const peaksSubprocess = aggregateSubprocessMetrics(peaksMetrics)
       return {
-        output: { mediaAssetId: input.mediaAssetId, completed: true, peakCount: peaks.min.length },
+        output: {
+          mediaAssetId: input.mediaAssetId,
+          completed: true,
+          peakCount: peaks.min.length,
+          subprocessPeakRssBytes: peaksSubprocess.peakRssBytes,
+          subprocessCpuMs: peaksSubprocess.cpuMs,
+          subprocessWallMs: peaksSubprocess.wallMs,
+        },
       }
     },
   } as unknown as TaskConfig<MediaTask>,

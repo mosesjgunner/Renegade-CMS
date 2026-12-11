@@ -10,6 +10,11 @@ import {
 } from './operational-compose'
 import { assertOperationalEnv } from './operational-env'
 import { parseEnvFileText } from './operational-env-file'
+import {
+  containerTmpCommand,
+  parseContainerTmpOutput,
+  type ContainerTmpAccount,
+} from '../modules/operations/container-tmp'
 import { assessQueueDepths, parseQueueDepthRows } from '../modules/operations/job-admission'
 import { assessQueueHistory, parseQueueSampleRows } from '../modules/operations/queue-history'
 import { accountPipelineTmp, type TmpAccounting } from '../modules/operations/tmp-accounting'
@@ -229,6 +234,38 @@ const providers = await probe(
     }
   },
   { messagingHalt: null, emailMode: null, telecomMode: null, telecomAllowOutbound: null },
+)
+// PERF-14 (PERF-12 filing): pipeline tmp accounting, host + containers.
+// PERF-12 accounted the temp root of whatever process ran the probe —
+// on the host that misses the worker containers, which stage their
+// intermediates in their own /tmp. The host read stays exact; each
+// running compose service additionally gets a bounded in-container
+// enumeration (du-based, flagged approximate). The whole section sits
+// inside the standard probe wrapper: no Docker degrades the container
+// half to probeErrors while the host half still reports.
+type TmpReport = { host: TmpAccounting | null; containers: ContainerTmpAccount[] }
+const tmp = await probe(
+  'tmp',
+  async (): Promise<TmpReport> => {
+    const host = await accountPipelineTmp()
+    const containers: ContainerTmpAccount[] = []
+    const serviceNames = (services as Array<Record<string, unknown>>)
+      .map((service) => (typeof service.Service === 'string' ? service.Service : null))
+      .filter((name): name is string => name !== null)
+    for (const service of serviceNames) {
+      const text = await captureDocker(target, [
+        'exec',
+        '-T',
+        service,
+        'sh',
+        '-c',
+        containerTmpCommand(),
+      ])
+      containers.push(parseContainerTmpOutput(service, text ?? ''))
+    }
+    return { host, containers }
+  },
+  { host: null, containers: [] } as TmpReport,
 )
 let applicationVersion: string | null = null
 let ready = false

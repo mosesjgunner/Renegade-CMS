@@ -15,6 +15,7 @@ import { runHostNativeOperationalBackup, runOperationalBackupJob } from './backu
 import { loadBackupDestinationConfig } from './guided-operations'
 import { pruneExpiredAuditEvents } from './audit-retention'
 import { recordQueueDepthSamples } from './queue-history'
+import { deliverQueueAlerts } from './queue-alerts'
 
 export const OPERATIONS_QUEUE = 'operations'
 
@@ -69,6 +70,15 @@ export const forcedFailureTask: TaskConfig<ForcedFailureTask> = {
       jobId: job.id,
       attempt: (job.totalTried ?? 0) + 1,
     })
+    // HARD-14 / HC-137: the drill fixture also proves the HC-110
+    // envelope flows through a real failure path.
+    logOperationalEvent({
+      actorClass: 'worker',
+      operation: 'operations.job.forced_failure',
+      outcome: 'failed',
+      errorCode: 'intentional_failure',
+      detail: { attempt: (job.totalTried ?? 0) + 1 },
+    })
   },
 }
 
@@ -102,6 +112,12 @@ export const executionOutboxDispatchTask = {
         overrideAccess: true,
       } as never)
     }
+    logOperationalEvent({
+      actorClass: 'worker',
+      operation: 'execution.outbox.dispatched',
+      outcome: 'succeeded',
+      detail: { dispatched: events.docs.length },
+    })
     return { output: {} }
   },
 } as unknown as TaskConfig
@@ -149,6 +165,13 @@ export const executionOutboxHandleTask = {
         } as never,
         overrideAccess: true,
       } as never)
+      logOperationalEvent({
+        actorClass: 'worker',
+        siteId: siteId || null,
+        operation: 'execution.outbox.handled',
+        outcome: 'succeeded',
+        detail: { eventType: event.eventType },
+      })
     } catch (error) {
       const retryable = error instanceof ExecutionError ? error.retryable : true
       await req.payload.update({
@@ -161,6 +184,14 @@ export const executionOutboxHandleTask = {
         } as never,
         overrideAccess: true,
       } as never)
+      logOperationalEvent({
+        actorClass: 'worker',
+        siteId: siteId || null,
+        operation: 'execution.outbox.handled',
+        outcome: 'failed',
+        errorCode: retryable ? 'handler_error' : 'handler_dead_letter',
+        detail: { eventType: event.eventType },
+      })
       if (retryable) throw error
     }
     return { output: {} }
@@ -195,6 +226,12 @@ export const webhookDeliveryDispatchTask = {
       overrideAccess: true,
     } as never)
     for (const delivery of deliveries.docs) await deliverWebhook(req.payload, String(delivery.id))
+    logOperationalEvent({
+      actorClass: 'worker',
+      operation: 'integrations.webhooks.dispatched',
+      outcome: 'succeeded',
+      detail: { attempted: deliveries.docs.length },
+    })
     return { output: {} }
   },
 } as unknown as TaskConfig
@@ -246,11 +283,22 @@ export const operationalBackupTask: TaskConfig<OperationalBackupTask> = {
     })
     if (result.status === 'refused') {
       req.payload.logger.warn({ event: 'operations.job.backup_refused' })
+      logOperationalEvent({
+        actorClass: 'worker',
+        operation: 'operations.backup.completed',
+        outcome: 'denied',
+      })
       return { output: { status: 'refused', message: result.message } }
     }
     req.payload.logger.info({
       event: 'operations.job.backup_completed',
       backupRoot: result.backupRoot,
+    })
+    logOperationalEvent({
+      actorClass: 'worker',
+      operation: 'operations.backup.completed',
+      outcome: 'succeeded',
+      detail: { totalBytes: result.totalBytes ?? null },
     })
     return {
       output: { status: 'completed', backupRoot: result.backupRoot, totalBytes: result.totalBytes },
@@ -367,6 +415,14 @@ export async function recoverStaleOperationsJobs(
     // failure would otherwise masquerade as a working reconciler.
     if (updated) recovered++
   }
+  if (recovered > 0) {
+    logOperationalEvent({
+      actorClass: 'worker',
+      operation: 'operations.jobs.stale_claims_recovered',
+      outcome: 'degraded',
+      detail: { recovered },
+    })
+  }
   return recovered
 }
 
@@ -475,6 +531,15 @@ export const jobsRetentionTask: TaskConfig<JobsRetentionTask> = {
       completedDeleted: result.completedDeleted,
       erroredDeleted: result.erroredDeleted,
     })
+    logOperationalEvent({
+      actorClass: 'worker',
+      operation: 'operations.jobs.retention_pruned',
+      outcome: 'succeeded',
+      detail: {
+        completedDeleted: result.completedDeleted,
+        erroredDeleted: result.erroredDeleted,
+      },
+    })
     return { output: { ...result, observedAt: new Date().toISOString() } }
   },
 }
@@ -504,6 +569,19 @@ export const queueDepthSampleTask: TaskConfig<QueueDepthSampleTask> = {
       outcome: 'succeeded',
       detail: { sampledQueues: result.sampled.length, prunedSamples: result.pruned },
     })
+    // HARD-14 / HC-139: proactive alert delivery for the assessments
+    // this pass just recorded. Best-effort by design — a delivery
+    // failure is recorded in the envelope and never fails sampling.
+    try {
+      await deliverQueueAlerts(req.payload as never)
+    } catch {
+      logOperationalEvent({
+        actorClass: 'worker',
+        operation: 'operations.queue_alert.delivered',
+        outcome: 'failed',
+        errorCode: 'queue_alert_delivery_error',
+      })
+    }
     return {
       output: {
         sampledQueues: result.sampled.length,

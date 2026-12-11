@@ -23,6 +23,7 @@
  */
 import { spawn } from 'node:child_process'
 
+import { trackSubprocess, type SubprocessMetrics } from '../../core/subprocess-metrics'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
 import { TailBuffer } from '../../media/tail-buffer'
 
@@ -251,13 +252,19 @@ const PROBE_TIMEOUT_MS = 30_000
 const DECODE_TIMEOUT_MS = 120_000
 const PROBE_STDOUT_CAP = 1_000_000
 
-const probeShape = async (filePath: string, ffprobe: string): Promise<ProbedShape> => {
+const probeShape = async (
+  filePath: string,
+  ffprobe: string,
+  metrics?: SubprocessMetrics[],
+): Promise<ProbedShape> => {
   const stdout = await new Promise<string>((resolve, reject) => {
     const child = spawn(
       ffprobe,
       ['-v', 'quiet', '-print_format', 'json', '-show_streams', '-select_streams', 'a:0', filePath],
       { stdio: ['ignore', 'pipe', 'pipe'] },
     )
+    // PERF-14 / F-B12: instrumented through the shared sampler.
+    const tracker = trackSubprocess(child)
     let out = ''
     const err = new TailBuffer(2000)
     let timedOut = false
@@ -271,10 +278,12 @@ const probeShape = async (filePath: string, ffprobe: string): Promise<ProbedShap
     child.stderr.on('data', (chunk) => err.append(chunk))
     child.once('error', (error) => {
       clearTimeout(timer)
+      metrics?.push(tracker.stop())
       reject(error)
     })
     child.once('close', (code) => {
       clearTimeout(timer)
+      metrics?.push(tracker.stop())
       if (timedOut) {
         reject(
           new AudioHealthError(
@@ -315,6 +324,7 @@ const decodeAndAnalyze = async (
   ffmpeg: string,
   shape: ProbedShape,
   clip?: ClipDetectionOptions,
+  metrics?: SubprocessMetrics[],
 ): Promise<PcmHealth> => {
   const analyzer = new PcmHealthAnalyzer(shape, clip)
   await new Promise<void>((resolve, reject) => {
@@ -338,6 +348,8 @@ const decodeAndAnalyze = async (
       { stdio: ['ignore', 'pipe', 'pipe'] },
     )
     const err = new TailBuffer(2000)
+    // PERF-14 / F-B12: instrumented through the shared sampler.
+    const tracker = trackSubprocess(child)
     let timedOut = false
     let leftoverByte: Buffer | undefined
     const timer = setTimeout(() => {
@@ -355,10 +367,12 @@ const decodeAndAnalyze = async (
     child.stderr.on('data', (chunk) => err.append(chunk))
     child.once('error', (error) => {
       clearTimeout(timer)
+      metrics?.push(tracker.stop())
       reject(error)
     })
     child.once('close', (code) => {
       clearTimeout(timer)
+      metrics?.push(tracker.stop())
       if (timedOut) {
         reject(
           new AudioHealthError(
@@ -384,10 +398,15 @@ const decodeAndAnalyze = async (
 /** Decodes a file through the resolved engine and analyses its PCM health. */
 export const measureFileHealth = async (
   filePath: string,
-  options: { ffmpeg?: string; ffprobe?: string; clip?: ClipDetectionOptions } = {},
+  options: {
+    ffmpeg?: string
+    ffprobe?: string
+    clip?: ClipDetectionOptions
+    metrics?: SubprocessMetrics[]
+  } = {},
 ): Promise<PcmHealth> => {
   const ffmpeg = resolveFfmpegBinary(options.ffmpeg)
   const ffprobe = resolveFfprobeBinary(options.ffprobe)
-  const shape = await probeShape(filePath, ffprobe)
-  return decodeAndAnalyze(filePath, ffmpeg, shape, options.clip)
+  const shape = await probeShape(filePath, ffprobe, options.metrics)
+  return decodeAndAnalyze(filePath, ffmpeg, shape, options.clip, options.metrics)
 }

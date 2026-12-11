@@ -1,5 +1,6 @@
 'use client'
 
+import { AudienceCsvPreview } from './AudienceCsvPreview'
 import { operatorPalette } from './operator-palette'
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { createRequestSequencer } from './request-sequencer'
@@ -914,6 +915,12 @@ export default function AudienceCommandCenter() {
               </button>
             </form>
           )}
+
+          <AudienceCsvPreview
+            key={data?.siteId}
+            siteId={data?.siteId}
+            onSaved={() => void loadContacts()}
+          />
 
           {/* SEARCH & STATUS FILTER */}
           <div

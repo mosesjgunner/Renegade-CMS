@@ -61,6 +61,64 @@ describe('AUD-03 deterministic email channel projection', () => {
       }).html,
     ).toContain('role="main"')
   })
+  it('keeps article, podcast, action and preference destinations useful in generated text', () => {
+    const message = design()
+    message.blocks.splice(
+      3,
+      0,
+      {
+        type: 'content-card',
+        source: {
+          contentId: 'episode-1',
+          revisionId: 'episode-rev',
+          url: 'https://news.example.test/podcast/one?ref=email&mode=text',
+          title: 'A podcast episode',
+        },
+      },
+      { type: 'button', label: 'Join us', href: 'https://news.example.test/join' },
+      {
+        type: 'social-links',
+        links: [{ label: 'Social', href: 'https://social.example.test/@news' }],
+      },
+    )
+    const result = renderEmailDesign(message, {
+      origin: 'https://news.example.test',
+      recipient: { 'recipient.firstName': 'Ada & Jo' },
+    })
+    expect(result.text).toContain('Hello Ada & Jo')
+    expect(result.text).toContain('Canonical story\nRead more: https://news.example.test/story')
+    expect(result.text).toContain(
+      'Read more: https://news.example.test/podcast/one?ref=email&mode=text',
+    )
+    expect(result.text).toContain('Join us: https://news.example.test/join')
+    expect(result.text).toContain('Social: https://social.example.test/@news')
+    expect(result.text).toContain('Manage preferences: https://news.example.test/preferences')
+    expect(result.text).toContain('Unsubscribe: https://news.example.test/unsubscribe')
+    expect(result.html).toContain('Ada &amp; Jo')
+    expect(result.html).toContain('?ref=email&amp;mode=text')
+  })
+
+  it('adds the required preferences and address to custom plain text without changing the copy', () => {
+    const message = {
+      ...design(),
+      plainTextStrategy: 'custom',
+      plainText: 'A note for {{recipient.firstName}}',
+    } as const
+    const result = renderEmailDesign(message, {
+      origin: 'https://news.example.test',
+      recipient: { 'recipient.firstName': 'Ada & Jo' },
+    })
+    expect(result.text).toBe(
+      [
+        'A note for Ada & Jo',
+        '',
+        '1 Main Street',
+        'Manage preferences: https://news.example.test/preferences',
+        'Unsubscribe: https://news.example.test/unsubscribe',
+      ].join('\n'),
+    )
+  })
+
   it('rejects arbitrary tokens and mandates controls for marketing', () => {
     const unsafe = design()
     unsafe.blocks[0] = { type: 'text', text: '{{recipient.constructor}}' }

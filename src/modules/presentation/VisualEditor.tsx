@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import {
   slotFieldNames,
+  type BlockStyleOverrides,
   type PageLayout,
   type PresentationField,
   type ReferenceValue,
@@ -13,6 +14,9 @@ import {
 import { paletteFor, puckVisualEditor } from './puck-adapter'
 import type { PresentationDocument } from './contracts'
 import { resolveTheme } from './registry'
+import { BlockStyleScope } from './BlockStyle'
+import { StyleInspector } from './StyleInspector'
+import { styleableProperties } from './style-engine'
 
 function documentFor(layout: PageLayout): PresentationDocument {
   const theme = resolveTheme(layout.themeId)
@@ -332,12 +336,38 @@ export function VisualEditor({
             definition.id,
             {
               label: definition.label,
-              fields: Object.fromEntries(
-                Object.entries(definition.fields).map(([name, field]) => [
-                  name,
-                  puckField(field, id),
-                ]),
-              ),
+              fields: {
+                ...Object.fromEntries(
+                  Object.entries(definition.fields).map(([name, field]) => [
+                    name,
+                    puckField(field, id),
+                  ]),
+                ),
+                // The revision-R1 style overrides surface as one custom
+                // field (the shared StyleInspector), only when the
+                // component declares a styleable property (PX-02).
+                ...(styleableProperties(definition).length > 0
+                  ? {
+                      __style: {
+                        type: 'custom',
+                        label: 'Styles',
+                        render: ({
+                          value,
+                          onChange,
+                        }: {
+                          value?: BlockStyleOverrides
+                          onChange: (value: BlockStyleOverrides | undefined) => void
+                        }) => (
+                          <StyleInspector
+                            definition={definition}
+                            value={value}
+                            onChange={onChange}
+                          />
+                        ),
+                      } as Field,
+                    }
+                  : {}),
+              },
               defaultProps: {
                 title: definition.label,
                 alignment: 'left',
@@ -345,7 +375,24 @@ export function VisualEditor({
                 ...(definition.fields.variant ? { variant: 'default' } : {}),
                 ...Object.fromEntries(slotFieldNames(definition).map((name) => [name, []])),
               },
-              render: (props: Record<string, unknown>) => definition.render(props),
+              // The canvas applies overrides under v2 so what the editor
+              // shows is what the v2 public path publishes (PX-02).
+              // Threading the site package's actual policy into
+              // BuilderShell is filed forward in the PX-02 evidence.
+              render: (props: Record<string, unknown>) => (
+                <BlockStyleScope
+                  block={{
+                    id: String(props.id ?? definition.id),
+                    component: definition.id,
+                    componentVersion: definition.version,
+                    props,
+                    style: props.__style as BlockStyleOverrides | undefined,
+                  }}
+                  policy="core-responsive-v2"
+                >
+                  {definition.render(props)}
+                </BlockStyleScope>
+              ),
             },
           ]),
       ),

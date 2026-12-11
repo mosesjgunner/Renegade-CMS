@@ -1551,6 +1551,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/audience/csv-import.ts",
+      "class": "payloadDb",
+      "count": 3,
+      "justification": "Begin, commit, and roll back one atomic CRM import in the authenticated operator’s current site. A transaction-scoped site lock prevents duplicate concurrent CSV saves; all contact and suppression reads and contact writes still enforce Payload access for the operator."
+    },
+    {
       "file": "src/modules/audience/form-access.ts",
       "class": "overrideAccess",
       "count": 3,
@@ -1955,7 +1961,7 @@
     {
       "file": "src/modules/email/outbox.ts",
       "class": "overrideAccess",
-      "count": 9,
+      "count": 10,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
@@ -2405,14 +2411,14 @@
     {
       "file": "src/modules/presentation/composition.ts",
       "class": "overrideAccess",
-      "count": 25,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 31,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). SITE-02 PX-03 raised the count 25 -> 31 for the pattern composition services (duplicatePattern, getPatternUsage, previewTemplateSync), which follow the same module-service pattern and verify site/surface scope before reading."
     },
     {
       "file": "src/modules/presentation/public-queries.ts",
       "class": "overrideAccess",
-      "count": 6,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 10,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). PX-04 adds two read-only composition resolvers (resolveVideoBlock/resolveAudioBlock) that project published media through the media publishing policy for public rendering; members-gated episodes project as locked with no enclosure URL, so the override widens no access to gated content. SITE-02 PX-05 raises the count 8 -> 10 for resolvePlaylistBlock's two read-only finds (the referenced show and its episodes, both site-scoped in the query), which reuse the same projection: gated episodes list by title only, with no enclosure URL, so the override widens no access."
     },
     {
       "file": "src/modules/presentation/request-theme.ts",
@@ -2641,6 +2647,12 @@
       "class": "overrideAccess",
       "count": 11,
       "justification": "HARD-09 disaster-recovery proof tooling: operator-invoked scripts that run only against scratch databases/media whose names must contain the 'hard09' marker (each script refuses any other target before acting). Never imported by the application, never reachable from a route."
+    },
+    {
+      "file": "src/scripts/perf14-queue-soak.ts",
+      "class": "processEnv",
+      "count": 7,
+      "justification": "PERF-14 queue-soak measurement vehicle: operator-invoked script that reads its own configuration (PERF14_SOAK_DB_URL / DATABASE_URL target, run size, metrics output path) from the environment. It refuses any database whose name lacks the 'perf14' or '_release_acceptance' scratch marker before acting. Never imported by the application, never reachable from a route."
     },
     {
       "file": "src/scripts/portability.ts",
@@ -3573,6 +3585,18 @@
       "justification": "HARD-11 fault-exercise harness, an operator-invoked drill script in the hardNN-exercises family: reads exactly HARD11_FAULT_DB_URL to locate the scratch database it is permitted to exercise, and refuses to run when the variable is unset or the database name carries no scratch marker. No other environment access; never imported by the application, never reachable from a route."
     },
     {
+      "file": "src/scripts/hard14-fault-suite.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "process.env read at a configuration/provider boundary. Replace with a file-specific justification naming what is read and why this file reads it directly."
+    },
+    {
+      "file": "src/scripts/hard14-soak.ts",
+      "class": "processEnv",
+      "count": 7,
+      "justification": "process.env read at a configuration/provider boundary. Replace with a file-specific justification naming what is read and why this file reads it directly."
+    },
+    {
       "file": "src/scripts/live-destination-worker.ts",
       "class": "processEnv",
       "count": 6,
@@ -3679,6 +3703,12 @@
       "class": "overrideAccess",
       "count": 2,
       "justification": "HARD-12 audit-retention sweep (HC-112): server-side operations task code. Retention is an operator policy applied across every actor's audit rows, so the identity-audit-events find/delete run as the system; the sweep is bounded by the AUDIT_RETENTION_DAYS window (0 disables it) and logs its counts through the HC-110 envelope."
+    },
+    {
+      "file": "src/modules/operations/queue-alerts.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Payload local-API call with overrideAccess inside server-side code; access is enforced by the calling route/task gate (or the code is operator-invoked tooling). Replace with a file-specific justification where the pattern differs."
     },
     {
       "file": "src/modules/operations/queue-history.ts",

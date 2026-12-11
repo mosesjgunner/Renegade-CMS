@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from 'react'
 import { renderPresentation } from '../presentation/document'
+import type { ResponsivePolicyId } from '../presentation/contracts'
 
 import { canRenderPublic, resolveTheme, themes, type ThemeId } from './contracts'
 
@@ -41,7 +42,58 @@ export type LayoutBlock = {
   visible?: ResponsiveVisibility
   hidden?: boolean
   placeholder?: GraphicPlaceholder
+  /**
+   * Per-breakpoint / per-state style overrides (SITE-02 PX-01 contract
+   * revision R1). Values are validated against the component's own
+   * declared fields, so an override can only restate an option the
+   * component already exposes. Renderers preserve the map losslessly;
+   * it is *applied* only under responsive policy `core-responsive-v2`
+   * (PX-02) — under v1 it rides along unapplied, never an error.
+   */
+  style?: BlockStyleOverrides
+  /**
+   * Typed binding to canonical data (revision R1): a canonical reference
+   * or a bounded content query. Content is resolved independently by
+   * id/revision, never embedded — the same rule the document IR follows.
+   * Which bindings a converter may emit is a pending-counterparty item
+   * (CAT-01 G-series); native authoring uses this vocabulary as-is.
+   */
+  binding?: BlockBinding
+  /**
+   * Typed interaction recipes (revision R1): bounded trigger/action
+   * pairs with an optional named motion recipe. Data only — no code,
+   * selectors, or expressions. The motion engine that executes these
+   * is PX-06; until then they are preserved, never executed.
+   */
+  interactions?: readonly BlockInteraction[]
 }
+
+/**
+ * Style-override vocabulary (revision R1). The property set is the
+ * cascade surface the draft §3.2 names for instance overrides; each
+ * property corresponds to a same-named typed field on the component
+ * (token / select / alignment), and a value is valid only when the
+ * component's field declares it as an option.
+ */
+export type StyleProperty = 'background' | 'spacing' | 'alignment' | 'width' | 'emphasis'
+export type StylePropertyMap = Partial<Record<StyleProperty, string>>
+export type BlockStyleOverrides = {
+  breakpoints?: Partial<Record<'mobile' | 'tablet' | 'desktop', StylePropertyMap>>
+  states?: Partial<Record<'hover' | 'focus-visible' | 'active' | 'disabled', StylePropertyMap>>
+}
+export type BlockBinding =
+  | { kind: 'reference'; reference: ReferenceValue }
+  | { kind: 'query'; query: ContentQueryValue }
+export type BlockInteraction = {
+  trigger: 'load' | 'viewport-enter' | 'click' | 'focus' | 'hover' | 'scroll-progress'
+  action: 'show' | 'hide' | 'toggle' | 'animate' | 'scroll-to-anchor' | 'open-overlay'
+  /** 'self', or the id of another block in the same layout (checked layout-wide). */
+  target: string
+  /** Named motion recipe id; timing comes from the motion.duration token scale. */
+  recipe?: string
+  duration?: '0ms' | '50ms' | '100ms' | '150ms' | '200ms'
+}
+export const MAX_INTERACTIONS_PER_BLOCK = 4
 export type LayoutSurface = 'page' | 'global' | 'template' | 'pattern'
 export type LayoutSlot = 'main' | 'header' | 'footer' | 'announcement' | 'cta'
 export type TemplateInheritanceMode = 'inherited' | 'explicit' | 'detached'
@@ -113,6 +165,36 @@ export type ComponentDefinition = {
   category: string
   permissions: BuilderPermission[]
   capabilities: string[]
+  /**
+   * Installation modules this component cannot function without
+   * (SITE-02 PX-01 contract revision R1). Declarative metadata for the
+   * starter capability preflight (PX-11): absence means the component
+   * renders on the lean floor with no optional module. Validated
+   * against the module registry by `validateManifest`. Nothing gates
+   * rendering on it — a block whose module is off still resolves
+   * through the frozen hydration `*Unavailable` reasons.
+   */
+  requiresModules?: readonly string[]
+  /**
+   * Named variants this component declares (revision R1). Selection
+   * stays the existing typed `variant` prop where the component
+   * declares one; this list is the declaration layer a theme package's
+   * `componentVariants` approvals must name from (`validatePackage`
+   * rejects approvals of undeclared names). Absence means the
+   * component has no named variants.
+   */
+  variants?: readonly string[]
+  /**
+   * Per-variant style layer (SITE-02 PX-02). A named variant may carry a
+   * property map from the revision-R1 style vocabulary; the style engine
+   * resolves it between the component defaults and the block's instance
+   * props in the §3.2 cascade. Declaration only — the selection stays
+   * the typed `variant` prop, and a variant with no entry here contributes
+   * nothing. Shipped components declare none yet: their variants are
+   * structural and already styled via data-variant CSS; adoption by
+   * shipped components is PX-04's work.
+   */
+  variantStyles?: Partial<Record<string, StylePropertyMap>>
   fields: Record<string, PresentationField>
   validate: (props: Record<string, unknown>) => string[]
   render: (props: Record<string, unknown>) => ReactNode
@@ -132,6 +214,175 @@ export function registerDeveloperComponent(
   if (!definition.id.includes('.') || definition.version < 1)
     throw new Error('Component requires a stable namespaced id and version.')
   return Object.freeze({ ...componentRegistry, [definition.id]: definition })
+}
+
+const STYLE_PROPERTIES: readonly string[] = [
+  'background',
+  'spacing',
+  'alignment',
+  'width',
+  'emphasis',
+]
+const STYLE_BREAKPOINTS: readonly string[] = ['mobile', 'tablet', 'desktop']
+const STYLE_STATES: readonly string[] = ['hover', 'focus-visible', 'active', 'disabled']
+const INTERACTION_TRIGGERS: readonly string[] = [
+  'load',
+  'viewport-enter',
+  'click',
+  'focus',
+  'hover',
+  'scroll-progress',
+]
+const INTERACTION_ACTIONS: readonly string[] = [
+  'show',
+  'hide',
+  'toggle',
+  'animate',
+  'scroll-to-anchor',
+  'open-overlay',
+]
+const INTERACTION_DURATIONS: readonly string[] = ['0ms', '50ms', '100ms', '150ms', '200ms']
+const BLOCK_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/
+
+/**
+ * Validates the revision-R1 block vocabulary (style overrides, binding,
+ * interactions) on a block whose component is known. Unknown or
+ * version-mismatched blocks never reach this function — they are
+ * preserved verbatim under the frozen failure semantics, vocabulary
+ * included. Interaction targets are collected and checked layout-wide
+ * by the caller once every block id is known.
+ */
+function validateBlockVocabulary(
+  block: LayoutBlock,
+  definition: ComponentDefinition,
+  siteId: string,
+  errors: string[],
+  interactionTargets: { from: string; target: string }[],
+): void {
+  if (block.style !== undefined) {
+    if (unsafeJson(block.style)) errors.push(`${block.id}: style contains unsafe content`)
+    const style = block.style as Record<string, unknown>
+    if (!style || typeof style !== 'object' || Array.isArray(style)) {
+      errors.push(`${block.id}: style must be an object`)
+    } else {
+      for (const [group, members] of [
+        ['breakpoints', STYLE_BREAKPOINTS],
+        ['states', STYLE_STATES],
+      ] as const) {
+        const rawGroup = style[group]
+        if (rawGroup === undefined) continue
+        if (!rawGroup || typeof rawGroup !== 'object' || Array.isArray(rawGroup)) {
+          errors.push(`${block.id}: style.${group} must be an object`)
+          continue
+        }
+        for (const [member, rawMap] of Object.entries(rawGroup)) {
+          if (!members.includes(member)) {
+            errors.push(`${block.id}: unknown style ${group} member ${member}`)
+            continue
+          }
+          if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) {
+            errors.push(`${block.id}: style.${group}.${member} must be an object`)
+            continue
+          }
+          for (const [property, value] of Object.entries(rawMap)) {
+            if (!STYLE_PROPERTIES.includes(property)) {
+              errors.push(`${block.id}: unknown style property ${property}`)
+              continue
+            }
+            const field = definition.fields[property]
+            if (
+              !field ||
+              (field.type !== 'token' && field.type !== 'select' && field.type !== 'alignment')
+            ) {
+              errors.push(`${block.id}: ${definition.id} does not expose a ${property} override`)
+              continue
+            }
+            if (typeof value !== 'string' || !field.options.includes(value))
+              errors.push(`${block.id}: style ${property} value is not theme-approved`)
+          }
+        }
+      }
+      for (const key of Object.keys(style))
+        if (key !== 'breakpoints' && key !== 'states')
+          errors.push(`${block.id}: unknown style group ${key}`)
+    }
+  }
+  if (block.binding !== undefined) {
+    if (unsafeJson(block.binding)) errors.push(`${block.id}: binding contains unsafe content`)
+    const binding = block.binding as unknown as Record<string, unknown>
+    if (!binding || typeof binding !== 'object' || Array.isArray(binding)) {
+      errors.push(`${block.id}: binding must be an object`)
+    } else if (binding.kind === 'reference') {
+      if (Object.keys(binding).sort().join(',') !== 'kind,reference')
+        errors.push(`${block.id}: reference binding carries unknown fields`)
+      const reference = binding.reference as Partial<ReferenceValue> | null
+      if (
+        !reference ||
+        typeof reference !== 'object' ||
+        reference.siteId !== siteId ||
+        !reference.id ||
+        !reference.label
+      )
+        errors.push(`${block.id}: binding reference must be selected from this site`)
+    } else if (binding.kind === 'query') {
+      if (Object.keys(binding).sort().join(',') !== 'kind,query')
+        errors.push(`${block.id}: query binding carries unknown fields`)
+      const query = binding.query as Partial<ContentQueryValue> | null
+      if (
+        !query ||
+        typeof query !== 'object' ||
+        !['content', 'events', 'albums', 'discussions'].includes(String(query.collection)) ||
+        !Number.isInteger(query.limit) ||
+        Number(query.limit) < 1 ||
+        Number(query.limit) > 24 ||
+        !['newest', 'oldest', 'title'].includes(String(query.sort)) ||
+        (query.tag !== undefined && typeof query.tag !== 'string')
+      )
+        errors.push(`${block.id}: binding must be a bounded content query`)
+    } else {
+      errors.push(`${block.id}: unknown binding kind`)
+    }
+  }
+  if (block.interactions !== undefined) {
+    if (unsafeJson(block.interactions))
+      errors.push(`${block.id}: interactions contain unsafe content`)
+    if (!Array.isArray(block.interactions)) {
+      errors.push(`${block.id}: interactions must be an array`)
+    } else {
+      if (block.interactions.length > MAX_INTERACTIONS_PER_BLOCK)
+        errors.push(`${block.id}: at most ${MAX_INTERACTIONS_PER_BLOCK} interactions per component`)
+      for (const raw of block.interactions as unknown as Array<Record<string, unknown>>) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          errors.push(`${block.id}: interaction must be an object`)
+          continue
+        }
+        if (
+          Object.keys(raw).some(
+            (key) => !['trigger', 'action', 'target', 'recipe', 'duration'].includes(key),
+          )
+        )
+          errors.push(`${block.id}: interaction carries unknown fields`)
+        if (!INTERACTION_TRIGGERS.includes(String(raw.trigger)))
+          errors.push(`${block.id}: unknown interaction trigger`)
+        if (!INTERACTION_ACTIONS.includes(String(raw.action)))
+          errors.push(`${block.id}: unknown interaction action`)
+        if (
+          typeof raw.target !== 'string' ||
+          (raw.target !== 'self' && !BLOCK_ID_PATTERN.test(raw.target))
+        )
+          errors.push(`${block.id}: interaction target must be 'self' or a component id`)
+        else if (raw.target !== 'self')
+          interactionTargets.push({ from: block.id, target: raw.target })
+        if (
+          raw.recipe !== undefined &&
+          (typeof raw.recipe !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(raw.recipe))
+        )
+          errors.push(`${block.id}: interaction recipe must be a bounded identifier`)
+        if (raw.duration !== undefined && !INTERACTION_DURATIONS.includes(String(raw.duration)))
+          errors.push(`${block.id}: interaction duration is not on the motion token scale`)
+      }
+    }
+  }
 }
 
 export function validateLayout(input: PageLayout): { layout: PageLayout; errors: string[] } {
@@ -172,6 +423,7 @@ export function validateLayout(input: PageLayout): { layout: PageLayout; errors:
   )
   const unknownBlocks: LayoutBlock[] = [...(input.unknownBlocks ?? [])]
   const ids = new Set<string>()
+  const interactionTargets: { from: string; target: string }[] = []
   const counter = { total: input.blocks.length }
   const blocks = input.blocks.flatMap((block) => {
     if (
@@ -207,6 +459,7 @@ export function validateLayout(input: PageLayout): { layout: PageLayout; errors:
     const propErrors = validateComponentProps(definition, block.props, input.siteId)
     errors.push(...propErrors.map((error) => `${block.id}: ${error}`))
     errors.push(...definition.validate(block.props).map((error) => `${block.id}: ${error}`))
+    validateBlockVocabulary(block, definition, input.siteId, errors, interactionTargets)
     return [
       validateSlotChildren(block, definition, {
         theme,
@@ -214,11 +467,14 @@ export function validateLayout(input: PageLayout): { layout: PageLayout; errors:
         ids,
         errors,
         counter,
+        interactionTargets,
       }),
     ]
   })
   if (counter.total > MAX_TOTAL_LAYOUT_BLOCKS)
     errors.push(`Layout may contain at most ${MAX_TOTAL_LAYOUT_BLOCKS} components in total.`)
+  for (const { from, target } of interactionTargets)
+    if (!ids.has(target)) errors.push(`${from}: interaction target ${target} is not in this layout`)
   return { layout: { ...input, blocks, unknownBlocks }, errors }
 }
 
@@ -256,11 +512,12 @@ function validateSlotChildren(
     ids: Set<string>
     errors: string[]
     counter: { total: number }
+    interactionTargets: { from: string; target: string }[]
   },
 ): LayoutBlock {
   const fields = slotFieldNames(definition)
   if (fields.length === 0) return block
-  const { theme, siteId, ids, errors, counter } = context
+  const { theme, siteId, ids, errors, counter, interactionTargets } = context
   const props = { ...block.props }
   for (const field of fields) {
     const raw = props[field]
@@ -311,6 +568,7 @@ function validateSlotChildren(
       const propErrors = validateComponentProps(childDefinition, child.props, siteId)
       errors.push(...propErrors.map((error) => `${child.id}: ${error}`))
       errors.push(...childDefinition.validate(child.props).map((error) => `${child.id}: ${error}`))
+      validateBlockVocabulary(child, childDefinition, siteId, errors, interactionTargets)
       children.push(child)
     }
     props[field] = children
@@ -405,6 +663,53 @@ export function migrateLayout(layout: PageLayout): PageLayout {
   const { layout: migrated } = validateLayout(layout)
   return migrated
 }
+/**
+ * Deep-copies a block for the duplicate action (SITE-02 PX-03). The
+ * historical shallow copy shared a container's slot arrays with the
+ * original, so a duplicated container aliased its children — and kept
+ * their ids, which the layout validator then rejected as duplicates.
+ * The clone's slot children receive fresh, layout-unique ids
+ * (deterministic `-copy` suffixing); every other value is preserved
+ * deep-equal.
+ */
+function cloneBlockForDuplicate(
+  block: LayoutBlock,
+  newId: string,
+  siblings: LayoutBlock[],
+): LayoutBlock {
+  const taken = new Set<string>([newId])
+  const collect = (candidate: LayoutBlock) => {
+    taken.add(candidate.id)
+    const definition = componentRegistry[candidate.component]
+    if (!definition) return
+    for (const field of slotFieldNames(definition)) {
+      const children = candidate.props[field]
+      if (!Array.isArray(children)) continue
+      for (const child of children as LayoutBlock[])
+        if (child && typeof child === 'object' && typeof child.id === 'string') collect(child)
+    }
+  }
+  for (const sibling of siblings) collect(sibling)
+  const clone = structuredClone(block)
+  clone.id = newId
+  const definition = componentRegistry[clone.component]
+  if (definition) {
+    for (const field of slotFieldNames(definition)) {
+      const children = clone.props[field]
+      if (!Array.isArray(children)) continue
+      for (const child of children as LayoutBlock[]) {
+        if (!child || typeof child !== 'object' || typeof child.id !== 'string') continue
+        let candidate = `${child.id}-copy`
+        let suffix = 2
+        while (taken.has(candidate)) candidate = `${child.id}-copy-${suffix++}`
+        child.id = candidate
+        taken.add(candidate)
+      }
+    }
+  }
+  return clone
+}
+
 export function applyLayoutAction(
   layout: PageLayout,
   action:
@@ -426,11 +731,7 @@ export function applyLayoutAction(
     blocks.splice(Math.max(0, Math.min(action.to, blocks.length)), 0, block)
   }
   if (action.type === 'duplicate' && index >= 0)
-    blocks.splice(index + 1, 0, {
-      ...blocks[index],
-      id: action.newId,
-      props: { ...blocks[index].props },
-    })
+    blocks.splice(index + 1, 0, cloneBlockForDuplicate(blocks[index], action.newId, blocks))
   if (action.type === 'toggle-hidden' && index >= 0)
     blocks[index] = { ...blocks[index], hidden: !blocks[index].hidden }
   if (action.type === 'delete' && index >= 0) blocks.splice(index, 1)
@@ -463,6 +764,7 @@ export function publishLayout(layout: PageLayout, permissions: BuilderPermission
 export function renderLayout(
   layout: PageLayout,
   viewport: keyof Required<ResponsiveVisibility> | 'all' = 'desktop',
+  options?: { responsivePolicy?: ResponsivePolicyId },
 ): ReactNode {
   if (layout.version !== PAGE_LAYOUT_VERSION)
     throw new Error('Unsupported layout version; original preserved.')
@@ -492,6 +794,7 @@ export function renderLayout(
       },
     },
     theme,
+    options,
   )
 }
 

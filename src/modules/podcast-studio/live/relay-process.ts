@@ -8,6 +8,7 @@
 
 import { spawn, type ChildProcess } from 'node:child_process'
 
+import { trackSubprocess } from '../../core/subprocess-metrics'
 import { resolveFfmpegBinary } from '../../media/ffmpeg'
 import type { RelayInput, RelayProcessHandle, RelaySpawner } from './relay'
 
@@ -17,6 +18,10 @@ export const createFfmpegRelaySpawner = (ffmpegPath?: string): RelaySpawner => {
     const child: ChildProcess = spawn(binary, args, {
       stdio: [input.kind === 'pipe' ? 'pipe' : 'ignore', 'ignore', 'pipe'],
     })
+    // PERF-14 / F-B12: the relay ffmpeg is a long-lived subprocess;
+    // sample it for the whole session so its peak RSS/CPU land in the
+    // supervisor's health when it exits.
+    const tracker = trackSubprocess(child)
     const spawnCallbacks: Array<() => void> = []
     const exitCallbacks: Array<(code: number | null, signal: string | null) => void> = []
     const stderrCallbacks: Array<(line: string) => void> = []
@@ -44,6 +49,7 @@ export const createFfmpegRelaySpawner = (ffmpegPath?: string): RelaySpawner => {
     })
     return {
       pid: child.pid,
+      subprocessMetrics: () => tracker.stop(),
       stdin:
         input.kind === 'pipe' && child.stdin
           ? {

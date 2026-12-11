@@ -43,6 +43,11 @@ export function verifyRelease(): void {
   runNpm('format', 'format:check')
   runNpm('lint', 'lint')
   runNpm('typecheck', 'typecheck')
+  // PERF-14: the consolidated deterministic regression gate (record
+  // self-consistency + privileged-call / import-cycle / boundary /
+  // RC4-ledger ratchets) runs inside the existing release gate — a
+  // small deterministic subset on every PR, not a competing gate.
+  runNpm('regression ratchets', 'check:regression')
   runNpm('unit', 'test', { ...process.env, NODE_ENV: 'test' })
   const integrationEnv = { ...process.env }
   delete integrationEnv.UPGRADE_MIGRATION_DATABASE_URL

@@ -166,6 +166,7 @@ const health = (state: RelayHealth['state'], extra: Partial<RelayHealth> = {}): 
   startedAtMs: 0,
   lastStateChangeAtMs: 0,
   lastExit: null,
+  lastSubprocess: null,
   lastError: null,
   nowPlaying: 'The Show — Live',
   mount: '/show-live',

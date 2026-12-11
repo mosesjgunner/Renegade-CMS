@@ -1,0 +1,7 @@
+# V1-21 CSV save slice (local proof)
+
+The Audience CRM previews the file locally. After an explicit save, it submits only unique, mapped email addresses, up to 100 per batch. The authenticated, same-origin CRM endpoint checks the operator's site grant and current CRM host. Reads and writes enforce Payload collection access as that operator; the endpoint returns counts only. New rows are directory leads, not subscribers. Existing contact names and status are unchanged; suppressed addresses are skipped. A transaction serializes CSV imports for the same site; it does not impose a new uniqueness constraint on all CRM writers.
+
+- **PostgreSQL 17:** three tests exercise the real CRM route with synthetic sites, an operator session, and a messy CSV. Concurrent replays created one lead total, left an archived duplicate unchanged, skipped suppression, and created no subscriber, consent event, or email delivery. Anonymous, wrong-site, wrong-origin, invalid, and oversized submissions were rejected.
+- **Offline Chromium:** component test with an intercepted endpoint proved that preview made no submission, save transmitted only the selected email, retry recovered from a failed response, and the receipt displayed the returned counts. This is separate from the real PostgreSQL route test, not a deployed browser-to-database journey.
+- **Still open:** contact merge with order linkage, full CRM audit and retention journey, a deployed browser-to-database run, and the remaining V1-21 gates. No provider was called and no mail was sent.
