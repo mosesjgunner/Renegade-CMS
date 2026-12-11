@@ -19,12 +19,12 @@ Full dispositions in `control-matrix.csv`. Headlines:
   HARD-08 lock exercises, HARD-11 fault exercises, and HARD-12
   drills behind one scratch-DB preflight. **Full run: 3/3 PASS.**
 - **HC-133 gate classification** — `docs/v1/hard/hardening-gates.json`
-  + `npm run verify:hardening-rc`: the PR gate stays the canonical
-  `verify:release` with no drill/soak stages; RC-only receipts
-  (fault suite, DR proof, restore rehearsal, 72h soak) are
-  mandatory for a release verdict. The runner validates the
-  manifest, ran the fault suite **PASS**, and reported the other
-  three receipts **NOT RUN — gate incomplete**, never as a pass.
+  - `npm run verify:hardening-rc`: the PR gate stays the canonical
+    `verify:release` with no drill/soak stages; RC-only receipts
+    (fault suite, DR proof, restore rehearsal, 72h soak) are
+    mandatory for a release verdict. The runner validates the
+    manifest, ran the fault suite **PASS**, and reported the other
+    three receipts **NOT RUN — gate incomplete**, never as a pass.
 - **HC-134 soak harness** — `npm run test:soak`: durable-job mix
   through the shipped `runQueueOnce`, HC-111 sampling each cycle,
   periodic host-native backup + manifest verification, JSONL trend
@@ -61,11 +61,11 @@ Full dispositions in `control-matrix.csv`. Headlines:
 - **HC-139 queue-alert delivery** (HARD-12 filing) —
   `src/modules/operations/queue-alerts.ts`: edge-triggered
   transitions computed from the HC-111 sample history (a queue
-  alerts when it *enters* near-cap / sustained-near-cap / at-cap,
+  alerts when it _enters_ near-cap / sustained-near-cap / at-cap,
   never repeatedly while it stays there), delivered through the
   messaging gate as `admin-alert` email intents via the shipped
   enqueue/dispatch seams — consent, suppression, and
-  `MESSAGING_HALT` all apply because it *is* the standard send
+  `MESSAGING_HALT` all apply because it _is_ the standard send
   path. Recipient is `OPERATIONS_ALERT_EMAIL`, unset by default
   with no fallback: unconfigured means an envelope-logged skip.
   Wired best-effort into the sampler task (alert failure can never
@@ -104,7 +104,7 @@ Full dispositions in `control-matrix.csv`. Headlines:
   packages) plus a durable gate at the lockfile level: every
   locked component declares a license or carries an override, and
   every override must still be needed. Boundary stated honestly:
-  SBOM license *emission* is HARD-13's unmerged generator work;
+  SBOM license _emission_ is HARD-13's unmerged generator work;
   this base's generator emits no license fields. See filed-forward
   item 2.
 - **HC-144 baseline integrity** — 613 → **616 entries**,
@@ -113,21 +113,22 @@ Full dispositions in `control-matrix.csv`. Headlines:
 
 ## Gauntlet (this tree, serialized)
 
-| Stage | Result |
-| --- | --- |
-| Format (repo-wide, pinned Prettier 3.6.2) | PASS |
-| Lint (eslint, max-warnings 0) | PASS |
-| Typecheck (4 GB heap) | PASS |
-| Unit (vitest 4.1.12 + HC-136 guard) | **PASS — 484 files / 3,933 tests** |
-| Integration, touched seams (hard14 queue alerts, operations-jobs, hard07 job actions, email isolation) | PASS — 4 files / 16 tests |
-| Fault suite (`test:faults`) | PASS — 3/3 legs |
-| RC runner (`verify:hardening-rc`) | PASS for executed legs; 3 receipts honestly NOT RUN |
-| Soak smokes (2 min + 3 min) | PASS — 6 cycles each, backups verified |
-| Production build + browser journeys | **NOT RUN locally** (rig OOM history) — CI arbitrates |
+| Stage                                                                                                  | Result                                                |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| Format (repo-wide, pinned Prettier 3.6.2)                                                              | PASS                                                  |
+| Lint (eslint, max-warnings 0)                                                                          | PASS                                                  |
+| Typecheck (4 GB heap)                                                                                  | PASS                                                  |
+| Unit (vitest 4.1.12 + HC-136 guard)                                                                    | **PASS — 484 files / 3,933 tests**                    |
+| Integration, touched seams (hard14 queue alerts, operations-jobs, hard07 job actions, email isolation) | PASS — 4 files / 16 tests                             |
+| Fault suite (`test:faults`)                                                                            | PASS — 3/3 legs                                       |
+| RC runner (`verify:hardening-rc`)                                                                      | PASS for executed legs; 3 receipts honestly NOT RUN   |
+| Soak smokes (2 min + 3 min)                                                                            | PASS — 6 cycles each, backups verified                |
+| Production build + browser journeys                                                                    | **NOT RUN locally** (rig OOM history) — CI arbitrates |
 
 Environment note: the VM was replaced mid-lane and PostgreSQL was
 rebuilt from scratch (18b-pg-install.sh + role/DB from 18b-mig.env
-+ full 195-migration apply) before the integration and fault legs.
+
+- full 195-migration apply) before the integration and fault legs.
 
 ## Filed forward to HARD-15 (the final gate)
 
