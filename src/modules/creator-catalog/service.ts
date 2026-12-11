@@ -88,6 +88,15 @@ async function requireCatalogStaff(query: Query, siteId: string, actorMemberId: 
     )
 }
 
+export async function assertCatalogImportAccess(
+  payload: Payload,
+  input: { siteId: string; actorMemberId: string },
+) {
+  await transaction(payload, (query) =>
+    requireCatalogStaff(query, input.siteId, input.actorMemberId),
+  )
+}
+
 type RunRow = {
   id: string
   site_id: string

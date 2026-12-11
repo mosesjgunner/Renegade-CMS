@@ -1,6 +1,11 @@
 ﻿import { getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import config from '../../src/payload.config'
+import {
+  GET as catalogImportAccess,
+  POST as stageCatalogImportRequest,
+} from '../../src/app/(frontend)/api/creator-studio/catalog-import/route'
+import { issueCsrfToken, MEMBER_CSRF_COOKIE } from '../../src/modules/identity/member-identity'
 import type { CatalogManifest } from '../../src/modules/creator-catalog/contracts'
 import {
   applyCatalogImport,
@@ -9,7 +14,13 @@ import {
   listPublicCatalog,
   stageCatalogImport,
 } from '../../src/modules/creator-catalog/service'
-import { buildRc2World, teardownRc2World, type Rc2World } from '../fixtures/rc2-world'
+import {
+  buildRc2World,
+  loginAsMember,
+  teardownRc2World,
+  type Rc2Principal,
+  type Rc2World,
+} from '../fixtures/rc2-world'
 
 let payload: Payload
 let world: Rc2World
@@ -47,9 +58,37 @@ describe('V1-16 disposable catalog service prototype', () => {
     actorMemberId: world.siteA.owner.memberId,
   })
 
-  it('persists and exports a 240-work manifest with bounded apply, replay, and visibility', async () => {
+  async function intakeRequest(principal: Rc2Principal, body?: unknown) {
+    const { headers } = await loginAsMember(payload, principal)
+    headers.set('host', world.siteA.host)
+    headers.set('origin', world.siteA.origin)
+    const csrf = issueCsrfToken()
+    headers.set('cookie', `${headers.get('cookie')}; ${MEMBER_CSRF_COOKIE}=${csrf}`)
+    headers.set('x-member-csrf', csrf)
+    return new Request(world.siteA.origin + '/api/creator-studio/catalog-import', {
+      method: body === undefined ? 'GET' : 'POST',
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  }
+
+  it('stages a 240-work manifest through Studio, then applies, replays and exports it', async () => {
     const actor = owner()
-    const started = await stageCatalogImport(payload, { ...actor, manifest })
+    expect((await catalogImportAccess(await intakeRequest(world.siteA.owner))).status).toBe(204)
+    const response = await stageCatalogImportRequest(
+      await intakeRequest(world.siteA.owner, manifest),
+    )
+    const started = await response.json()
+    expect(response.status, JSON.stringify(started)).toBe(201)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    const repeat = await stageCatalogImportRequest(await intakeRequest(world.siteA.owner, manifest))
+    expect(repeat.status).toBe(200)
+    expect(await repeat.json()).toMatchObject({ runId: started.runId, replayed: true })
+    const ordinary = await stageCatalogImportRequest(
+      await intakeRequest(world.siteA.member, manifest),
+    )
+    expect(ordinary.status).toBe(403)
+    expect(await ordinary.json()).not.toHaveProperty('runId')
     expect(started.classification.counts).toEqual({ ready: 240, review: 0, blocked: 0 })
     expect(await listPublicCatalog(payload, { siteId: actor.siteId, viewer: {} })).toEqual([])
 

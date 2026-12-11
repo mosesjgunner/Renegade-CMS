@@ -16,6 +16,13 @@ export default function StudioPortabilityPage() {
       >
         Download Studio index
       </Link>
+      <p>
+        Moving a career catalog? Site owners and administrators can{' '}
+        <Link className="underline" href="/studio/catalog-import">
+          review a catalog import
+        </Link>
+        .
+      </p>
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">Restore a project</h2>
         <ol className="list-decimal space-y-2 pl-6">
