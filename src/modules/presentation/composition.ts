@@ -6,6 +6,8 @@ import { checkOperatorSiteAccess } from '../operations/operator-grants'
 import { adapterForContentType, registeredContentTypeKeys } from './domain-templates'
 import { resolveTheme } from './registry'
 import {
+  componentRegistry,
+  slotFieldNames,
   type LayoutBlock,
   type PageLayout,
   type TemplateInheritanceMode,
@@ -68,6 +70,55 @@ function docToLayout(row: Record<string, unknown>): PageLayout {
     publishedRevision:
       typeof row.publishedRevision === 'number' ? row.publishedRevision : undefined,
   }
+}
+
+/**
+ * Every block in a layout, top-level plus one level of slot children
+ * (the frozen nesting depth). Usage maps and deletion safeguards scan
+ * deep so a reference inside a container is as visible as a top-level
+ * one — the pre-PX-03 safeguards scanned only top-level blocks and
+ * were blind to pattern instances nested in containers.
+ */
+export function layoutBlocksDeep(blocks: LayoutBlock[]): LayoutBlock[] {
+  const all: LayoutBlock[] = []
+  for (const block of blocks) {
+    all.push(block)
+    const definition = componentRegistry[block.component]
+    if (!definition) continue
+    for (const field of slotFieldNames(definition)) {
+      const children = block.props[field]
+      if (!Array.isArray(children)) continue
+      for (const child of children as LayoutBlock[])
+        if (child && typeof child === 'object') all.push(child)
+    }
+  }
+  return all
+}
+
+/**
+ * Deep-copies blocks with fresh ids at BOTH levels (SITE-02 PX-03).
+ * The historical snapshot copy was shallow: a container's slot arrays
+ * stayed shared with the source body and the children kept their ids,
+ * so two insertions of the same nested pattern collided on child ids
+ * (which the layout validator rejects) and page edits aliased the
+ * pattern body.
+ */
+function remapBlockIdsDeep(blocks: LayoutBlock[]): LayoutBlock[] {
+  return blocks.map((block) => {
+    const copy = structuredClone(block)
+    copy.id = `${block.id}-${randomUUID().slice(0, 8)}`
+    const definition = componentRegistry[block.component]
+    if (definition) {
+      for (const field of slotFieldNames(definition)) {
+        const children = copy.props[field]
+        if (!Array.isArray(children)) continue
+        for (const child of children as LayoutBlock[])
+          if (child && typeof child === 'object' && typeof child.id === 'string')
+            child.id = `${child.id}-${randomUUID().slice(0, 8)}`
+      }
+    }
+    return copy
+  })
 }
 
 /** 1. Create a reusable page template */
@@ -361,73 +412,20 @@ const CANONICAL_COMPONENTS = new Set(
 )
 
 /**
- * Synchronize template changes to a page draft as a three-way merge
- * (S2-08): the template revision the page last synced from is the base.
- * Inherited blocks the page never touched follow the template; blocks
- * the page modified are kept and reported as conflicts; canonical body
- * blocks (e.g. the article editorial slot) are always the page's own;
- * locally added blocks survive. Without a readable base the merge stays
- * conservative — nothing local is ever dropped.
- *
- * INVARIANT: Never surprise-update published pages! This updates the
- * DRAFT only; the published snapshot and publishedRevision are untouched
- * until the publisher explicitly publishes.
+ * The three-way merge at the heart of template sync, as a pure
+ * computation (SITE-02 PX-03): given the page, the template, and the
+ * template revision entry the page last synced from, produce the
+ * report and the merged block list WITHOUT writing anything.
+ * syncPageWithTemplate applies the result; previewTemplateSync only
+ * reports it. The merge operates on top-level blocks; nested children
+ * ride inside their container block's fingerprint, so a change inside
+ * a container counts as that block's change.
  */
-export async function syncPageWithTemplate(
-  payload: Payload,
-  pageId: string,
-): Promise<{
-  page: PageLayout
-  updated: boolean
-  message: string
-  conflicts: TemplateSyncConflict[]
-  changes: TemplateSyncReport
-}> {
-  const empty: TemplateSyncReport = { updated: [], added: [], removed: [], kept: [], conflicts: [] }
-  const pageDoc = await payload.findByID({
-    collection: 'page-layouts',
-    id: pageId,
-    overrideAccess: true,
-  })
-  const page = docToLayout(pageDoc as unknown as Record<string, unknown>)
-  if (!page.templateId) {
-    return {
-      page,
-      updated: false,
-      message: 'Page is not linked to any template.',
-      conflicts: empty.conflicts,
-      changes: empty,
-    }
-  }
-  if (page.templateMode === 'detached') {
-    return {
-      page,
-      updated: false,
-      message: 'Page template is detached; changes are ignored.',
-      conflicts: empty.conflicts,
-      changes: empty,
-    }
-  }
-
-  const templateDoc = await payload.findByID({
-    collection: 'page-layouts',
-    id: page.templateId,
-    overrideAccess: true,
-  })
-  const template = docToLayout(templateDoc as unknown as Record<string, unknown>)
-  if (template.siteId !== page.siteId || template.surface !== 'template')
-    throw new Error('Template scope mismatch.')
-
-  const templateHistory = Array.isArray(
-    (templateDoc as unknown as { revisionHistory?: unknown[] }).revisionHistory,
-  )
-    ? ((
-        templateDoc as unknown as {
-          revisionHistory: Array<{ revision: number; blocks: LayoutBlock[] }>
-        }
-      ).revisionHistory ?? [])
-    : []
-  const baseEntry = templateHistory.find((entry) => entry.revision === (page.templateVersion ?? 1))
+function computeTemplateSync(
+  page: PageLayout,
+  template: PageLayout,
+  baseEntry: { revision: number; blocks: LayoutBlock[] } | undefined,
+): { report: TemplateSyncReport; merged: LayoutBlock[]; changed: boolean } {
   const baseById = new Map((baseEntry?.blocks ?? []).map((block) => [block.id, block]))
   const hasBase = Boolean(baseEntry)
   const pageById = new Map(page.blocks.map((block) => [block.id, block]))
@@ -514,6 +512,157 @@ export async function syncPageWithTemplate(
     report.added.length > 0 ||
     report.removed.length > 0 ||
     (page.templateVersion ?? 1) !== template.revision
+  return { report, merged, changed }
+}
+
+export type TemplateSyncPreview = {
+  page: PageLayout
+  template: PageLayout | null
+  changed: boolean
+  message: string
+  changes: TemplateSyncReport
+}
+
+/**
+ * Change-impact preview (SITE-02 PX-03): the same three-way merge
+ * computation syncPageWithTemplate applies, reported WITHOUT writing —
+ * the page's blocks and revision are untouched, so an author can see
+ * exactly what a sync would update, add, remove, keep, and conflict
+ * before committing to it.
+ */
+export async function previewTemplateSync(
+  payload: Payload,
+  pageId: string,
+): Promise<TemplateSyncPreview> {
+  const empty: TemplateSyncReport = { updated: [], added: [], removed: [], kept: [], conflicts: [] }
+  const pageDoc = await payload.findByID({
+    collection: 'page-layouts',
+    id: pageId,
+    overrideAccess: true,
+  })
+  const page = docToLayout(pageDoc as unknown as Record<string, unknown>)
+  if (!page.templateId) {
+    return {
+      page,
+      template: null,
+      changed: false,
+      message: 'Page is not linked to any template.',
+      changes: empty,
+    }
+  }
+  if (page.templateMode === 'detached') {
+    return {
+      page,
+      template: null,
+      changed: false,
+      message: 'Page template is detached; changes are ignored.',
+      changes: empty,
+    }
+  }
+
+  const templateDoc = await payload.findByID({
+    collection: 'page-layouts',
+    id: page.templateId,
+    overrideAccess: true,
+  })
+  const template = docToLayout(templateDoc as unknown as Record<string, unknown>)
+  if (template.siteId !== page.siteId || template.surface !== 'template')
+    throw new Error('Template scope mismatch.')
+
+  const templateHistory = Array.isArray(
+    (templateDoc as unknown as { revisionHistory?: unknown[] }).revisionHistory,
+  )
+    ? ((
+        templateDoc as unknown as {
+          revisionHistory: Array<{ revision: number; blocks: LayoutBlock[] }>
+        }
+      ).revisionHistory ?? [])
+    : []
+  const baseEntry = templateHistory.find((entry) => entry.revision === (page.templateVersion ?? 1))
+  const { report, changed } = computeTemplateSync(page, template, baseEntry)
+  return {
+    page,
+    template,
+    changed,
+    message: changed
+      ? `Sync would apply template v${template.revision}: ` +
+        `${report.updated.length} updated, ${report.added.length} added, ${report.removed.length} removed, ` +
+        `${report.conflicts.length} local override(s) kept. Nothing was written.`
+      : `Page draft is already synchronized with template v${template.revision}.`,
+    changes: report,
+  }
+}
+
+/**
+ * Synchronize template changes to a page draft as a three-way merge
+ * (S2-08): the template revision the page last synced from is the base.
+ * Inherited blocks the page never touched follow the template; blocks
+ * the page modified are kept and reported as conflicts; canonical body
+ * blocks (e.g. the article editorial slot) are always the page's own;
+ * locally added blocks survive. Without a readable base the merge stays
+ * conservative — nothing local is ever dropped.
+ *
+ * INVARIANT: Never surprise-update published pages! This updates the
+ * DRAFT only; the published snapshot and publishedRevision are untouched
+ * until the publisher explicitly publishes.
+ */
+export async function syncPageWithTemplate(
+  payload: Payload,
+  pageId: string,
+): Promise<{
+  page: PageLayout
+  updated: boolean
+  message: string
+  conflicts: TemplateSyncConflict[]
+  changes: TemplateSyncReport
+}> {
+  const empty: TemplateSyncReport = { updated: [], added: [], removed: [], kept: [], conflicts: [] }
+  const pageDoc = await payload.findByID({
+    collection: 'page-layouts',
+    id: pageId,
+    overrideAccess: true,
+  })
+  const page = docToLayout(pageDoc as unknown as Record<string, unknown>)
+  if (!page.templateId) {
+    return {
+      page,
+      updated: false,
+      message: 'Page is not linked to any template.',
+      conflicts: empty.conflicts,
+      changes: empty,
+    }
+  }
+  if (page.templateMode === 'detached') {
+    return {
+      page,
+      updated: false,
+      message: 'Page template is detached; changes are ignored.',
+      conflicts: empty.conflicts,
+      changes: empty,
+    }
+  }
+
+  const templateDoc = await payload.findByID({
+    collection: 'page-layouts',
+    id: page.templateId,
+    overrideAccess: true,
+  })
+  const template = docToLayout(templateDoc as unknown as Record<string, unknown>)
+  if (template.siteId !== page.siteId || template.surface !== 'template')
+    throw new Error('Template scope mismatch.')
+
+  const templateHistory = Array.isArray(
+    (templateDoc as unknown as { revisionHistory?: unknown[] }).revisionHistory,
+  )
+    ? ((
+        templateDoc as unknown as {
+          revisionHistory: Array<{ revision: number; blocks: LayoutBlock[] }>
+        }
+      ).revisionHistory ?? [])
+    : []
+  const baseEntry = templateHistory.find((entry) => entry.revision === (page.templateVersion ?? 1))
+  const { report, merged, changed } = computeTemplateSync(page, template, baseEntry)
+
   if (!changed) {
     return {
       page,
@@ -670,17 +819,160 @@ export async function listPatterns(
   return result.docs.map((d) => docToLayout(d as unknown as Record<string, unknown>))
 }
 
+/**
+ * Pattern search (SITE-02 PX-03): case-insensitive substring match
+ * over name and category, the fields the pattern browser filters on.
+ * Pure over an already-fetched list (listPatterns owns fetching and
+ * its limit), so it composes with any caller-side paging. An empty
+ * query returns the list unchanged.
+ */
+export function searchPatterns<T extends { name?: string; category?: string }>(
+  patterns: T[],
+  query: string,
+): T[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return patterns
+  return patterns.filter(
+    (pattern) =>
+      (pattern.name ?? '').toLowerCase().includes(needle) ||
+      (pattern.category ?? '').toLowerCase().includes(needle),
+  )
+}
+
+/**
+ * Duplicate a pattern (SITE-02 PX-03): the pattern analogue of
+ * duplicateTemplate. Unlike templates — whose pages deliberately keep
+ * block ids for sync — a pattern copy is an independent body, so block
+ * ids are remapped DEEP (top-level and slot children): two patterns
+ * whose bodies shared child ids would collide the moment both were
+ * snapshotted onto one page. The copy starts as a draft.
+ */
+export async function duplicatePattern(payload: Payload, patternId: string): Promise<PageLayout> {
+  const original = await payload.findByID({
+    collection: 'page-layouts',
+    id: patternId,
+    overrideAccess: true,
+  })
+  const origLayout = docToLayout(original as unknown as Record<string, unknown>)
+  if (origLayout.surface !== 'pattern') throw new Error('Pattern scope mismatch.')
+  const newName = `${origLayout.name ?? 'Pattern'} (Copy)`
+  const slug =
+    newName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '') || 'pattern'
+  const path = `__pattern__/${slug}-${randomUUID().slice(0, 8)}`
+  const clonedBlocks = remapBlockIdsDeep(origLayout.blocks)
+  const created = await payload.create({
+    collection: 'page-layouts',
+    overrideAccess: true,
+    data: {
+      site: origLayout.siteId,
+      name: newName,
+      path,
+      themeId: origLayout.themeId,
+      surface: 'pattern',
+      slot: 'main',
+      layoutVersion: 1,
+      status: 'draft',
+      visibility: 'public',
+      blocks: clonedBlocks,
+      unknownBlocks: [],
+      revision: 1,
+      category: origLayout.category ?? 'Sections',
+      revisionHistory: [
+        {
+          revision: 1,
+          blocks: clonedBlocks,
+          action: 'duplicated-from',
+          source: patternId,
+          savedAt: new Date().toISOString(),
+        },
+      ],
+    },
+  } as never)
+  return docToLayout(created as unknown as Record<string, unknown>)
+}
+
+/**
+ * Usage map for a pattern (SITE-02 PX-03): every layout on the
+ * pattern's site that references it through a pattern instance —
+ * including instances nested inside containers, which the deep scan
+ * sees. Read-only. This is also the pattern change-impact surface:
+ * linked instances resolve the latest published revision at render
+ * time, so the layouts listed here are exactly the pages a pattern
+ * edit reaches.
+ */
+export async function getPatternUsage(
+  payload: Payload,
+  patternId: string,
+  siteId: string,
+): Promise<{
+  pattern: PageLayout
+  totalInstances: number
+  usages: Array<{
+    layoutId: string
+    name?: string
+    path: string
+    surface: PageLayout['surface']
+    status: PageLayout['status']
+    instances: number
+  }>
+}> {
+  const patternDoc = await payload.findByID({
+    collection: 'page-layouts',
+    id: patternId,
+    overrideAccess: true,
+  })
+  const pattern = docToLayout(patternDoc as unknown as Record<string, unknown>)
+  if (pattern.siteId !== siteId || pattern.surface !== 'pattern')
+    throw new Error('Pattern scope mismatch.')
+  const result = await payload.find({
+    collection: 'page-layouts',
+    where: { site: { equals: siteId } },
+    limit: 500,
+    overrideAccess: true,
+  } as never)
+  const usages: Array<{
+    layoutId: string
+    name?: string
+    path: string
+    surface: PageLayout['surface']
+    status: PageLayout['status']
+    instances: number
+  }> = []
+  let totalInstances = 0
+  for (const doc of result.docs) {
+    const layout = docToLayout(doc as unknown as Record<string, unknown>)
+    if (layout.id === pattern.id) continue
+    const instances = layoutBlocksDeep(layout.blocks).filter(
+      (block) => block.component === 'publisher.pattern' && block.props?.patternId === pattern.id,
+    ).length
+    if (instances === 0) continue
+    totalInstances += instances
+    usages.push({
+      layoutId: layout.id,
+      ...(layout.name ? { name: layout.name } : {}),
+      path: layout.path,
+      surface: layout.surface,
+      status: layout.status,
+      instances,
+    })
+  }
+  return { pattern, totalInstances, usages }
+}
+
 /** Instantiate pattern: snapshot (detached blocks) vs linked instance */
 export function instantiatePattern(
   pattern: PageLayout,
   mode: 'snapshot' | 'linked',
 ): LayoutBlock[] {
   if (mode === 'snapshot') {
-    return pattern.blocks.map((block) => ({
-      ...block,
-      id: `${block.component.replace(/[^a-z0-9]/gi, '-')}-${randomUUID().slice(0, 8)}`,
-      props: { ...block.props },
-    }))
+    // Deep copy with fresh ids at both levels (SITE-02 PX-03): the
+    // historical shallow copy shared a container's slot arrays with the
+    // pattern body and kept the children's ids, so inserting the same
+    // nested pattern twice collided on child ids and edits aliased.
+    return remapBlockIdsDeep(pattern.blocks)
   }
   return [
     {
@@ -799,7 +1091,10 @@ export async function checkLayoutDeletionSafeguards(
     }>
     const referencing = rawAll.filter((d) => {
       const blocks = (Array.isArray(d.blocks) ? d.blocks : []) as LayoutBlock[]
-      return blocks.some(
+      // Deep scan (SITE-02 PX-03): a pattern instance nested inside a
+      // container references the pattern exactly like a top-level one;
+      // the historical top-level-only scan was blind to those.
+      return layoutBlocksDeep(blocks).some(
         (b) => b.component === 'publisher.pattern' && b.props?.patternId === layoutId,
       )
     })
@@ -1059,27 +1354,31 @@ async function prepareImportLayouts(
     }
 
     const blocks = structuredClone(layout.blocks ?? []) as LayoutBlock[]
-    for (const block of blocks) {
-      if (block.component === 'publisher.pattern') {
-        const patternId = block.props?.patternId
-        if (typeof patternId === 'string' && patternId) {
-          if (packageIds.has(patternId)) {
-            dependsOn.add(patternId)
-          } else {
-            const target = await findTargetLayout(payload, args.siteId, {
-              id: { equals: patternId },
-            })
-            if (!target) {
-              incompatibilities.push({
-                layoutPath: layout.path,
-                component: block.component,
-                reason: `Pattern "${patternId}" is not part of the package and does not exist in the target site.`,
-              })
-            }
-          }
+    // Pattern references are collected DEEP (SITE-02 PX-03): an instance
+    // nested inside a container is a package dependency exactly like a
+    // top-level one — otherwise the import could write a reference to a
+    // pattern that was never imported (a cross-site leak).
+    for (const deepBlock of layoutBlocksDeep(blocks)) {
+      if (deepBlock.component !== 'publisher.pattern') continue
+      const patternId = deepBlock.props?.patternId
+      if (typeof patternId !== 'string' || !patternId) continue
+      if (packageIds.has(patternId)) {
+        dependsOn.add(patternId)
+      } else {
+        const target = await findTargetLayout(payload, args.siteId, {
+          id: { equals: patternId },
+        })
+        if (!target) {
+          incompatibilities.push({
+            layoutPath: layout.path,
+            component: deepBlock.component,
+            reason: `Pattern "${patternId}" is not part of the package and does not exist in the target site.`,
+          })
         }
-        continue
       }
+    }
+    for (const block of blocks) {
+      if (block.component === 'publisher.pattern') continue
       for (const field of ['link', 'media'] as const) {
         const reference = block.props?.[field]
         if (!isReferenceValue(reference)) continue
@@ -1179,12 +1478,30 @@ async function prepareImportLayouts(
 }
 
 function remapPatternReferences(blocks: LayoutBlock[], idMap: Map<string, string>): LayoutBlock[] {
-  return blocks.map((block) => {
-    if (block.component !== 'publisher.pattern') return block
-    const patternId = block.props?.patternId
-    if (typeof patternId !== 'string' || !idMap.has(patternId)) return block
-    return { ...block, props: { ...block.props, patternId: idMap.get(patternId) } }
-  })
+  const remap = (block: LayoutBlock): LayoutBlock => {
+    let next = block
+    if (block.component === 'publisher.pattern') {
+      const patternId = block.props?.patternId
+      if (typeof patternId === 'string' && idMap.has(patternId))
+        next = { ...block, props: { ...block.props, patternId: idMap.get(patternId) } }
+    }
+    const definition = componentRegistry[block.component]
+    if (!definition) return next
+    // Deep remap (SITE-02 PX-03): a pattern instance nested inside a
+    // container must be rebound to the imported pattern too — the
+    // historical top-level-only remap left the SOURCE pattern id in
+    // place, writing a cross-site reference into the target site.
+    let props = next.props
+    let changed = false
+    for (const field of slotFieldNames(definition)) {
+      const children = block.props[field]
+      if (!Array.isArray(children)) continue
+      props = { ...props, [field]: (children as LayoutBlock[]).map(remap) }
+      changed = true
+    }
+    return changed ? { ...next, props } : next
+  }
+  return blocks.map(remap)
 }
 
 /**

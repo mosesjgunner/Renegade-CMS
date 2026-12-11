@@ -3,12 +3,20 @@ import type { Payload } from 'payload'
 import { discoverThemes, migrateTokens, type InstalledTheme } from './packages'
 import { validateTokens, type DesignTokens } from './tokens'
 import { themes, validateManifest } from './registry'
+import { RESPONSIVE_POLICIES, type ResponsivePolicyId } from './contracts'
 export type Configuration = {
   id: string
   version: string
   digest: string
   renderer: string
   tokens: DesignTokens
+  /**
+   * The installed package's registered responsive policy, derived by
+   * preflight on every read (SITE-02 PX-02) — never trusted from stored
+   * state, so a package change re-derives it. Absent in the package
+   * means `core-responsive-v1`.
+   */
+  responsivePolicy?: ResponsivePolicyId
 }
 export type ThemeState = {
   revision: number
@@ -50,7 +58,16 @@ export function preflight(configuration: Configuration, installed: InstalledThem
   // Exercise every registered template before committing. Packages cannot supply render code.
   for (const template of Object.values(themes[configuration.renderer].templateRegistry))
     template.render({ main: 'Theme preflight' })
-  return configuration
+  // Derive the responsive policy from the installed package itself
+  // (validatePackage has already refused unregistered ids). Stored
+  // configurations predate the field; derivation on read upgrades them.
+  const declared = item.package?.responsivePolicy
+  const responsivePolicy: ResponsivePolicyId = (RESPONSIVE_POLICIES as readonly string[]).includes(
+    declared ?? '',
+  )
+    ? (declared as ResponsivePolicyId)
+    : 'core-responsive-v1'
+  return { ...configuration, responsivePolicy }
 }
 export async function changeTheme(
   pool: ThemePool,
@@ -211,7 +228,7 @@ export async function resolveConfiguration(
       throw new Error(
         'Active theme is unavailable. Restore the installed package in Capability Center.',
       )
-    preflight(state.previous, installed)
+    const recovered = preflight(state.previous, installed)
     // A concurrent activation wins; never overwrite it during automatic recovery.
     try {
       await changeTheme(
@@ -227,6 +244,6 @@ export async function resolveConfiguration(
         'Theme recovery failed. Restore the previous package and retry from Capability Center.',
       )
     }
-    return state.previous
+    return recovered
   }
 }

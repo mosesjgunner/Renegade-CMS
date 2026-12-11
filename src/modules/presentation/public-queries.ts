@@ -10,7 +10,8 @@ import { resolveTheme } from './registry'
 import { isHiddenEverywhere } from './responsive'
 import { readPublishedPresentation } from './snapshots'
 import { loadPublicForm } from '../audience/form-runtime'
-import { publicVideo } from '../media/publishing'
+import { canRenderPodcast, publicVideo } from '../media/publishing'
+import type { HydratedAudio, HydratedPlaylist, HydratedVideo } from './contracts'
 
 export async function hydratePublicLayoutRecord(payload: Payload, record: Record<string, unknown>) {
   const snapshot = readPublishedPresentation(record.publishedPresentation)
@@ -41,6 +42,7 @@ export async function hydratePublicQueries(payload: Payload, document: Presentat
           'publisher.feature-grid',
           'publisher.article-grid',
           'publisher.event-list',
+          'publisher.content-carousel',
         ].includes(block.component)
       )
         continue
@@ -256,10 +258,239 @@ async function resolveEmbedBlock(payload: Payload, siteId: string, block: Layout
       block.props.embed = {
         url: video.embedUrl,
         title: typeof record.title === 'string' ? record.title : 'Video',
+        provider: typeof record.provider === 'string' ? record.provider : undefined,
       }
   } catch {
     block.props.embedUnavailable = 'This video is not an approved embed.'
   }
+}
+
+const captionIdentifier = (value: unknown): string =>
+  String((value as { id?: string } | null)?.id ?? value ?? '')
+
+/**
+ * Resolve a video block (SITE-02 PX-04) through the same media
+ * publishing policy the video page uses: availability is gated by
+ * `publicVideo`, embed URLs pass the approved-provider check, and a
+ * native video projects only the playback URLs its asset's outputs
+ * honestly support (baseline MP4 required; HLS/poster/captions when
+ * the pipeline produced them).
+ */
+async function resolveVideoBlock(
+  payload: Payload,
+  siteId: string,
+  block: LayoutBlock,
+  referenceKey = 'link',
+) {
+  const reference = referenceOf(block.props[referenceKey])
+  if (!reference?.id) return
+  const found = await payload.find({
+    collection: 'videos',
+    where: { and: [{ id: { equals: reference.id } }, { site: { equals: siteId } }] },
+    limit: 1,
+    depth: 1,
+    overrideAccess: true,
+  } as never)
+  const record = (found.docs as unknown as StoreDoc[])[0]
+  if (!record) {
+    block.props.videoUnavailable = 'The selected video is not available on this site.'
+    return
+  }
+  let video: ReturnType<typeof publicVideo>
+  try {
+    video = publicVideo(record)
+  } catch {
+    block.props.videoUnavailable = 'This video is not an approved embed.'
+    return
+  }
+  if (!video.available) {
+    block.props.videoUnavailable = video.message
+    return
+  }
+  const title = typeof record.title === 'string' ? record.title : 'Video'
+  if (video.kind === 'embed') {
+    const projection: HydratedVideo = {
+      kind: 'embed',
+      title,
+      embedUrl: video.embedUrl,
+      provider: typeof record.provider === 'string' ? record.provider : undefined,
+    }
+    block.props.videoProjection = projection
+    return
+  }
+  const asset =
+    record.videoAsset && typeof record.videoAsset === 'object'
+      ? (record.videoAsset as StoreDoc)
+      : null
+  const outputs = (
+    asset?.processingState === 'ready' && Array.isArray(asset?.outputs)
+      ? asset.outputs
+      : Array.isArray(asset?.lastGoodOutputs)
+        ? asset.lastGoodOutputs
+        : []
+  ) as StoreDoc[]
+  const filenames = new Set(outputs.map((item) => item.filename))
+  if (!asset || !filenames.has('baseline.mp4')) {
+    block.props.videoUnavailable = 'This video is still being prepared for playback.'
+    return
+  }
+  const captions = (Array.isArray(record.captions) ? record.captions : []).map((caption) => {
+    const item = caption as StoreDoc
+    return {
+      src: `/video-captions/${captionIdentifier(item.id)}`,
+      language: String(item.language ?? ''),
+      label: String(item.label ?? ''),
+      default: Boolean(item.default),
+      kind: (String(item.kind ?? 'subtitles') === 'captions' ? 'captions' : 'subtitles') as
+        | 'captions'
+        | 'subtitles',
+    }
+  })
+  const projection: HydratedVideo = {
+    kind: 'native',
+    title,
+    src: `/video-media/${String(asset.id)}/baseline.mp4`,
+    hlsSrc: filenames.has('stream.m3u8')
+      ? `/video-media/${String(asset.id)}/stream.m3u8`
+      : undefined,
+    poster: filenames.has('poster.jpg') ? `/video-media/${String(asset.id)}/poster.jpg` : undefined,
+    captions,
+  }
+  block.props.videoProjection = projection
+}
+
+const MAX_AUDIO_CHAPTERS = 100
+
+/**
+ * Project one episode to its public audio shape (shared by the
+ * single-episode resolver and the PX-05 playlist resolver, so the
+ * lock rule lives in exactly one place): a members-gated episode —
+ * episode flag, members-only feed, or a required entitlement on the
+ * show — projects as `locked: true` with NO audio URL. An unlocked
+ * episode with no playable audio projects as null (nothing honest to
+ * offer). Chapters are bounded; the transcript is never projected.
+ */
+function projectEpisodeAudio(episode: StoreDoc, show: StoreDoc | null): HydratedAudio | null {
+  const title = typeof episode.title === 'string' ? episode.title : 'Podcast episode'
+  const locked = Boolean(
+    episode.membersOnly || show?.feedVisibility === 'members' || show?.requiredEntitlement,
+  )
+  if (locked) return { title, locked: true }
+  const audio =
+    episode.audio && typeof episode.audio === 'object' ? (episode.audio as StoreDoc) : null
+  const src = audio
+    ? `/media/${String(audio.id)}`
+    : typeof episode.externalUrl === 'string'
+      ? episode.externalUrl
+      : undefined
+  if (!src) return null
+  const chapters = (Array.isArray(episode.chapters) ? episode.chapters : [])
+    .slice(0, MAX_AUDIO_CHAPTERS)
+    .map((chapter) => {
+      const item = chapter as StoreDoc
+      return {
+        title: String(item.title ?? ''),
+        startTime: Number(item.startTime ?? item.startSeconds ?? 0),
+      }
+    })
+  return {
+    title,
+    locked: false,
+    src,
+    mimeType: String(audio?.mimeType ?? episode.enclosureMimeType ?? 'audio/mpeg'),
+    chapters,
+  }
+}
+
+/**
+ * Resolve an audio block (SITE-02 PX-04) to a podcast episode under the
+ * episode page's own rules: `canRenderPodcast` gates publication, and a
+ * members-gated episode (episode flag, members-only feed, or a required
+ * entitlement on the show) projects as locked with NO enclosure URL.
+ * Chapters are bounded; the transcript is not projected (the episode
+ * page is the transcript surface).
+ */
+async function resolveAudioBlock(payload: Payload, siteId: string, block: LayoutBlock) {
+  const reference = referenceOf(block.props.link)
+  if (!reference?.id) return
+  const found = await payload.find({
+    collection: 'podcast-episodes',
+    where: { and: [{ id: { equals: reference.id } }, { site: { equals: siteId } }] },
+    limit: 1,
+    depth: 1,
+    overrideAccess: true,
+  } as never)
+  const episode = (found.docs as unknown as StoreDoc[])[0]
+  if (!episode || !canRenderPodcast(episode)) {
+    block.props.audioUnavailable = 'The selected episode is not available on this site.'
+    return
+  }
+  const show = episode.show && typeof episode.show === 'object' ? (episode.show as StoreDoc) : null
+  const projection = projectEpisodeAudio(episode, show)
+  if (!projection) {
+    block.props.audioUnavailable = 'This episode has no playable audio yet.'
+    return
+  }
+  block.props.audioProjection = projection
+}
+
+const MAX_PLAYLIST_EPISODES = 12
+
+/**
+ * Resolve a playlist block (SITE-02 PX-05) to a show's recent
+ * episodes. The show and every episode must belong to the document's
+ * site; episodes pass the same `canRenderPodcast` gate and the same
+ * projection as the single-episode resolver, so a members-gated
+ * episode is listed by title with NO enclosure URL. The count is
+ * bounded (the block's `limit` prop, clamped to 1–12). Unlocked
+ * episodes with no playable audio are skipped — a playlist entry
+ * that cannot play would be a painted door.
+ */
+async function resolvePlaylistBlock(payload: Payload, siteId: string, block: LayoutBlock) {
+  const reference = referenceOf(block.props.show)
+  if (!reference?.id) return
+  const foundShow = await payload.find({
+    collection: 'podcast-shows',
+    where: { and: [{ id: { equals: reference.id } }, { site: { equals: siteId } }] },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  } as never)
+  const show = (foundShow.docs as unknown as StoreDoc[])[0]
+  if (!show) {
+    block.props.playlistUnavailable = 'The selected show is not available on this site.'
+    return
+  }
+  const limit = Math.min(
+    MAX_PLAYLIST_EPISODES,
+    Math.max(1, Math.trunc(Number(block.props.limit)) || 8),
+  )
+  const foundEpisodes = await payload.find({
+    collection: 'podcast-episodes',
+    where: { and: [{ show: { equals: reference.id } }, { site: { equals: siteId } }] },
+    limit: MAX_PLAYLIST_EPISODES * 2,
+    sort: '-createdAt',
+    depth: 1,
+    overrideAccess: true,
+  } as never)
+  const episodes: HydratedAudio[] = []
+  for (const episode of foundEpisodes.docs as unknown as StoreDoc[]) {
+    if (episodes.length >= limit) break
+    if (!canRenderPodcast(episode)) continue
+    const episodeShow =
+      episode.show && typeof episode.show === 'object' ? (episode.show as StoreDoc) : show
+    const projection = projectEpisodeAudio(episode, episodeShow)
+    if (projection) episodes.push(projection)
+  }
+  if (!episodes.length) {
+    block.props.playlistUnavailable = 'This show has no playable episodes yet.'
+    return
+  }
+  const projection: HydratedPlaylist = {
+    title: typeof show.title === 'string' ? show.title : 'Podcast playlist',
+    episodes,
+  }
+  block.props.playlistProjection = projection
 }
 
 const compositionResolvers: Record<
@@ -269,6 +500,19 @@ const compositionResolvers: Record<
   'publisher.album-and-gallery': resolveGalleryBlock,
   'publisher.form': resolveFormBlock,
   'publisher.custom-embed': resolveEmbedBlock,
+  'publisher.video': resolveVideoBlock,
+  'publisher.audio': resolveAudioBlock,
+  // PX-05: the carousel hydrates its album exactly like the gallery.
+  'publisher.carousel': resolveGalleryBlock,
+  // PX-05: the background-media hero resolves its optional background
+  // video from its `video` reference through the same policy.
+  'publisher.hero-media': (payload, siteId, block) =>
+    resolveVideoBlock(payload, siteId, block, 'video'),
+  // PX-05: the playlist resolves its show's episodes.
+  'publisher.playlist': resolvePlaylistBlock,
+  // The retired contact-form placeholder resolves its selected form
+  // exactly like the real form block (SITE-02 PX-04).
+  'publisher.contact-form-placeholder': resolveFormBlock,
 }
 
 const MAX_PATTERN_DEPTH = 5

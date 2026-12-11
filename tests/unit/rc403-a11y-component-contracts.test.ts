@@ -148,6 +148,25 @@ function fixtureProps(definition: ComponentDefinition): Record<string, unknown> 
   if (definition.id === 'publisher.custom-embed') {
     props.embed = { url: 'https://www.youtube-nocookie.com/embed/abc123', title: 'Sample video' }
   }
+  // PX-05: the carousel hydrates from the same album projection as
+  // the gallery — supply it so the real render path (not the
+  // configuration state) is what the contracts check. The playlist
+  // deliberately gets NO projection fixture: its player
+  // (PodcastPlayer) renders its own episode headings by design, so —
+  // exactly like publisher.audio — the contracts check its
+  // configuration state here and the projected render is covered by
+  // the PX-05 suite instead.
+  if (definition.id === 'publisher.carousel') {
+    props.galleryItems = [
+      {
+        media: { id: 'a1b2c3d4-1111-4222-8333-444455556666', altText: 'Carousel sample alt text' },
+        caption: 'A sample caption',
+      },
+      {
+        media: { id: 'b2c3d4e5-2222-4333-8444-555566667777', altText: 'Second sample alt text' },
+      },
+    ]
+  }
   return props
 }
 

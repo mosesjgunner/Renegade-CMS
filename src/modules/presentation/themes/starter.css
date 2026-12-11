@@ -528,3 +528,967 @@ body[data-theme] * {
   height: 100%;
   border: 0;
 }
+
+/* Per-block style overrides (SITE-02 PX-02): under responsive policy
+ * core-responsive-v2 a block's revision-R1 overrides compile to presence
+ * classes + scoped custom properties on a layout-transparent wrapper
+ * (BlockStyleScope / style-engine.ts). The values in the custom
+ * properties are the same var(--presentation-*) references the
+ * [data-block] attribute rules above consume — data never becomes raw
+ * CSS. Selectors carry the wrapper's data-block-id so an override beats
+ * the attribute rules (0,3,0 > 0,2,0); state rules add a pseudo-class
+ * (0,4,0) so a state beats a breakpoint for the same property. The
+ * custom properties are set inline on the wrapper and consumed only by
+ * its direct child, so overrides cannot leak across blocks or sites. */
+.rg-styled {
+  display: contents;
+}
+@media (max-width: 767px) {
+  .rg-styled.rg-o-m-bg[data-block-id] > * {
+    background: var(--rg-o-m-bg);
+  }
+  .rg-styled.rg-o-m-bgink[data-block-id] > * {
+    color: var(--rg-o-m-bgink);
+  }
+  .rg-styled.rg-o-m-spacing[data-block-id] > * {
+    padding: var(--rg-o-m-spacing);
+  }
+  .rg-styled.rg-o-m-align[data-block-id] > * {
+    text-align: var(--rg-o-m-align);
+  }
+  .rg-styled.rg-o-m-width[data-block-id] > * {
+    max-width: var(--rg-o-m-width);
+  }
+  .rg-styled.rg-o-m-emphasis[data-block-id] > * > :is(h1, h2, h3, h4) {
+    font-weight: var(--rg-o-m-emphasis);
+  }
+}
+@media (min-width: 768px) and (max-width: 1279px) {
+  .rg-styled.rg-o-t-bg[data-block-id] > * {
+    background: var(--rg-o-t-bg);
+  }
+  .rg-styled.rg-o-t-bgink[data-block-id] > * {
+    color: var(--rg-o-t-bgink);
+  }
+  .rg-styled.rg-o-t-spacing[data-block-id] > * {
+    padding: var(--rg-o-t-spacing);
+  }
+  .rg-styled.rg-o-t-align[data-block-id] > * {
+    text-align: var(--rg-o-t-align);
+  }
+  .rg-styled.rg-o-t-width[data-block-id] > * {
+    max-width: var(--rg-o-t-width);
+  }
+  .rg-styled.rg-o-t-emphasis[data-block-id] > * > :is(h1, h2, h3, h4) {
+    font-weight: var(--rg-o-t-emphasis);
+  }
+}
+@media (min-width: 1280px) {
+  .rg-styled.rg-o-d-bg[data-block-id] > * {
+    background: var(--rg-o-d-bg);
+  }
+  .rg-styled.rg-o-d-bgink[data-block-id] > * {
+    color: var(--rg-o-d-bgink);
+  }
+  .rg-styled.rg-o-d-spacing[data-block-id] > * {
+    padding: var(--rg-o-d-spacing);
+  }
+  .rg-styled.rg-o-d-align[data-block-id] > * {
+    text-align: var(--rg-o-d-align);
+  }
+  .rg-styled.rg-o-d-width[data-block-id] > * {
+    max-width: var(--rg-o-d-width);
+  }
+  .rg-styled.rg-o-d-emphasis[data-block-id] > * > :is(h1, h2, h3, h4) {
+    font-weight: var(--rg-o-d-emphasis);
+  }
+}
+.rg-styled.rg-o-hover-bg[data-block-id]:hover > * {
+  background: var(--rg-o-hover-bg);
+}
+.rg-styled.rg-o-hover-bgink[data-block-id]:hover > * {
+  color: var(--rg-o-hover-bgink);
+}
+.rg-styled.rg-o-hover-spacing[data-block-id]:hover > * {
+  padding: var(--rg-o-hover-spacing);
+}
+.rg-styled.rg-o-hover-align[data-block-id]:hover > * {
+  text-align: var(--rg-o-hover-align);
+}
+.rg-styled.rg-o-hover-width[data-block-id]:hover > * {
+  max-width: var(--rg-o-hover-width);
+}
+.rg-styled.rg-o-hover-emphasis[data-block-id]:hover > * > :is(h1, h2, h3, h4) {
+  font-weight: var(--rg-o-hover-emphasis);
+}
+.rg-styled.rg-o-focus-bg[data-block-id]:focus-visible > *,
+.rg-styled.rg-o-focus-bg[data-block-id]:focus-within > * {
+  background: var(--rg-o-focus-bg);
+}
+.rg-styled.rg-o-focus-bgink[data-block-id]:focus-visible > *,
+.rg-styled.rg-o-focus-bgink[data-block-id]:focus-within > * {
+  color: var(--rg-o-focus-bgink);
+}
+.rg-styled.rg-o-focus-spacing[data-block-id]:focus-visible > *,
+.rg-styled.rg-o-focus-spacing[data-block-id]:focus-within > * {
+  padding: var(--rg-o-focus-spacing);
+}
+.rg-styled.rg-o-focus-align[data-block-id]:focus-visible > *,
+.rg-styled.rg-o-focus-align[data-block-id]:focus-within > * {
+  text-align: var(--rg-o-focus-align);
+}
+.rg-styled.rg-o-focus-width[data-block-id]:focus-visible > *,
+.rg-styled.rg-o-focus-width[data-block-id]:focus-within > * {
+  max-width: var(--rg-o-focus-width);
+}
+.rg-styled.rg-o-focus-emphasis[data-block-id]:focus-visible > * > :is(h1, h2, h3, h4),
+.rg-styled.rg-o-focus-emphasis[data-block-id]:focus-within > * > :is(h1, h2, h3, h4) {
+  font-weight: var(--rg-o-focus-emphasis);
+}
+.rg-styled.rg-o-active-bg[data-block-id]:active > * {
+  background: var(--rg-o-active-bg);
+}
+.rg-styled.rg-o-active-bgink[data-block-id]:active > * {
+  color: var(--rg-o-active-bgink);
+}
+.rg-styled.rg-o-active-spacing[data-block-id]:active > * {
+  padding: var(--rg-o-active-spacing);
+}
+.rg-styled.rg-o-active-align[data-block-id]:active > * {
+  text-align: var(--rg-o-active-align);
+}
+.rg-styled.rg-o-active-width[data-block-id]:active > * {
+  max-width: var(--rg-o-active-width);
+}
+.rg-styled.rg-o-active-emphasis[data-block-id]:active > * > :is(h1, h2, h3, h4) {
+  font-weight: var(--rg-o-active-emphasis);
+}
+.rg-styled.rg-o-disabled-bg[data-block-id]:has(:disabled) > * {
+  background: var(--rg-o-disabled-bg);
+}
+.rg-styled.rg-o-disabled-bgink[data-block-id]:has(:disabled) > * {
+  color: var(--rg-o-disabled-bgink);
+}
+.rg-styled.rg-o-disabled-spacing[data-block-id]:has(:disabled) > * {
+  padding: var(--rg-o-disabled-spacing);
+}
+.rg-styled.rg-o-disabled-align[data-block-id]:has(:disabled) > * {
+  text-align: var(--rg-o-disabled-align);
+}
+.rg-styled.rg-o-disabled-width[data-block-id]:has(:disabled) > * {
+  max-width: var(--rg-o-disabled-width);
+}
+.rg-styled.rg-o-disabled-emphasis[data-block-id]:has(:disabled) > * > :is(h1, h2, h3, h4) {
+  font-weight: var(--rg-o-disabled-emphasis);
+}
+
+/* Layout primitives (SITE-02 PX-03): the bounded composition containers
+ * (publisher.section / stack / flex / grid). One child level, ever
+ * (CAT-01 §7, R1 nesting ruling): these rules arrange a container's leaf
+ * children and nothing deeper. Gaps ride the theme spacing tokens with
+ * the same fallbacks the style engine's value table uses. Fixed grids
+ * collapse to a single column at the mobile breakpoint (the rg-columns
+ * precedent), and every track is minmax(0, …) with children capped at
+ * min-width: 0, so long content wraps or truncates inside its track
+ * instead of forcing horizontal overflow at 320px. publisher.section
+ * needs no rule: its children flow in the section's normal block flow. */
+.rg-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--presentation-spacing-normal, 1.5rem);
+}
+.rg-stack[data-gap='compact'] {
+  gap: var(--presentation-spacing-compact, 0.75rem);
+}
+.rg-stack[data-gap='relaxed'] {
+  gap: var(--presentation-spacing-relaxed, 3rem);
+}
+.rg-flex {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--presentation-spacing-normal, 1.5rem);
+}
+.rg-flex[data-gap='compact'] {
+  gap: var(--presentation-spacing-compact, 0.75rem);
+}
+.rg-flex[data-gap='relaxed'] {
+  gap: var(--presentation-spacing-relaxed, 3rem);
+}
+.rg-flex[data-wrap='true'] {
+  flex-wrap: wrap;
+}
+.rg-flex[data-justify='center'] {
+  justify-content: center;
+}
+.rg-flex[data-justify='end'] {
+  justify-content: flex-end;
+}
+.rg-flex[data-justify='between'] {
+  justify-content: space-between;
+}
+.rg-flex > *,
+.rg-grid > * {
+  min-width: 0;
+}
+.rg-grid {
+  display: grid;
+  gap: var(--presentation-spacing-normal, 1.5rem);
+}
+.rg-grid[data-gap='compact'] {
+  gap: var(--presentation-spacing-compact, 0.75rem);
+}
+.rg-grid[data-gap='relaxed'] {
+  gap: var(--presentation-spacing-relaxed, 3rem);
+}
+.rg-grid[data-columns='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rg-grid[data-columns='3'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rg-grid[data-columns='4'] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.rg-grid[data-columns='auto-fit'] {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+@media (max-width: 767px) {
+  .rg-grid[data-columns='2'],
+  .rg-grid[data-columns='3'],
+  .rg-grid[data-columns='4'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.rg-item-title {
+  font-weight: 700;
+  font-size: 1.125rem;
+  margin: 0;
+}
+
+/* Widget kit A (SITE-02 PX-04): Foundation, Hero/storytelling, and
+ * Business/trust components. Every grid track is minmax(0, …) and
+ * grid/flex children are capped at min-width: 0, so long words wrap
+ * inside their track instead of forcing horizontal overflow at
+ * 320px; fixed multi-column grids collapse to one column at the
+ * mobile breakpoint (the PX-03 construction). The comparison table is
+ * the one intentional exception: its wrapper scrolls horizontally
+ * inside a focusable, labelled region (§9.2) while the page itself
+ * never scrolls sideways. */
+.rg-faq details {
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  margin-block: 0.5rem;
+  background: var(--color-bg-surface);
+}
+.rg-faq summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.rg-faq summary:focus-visible,
+.rg-table-scroll:focus-visible {
+  outline: 2px solid var(--color-highlight);
+  outline-offset: 2px;
+}
+.rg-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.rg-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.rg-table th,
+.rg-table td {
+  border: 1px solid var(--color-border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+.rg-table thead th {
+  background: var(--color-bg-subtle);
+}
+.rg-stats,
+.rg-team,
+.rg-testimonials,
+.rg-pricing,
+.rg-feature-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 1rem;
+}
+.rg-stats > *,
+.rg-team > *,
+.rg-testimonials > *,
+.rg-pricing > *,
+.rg-feature-grid > *,
+.rg-certifications > *,
+.rg-button-group > * {
+  min-width: 0;
+}
+.rg-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.rg-stat-value {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.rg-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.rg-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+.rg-bar-track {
+  display: block;
+  height: 0.75rem;
+  border-radius: 999px;
+  background: var(--color-bg-subtle);
+  overflow: hidden;
+}
+.rg-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--presentation-accent, var(--color-accent));
+}
+.rg-team-member img,
+.rg-team-member picture {
+  max-width: 100%;
+  height: auto;
+}
+.rg-team-role {
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.rg-testimonial {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.rg-testimonials[data-display='featured'] .rg-testimonial[data-featured='true'] {
+  grid-column: 1 / -1;
+  font-size: 1.125rem;
+}
+.rg-stars {
+  color: var(--presentation-accent, var(--color-accent));
+  letter-spacing: 0.1em;
+}
+.rg-testimonial-author {
+  font-weight: 700;
+  display: block;
+}
+.rg-testimonial-context {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+.rg-tier {
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  padding: 1.25rem;
+  background: var(--color-bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.rg-tier[data-featured='true'] {
+  border-color: var(--presentation-accent, var(--color-accent));
+}
+.rg-tier-badge {
+  align-self: flex-start;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.rg-tier-price {
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin: 0;
+}
+.rg-tier-period {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+.rg-tier ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.rg-hours {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+}
+.rg-hours-row {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+  gap: 1rem;
+}
+.rg-hours-row dt {
+  font-weight: 600;
+}
+.rg-hours-row dd {
+  margin: 0;
+}
+.rg-services {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rg-service {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  min-width: 0;
+}
+.rg-service-main {
+  min-width: 0;
+}
+.rg-service-price {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.rg-contact,
+.rg-certifications {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.rg-contact li,
+.rg-certifications li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.rg-cert-detail {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+.rg-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-left: 1.5rem;
+  margin: 0;
+}
+.rg-button-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.rg-divider {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin-block: 1rem;
+}
+.rg-divider[data-style='dots'] {
+  border-top: 3px dotted var(--color-border);
+}
+.rg-divider[data-style='space'] {
+  border-top: none;
+  margin-block: 2rem;
+}
+.rg-spacer[data-size='small'] {
+  height: 0.75rem;
+}
+.rg-spacer[data-size='medium'] {
+  height: 1.5rem;
+}
+.rg-spacer[data-size='large'] {
+  height: 3rem;
+}
+.rg-spacer[data-size='x-large'] {
+  height: 4.5rem;
+}
+.rg-callout {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  border: 1px solid var(--color-border);
+  border-left-width: 4px;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  background: var(--color-bg-subtle);
+  min-width: 0;
+}
+.rg-callout[data-tone='success'] {
+  border-left-color: #15803d;
+}
+.rg-callout[data-tone='warning'] {
+  border-left-color: #b45309;
+}
+.rg-callout[data-tone='info'] {
+  border-left-color: var(--color-highlight);
+}
+.rg-badge {
+  display: inline-block;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-subtle);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.rg-badge[data-tone='brand'] {
+  background: var(--presentation-accent, var(--color-accent));
+  color: white;
+}
+.rg-icon {
+  flex-shrink: 0;
+}
+.rg-newsletter-capture {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  justify-content: center;
+}
+.rg-newsletter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  text-align: left;
+  min-width: 0;
+}
+.rg-newsletter-field input {
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  min-width: min(16rem, 100%);
+}
+.rg-newsletter-status {
+  flex-basis: 100%;
+}
+.rg-pull-quote blockquote {
+  margin: 0;
+  font-size: 1.375rem;
+  font-family: var(--presentation-font-display, var(--font-serif));
+  line-height: 1.4;
+}
+.rg-pull-quote figcaption {
+  color: var(--color-text-secondary);
+  margin-top: 0.5rem;
+}
+@media (max-width: 640px) {
+  .rg-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .rg-bar-track {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+
+/* Media, motion and interaction (SITE-02 PX-05): scroll-snap
+ * carousels, the native-dialog lightbox, the click-to-load embed
+ * facade, the before/after comparison, the background-media hero,
+ * the marquee logo strip, the playlist, and the reveal runtime.
+ * Platform APIs only — no carousel or animation library. Every
+ * animation and transition below is declared only under
+ * `prefers-reduced-motion: no-preference`; under `reduce` the
+ * marquee is a static row, the reveal never hides content, the
+ * parallax layer never installs, and carousel scrolling is instant.
+ * Tracks use minmax(0, …)/min-width: 0 so nothing overflows at
+ * 320px. */
+.rg-carousel {
+  display: grid;
+  gap: 0.75rem;
+}
+.rg-carousel-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  border-radius: 0.75rem;
+}
+.rg-carousel-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.rg-carousel-slide figure {
+  margin: 0;
+}
+.rg-carousel-slide figcaption {
+  font-size: 0.875rem;
+  margin-top: 0.375rem;
+}
+.rg-carousel-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.rg-carousel-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-subtle);
+  color: inherit;
+  cursor: pointer;
+}
+.rg-carousel-dots {
+  display: flex;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.rg-carousel-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  cursor: pointer;
+}
+.rg-carousel-dot[aria-current='true'] {
+  background: var(--presentation-accent, var(--color-accent));
+}
+.rg-content-slide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 8rem;
+  padding: 1.5rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  text-align: center;
+}
+.rg-gallery[data-variant='masonry'] {
+  display: block;
+  columns: 3 220px;
+  column-gap: 1rem;
+}
+.rg-gallery[data-variant='masonry'] figure {
+  break-inside: avoid;
+  margin-bottom: 1rem;
+}
+.rg-lightbox-trigger {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  color: inherit;
+}
+.rg-lightbox {
+  max-width: min(92vw, 72rem);
+  max-height: 92vh;
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  padding: 1rem;
+  background: var(--color-bg, Canvas);
+  color: inherit;
+}
+.rg-lightbox::backdrop {
+  background: rgb(0 0 0 / 0.72);
+}
+.rg-lightbox-figure {
+  margin: 0;
+}
+.rg-lightbox-figure img {
+  max-width: 100%;
+  max-height: 74vh;
+  object-fit: contain;
+  display: block;
+  margin-inline: auto;
+}
+.rg-lightbox-figure figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  text-align: center;
+}
+.rg-lightbox-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.rg-lightbox-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-subtle);
+  color: inherit;
+  cursor: pointer;
+}
+.rg-lightbox-count {
+  font-size: 0.875rem;
+  min-width: 4rem;
+  text-align: center;
+}
+.rg-embed-facade {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+.rg-embed-load {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-weight: 600;
+}
+.rg-embed-privacy {
+  font-size: 0.8125rem;
+  opacity: 0.75;
+  max-width: 34rem;
+  margin: 0;
+}
+.rg-before-after-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.75rem;
+}
+.rg-before-after-layer img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.rg-before-after-top {
+  position: absolute;
+  inset: 0;
+}
+.rg-before-after-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: white;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+.rg-before-after-tag {
+  position: absolute;
+  top: 0.75rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.62);
+  color: white;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rg-before-after-tag-before {
+  right: 0.5rem;
+}
+.rg-before-after-tag-after {
+  left: 0.5rem;
+}
+.rg-before-after-control {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 0.75rem;
+}
+.rg-before-after-control input[type='range'] {
+  width: 100%;
+}
+section[data-component='publisher.hero-media'] .rg-hero-media {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1rem;
+  display: flex;
+  align-items: center;
+}
+section[data-component='publisher.hero-media'][data-height='standard'] .rg-hero-media {
+  min-height: 24rem;
+}
+section[data-component='publisher.hero-media'][data-height='tall'] .rg-hero-media {
+  min-height: 70vh;
+}
+section[data-component='publisher.hero-media'][data-height='fullscreen'] .rg-hero-media {
+  min-height: 100svh;
+  border-radius: 0;
+}
+.rg-hero-media-background {
+  position: absolute;
+  inset: -24px 0;
+}
+.rg-hero-media-background img,
+.rg-hero-media-background picture,
+.rg-hero-media-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+section[data-component='publisher.hero-media'][data-overlay='shade'] .rg-hero-media::after,
+section[data-component='publisher.hero-media'][data-overlay='strong'] .rg-hero-media::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.38);
+}
+section[data-component='publisher.hero-media'][data-overlay='strong'] .rg-hero-media::after {
+  background: rgb(0 0 0 / 0.62);
+}
+section[data-component='publisher.hero-media'][data-overlay='shade'] .rg-hero-media-content,
+section[data-component='publisher.hero-media'][data-overlay='strong'] .rg-hero-media-content {
+  color: white;
+}
+.rg-hero-media-content {
+  position: relative;
+  z-index: 1;
+  padding: 2rem;
+  max-width: 44rem;
+}
+.rg-logo-strip {
+  overflow: hidden;
+}
+.rg-logo-track {
+  display: flex;
+  align-items: center;
+  gap: 2.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: max-content;
+  max-width: none;
+}
+.rg-logo-strip[data-behavior='static'] .rg-logo-track {
+  flex-wrap: wrap;
+  width: auto;
+}
+.rg-logo-item {
+  flex-shrink: 0;
+  min-width: 0;
+}
+.rg-logo-item img {
+  max-height: 3rem;
+  width: auto;
+  max-width: 10rem;
+  object-fit: contain;
+}
+.rg-playlist-items {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.375rem;
+}
+.rg-playlist-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.rg-playlist-select[aria-current='true'] {
+  border-color: var(--presentation-accent, var(--color-accent));
+  font-weight: 600;
+}
+.rg-playlist-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.rg-playlist-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.rg-download-card {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+.rg-download-name {
+  font-weight: 600;
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rg-carousel-track {
+    scroll-behavior: smooth;
+  }
+  .rg-logo-strip[data-behavior='marquee'] .rg-logo-track {
+    animation: rg-marquee 28s linear infinite;
+  }
+  .rg-logo-strip[data-behavior='marquee']:hover .rg-logo-track,
+  .rg-logo-strip[data-behavior='marquee']:focus-within .rg-logo-track {
+    animation-play-state: paused;
+  }
+  .rg-gallery figure img,
+  .rg-carousel-slide img {
+    transition: transform 300ms ease;
+  }
+  .rg-gallery figure:hover img,
+  .rg-gallery figure:focus-within img,
+  .rg-carousel-slide:hover img,
+  .rg-carousel-slide:focus-within img {
+    transform: scale(1.03);
+  }
+  .rg-motion-reveal[data-motion-pending='true'] {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  .rg-motion-reveal[data-revealed='true'] {
+    transition:
+      opacity 500ms ease,
+      transform 500ms ease;
+  }
+  @keyframes rg-marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+}

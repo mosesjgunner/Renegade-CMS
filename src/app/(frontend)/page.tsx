@@ -8,6 +8,7 @@ import type { Metadata } from 'next'
 import { canDiscoverPublic, canRenderPublic, type PublicState } from '@/modules/public/contracts'
 import { PublicLayout } from '@/modules/public/PublicLayout'
 import { hydratePublicLayoutRecord } from '@/modules/presentation/public-queries'
+import { requestTheme } from '@/modules/presentation/request-theme'
 import { resolveSiteSettings } from '@/modules/core/site-settings'
 import { PlacedFeedSection } from '@/modules/community/components/PlacedFeedSection'
 import { loadPublishedArticleByPath } from '@/modules/editorial/persistence'
@@ -98,6 +99,12 @@ export default async function HomePage() {
   // page — no placement, no section, the home page is untouched.
   const placedFeed = siteId ? <PlacedFeedSection payload={payload} siteId={siteId} /> : null
 
+  // SITE-02 PX-02: the site's derived responsive policy for layout
+  // rendering. requestTheme is React-cached, so this is the same
+  // configuration the frontend layout resolved for this request.
+  const themeConfiguration = siteId ? await requestTheme(payload, siteId) : null
+  const responsivePolicy = themeConfiguration?.responsivePolicy
+
   // 1. Check configured homepageSelection mode
   const { mode, pageId, layoutId } = settings.homepageSelection
 
@@ -158,6 +165,7 @@ export default async function HomePage() {
           <PublicLayout
             record={await hydratePublicLayoutRecord(payload, layoutToRender)}
             path="/"
+            responsivePolicy={responsivePolicy}
           />
           {placedFeed}
         </>
@@ -195,7 +203,11 @@ export default async function HomePage() {
       return (
         <>
           {schema}
-          <PublicLayout record={await hydratePublicLayoutRecord(payload, layout)} path="/" />
+          <PublicLayout
+            record={await hydratePublicLayoutRecord(payload, layout)}
+            path="/"
+            responsivePolicy={responsivePolicy}
+          />
           {placedFeed}
         </>
       )

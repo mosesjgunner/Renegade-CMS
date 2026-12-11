@@ -4,6 +4,7 @@ import { legacyThemes } from './themes/legacy'
 import { StarterArticleView } from './themes/StarterArticleView'
 import type { EditorialPresentation } from '../editorial/persistence'
 import { starterComponents } from './themes/components'
+import { OPTIONAL_MODULES } from '../module-registry'
 import {
   RENEGADE_PRESENTATION_VERSION,
   type ThemeManifest,
@@ -167,9 +168,37 @@ export function validateManifest(theme: ThemeManifest): void {
       !/^sha256-[A-Za-z0-9+/]+=*$/.test(asset.integrity)
     )
       throw new Error('Invalid theme asset.')
-  for (const [id, component] of Object.entries(theme.componentRegistry))
+  const knownModuleIds = new Set(OPTIONAL_MODULES.map((entry) => entry.id as string))
+  for (const [id, component] of Object.entries(theme.componentRegistry)) {
     if (id !== component.id || component.version < 1 || typeof component.render !== 'function')
       throw new Error('Invalid component registration.')
+    // Revision R1 declarations: a component may declare the optional
+    // installation modules it cannot function without and the named
+    // variants it offers. Both are closed vocabularies — an unknown
+    // module id or a malformed variant name fails the whole manifest,
+    // so a typo can never become a silent preflight lie (PX-11).
+    if (component.requiresModules !== undefined) {
+      if (
+        !Array.isArray(component.requiresModules) ||
+        component.requiresModules.length === 0 ||
+        new Set(component.requiresModules).size !== component.requiresModules.length ||
+        component.requiresModules.some((moduleId) => !knownModuleIds.has(moduleId))
+      )
+        throw new Error(`Invalid module requirement: ${id}`)
+    }
+    if (component.variants !== undefined) {
+      if (
+        !Array.isArray(component.variants) ||
+        component.variants.length < 1 ||
+        component.variants.length > 16 ||
+        new Set(component.variants).size !== component.variants.length ||
+        component.variants.some(
+          (variant) => typeof variant !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(variant),
+        )
+      )
+        throw new Error(`Invalid variant declaration: ${id}`)
+    }
+  }
   for (const [id, template] of Object.entries(theme.templateRegistry)) {
     if (id !== template.id || !valid(template.version) || typeof template.render !== 'function')
       throw new Error('Invalid template.')

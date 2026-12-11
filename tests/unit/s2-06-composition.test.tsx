@@ -339,7 +339,7 @@ describe('S2-06 form composition', () => {
 })
 
 describe('S2-06 bounded embed composition', () => {
-  it('renders only the approved provider URL in a sandboxed frame', async () => {
+  it('renders only the approved provider URL, behind the consent facade', async () => {
     const { payload } = makeStore()
     const hydrated = await hydratePublicComposition(
       payload,
@@ -350,7 +350,13 @@ describe('S2-06 bounded embed composition', () => {
     )
     const html = render(hydrated)
     expect(html).toContain('src="https://www.youtube-nocookie.com/embed/abc123XYZ"')
-    expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-presentation"')
+    // SITE-02 PX-05: the embed renders through the click-to-load
+    // consent facade — the initial HTML carries the approved URL as
+    // facade data and contains NO iframe at all, so no third-party
+    // request can fire before the visitor's click; the sandboxed
+    // frame itself is asserted by the PX-05 suite's facade contract.
+    expect(html).toContain('data-embed-src="https://www.youtube-nocookie.com/embed/abc123XYZ"')
+    expect(html).not.toContain('<iframe')
   })
 
   it('rejects tampered URLs, reports removed videos, and denies foreign records', async () => {
