@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
-import type { PresentationDocument, ThemeManifest } from './contracts'
+import type { PresentationDocument, ResponsivePolicyId, ThemeManifest } from './contracts'
+import { BlockStyleScope } from './BlockStyle'
 import { BlockVisibility } from './responsive'
 import { resolveTemplate } from './registry'
 import {
@@ -13,8 +14,20 @@ function unavailableSection(component: string): ReactNode {
   return <section data-unavailable-component={component}>This section is unavailable.</section>
 }
 
-/** Never edits the input or upgrades a missing component implicitly. */
-export function renderPresentation(document: PresentationDocument, theme: ThemeManifest) {
+/**
+ * Renders a document. `responsivePolicy` is the site configuration's
+ * derived policy (SITE-02 PX-02): omitted or `core-responsive-v1` keeps
+ * the exact pre-PX-02 output (style overrides preserved, never applied);
+ * `core-responsive-v2` additionally wraps blocks that carry overrides
+ * in a BlockStyleScope. Preview and public paths pass the same policy
+ * for the same configuration, which is what makes their output equal.
+ * Never edits the input or upgrades a missing component implicitly.
+ */
+export function renderPresentation(
+  document: PresentationDocument,
+  theme: ThemeManifest,
+  options?: { responsivePolicy?: ResponsivePolicyId },
+) {
   if (
     document.version !== 1 ||
     document.theme.id !== theme.id ||
@@ -62,8 +75,22 @@ export function renderPresentation(document: PresentationDocument, theme: ThemeM
         | { name: string; version: number; blocks: LayoutBlock[] }
         | undefined
       if (resolution) {
+        // The instance root carries the shared [data-block] attribute set
+        // (SITE-02 PX-03) so the base cascade layer paints a pattern
+        // instance like any other block; revision-R1 overrides compile
+        // onto the same root through BlockStyleScope.
+        const propText = (key: string, fallback: string) =>
+          typeof block.props[key] === 'string' && block.props[key]
+            ? String(block.props[key])
+            : fallback
         return (
           <div
+            data-block="Reusable pattern"
+            data-align={propText('alignment', 'left')}
+            data-spacing={propText('spacing', 'normal')}
+            data-width={propText('width', 'standard')}
+            data-bg={propText('background', 'canvas')}
+            data-emphasis={propText('emphasis', 'normal')}
             data-pattern-instance={String(block.props.patternId ?? '')}
             data-pattern-name={resolution.name}
             data-pattern-mode="linked"
@@ -75,7 +102,11 @@ export function renderPresentation(document: PresentationDocument, theme: ThemeM
               .filter((child) => !child.hidden)
               .map((child) => (
                 <Fragment key={child.id}>
-                  <BlockVisibility block={child}>{renderBlock(child, null)}</BlockVisibility>
+                  <BlockVisibility block={child}>
+                    <BlockStyleScope block={child} policy={options?.responsivePolicy}>
+                      {renderBlock(child, null)}
+                    </BlockStyleScope>
+                  </BlockVisibility>
                 </Fragment>
               ))}
           </div>
@@ -105,7 +136,11 @@ export function renderPresentation(document: PresentationDocument, theme: ThemeM
         .filter((child) => !child.hidden)
         .map((child) => (
           <Fragment key={child.id}>
-            <BlockVisibility block={child}>{renderChild(child)}</BlockVisibility>
+            <BlockVisibility block={child}>
+              <BlockStyleScope block={child} policy={options?.responsivePolicy}>
+                {renderChild(child)}
+              </BlockStyleScope>
+            </BlockVisibility>
           </Fragment>
         ))
     }
@@ -124,7 +159,9 @@ export function renderPresentation(document: PresentationDocument, theme: ThemeM
           .map((block) => (
             <Fragment key={block.id}>
               <BlockVisibility block={block}>
-                {renderBlock(block, definition.allowedComponents)}
+                <BlockStyleScope block={block} policy={options?.responsivePolicy}>
+                  {renderBlock(block, definition.allowedComponents)}
+                </BlockStyleScope>
               </BlockVisibility>
             </Fragment>
           )),

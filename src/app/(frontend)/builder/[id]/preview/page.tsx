@@ -7,6 +7,7 @@ import type { Metadata } from 'next'
 
 import { renderLayout, type PageLayout } from '@/modules/public/page-builder'
 import { hydrateLayoutPatterns } from '@/modules/presentation/public-queries'
+import { requestTheme } from '@/modules/presentation/request-theme'
 import { resolveTheme } from '@/modules/presentation/registry'
 import { themeStyle } from '@/modules/presentation/runtime'
 
@@ -75,6 +76,11 @@ export default async function DraftLayoutPreview({
   const resolvedBlocks = await hydrateLayoutPatterns(payload, layout)
   const previewLayout: PageLayout = { ...layout, blocks: resolvedBlocks }
 
+  // SITE-02 PX-02: preview renders under the layout site's derived
+  // responsive policy — the same policy the public path will use, which
+  // is what makes preview output equal published output.
+  const themeConfiguration = layout.siteId ? await requestTheme(payload, layout.siteId) : null
+
   const containerClasses =
     targetViewport === 'mobile'
       ? 'max-w-[375px] mx-auto border-x border-stone-300 dark:border-stone-700 shadow-2xl my-6 rounded-2xl overflow-hidden'
@@ -122,7 +128,9 @@ export default async function DraftLayoutPreview({
           ...themeStyle(resolveTheme(layout.themeId)),
         }}
       >
-        {renderLayout(previewLayout, targetViewport)}
+        {renderLayout(previewLayout, targetViewport, {
+          responsivePolicy: themeConfiguration?.responsivePolicy,
+        })}
       </main>
     </div>
   )

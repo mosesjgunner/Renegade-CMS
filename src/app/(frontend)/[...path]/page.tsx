@@ -31,6 +31,7 @@ import { lookupPortfolio } from '@/modules/creator-studio/portfolio-public'
 import { PortfolioView, portfolioMetadata } from '@/modules/creator-studio/PortfolioView'
 import { SubmissionTargetLink } from '@/modules/creator-studio/SubmissionTargetLink'
 import { hydratePublicLayoutRecord } from '@/modules/presentation/public-queries'
+import { requestTheme } from '@/modules/presentation/request-theme'
 import { PublicForm } from '@/modules/audience/PublicForm'
 import { loadPublicForm } from '@/modules/audience/form-runtime'
 import { BookReader, isReleasedChapter, relatedId } from '@/modules/media/books'
@@ -252,6 +253,9 @@ export default async function CanonicalPublicPage({ params, searchParams }: Args
   if (layoutRecord) {
     if (!canRenderPublic(layoutRecord) || !isPublicPageLayout(layoutRecord)) notFound()
     const discovery = await resolveDiscoveryDocument(payload, { path, siteId })
+    // SITE-02 PX-02: derived responsive policy for this site (requestTheme
+    // is React-cached — the same configuration the frontend layout used).
+    const themeConfiguration = await requestTheme(payload, siteId)
     return (
       <>
         <script
@@ -260,7 +264,11 @@ export default async function CanonicalPublicPage({ params, searchParams }: Args
             __html: serializeJsonLd(discovery.schema.jsonLd),
           }}
         />
-        <PublicLayout record={await hydratePublicLayoutRecord(payload, layoutRecord)} path={path} />
+        <PublicLayout
+          record={await hydratePublicLayoutRecord(payload, layoutRecord)}
+          path={path}
+          responsivePolicy={themeConfiguration?.responsivePolicy}
+        />
       </>
     )
   }

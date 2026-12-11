@@ -2405,14 +2405,14 @@
     {
       "file": "src/modules/presentation/composition.ts",
       "class": "overrideAccess",
-      "count": 25,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 31,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). SITE-02 PX-03 raised the count 25 -> 31 for the pattern composition services (duplicatePattern, getPatternUsage, previewTemplateSync), which follow the same module-service pattern and verify site/surface scope before reading."
     },
     {
       "file": "src/modules/presentation/public-queries.ts",
       "class": "overrideAccess",
-      "count": 6,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 10,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). PX-04 adds two read-only composition resolvers (resolveVideoBlock/resolveAudioBlock) that project published media through the media publishing policy for public rendering; members-gated episodes project as locked with no enclosure URL, so the override widens no access to gated content. SITE-02 PX-05 raises the count 8 -> 10 for resolvePlaylistBlock's two read-only finds (the referenced show and its episodes, both site-scoped in the query), which reuse the same projection: gated episodes list by title only, with no enclosure URL, so the override widens no access."
     },
     {
       "file": "src/modules/presentation/request-theme.ts",

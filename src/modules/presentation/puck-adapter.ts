@@ -25,6 +25,10 @@ export function paletteFor(
   const grouped = new Map<string, string[]>()
   for (const component of Object.values(theme.componentRegistry)) {
     if (!allowed.has(component.id) || component.id === 'publisher.editorial') continue
+    // SITE-02 PX-04: the contact-form placeholder is retired — it stays
+    // registered so published snapshots keep rendering, but new blocks
+    // are built with the real `publisher.form`, so it leaves the palette.
+    if (component.id === 'publisher.contact-form-placeholder') continue
     const list = grouped.get(component.category) ?? []
     list.push(component.id)
     grouped.set(component.category, list)
@@ -40,6 +44,11 @@ type EditorItem = { type: string; props: Record<string, unknown> }
 
 function blockToEditorItem(block: LayoutBlock, theme: ThemeManifest): EditorItem {
   const props: Record<string, unknown> = { ...block.props, id: block.id }
+  // Revision-R1 style overrides ride the editor as the `__style`
+  // pseudo-prop (SITE-02 PX-02): Puck only edits props, so the block's
+  // style map surfaces as one custom field and is extracted back onto
+  // the block in editorItemToBlock — never persisted as a prop.
+  if (block.style) props.__style = block.style
   const definition = theme.componentRegistry[block.component]
   if (definition) {
     for (const field of slotFieldNames(definition)) {
@@ -79,6 +88,17 @@ function editorItemToBlock(
   const previous = context.previousBlocks.find((block) => block.id === rawId)
   const props: Record<string, unknown> = { ...item.props }
   delete props.id
+  // Extract the `__style` pseudo-prop back onto the block. Presence of
+  // the key is the signal: an explicit undefined (the inspector's reset)
+  // clears the stored map; absence leaves the previous block's map
+  // untouched via the `...previous` spread below.
+  const hasStyle = Object.hasOwn(props, '__style')
+  const styleValue = props.__style
+  delete props.__style
+  const style =
+    styleValue && typeof styleValue === 'object' && !Array.isArray(styleValue)
+      ? (styleValue as LayoutBlock['style'])
+      : undefined
   const definition = context.theme.componentRegistry[item.type]
   if (definition) {
     for (const field of slotFieldNames(definition)) {
@@ -99,6 +119,7 @@ function editorItemToBlock(
   }
   return {
     ...previous,
+    ...(hasStyle ? { style } : {}),
     id,
     component: item.type,
     componentVersion: previous?.component === item.type ? previous.componentVersion : 1,

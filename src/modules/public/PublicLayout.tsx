@@ -1,9 +1,19 @@
 import { readPublishedPresentation } from '../presentation/snapshots'
 import { renderPresentation } from '../presentation/document'
+import type { ResponsivePolicyId } from '../presentation/contracts'
 import { resolveTheme } from './contracts'
 import { renderLayout, type PageLayout } from './page-builder'
 
-export function PublicLayout({ record, path }: { record: Record<string, unknown>; path: string }) {
+export function PublicLayout({
+  record,
+  path,
+  responsivePolicy,
+}: {
+  record: Record<string, unknown>
+  path: string
+  /** The site configuration's derived responsive policy (SITE-02 PX-02); omitted = v1. */
+  responsivePolicy?: ResponsivePolicyId
+}) {
   const snapshot = readPublishedPresentation(record.publishedPresentation)
   if (snapshot) {
     const site =
@@ -12,7 +22,9 @@ export function PublicLayout({ record, path }: { record: Record<string, unknown>
       throw new Error('Published presentation scope mismatch.')
     return (
       <main className="mx-auto min-h-screen max-w-6xl px-6 py-12">
-        {renderPresentation(snapshot.document, resolveTheme(snapshot.document.theme.id))}
+        {renderPresentation(snapshot.document, resolveTheme(snapshot.document.theme.id), {
+          responsivePolicy,
+        })}
       </main>
     )
   }
@@ -33,6 +45,8 @@ export function PublicLayout({ record, path }: { record: Record<string, unknown>
       typeof record.publishedRevision === 'number' ? record.publishedRevision : undefined,
   }
   return (
-    <main className="mx-auto min-h-screen max-w-6xl px-6 py-12">{renderLayout(layout, 'all')}</main>
+    <main className="mx-auto min-h-screen max-w-6xl px-6 py-12">
+      {renderLayout(layout, 'all', { responsivePolicy })}
+    </main>
   )
 }

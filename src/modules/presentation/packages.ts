@@ -142,6 +142,13 @@ export function validatePackage(value: unknown): LocalTheme {
         new Set(variants).size !== variants.length
       )
         throw new Error('Invalid component variant list.')
+      // Revision R1: approvals name from the component's own declared
+      // variant list. A component that declares no variants has none to
+      // approve — an invented name is refused, not carried as data the
+      // renderer would silently ignore.
+      const declared = manifest.componentRegistry[componentId].variants
+      if (!declared || variants.some((variant) => !declared.includes(variant)))
+        throw new Error('Component variant is not declared by the component.')
     }
   }
   return p

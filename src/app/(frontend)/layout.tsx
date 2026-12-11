@@ -150,7 +150,11 @@ export default async function FrontendLayout({ children }: { children: ReactNode
           slots: { main: blocks },
         }
         if (!globalRegions[slot])
-          globalRegions[slot] = renderPresentation(regionDocument, resolveTheme(document.theme.id))
+          globalRegions[slot] = renderPresentation(
+            regionDocument,
+            resolveTheme(document.theme.id),
+            { responsivePolicy: themeConfiguration?.responsivePolicy },
+          )
       }
     }
   } catch {
