@@ -50,26 +50,22 @@ const escape = (value: unknown) =>
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
   )
-const strip = (html: string) =>
-  html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
 const absolute = (value: string, origin: string) => new URL(value, origin).toString()
 const interpolate = (
   value: string,
   data: Record<string, unknown>,
   policy: MessageDesign['personalization'],
+  encode: (value: unknown) => string = escape,
 ) =>
   value.replace(/{{\s*([\w.]+)\s*}}/g, (_, key: string) => {
     if (!(PERSONALIZATION_KEYS as readonly string[]).includes(key))
       throw new Error(`Unsupported personalization token: ${key}`)
     const resolved = data[key]
-    if (resolved !== undefined && resolved !== null && resolved !== '') return escape(resolved)
+    if (resolved !== undefined && resolved !== null && resolved !== '') return encode(resolved)
     if (policy.missingValue === 'error') throw new Error(`Missing personalization value: ${key}`)
     return policy.missingValue === 'blank'
       ? ''
-      : escape(policy.fallbacks[key as PersonalizationKey] ?? '')
+      : encode(policy.fallbacks[key as PersonalizationKey] ?? '')
   })
 
 export function validateEmailDesign(design: MessageDesign, kind: string) {
@@ -98,6 +94,44 @@ export function validateEmailDesign(design: MessageDesign, kind: string) {
   if (kind !== 'transactional' && controls !== 1)
     errors.push('Marketing messages require exactly one legal preference block.')
   return errors
+}
+
+function renderTextBlock(
+  block: EmailDesignBlock,
+  format: (value: string) => string,
+  origin: string,
+) {
+  switch (block.type) {
+    case 'heading':
+    case 'text':
+      return format(block.text)
+    case 'button':
+      return `${format(block.label)}: ${absolute(block.href, origin)}`
+    case 'image':
+      return format(block.alt)
+    case 'content-card':
+      return [
+        format(block.title ?? block.source.title),
+        format(block.summary ?? block.source.summary ?? ''),
+        `Read more: ${block.source.url}`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    case 'social-links':
+      return block.links
+        .map((link) => `${format(link.label)}: ${absolute(link.href, origin)}`)
+        .join('\n')
+    case 'legal':
+      return [
+        format(block.address),
+        `Manage preferences: ${absolute(block.preferenceUrl, origin)}`,
+        ...(block.unsubscribeUrl ? [`Unsubscribe: ${absolute(block.unsubscribeUrl, origin)}`] : []),
+      ].join('\n')
+    case 'divider':
+      return '---'
+    case 'spacer':
+      return ''
+  }
 }
 
 /** Render is pure: recipient values are supplied by the caller and never become a shared cache key. */
@@ -141,8 +175,18 @@ export function renderEmailDesign(
     })
     .join('')
   const html = `<!doctype html><html><body style="margin:0;background:${background};color:${foreground}"><main role="main" style="max-width:600px;margin:0 auto;padding:24px;font-family:${escape(design.tokens.fontFamily ?? 'Arial, sans-serif')}">${blocks}</main></body></html>`
+  // Render the text channel from the same structured design instead of stripping HTML links.
+  const plain = (value: string) => interpolate(value, data, design.personalization, String)
+  const textBlock = (block: EmailDesignBlock) => renderTextBlock(block, plain, input.origin)
   const text =
-    design.plainTextStrategy === 'custom' && design.plainText ? t(design.plainText) : strip(html)
+    design.plainTextStrategy === 'custom' && design.plainText
+      ? [
+          plain(design.plainText),
+          ...design.blocks.filter((block) => block.type === 'legal').map(textBlock),
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+      : design.blocks.map(textBlock).filter(Boolean).join('\n\n')
   return {
     html,
     text,
