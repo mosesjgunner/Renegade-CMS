@@ -28,12 +28,13 @@ let payload: Payload
 const QUEUE = 'hard14-alerts'
 const OPERATOR = 'operator@hard14.test'
 const createdSampleIds: string[] = []
+let sampleClock = 0
 
-async function addSample(minutesAgo: number, pending: number): Promise<{ sampledAt: string }> {
-  const sampledAt = new Date(Date.now() - minutesAgo * 60_000).toISOString()
+async function addSample(pending: number, queue = QUEUE): Promise<{ sampledAt: string }> {
+  const sampledAt = new Date(++sampleClock).toISOString()
   const doc = (await payload.create({
     collection: 'operations-queue-samples',
-    data: { sampledAt, queue: QUEUE, pending, cap: 100 },
+    data: { sampledAt, queue, pending, cap: 100 },
     overrideAccess: true,
   } as never)) as unknown as { id: string }
   createdSampleIds.push(String(doc.id))
@@ -54,6 +55,18 @@ beforeAll(async () => {
   vi.stubEnv('OPERATIONS_ALERT_EMAIL', OPERATOR)
   vi.stubEnv('JOBS_QUEUE_CAP_HARD14_ALERTS', '100')
   resetLocalMailSink()
+  // The alert pass sees the globally newest sampler batch, not the newest
+  // row for this one queue. Anchor after any earlier suite's rows, then
+  // advance a local clock so an unrelated sample cannot hide this fixture.
+  const latest = await payload.find({
+    collection: 'operations-queue-samples',
+    sort: '-sampledAt',
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  })
+  sampleClock = Math.max(Date.now(), Date.parse(latest.docs[0]?.sampledAt ?? '') || 0)
+  await addSample(0, 'hard14-peer')
 })
 
 afterAll(async () => {
@@ -67,25 +80,25 @@ afterAll(async () => {
 
 describe('HARD-14 queue-alert delivery (HC-139)', () => {
   it('delivers an escalation through the gate, once', async () => {
-    await addSample(10, 85)
-    await addSample(5, 100)
-    const summary = await deliverQueueAlerts(payload as never)
+    await addSample(85)
+    await addSample(100)
+    const summary = await deliverQueueAlerts(payload as never, new Date(sampleClock))
     expect(summary.outcomes).toContainEqual({ queue: QUEUE, to: 'at-cap', outcome: 'accepted' })
     expect(myReceipts()).toHaveLength(1)
     expect(myReceipts()[0].subject).toContain('at-cap')
 
-    const again = await deliverQueueAlerts(payload as never)
+    const again = await deliverQueueAlerts(payload as never, new Date(sampleClock))
     expect(again.outcomes).toContainEqual({ queue: QUEUE, to: 'at-cap', outcome: 'skipped' })
     expect(myReceipts()).toHaveLength(1)
   })
 
   it('under MESSAGING_HALT the intent is recorded and the gate blocks the handoff', async () => {
-    await addSample(4, 5)
-    const { sampledAt } = await addSample(3, 100)
+    await addSample(5)
+    const { sampledAt } = await addSample(100)
     vi.stubEnv('MESSAGING_HALT', 'true')
     let outcomes: { queue: string; to: string; outcome: string }[] = []
     try {
-      const summary = await deliverQueueAlerts(payload as never)
+      const summary = await deliverQueueAlerts(payload as never, new Date(sampleClock))
       expect(summary.halted).toBe(true)
       outcomes = summary.outcomes
     } finally {
