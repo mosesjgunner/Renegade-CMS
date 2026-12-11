@@ -259,8 +259,11 @@ export async function POST(request: Request) {
         overrideAccess: true,
       })) as unknown as Doc
 
+      const { canonicalOriginsBySite, canonicalOrigin } = await resolveSiteSettings(payload, {
+        includeTheme: false,
+      })
       const rendered = renderEmailDesign(messageDesign, {
-        origin: process.env.APP_URL ?? 'http://localhost:3000',
+        origin: canonicalOriginsBySite[siteId] ?? canonicalOrigin,
         recipient: (body.recipientPreview as Record<string, unknown>) ?? {
           'recipient.firstName': 'Jane',
           'recipient.lastName': 'Doe',
