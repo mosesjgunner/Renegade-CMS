@@ -3,6 +3,7 @@ import {
   AUTOMATION_SOURCE_STATUS_COPY,
   automationSourceStatus,
   CONFIRMED_SUBSCRIPTION_TRIGGER,
+  FORM_ACTION_TRIGGER,
 } from '../../src/modules/audience/automation-sources'
 
 const confirmed = {
@@ -35,6 +36,15 @@ describe('V1-23 automation source status', () => {
     expect(automationSourceStatus({ ...confirmed, status: 'paused' })).toBe('not-active')
     expect(automationSourceStatus({ ...confirmed, approvedAt: '2026-12-11' })).toBe('connected')
     expect(automationSourceStatus({ ...confirmed, requiresApproval: false })).toBe('connected')
+  })
+
+  it('requires an explicit form binding and a dated approval', () => {
+    const form = { ...confirmed, trigger: { type: FORM_ACTION_TRIGGER, formId: 'form-a' } }
+    expect(automationSourceStatus({ ...form, requiresApproval: false })).toBe('approval-required')
+    expect(automationSourceStatus({ ...form, approvedAt: 'not-a-date' })).toBe('approval-required')
+    expect(automationSourceStatus({ ...form, approvedAt: '2026-12-11T00:00:00Z' })).toBe(
+      'form-connected',
+    )
   })
 
   it('treats malformed source data as disconnected', () => {

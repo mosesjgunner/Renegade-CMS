@@ -14,7 +14,8 @@
  *
  * Mounted entry points:
  * - `triggerAutomations` is called from `confirmDoubleOptIn` (the
- *   confirmed-subscription domain event) in `service.ts`.
+ *   confirmed-subscription domain event) in `service.ts` and from
+ *   canonical form intake for an explicitly approved form binding.
  * - `resumeDueAutomationRuns` is called by the scheduled
  *   `audience-automation-resume` task in `tasks.ts`, which is how a
  *   run paused on a `delay` action continues.
@@ -31,6 +32,7 @@ import { createHash } from 'node:crypto'
 import { withExecutionLock } from '../operations/execution-lock'
 import { automationIdempotencyKey, deliveryIdempotencyKey } from './contracts'
 import { AUTOMATION_ACTIONS, validateAutomation } from './engine'
+import { FORM_ACTION_TRIGGER } from './automation-sources'
 
 type Doc = Record<string, any>
 type Store = any
@@ -579,9 +581,26 @@ export async function triggerAutomations(
     subscriberId: string
     sourceEventId: string
     sourceEventRef?: string
+    formSource?: Readonly<{ id: string; submittedAt: string }>
   },
 ) {
+  const form = input.triggerType === FORM_ACTION_TRIGGER
+  const submittedAt = Date.parse(input.formSource?.submittedAt ?? '')
+  if (form && (!input.formSource?.id || !Number.isFinite(submittedAt))) return []
   const subscriber = await loadSubscriber(payload, input.siteId, input.subscriberId)
+  const verifiedAt = Date.parse(String(subscriber.verifiedAt ?? ''))
+  // Contact consent on a form does not grant newsletter consent. Only a
+  // pre-existing, verified same-site subscriber can enter the form journey.
+  if (
+    form &&
+    (subscriber.status !== 'active' ||
+      !Number.isFinite(verifiedAt) ||
+      verifiedAt > submittedAt ||
+      subscriber.globalUnsubscribedAt ||
+      subscriber.erasedAt ||
+      (await isSuppressed(payload, input.siteId, String(subscriber.emailHash))))
+  )
+    return []
   const definitions = await payload.find({
     collection: 'automation-definitions',
     where: { and: [{ site: { equals: input.siteId } }, { status: { equals: 'active' } }] },
@@ -595,6 +614,15 @@ export async function triggerAutomations(
     const trigger = (definition.trigger ?? {}) as Doc
     if (String(trigger.type ?? '') !== input.triggerType) continue
     if (definition.requiresApproval !== false && !definition.approvedAt) continue
+    if (form) {
+      const approval = Date.parse(String(definition.approvedAt ?? ''))
+      if (
+        trigger.formId !== input.formSource?.id ||
+        !Number.isFinite(approval) ||
+        approval > submittedAt
+      )
+        continue
+    }
     const actions = Array.isArray(definition.actions) ? definition.actions : []
     if (validateAutomation({ trigger: input.triggerType, actions }).length) continue
     const key = automationIdempotencyKey(String(definition.id), input.sourceEventId)
@@ -606,10 +634,17 @@ export async function triggerAutomations(
       overrideAccess: true,
     })
     if (existing.docs.length) {
+      const prior = existing.docs[0] as Doc
+      // The form worker can die after journaling a run but before invoking it.
+      // Execution uses its own process-safe lock; don't bypass a paused delay.
+      const result =
+        form && ['queued', 'running'].includes(String(prior.status))
+          ? await executeAutomationRun(payload, String(prior.id))
+          : prior
       started.push({
         definitionId: String(definition.id),
-        runId: String(existing.docs[0].id),
-        status: String(existing.docs[0].status),
+        runId: String(prior.id),
+        status: String(result.status),
       })
       continue
     }
