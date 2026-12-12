@@ -3087,6 +3087,30 @@
       "justification": "Route handler reads RENEGADE_IPFS_NODE_ID from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
+      "file": "src/app/(frontend)/api/admin/site-health/issues/[id]/acknowledge/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "SITE-03 CX-03 launch control center route: authenticates the operator in-handler (payload.auth plus role check) and verifies the operator's grant on the finding's site before acknowledging."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/site-health/issues/[id]/acknowledge/route.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "SITE-03 CX-03: loads the finding by id to resolve its site for the operator grant check; the acknowledgement mutation itself is delegated to the quality service's waive/ignore functions."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/site-health/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "SITE-03 CX-03 launch control center route: authenticates the operator in-handler (payload.auth plus role check) and resolves an authorized site (resolveRedirectSite) before building the report."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/site-health/run/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "SITE-03 CX-03 launch control center route: authenticates the operator in-handler (payload.auth plus role check) and resolves an authorized site (resolveRedirectSite) before running the preflight."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/social/worker/route.ts",
       "class": "processEnv",
       "count": 1,
@@ -3541,6 +3565,12 @@
       "class": "processEnv",
       "count": 1,
       "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (LOCAL_E2E_TEST_MODE) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES)."
+    },
+    {
+      "file": "src/modules/site-health/service.ts",
+      "class": "overrideAccess",
+      "count": 5,
+      "justification": "SITE-03 CX-03 launch service: server-side reads/writes of the quality findings store and site state after the calling admin route authenticated the operator and verified site access; the staging-exposure tripwire read deliberately omits overrideAccess so it tests the anonymous view."
     },
     {
       "file": "src/modules/social/adapters/youtube.ts",
