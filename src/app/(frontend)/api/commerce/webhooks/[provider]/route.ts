@@ -339,7 +339,7 @@ export async function POST(
             })
             const supporterId =
               typeof row.supporter === 'object' ? String(row.supporter.id) : String(row.supporter)
-            await settleSubscriptionOrder(db, row, event)
+            const firstPaidOrderId = await settleSubscriptionOrder(db, row, event)
             await recomputeSubscriptionEntitlements(db, {
               ...next,
               plan: planSnapshot,
@@ -355,6 +355,16 @@ export async function POST(
               ),
               ...(graceEndValue ? { graceEnd: String(graceEndValue) } : {}),
             })
+            if (firstPaidOrderId && payload.collections['automation-definitions']) {
+              // The queue row shares the verified invoice transaction. A
+              // failed commit must not leave a phantom marketing event.
+              await payload.jobs.queue({
+                task: 'audience-automation-resume',
+                input: { membershipPurchaseOrderId: firstPaidOrderId },
+                queue: 'operations',
+                req,
+              })
+            }
             if (['past_due', 'grace'].includes(String(row.state)) && nextState === 'active') {
               const supporter = await db
                 .findByID({

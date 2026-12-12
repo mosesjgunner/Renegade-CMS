@@ -19958,7 +19958,9 @@ export interface TaskCommunityEmailDispatch {
  * via the `definition` "TaskAudience-automation-resume".
  */
 export interface TaskAudienceAutomationResume {
-  input?: unknown;
+  input: {
+    membershipPurchaseOrderId?: string | null;
+  };
   output?: unknown;
 }
 /**

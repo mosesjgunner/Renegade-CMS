@@ -1593,6 +1593,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/audience/membership-purchase-source.ts",
+      "class": "overrideAccess",
+      "count": 3,
+      "justification": "The internal marketing worker reads the verified initial paid order, its matching same-site subscription and a single already-linked, active same-site subscriber. Consent and suppression are checked before any workflow; purchases do not grant marketing consent."
+    },
+    {
       "file": "src/modules/audience/service.ts",
       "class": "overrideAccess",
       "count": 106,

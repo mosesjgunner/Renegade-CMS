@@ -32,7 +32,11 @@ import { createHash } from 'node:crypto'
 import { withExecutionLock } from '../operations/execution-lock'
 import { automationIdempotencyKey, deliveryIdempotencyKey } from './contracts'
 import { AUTOMATION_ACTIONS, validateAutomation } from './engine'
-import { FORM_ACTION_TRIGGER } from './automation-sources'
+import {
+  COMMERCE_EVENT_TRIGGER,
+  FIRST_PAID_MEMBERSHIP_EVENT,
+  FORM_ACTION_TRIGGER,
+} from './automation-sources'
 
 type Doc = Record<string, any>
 type Store = any
@@ -582,20 +586,26 @@ export async function triggerAutomations(
     sourceEventId: string
     sourceEventRef?: string
     formSource?: Readonly<{ id: string; submittedAt: string }>
+    membershipPurchase?: Readonly<{ planRevisionId: string; paidAt: string }>
   },
 ) {
   const form = input.triggerType === FORM_ACTION_TRIGGER
+  const membership = input.triggerType === COMMERCE_EVENT_TRIGGER && !!input.membershipPurchase
   const submittedAt = Date.parse(input.formSource?.submittedAt ?? '')
+  const paidAt = Date.parse(input.membershipPurchase?.paidAt ?? '')
+  if (membership && (!input.membershipPurchase?.planRevisionId || !Number.isFinite(paidAt)))
+    return []
+  const subjectConsentCutoff = membership ? paidAt : submittedAt
   if (form && (!input.formSource?.id || !Number.isFinite(submittedAt))) return []
   const subscriber = await loadSubscriber(payload, input.siteId, input.subscriberId)
   const verifiedAt = Date.parse(String(subscriber.verifiedAt ?? ''))
   // Contact consent on a form does not grant newsletter consent. Only a
   // pre-existing, verified same-site subscriber can enter the form journey.
   if (
-    form &&
+    (form || membership) &&
     (subscriber.status !== 'active' ||
       !Number.isFinite(verifiedAt) ||
-      verifiedAt > submittedAt ||
+      verifiedAt > subjectConsentCutoff ||
       subscriber.globalUnsubscribedAt ||
       subscriber.erasedAt ||
       (await isSuppressed(payload, input.siteId, String(subscriber.emailHash))))
@@ -623,6 +633,17 @@ export async function triggerAutomations(
       )
         continue
     }
+    if (input.triggerType === COMMERCE_EVENT_TRIGGER) {
+      const approval = Date.parse(String(definition.approvedAt ?? ''))
+      if (
+        !membership ||
+        trigger.event !== FIRST_PAID_MEMBERSHIP_EVENT ||
+        trigger.planRevisionId !== input.membershipPurchase?.planRevisionId ||
+        !Number.isFinite(approval) ||
+        approval > paidAt
+      )
+        continue
+    }
     const actions = Array.isArray(definition.actions) ? definition.actions : []
     if (validateAutomation({ trigger: input.triggerType, actions }).length) continue
     const key = automationIdempotencyKey(String(definition.id), input.sourceEventId)
@@ -638,7 +659,7 @@ export async function triggerAutomations(
       // The form worker can die after journaling a run but before invoking it.
       // Execution uses its own process-safe lock; don't bypass a paused delay.
       const result =
-        form && ['queued', 'running'].includes(String(prior.status))
+        (form || membership) && ['queued', 'running'].includes(String(prior.status))
           ? await executeAutomationRun(payload, String(prior.id))
           : prior
       started.push({
