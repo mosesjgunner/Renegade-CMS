@@ -75,7 +75,13 @@ export class InMemoryExtensionRecordStore implements ExtensionRecordStore {
     this.records.delete(key)
   }
 }
-export type ExtensionMigrationRunner = { version: string; up: () => Promise<void> }
+export type ExtensionMigrationRunner = {
+  version: string
+  // Required with durable lifecycle storage. The runner must use the operation
+  // ID to make its own committed effect safe to retry after a lost acknowledgement.
+  replay?: 'idempotent'
+  up: (operationId: string) => Promise<void>
+}
 export type ExtensionUpgradeHooks = ExtensionLifecycleHooks & {
   migrations?: readonly ExtensionMigrationRunner[]
 }
@@ -92,6 +98,7 @@ export class ExtensionLifecycleService {
   private readonly discovered = new Map<string, DiscoveredExtension>()
   private readonly state = new Map<string, ExtensionRecord>()
   private persistence: Promise<void> = Promise.resolve()
+  private readonly upgradesInProgress = new Set<string>()
   constructor(
     private readonly environment: ExtensionLifecycleEnvironment,
     private readonly store?: ExtensionRecordStore,
@@ -284,9 +291,9 @@ export class ExtensionLifecycleService {
    * Upgrades an installed extension to a candidate manifest. Validation uses
    * the same validateEnable path as activation; only migrations newer than
    * the installed version run, in manifest order. Any failure leaves the old
-   * version and state untouched — the error is surfaced on the returned
-   * record's diagnostics without persisting a state change. Success swaps
-   * installedVersion in a single store write.
+   * version and state active while retaining durable checkpoints for successful
+   * steps. An idempotent runner owns recovery of its effect if a process stops
+   * before the lifecycle checkpoint. Success then swaps the installed version.
    */
   async upgrade(
     key: string,
@@ -294,6 +301,23 @@ export class ExtensionLifecycleService {
     hooks: ExtensionUpgradeHooks = {},
   ): Promise<ExtensionRecord> {
     const record = this.require(key)
+    if (this.upgradesInProgress.has(key))
+      return { ...record, diagnostics: ['extension upgrade is already running.'] }
+    this.upgradesInProgress.add(key)
+    try {
+      return await this.runUpgrade(key, candidateManifest, hooks, record)
+    } finally {
+      this.upgradesInProgress.delete(key)
+    }
+  }
+  private async runUpgrade(
+    key: string,
+    candidateManifest: ExtensionManifest,
+    hooks: ExtensionUpgradeHooks,
+    record: ExtensionRecord,
+  ): Promise<ExtensionRecord> {
+    if (candidateManifest.key !== key)
+      return { ...record, diagnostics: ['upgrade manifest belongs to a different extension.'] }
     if (!record.installedVersion)
       return { ...record, diagnostics: ['extension must be installed before upgrade.'] }
     const installed = this.records()
@@ -323,19 +347,44 @@ export class ExtensionLifecycleService {
         !record.appliedMigrationVersions.includes(version) &&
         isNewerVersion(version, record.installedVersion!),
     )
+    const runners = pending.map((version) =>
+      hooks.migrations?.find((migration) => migration.version === version),
+    )
+    const hasLegacyBatch =
+      pending.length > 0 && runners.every((runner) => runner === undefined) && !!hooks.migrate
+    if (this.store && runners.some((runner) => runner?.replay !== 'idempotent'))
+      return {
+        ...record,
+        diagnostics: ['persisted upgrade requires a replay-safe runner for each migration.'],
+      }
+    if (!hasLegacyBatch && runners.some((runner) => runner === undefined))
+      return { ...record, diagnostics: ['upgrade has a migration without a registered runner.'] }
+
+    let checkpoint = record
+    const saveCompleted = async (versions: readonly string[]) => {
+      checkpoint = this.save({
+        ...checkpoint,
+        appliedMigrationVersions: [...checkpoint.appliedMigrationVersions, ...versions],
+      })
+      await this.flushPersistence()
+    }
     try {
-      let legacyMigrateRan = false
-      for (const version of pending) {
-        const runner = hooks.migrations?.find((migration) => migration.version === version)
-        if (runner) await runner.up()
-        else if (hooks.migrate && !legacyMigrateRan) {
-          await hooks.migrate(candidateManifest.migrations)
-          legacyMigrateRan = true
-        } else if (!hooks.migrate)
-          throw new Error(`no migration runner registered for version ${version}`)
+      // Finish prior persistence before starting a new effect.
+      await this.flushPersistence()
+      if (hasLegacyBatch) {
+        // Compatibility path for the non-persisted test/runtime adapter only.
+        await hooks.migrate!({ ...candidateManifest.migrations, versions: pending })
+        await saveCompleted(pending)
+      } else {
+        for (const runner of runners) {
+          if (!runner) throw new Error('missing upgrade runner')
+          await runner.up(JSON.stringify([key, runner.version]))
+          // A later step must not run until this completed step is durable.
+          await saveCompleted([runner.version])
+        }
       }
     } catch (error) {
-      return { ...record, diagnostics: [`upgrade failed: ${safeError(error)}`] }
+      return { ...checkpoint, diagnostics: [`upgrade failed: ${safeError(error)}`] }
     }
     const candidate = this.candidate(key)
     this.discovered.set(key, {
@@ -344,10 +393,9 @@ export class ExtensionLifecycleService {
       hooks: { ...candidate.hooks, ...hooks },
     })
     return this.save({
-      ...record,
+      ...checkpoint,
       manifest: candidateManifest,
       installedVersion: candidateManifest.version,
-      appliedMigrationVersions: [...record.appliedMigrationVersions, ...pending],
       updatedVersion: null,
       state: record.state === 'update-available' ? 'enabled' : record.state,
       diagnostics: [],
