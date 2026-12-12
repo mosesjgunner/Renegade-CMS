@@ -85,11 +85,22 @@ export async function reserveSeats(
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
+    // Share the same slot lock as customer holds; the second statement gets
+    // a fresh snapshot after any concurrent reservation has committed.
+    await client.query(
+      `SELECT id FROM service_slots WHERE id = $1 AND site_id = $2 AND product_id = $3 FOR UPDATE`,
+      [input.slotId, siteId, input.productId],
+    )
     const updated = await client.query(
       `UPDATE service_slots
           SET booked_count = booked_count + $1, updated_at = now()
         WHERE id = $2 AND site_id = $3 AND status = 'open'
-          AND product_id = $4 AND capacity IS NOT NULL AND booked_count + $1 <= capacity
+          AND product_id = $4 AND capacity IS NOT NULL AND booked_count + $1 + (
+            SELECT COALESCE(sum(h.seats), 0)
+              FROM service_booking_holds h JOIN checkout_proposals p ON p.id = h.proposal_id
+             WHERE h.slot_id = service_slots.id AND h.booking_id IS NULL
+               AND p.state IN ('active', 'consumed') AND h.expires_at > statement_timestamp()
+          ) <= capacity
         RETURNING booked_count`,
       [input.seats, input.slotId, siteId, input.productId],
     )
