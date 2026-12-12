@@ -5,11 +5,32 @@ import { componentRegistry } from '../../src/modules/public/page-builder'
 import type { StarterId } from '../../src/modules/starters/contracts'
 
 describe('Starter Definitions Unit Tests', () => {
-  const starterIds: StarterId[] = ['publication-community', 'campaign-commerce']
+  const starterIds: StarterId[] = [
+    'publication-community',
+    'campaign-commerce',
+    // SITE-02 PX-13 flagship catalog, first tranche.
+    'local-services',
+    'restaurant-cafe',
+    'agency-consulting',
+    'creator-portfolio',
+    'podcast-media',
+    'magazine',
+    'retail-storefront',
+    'professional-practice',
+    'nonprofit',
+    'membership-community',
+    'events-venue',
+    'saas-launch',
+  ]
 
   it('defines both publication-community and campaign-commerce starters', () => {
     expect(starterDefinitions['publication-community']).toBeDefined()
     expect(starterDefinitions['campaign-commerce']).toBeDefined()
+  })
+
+  it('defines the full PX-13 flagship tranche alongside the originals', () => {
+    expect(Object.keys(starterDefinitions)).toHaveLength(starterIds.length)
+    for (const id of starterIds) expect(starterDefinitions[id]).toBeDefined()
   })
 
   starterIds.forEach((id) => {

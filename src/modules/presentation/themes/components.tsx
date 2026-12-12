@@ -299,6 +299,32 @@ const compositionShell = (
 }
 
 /**
+ * Image (SITE-04 CE-04 fix, CE04-01): the factory `simple` renderer
+ * emits the block's stored media href blind, so a deleted asset left
+ * a dead <img> on published pages. The composition resolver
+ * (resolveImageBlock) now verifies the reference at hydration time;
+ * when it reports the asset unavailable, the block renders the
+ * explicit reason instead of the dead URL — the same degradation
+ * contract as the gallery/video/audio siblings. Every other state
+ * delegates to the shipped factory rendering unchanged.
+ */
+const factoryImageDefinition = starterComponents['publisher.image']
+if (factoryImageDefinition) {
+  starterComponents['publisher.image'] = {
+    ...factoryImageDefinition,
+    render: (props) => {
+      if (typeof props.imageUnavailable === 'string')
+        return compositionShell(
+          'publisher.image',
+          props,
+          <p data-image-unavailable>{props.imageUnavailable}</p>,
+        )
+      return factoryImageDefinition.render(props)
+    },
+  }
+}
+
+/**
  * Real gallery (S2-06): renders the media of a canonical album record,
  * resolved server-side into `galleryItems` with the assets' own alt text
  * and variants. Without hydration the block shows its configuration state;
@@ -1340,12 +1366,18 @@ const kitFallback = (block: LayoutBlock) => (
  * factory and the PX-03 primitives emit, so the starter stylesheet's
  * base cascade and the PX-02 style engine paint kit blocks unchanged.
  * The heading renders only when a title is set (the container-shell
- * rule); renderers stay synchronous and pure. */
+ * rule); renderers stay synchronous and pure. `sectionAttrs` adds
+ * data attributes to the section itself for contracts that belong to
+ * the block's outer box — e.g. sticky placement (SITE-04 CE-04,
+ * CE04-02): the shell inserts region output unwrapped, so the
+ * section is the element whose parent spans the page; an inner
+ * element can never travel outside this section's own box. */
 const kitShell = (
   id: string,
   label: string,
   props: Record<string, unknown>,
   children: ReactNode,
+  sectionAttrs?: Record<string, string | undefined>,
 ): ReactNode => {
   const Heading = headingTag(props, 'h2')
   const title = propText(props, 'title')
@@ -1359,6 +1391,7 @@ const kitShell = (
       data-bg={text(props, 'background', 'canvas')}
       data-emphasis={text(props, 'emphasis', 'normal')}
       data-variant={text(props, 'variant', 'default')}
+      {...sectionAttrs}
     >
       {title ? <Heading>{title}</Heading> : null}
       {children}
@@ -3541,7 +3574,7 @@ starterComponents['publisher.header-nav'] = {
       'publisher.header-nav',
       'Header navigation',
       props,
-      <div className="rg-header-nav" data-sticky={props.sticky === 'sticky' ? 'sticky' : undefined}>
+      <div className="rg-header-nav">
         {brand ? (
           <a className="rg-header-nav-brand" href={brand.href}>
             {brandLabel}
@@ -3560,6 +3593,12 @@ starterComponents['publisher.header-nav'] = {
           </a>
         ) : null}
       </div>,
+      // CE04-02: the sticky contract lives on the kitShell section,
+      // not the inner flex div — the section's parent (the shell's
+      // unwrapped region output) spans the page, while the div's
+      // parent is this section, exactly as tall as the header itself,
+      // which left the sticky div zero travel room.
+      { 'data-sticky': props.sticky === 'sticky' ? 'sticky' : undefined },
     )
   },
   fallback: kitFallback,
@@ -4086,7 +4125,7 @@ starterComponents['commerce.product-carousel'] = {
             aria-label={`${index + 1} of ${slides.length}`}
             key={slide.id}
           >
-            <article className="rg-product-slide">
+            <article className="rg-product-slide" data-product-id={slide.id}>
               <p className="rg-product-slide-name">
                 <a href={slide.href}>{slide.name}</a>
               </p>

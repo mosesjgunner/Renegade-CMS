@@ -20,6 +20,8 @@ export const EVENT_TYPES = [
   'forum_contribution',
   'signup',
   'form_submit',
+  'overlay_open',
+  'overlay_close',
   'follow',
   'social_outbound',
   'affiliate_click',

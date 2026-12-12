@@ -360,6 +360,11 @@ body[data-theme] * {
   }
   [data-block] > p {
     white-space: pre-wrap;
+    /* CE04-04: a long unbroken string in body copy (the pasted-URL
+     * case) must wrap instead of overflowing the page horizontally —
+     * the same anywhere-wrapping the theme already applies to nav
+     * links, brands and card copy. */
+    overflow-wrap: anywhere;
     margin-block: 1rem;
   }
   [data-block] > nav {
@@ -1727,7 +1732,12 @@ section[data-component='publisher.hero-media'][data-overlay='strong'] .rg-hero-m
   gap: 0.75rem 1.25rem;
   min-width: 0;
 }
-.rg-header-nav[data-sticky='sticky'] {
+/* CE04-02: sticky placement is consumed on the block's kitShell
+ * section (the renderer puts data-sticky there), not on the inner
+ * flex div — the section's parent spans the page, so the section
+ * can actually travel; the div's parent was the section itself,
+ * exactly as tall as the header, which defeated the setting. */
+[data-component='publisher.header-nav'][data-sticky='sticky'] {
   position: sticky;
   top: 0;
   z-index: 50;

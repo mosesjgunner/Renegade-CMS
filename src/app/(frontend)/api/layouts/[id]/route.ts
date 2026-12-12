@@ -11,7 +11,11 @@ import {
   type PageLayout,
 } from '@/modules/public/page-builder'
 import { resolveTheme } from '@/modules/presentation/registry'
-import { checkLayoutDeletionSafeguards } from '@/modules/presentation/composition'
+import {
+  checkLayoutDeletionSafeguards,
+  isLayoutTrashed,
+  setLayoutTrashed,
+} from '@/modules/presentation/composition'
 import { conversionPublicationBlockers } from '@/modules/portability/legacy-migration/conversion-review'
 
 type Args = { params: Promise<{ id: string }> }
@@ -59,6 +63,11 @@ export async function PATCH(request: Request, { params }: Args) {
       overrideAccess: false,
     })
     const stored = existing as unknown as Record<string, unknown>
+    if (isLayoutTrashed(stored))
+      return NextResponse.json(
+        { error: 'This layout is in the trash. Restore it before editing.' },
+        { status: 409 },
+      )
     const existingSite =
       typeof existing.site === 'string'
         ? existing.site
@@ -237,6 +246,37 @@ export async function PATCH(request: Request, { params }: Args) {
       },
     } as never)
     return NextResponse.json({ layout: updated, warnings: checked.errors })
+  })
+}
+
+/**
+ * Trash / restore (SITE-02 PX-15, the CX-01 fold). Editorial content
+ * has always had soft trash; layouts only had the hard DELETE below.
+ * POST { action: 'trash' | 'restore' } flips the retention layer —
+ * reversible, history-preserving — under the same staff + operator
+ * record access and the same write lock as PATCH.
+ */
+export async function POST(request: Request, { params }: Args) {
+  const payload = await getPayload({ config })
+  const auth = await payload.auth({ headers: request.headers })
+  if (!auth.user) return NextResponse.json({ error: 'Sign in again to continue.' }, { status: 401 })
+  if (!staff(auth.user))
+    return NextResponse.json({ error: 'Layout editing requires staff access.' }, { status: 403 })
+  const body = (await request.json().catch(() => null)) as { action?: unknown } | null
+  const action = body?.action
+  if (action !== 'trash' && action !== 'restore')
+    return NextResponse.json({ error: 'Action must be "trash" or "restore".' }, { status: 400 })
+  const id = (await params).id
+  if (!(await checkOperatorRecordAccess(payload, auth.user, 'page-layouts', id)))
+    return NextResponse.json({ error: 'Layout access denied.' }, { status: 403 })
+  const req = await createLocalReq({ user: auth.user ?? undefined }, payload)
+  return withLayoutWriteLock(payload, id, async () => {
+    const result = await setLayoutTrashed(payload, {
+      layoutId: id,
+      trashed: action === 'trash',
+      req,
+    })
+    return NextResponse.json({ success: true, ...result })
   })
 }
 
