@@ -519,6 +519,32 @@ export async function buildLaunchReport(
           : 'Indexing is on.',
       repairUrl: '/admin/globals/site-settings',
     },
+    {
+      // SITE-02 PX-15 (CX-02 fold, shared with PX-13): the launch
+      // checklist leg for the site icon / social image. Settings carry
+      // all three assets (logo, favicon, default social image); the
+      // resolver now surfaces the favicon alongside the other two
+      // (PX-15). Pass when any is set — this check judges presence,
+      // not rendering; the frontend shell emitting the icon is
+      // starter work (PX-13).
+      id: 'site-icon-social',
+      label: 'Site icon and social image',
+      state:
+        settings.logoUrl || settings.defaultSocialImageUrl || settings.faviconUrl
+          ? 'pass'
+          : 'attention',
+      detail:
+        settings.logoUrl || settings.defaultSocialImageUrl || settings.faviconUrl
+          ? `Site identity assets are set (${[
+              settings.logoUrl ? 'logo' : null,
+              settings.faviconUrl ? 'favicon' : null,
+              settings.defaultSocialImageUrl ? 'default social image' : null,
+            ]
+              .filter(Boolean)
+              .join(', ')}).`
+          : 'No site logo, favicon, or default social image is set. The site will launch without an icon and shares will have no image to show.',
+      repairUrl: '/admin/globals/site-settings',
+    },
   ]
 
   // Sitemap size. getAllIndexableDiscoveryDocuments already honors the

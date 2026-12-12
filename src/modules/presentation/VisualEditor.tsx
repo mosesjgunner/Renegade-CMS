@@ -15,6 +15,7 @@ import {
 } from '../public/page-builder'
 import { paletteFor, puckVisualEditor } from './puck-adapter'
 import type { PresentationDocument, ResponsivePolicyId } from './contracts'
+import { editorFieldPlan, type GuidanceMode } from '../guided/guidance'
 import { resolveTheme } from './registry'
 import { BlockStyleScope } from './BlockStyle'
 import { InteractionsInspector } from './InteractionsInspector'
@@ -326,6 +327,7 @@ export function VisualEditor({
   onChange,
   onPublish,
   responsivePolicy,
+  guidanceMode = 'advanced',
 }: {
   layout: PageLayout
   onChange: (layout: PageLayout) => void
@@ -339,6 +341,15 @@ export function VisualEditor({
    * provide one) the canvas keeps the PX-02 default of v2.
    */
   responsivePolicy?: ResponsivePolicyId
+  /**
+   * SITE-02 PX-14 guidance mode, threaded from BuilderShell. In
+   * 'guided' mode the advanced Interactions field is not offered
+   * (progressive disclosure); stored interactions on blocks are
+   * never touched by the mode — the adapter round-trips them from
+   * props whether or not the field is offered. Default 'advanced'
+   * preserves every existing caller's behavior.
+   */
+  guidanceMode?: GuidanceMode
 }) {
   const { id, siteId, themeId, slot = 'main' } = layout
   const blockIds = layoutBlockIds(layout)
@@ -409,20 +420,32 @@ export function VisualEditor({
                 // one custom field (the InteractionsInspector) on
                 // every component — the vocabulary is not
                 // component-dependent (PX-06). Targets are the other
-                // blocks in the layout being edited.
-                __interactions: {
-                  type: 'custom',
-                  label: 'Interactions',
-                  render: ({
-                    value,
-                    onChange,
-                  }: {
-                    value?: readonly BlockInteraction[]
-                    onChange: (value: readonly BlockInteraction[] | undefined) => void
-                  }) => (
-                    <InteractionsInspector value={value} onChange={onChange} targets={blockIds} />
-                  ),
-                } as unknown as Field,
+                // blocks in the layout being edited. SITE-02 PX-14:
+                // in guided mode the field is not offered
+                // (progressive disclosure for beginners); a block's
+                // stored interactions ride through its props either
+                // way, so the mode can never delete them.
+                ...(editorFieldPlan(guidanceMode).interactions
+                  ? {
+                      __interactions: {
+                        type: 'custom',
+                        label: 'Interactions',
+                        render: ({
+                          value,
+                          onChange,
+                        }: {
+                          value?: readonly BlockInteraction[]
+                          onChange: (value: readonly BlockInteraction[] | undefined) => void
+                        }) => (
+                          <InteractionsInspector
+                            value={value}
+                            onChange={onChange}
+                            targets={blockIds}
+                          />
+                        ),
+                      } as unknown as Field,
+                    }
+                  : {}),
               },
               defaultProps: {
                 title: definition.label,
@@ -456,9 +479,10 @@ export function VisualEditor({
     } as unknown as Config
     // blockIdKey: the InteractionsInspector's target list is derived
     // from the layout's block ids, so the config rebuilds when the
-    // set of blocks changes.
+    // set of blocks changes. guidanceMode (PX-14) rebuilds it when
+    // the offered field set changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, siteId, themeId, slot, responsivePolicy, blockIdKey])
+  }, [id, siteId, themeId, slot, responsivePolicy, blockIdKey, guidanceMode])
 
   return (
     <Puck

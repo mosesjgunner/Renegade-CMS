@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 
+import { emitAnalyticsBeacon } from '../analytics/beacon'
 import {
   DEFAULT_INTERACTION_DURATION,
   DEFAULT_INTERACTION_RECIPE,
@@ -170,6 +171,7 @@ function frequencyRecord(cap: FrequencyCap): void {
 }
 
 function closeOverlay(target: HTMLElement): void {
+  const wasOpen = target.classList.contains(OVERLAY_CLASS)
   const cap = frequencyCapOf(target)
   if (cap) frequencyRecord(cap)
   target.classList.remove(OVERLAY_CLASS)
@@ -177,6 +179,13 @@ function closeOverlay(target: HTMLElement): void {
   if (dialog?.open) dialog.close()
   const opener = overlayOpeners.get(target)
   if (opener && opener.isConnected) opener.focus()
+  // PX-10: a close is an observation only when an open overlay
+  // actually closed — a stray close interaction records nothing.
+  if (wasOpen)
+    emitAnalyticsBeacon({
+      eventType: 'overlay_close',
+      contentId: target.getAttribute('data-block-id') ?? undefined,
+    })
 }
 
 function applyOpenOverlay(
@@ -207,6 +216,15 @@ function applyOpenOverlay(
   const focusTarget = focusable ?? target
   if (!focusable && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1')
   focusTarget.focus()
+  // PX-10: the open is offered as a conversion observation through
+  // the analytics beacon bridge. The runtime never fetches and knows
+  // nothing of consent: the consent-gated ConsentManager forwards it,
+  // or nobody does. A cap-suppressed open returned earlier and never
+  // reaches this line, so a suppressed popup records no open.
+  emitAnalyticsBeacon({
+    eventType: 'overlay_open',
+    contentId: target.getAttribute('data-block-id') ?? undefined,
+  })
   const onKey = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return
     document.removeEventListener('keydown', onKey, true)

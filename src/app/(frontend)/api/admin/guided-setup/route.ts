@@ -6,7 +6,10 @@ import { NextResponse } from 'next/server'
 import { resolveOperatorGrantContext } from '@/modules/operations/operator-grants'
 import { resolveSiteSettings } from '@/modules/core/site-settings'
 import { getStarterStatus } from '@/modules/starters/service'
+import { starterDefinitions } from '@/modules/starters/definitions'
 import { listStarterExamples } from '@/modules/starters/examples'
+import { buildFullStarterEntries } from '@/modules/guided/catalog'
+import { buildSiteGuidance, gatherGuidedSiteFacts } from '@/modules/guided/service'
 import { normalizeSiteVisibility } from '@/modules/public/site-visibility'
 
 export const runtime = 'nodejs'
@@ -75,6 +78,34 @@ export async function GET(request: Request) {
       } catch {
         examples = null
       }
+      // SITE-02 PX-14: the derived guidance bundle (setup checklist,
+      // module suggestions, handoff kit) is computed from the same
+      // observed state as the rest of this response. A guidance
+      // failure must never take the whole context down — the page
+      // falls back to its pre-PX-14 sections when it is absent.
+      let guidance = null
+      try {
+        const facts = await gatherGuidedSiteFacts(payload, {
+          site: {
+            id: siteId,
+            name: String(site.name ?? 'Untitled site'),
+            visibility: normalizeSiteVisibility(site.visibility),
+          },
+          publicOrigin: origin,
+          starterStatus: status,
+          examples,
+        })
+        guidance = buildSiteGuidance({
+          facts,
+          role: (['owner', 'administrator', 'staff'].includes(String(user.role))
+            ? String(user.role)
+            : 'staff') as 'owner' | 'administrator' | 'staff',
+          ownerEmail: String((user as any).email ?? ''),
+          generatedAt: new Date().toISOString(),
+        })
+      } catch {
+        guidance = null
+      }
       return {
         id: siteId,
         name: String(site.name ?? 'Untitled site'),
@@ -104,12 +135,20 @@ export async function GET(request: Request) {
               })),
             }
           : null,
+        guidance,
       }
     }),
   )
 
   return NextResponse.json(
-    { sites, activeSiteId: active ? String(active.id) : null },
+    {
+      sites,
+      activeSiteId: active ? String(active.id) : null,
+      // SITE-02 PX-14: full-starter catalog entries are built from the
+      // real definitions server-side so the page renders the catalog
+      // from one model instead of a hardcoded copy that can drift.
+      fullStarters: buildFullStarterEntries(starterDefinitions),
+    },
     { headers: { 'Cache-Control': 'private, no-store' } },
   )
 }

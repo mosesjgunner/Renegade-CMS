@@ -26,6 +26,13 @@ const allowed = new Set<EventType>([
   'click_outbound',
   'site_search',
   'read_depth',
+  // SITE-02 PX-10: conversion observations from the overlay runtime
+  // and the product carousel, forwarded only by the consent-gated
+  // ConsentManager. They land unverified like every client
+  // observation; canonical conversions remain server-recorded.
+  'overlay_open',
+  'overlay_close',
+  'product_click',
 ])
 export async function POST(request: Request) {
   const runtime = loadConfig()
@@ -38,6 +45,7 @@ export async function POST(request: Request) {
     occurredAt?: string
     sessionId?: string
     anonymousId?: string
+    contentId?: string
   } | null
   if (
     !body ||
@@ -50,6 +58,8 @@ export async function POST(request: Request) {
     body.path.length > 2048 ||
     typeof body.id !== 'string' ||
     !/^[a-zA-Z0-9_-]{1,100}$/.test(body.id) ||
+    (body.contentId !== undefined &&
+      (typeof body.contentId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(body.contentId))) ||
     (body.occurredAt !== undefined &&
       (typeof body.occurredAt !== 'string' || !Number.isFinite(Date.parse(body.occurredAt))))
   )
@@ -123,6 +133,7 @@ export async function POST(request: Request) {
         referrer: undefined,
         sourceEventId: eventId,
         path: path.split(/[?#]/)[0],
+        ...(body.contentId ? { contentId: body.contentId } : {}),
       },
       consentBasis: 'analytics-consent' as const,
       schemaVersion: ANALYTICS_SCHEMA_VERSION,

@@ -37,6 +37,8 @@ export type ResolvedSiteSettings = {
   logoUrl: string | null
   defaultSocialImageId: string | null
   defaultSocialImageUrl: string | null
+  faviconId: string | null
+  faviconUrl: string | null
   footerText: string | null
   indexingMode: 'index' | 'noindex'
   launchState: 'live' | 'prelaunch' | 'maintenance'
@@ -155,6 +157,7 @@ async function resolveSiteSettingsUncached(
 
     const logoId = idOf(settings?.logo)
     const defaultSocialImageId = idOf(settings?.defaultSocialImage)
+    const faviconId = idOf(settings?.favicon)
 
     const footerText =
       typeof settings?.footerText === 'string' && settings.footerText.trim()
@@ -204,6 +207,8 @@ async function resolveSiteSettingsUncached(
       logoUrl: logoId ? `/media/${logoId}` : null,
       defaultSocialImageId,
       defaultSocialImageUrl: defaultSocialImageId ? `/media/${defaultSocialImageId}` : null,
+      faviconId,
+      faviconUrl: faviconId ? `/media/${faviconId}` : null,
       footerText,
       indexingMode,
       launchState,
@@ -268,6 +273,8 @@ async function resolveSiteSettingsUncached(
       logoUrl: null,
       defaultSocialImageId: null,
       defaultSocialImageUrl: null,
+      faviconId: null,
+      faviconUrl: null,
       footerText: null,
       indexingMode: 'index',
       launchState: 'live',

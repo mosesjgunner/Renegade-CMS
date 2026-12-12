@@ -34,6 +34,13 @@ export const PageLayouts: CollectionConfig = {
           { status: { equals: 'published' } },
           { visibility: { equals: 'public' } },
           { or: [{ surface: { equals: 'page' } }, { surface: { exists: false } }] },
+          // SITE-02 PX-15: mirror canRenderPublic's retention discipline
+          // at the access layer too. The public page route re-checks
+          // retention per record, but anonymous collection reads (REST /
+          // local API without override) must never hand out a trashed,
+          // burned, or expiry-held layout's snapshot in the first place —
+          // the same exclusion CreatorProjects' public read already uses.
+          { retentionMode: { not_in: ['tombstone', 'manual-burn', 'expire-at'] } },
         ],
       }
       return where

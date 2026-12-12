@@ -45,7 +45,7 @@ export type LaunchFindingView = Readonly<{
 }>
 
 export type DerivedCheck = Readonly<{
-  id: 'public-origin' | 'launch-switch' | 'indexing' | 'sitemap'
+  id: 'public-origin' | 'launch-switch' | 'indexing' | 'sitemap' | 'site-icon-social'
   label: string
   state: 'pass' | 'attention' | 'unknown'
   detail: string

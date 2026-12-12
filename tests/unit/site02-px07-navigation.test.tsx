@@ -509,7 +509,10 @@ describe('PX-07 — starter.css construction pins', () => {
     expect(section).toContain('.rg-nav-item:focus-within .rg-nav-dropdown')
     expect(section).toContain('@media screen and (max-width: 767px)')
     expect(section).toContain('.rg-nav-panel[hidden]')
-    expect(section).toContain(".rg-header-nav[data-sticky='sticky']")
+    // CE04-02: the sticky contract moved from the inner flex div to
+    // the block's kitShell section (the div's parent was the section
+    // itself — zero travel room). The pin follows the contract.
+    expect(section).toContain("[data-component='publisher.header-nav'][data-sticky='sticky']")
     expect(section).toContain('position: sticky')
     expect(section).toContain('minmax(min(100%, 12rem), 1fr)')
     expect(section).toContain('overflow-wrap: anywhere')

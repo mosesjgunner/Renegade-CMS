@@ -8,6 +8,14 @@ import Link from 'next/link'
 
 import { VisualEditor } from '../presentation/VisualEditor'
 import { ConversionReviewPanel } from '../presentation/ConversionReviewPanel'
+import { filterStudioLists } from '../guided/finder'
+import {
+  BUILDER_SHORTCUTS,
+  NOVICE_TASKS,
+  type GuidanceMode,
+  type NoviceTask,
+} from '../guided/guidance'
+import type { RevisionHistorySummary } from '../guided/history'
 import { type LayoutBlock, type PageLayout, type TemplateInheritanceMode } from './page-builder'
 
 type StudioOverview = {
@@ -137,6 +145,45 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
   const [selectedTemplateId, setSelectedTemplateId] = useState('')
   const [selectedInheritanceMode, setSelectedInheritanceMode] =
     useState<TemplateInheritanceMode>('inherited')
+
+  // SITE-02 PX-14 — guidance mode, task guide, studio finder,
+  // shortcuts dialog, and the browsable revision-history list.
+  const [guidanceMode, setGuidanceMode] = useState<GuidanceMode>(() => {
+    if (typeof window === 'undefined') return 'guided'
+    return window.localStorage.getItem('renegade-builder-guidance') === 'advanced'
+      ? 'advanced'
+      : 'guided'
+  })
+  const [guideOpen, setGuideOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [finderQuery, setFinderQuery] = useState('')
+  const finderRef = useRef<HTMLInputElement>(null)
+  const historyDetailsRef = useRef<HTMLDetailsElement>(null)
+  const [historyEntries, setHistoryEntries] = useState<RevisionHistorySummary[] | null>(null)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+
+  const switchGuidanceMode = (mode: GuidanceMode) => {
+    setGuidanceMode(mode)
+    try {
+      window.localStorage.setItem('renegade-builder-guidance', mode)
+    } catch {
+      // Storage unavailable (private mode): the mode still applies
+      // for this session.
+    }
+  }
+
+  const fetchHistory = useCallback(() => {
+    void fetch(`/api/layouts/${layoutId}/history`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('unavailable'))))
+      .then((data: { entries?: RevisionHistorySummary[] }) => {
+        setHistoryEntries(Array.isArray(data.entries) ? data.entries : [])
+        setHistoryError(null)
+      })
+      .catch(() => {
+        setHistoryEntries(null)
+        setHistoryError('Revision history is unavailable right now.')
+      })
+  }, [layoutId])
 
   const refreshOverview = useCallback((siteId: string) => {
     void fetch(`/api/layouts/overview?siteId=${encodeURIComponent(siteId)}`)
@@ -294,6 +341,64 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
     return () => window.clearTimeout(timer)
   }, [layout, dirty, busy, conflict, manualSaveOnly, publishReview, save])
 
+  // PX-14: the studio lists, filtered by the finder query.
+  const filteredOverview = overview
+    ? filterStudioLists(
+        {
+          pages: overview.pages,
+          templates: overview.templates,
+          globals: overview.globals,
+          patterns: overview.patterns,
+        },
+        finderQuery,
+      )
+    : null
+
+  // PX-14: shell keyboard shortcuts — exactly the ones the shortcuts
+  // dialog lists. Ctrl/⌘+K focuses the finder (switching to the Pages
+  // tab from the canvas); Ctrl/⌘+S saves the current draft; Esc
+  // closes the shortcuts dialog.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && shortcutsOpen) {
+        setShortcutsOpen(false)
+        return
+      }
+      if (!(event.ctrlKey || event.metaKey)) return
+      const key = event.key.toLowerCase()
+      if (key === 'k') {
+        event.preventDefault()
+        if (activeTab === 'canvas') setActiveTab('pages')
+        window.requestAnimationFrame(() => finderRef.current?.focus())
+      } else if (key === 's') {
+        event.preventDefault()
+        if (layout && !busy && !conflict) void save(layout, false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [activeTab, shortcutsOpen, layout, busy, conflict, save])
+
+  // PX-14: run a novice task's shell action (the guide teaches; the
+  // user still performs every edit themselves).
+  const runTaskAction = (task: NoviceTask) => {
+    const action = task.action
+    if (action.type === 'tab') {
+      setActiveTab(action.tab)
+    } else if (action.type === 'viewport') {
+      setPreviewViewport(action.viewport)
+      setActiveTab('canvas')
+    } else if (action.type === 'panel' && action.panel === 'history') {
+      const details = historyDetailsRef.current
+      if (details) {
+        details.open = true
+        fetchHistory()
+        details.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    }
+    // 'link' actions render as real anchors in the guide panel.
+  }
+
   useEffect(() => {
     if (!dirty) return
     const unload = (event: BeforeUnloadEvent) => {
@@ -408,6 +513,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
         )
         setRollbackRev('')
         setActiveTab('canvas')
+        fetchHistory()
       } else {
         setMessage(data.error ?? 'Rollback failed.')
       }
@@ -588,6 +694,45 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
 
         {/* Controls & Actions */}
         <div className="flex items-center gap-3">
+          {/* PX-14: guidance mode toggle (progressive disclosure) */}
+          <div
+            className="flex items-center gap-1 border border-stone-300 dark:border-stone-700 rounded-lg p-0.5 bg-white dark:bg-stone-900"
+            role="group"
+            aria-label="Builder guidance mode"
+          >
+            <button
+              type="button"
+              aria-pressed={guidanceMode === 'guided'}
+              onClick={() => switchGuidanceMode('guided')}
+              className={`px-2 py-0.5 text-[10px] rounded ${guidanceMode === 'guided' ? 'bg-stone-200 dark:bg-stone-800 font-bold' : ''}`}
+            >
+              Guided
+            </button>
+            <button
+              type="button"
+              aria-pressed={guidanceMode === 'advanced'}
+              onClick={() => switchGuidanceMode('advanced')}
+              className={`px-2 py-0.5 text-[10px] rounded ${guidanceMode === 'advanced' ? 'bg-stone-200 dark:bg-stone-800 font-bold' : ''}`}
+            >
+              Advanced
+            </button>
+          </div>
+          <button
+            type="button"
+            aria-expanded={guideOpen}
+            onClick={() => setGuideOpen((open) => !open)}
+            className="btn btn-secondary text-xs px-3 py-1.5"
+          >
+            🧭 Task guide
+          </button>
+          <button
+            type="button"
+            aria-expanded={shortcutsOpen}
+            onClick={() => setShortcutsOpen((open) => !open)}
+            className="btn btn-secondary text-xs px-3 py-1.5"
+          >
+            ⌨ Shortcuts
+          </button>
           <label className="text-xs flex items-center gap-1">
             <span className="text-stone-500">Theme:</span>
             <select
@@ -692,6 +837,128 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
           </button>
         </div>
       </div>
+
+      {/* PX-14: novice task guide */}
+      {guideOpen ? (
+        <section
+          aria-label="Task guide"
+          className="border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 px-6 py-4"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+              What do you want to do?
+            </h2>
+            <button
+              type="button"
+              onClick={() => setGuideOpen(false)}
+              className="btn btn-secondary text-xs"
+            >
+              Close guide
+            </button>
+          </div>
+          <p className="text-xs text-stone-500 mt-1">
+            Plain-language walkthroughs for the everyday jobs. The guide points you to the right
+            surface — you make every change yourself, and drafts never go live until you publish.
+            {guidanceMode === 'guided'
+              ? ' You are in Guided mode: advanced fields (like Interactions) are hidden until you switch to Advanced.'
+              : ' You are in Advanced mode: every field is offered.'}
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-3">
+            {NOVICE_TASKS.map((task) => (
+              <article
+                key={task.id}
+                className="rounded-xl border border-stone-200 dark:border-stone-800 p-4 space-y-2"
+              >
+                <h3 className="text-xs font-bold text-stone-900 dark:text-stone-100">
+                  {task.title}
+                </h3>
+                <p className="text-xs text-stone-500">{task.summary}</p>
+                <ol className="list-decimal pl-4 space-y-1 text-xs text-stone-600 dark:text-stone-400">
+                  {task.steps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+                {task.action.type === 'link' ? (
+                  <a href={task.action.href} className="btn btn-secondary text-xs">
+                    {task.actionLabel}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => runTaskAction(task)}
+                    className="btn btn-secondary text-xs"
+                  >
+                    {task.actionLabel}
+                  </button>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* PX-14: keyboard shortcuts dialog — lists only wired shortcuts */}
+      {shortcutsOpen ? (
+        <section
+          role="dialog"
+          aria-label="Keyboard shortcuts"
+          className="border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 px-6 py-4"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+              Keyboard shortcuts
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(false)}
+              className="btn btn-secondary text-xs"
+            >
+              Close
+            </button>
+          </div>
+          <ul className="mt-2 space-y-1 text-xs text-stone-600 dark:text-stone-400">
+            {BUILDER_SHORTCUTS.map((shortcut) => (
+              <li key={shortcut.keys} className="flex items-center gap-3">
+                <kbd className="font-mono bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 rounded px-2 py-0.5 text-[11px]">
+                  {shortcut.keys}
+                </kbd>
+                <span>{shortcut.description}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {/* PX-14: studio finder (visible on the list tabs) */}
+      {activeTab !== 'canvas' ? (
+        <div className="border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 px-6 py-3 flex items-center gap-3">
+          <label
+            className="text-xs font-medium text-stone-600 dark:text-stone-400"
+            htmlFor="studio-finder"
+          >
+            Find
+          </label>
+          <input
+            id="studio-finder"
+            ref={finderRef}
+            type="search"
+            value={finderQuery}
+            onChange={(event) => setFinderQuery(event.target.value)}
+            placeholder="Search pages, templates, globals, patterns… (Ctrl/⌘+K)"
+            className="text-xs border border-stone-300 dark:border-stone-700 rounded-lg p-2 bg-transparent flex-1 max-w-md"
+          />
+          {finderQuery && filteredOverview ? (
+            <span role="status" className="text-xs text-stone-500">
+              Pages {filteredOverview.counts.pages.shown}/{filteredOverview.counts.pages.total} ·
+              Templates {filteredOverview.counts.templates.shown}/
+              {filteredOverview.counts.templates.total} · Globals{' '}
+              {filteredOverview.counts.globals.shown}/{filteredOverview.counts.globals.total} ·
+              Patterns {filteredOverview.counts.patterns.shown}/
+              {filteredOverview.counts.patterns.total}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {publishReview ? (
         <section
@@ -848,8 +1115,67 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
         </div>
       ) : null}
 
-      <details className="px-6 py-3">
+      <details
+        className="px-6 py-3"
+        ref={historyDetailsRef}
+        onToggle={(event) => {
+          if ((event.target as HTMLDetailsElement).open) fetchHistory()
+        }}
+      >
         <summary>Revision history and rollback</summary>
+        {/* PX-14: browsable revision history (summaries only — the
+            stored block payloads are never sent to this list). */}
+        <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-6 space-y-4 mt-3">
+          <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">Revision history</h3>
+          {historyError ? (
+            <p role="alert" className="text-xs text-rose-700">
+              {historyError}
+            </p>
+          ) : historyEntries === null ? (
+            <p role="status" className="text-xs text-stone-500">
+              Loading revision history…
+            </p>
+          ) : historyEntries.length === 0 ? (
+            <p className="text-xs text-stone-500">No earlier revisions are recorded yet.</p>
+          ) : (
+            <ul className="divide-y divide-stone-100 dark:divide-stone-800">
+              {historyEntries.map((entry) => (
+                <li key={entry.revision} className="py-2 flex flex-wrap items-center gap-3 text-xs">
+                  <span className="font-mono font-bold">Rev #{entry.revision}</span>
+                  <span className="capitalize">{entry.action.replace(/-/g, ' ')}</span>
+                  {entry.savedAt && Number.isFinite(Date.parse(entry.savedAt)) ? (
+                    <time dateTime={entry.savedAt}>{new Date(entry.savedAt).toLocaleString()}</time>
+                  ) : null}
+                  <span className="text-stone-500">{entry.blockCount} section(s)</span>
+                  {entry.isCurrent ? (
+                    <span className="badge badge-brand text-[10px]">Current draft</span>
+                  ) : null}
+                  {entry.isPublished ? (
+                    <span className="badge badge-neutral text-[10px]">Published</span>
+                  ) : null}
+                  {!entry.isCurrent ? (
+                    <button
+                      type="button"
+                      disabled={busy || dirty || !!conflict}
+                      onClick={() => {
+                        setRollbackRev(entry.revision)
+                        setRestoreReview(true)
+                      }}
+                      className="btn btn-secondary btn-xs"
+                    >
+                      Restore as draft
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          {dirty ? (
+            <p className="text-xs text-stone-500">
+              Save or resolve the working draft before restoring a revision.
+            </p>
+          ) : null}
+        </div>
         {/* Rollback Current Layout Form */}
         <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-6 space-y-4">
           <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
@@ -933,7 +1259,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
-                {overview?.pages.map((p) => (
+                {filteredOverview?.pages.map((p) => (
                   <tr key={p.id} className="hover:bg-stone-50/50 dark:hover:bg-stone-800/50">
                     <td className="p-4 font-mono font-medium">{p.path}</td>
                     <td className="p-4">{p.name || '—'}</td>
@@ -1070,7 +1396,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
-                {overview?.templates.map((t) => (
+                {filteredOverview?.templates.map((t) => (
                   <tr key={t.id} className="hover:bg-stone-50/50 dark:hover:bg-stone-800/50">
                     <td className="p-4 font-medium">{t.name}</td>
                     <td className="p-4">{t.category}</td>
@@ -1115,6 +1441,8 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
               </h2>
               <p className="text-xs text-stone-500">
                 Manage site-wide headers, footers, announcements, and call-to-actions with rollback.
+                Every region below appears on every page of the site — editing one changes the whole
+                site at once, so review the preview before publishing.
               </p>
             </div>
             <button
@@ -1138,9 +1466,14 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
-                {overview?.globals.map((g) => (
+                {filteredOverview?.globals.map((g) => (
                   <tr key={g.id} className="hover:bg-stone-50/50 dark:hover:bg-stone-800/50">
-                    <td className="p-4 font-medium">{g.name}</td>
+                    <td className="p-4 font-medium">
+                      {g.name}
+                      <span className="block text-[10px] font-normal text-stone-500">
+                        Shown on every page
+                      </span>
+                    </td>
                     <td className="p-4 font-mono uppercase">{g.slot}</td>
                     <td className="p-4">
                       <span
@@ -1218,7 +1551,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
 
           {/* Patterns List */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {overview?.patterns.map((pt) => (
+            {filteredOverview?.patterns.map((pt) => (
               <div
                 key={pt.id}
                 className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 space-y-3 shadow-sm"
@@ -1248,9 +1581,11 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
                 </div>
               </div>
             ))}
-            {(overview?.patterns.length ?? 0) === 0 ? (
+            {(filteredOverview?.patterns.length ?? 0) === 0 ? (
               <p className="text-xs text-stone-500 col-span-3">
-                No saved patterns yet. Save one above!
+                {finderQuery
+                  ? 'No patterns match your search.'
+                  : 'No saved patterns yet. Save one above!'}
               </p>
             ) : null}
           </div>
@@ -1264,6 +1599,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
             key={editorEpoch}
             layout={layout}
             responsivePolicy={overview?.responsivePolicy ?? undefined}
+            guidanceMode={guidanceMode}
             onChange={applyDraft}
             onPublish={(next) => {
               if (busy || conflict || requiresSignIn || manualSaveOnly) return

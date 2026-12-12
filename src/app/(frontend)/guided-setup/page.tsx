@@ -9,6 +9,10 @@ import {
   previewRecipe,
   starterRecipes,
 } from '@/modules/public/page-builder'
+import { buildRecipeEntries, groupCatalog, type GuidedCatalogEntry } from '@/modules/guided/catalog'
+import type { ChecklistItem } from '@/modules/guided/checklist'
+import type { HandoffKit } from '@/modules/guided/handoff'
+import type { ModuleSuggestion } from '@/modules/guided/suggestions'
 import { ActiveSiteIndicator } from '@/modules/admin/ActiveSiteIndicator'
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard'
 
@@ -40,6 +44,14 @@ type SiteContext = {
     removable: Array<{ title: string; path: string; kind: string }>
     protectedEdited: Array<{ title: string; path: string; kind: string }>
   } | null
+  /** SITE-02 PX-14: derived guidance bundle from the API (may be null
+   * when the server could not derive it — the page then shows its
+   * classic sections only). */
+  guidance: {
+    checklist: ChecklistItem[]
+    suggestions: ModuleSuggestion[]
+    handoff: HandoffKit | null
+  } | null
 }
 
 type Plan = {
@@ -48,25 +60,9 @@ type Plan = {
   additions: { content: number; layouts: number; media: number }
 }
 
-const fullStarters = [
-  {
-    id: 'publication-community' as const,
-    name: 'The Vanguard Chronicle',
-    kind: 'Publication & Community',
-    blurb:
-      'Independent dispatches, investigative inquiries, community discussion hub, member profiles, and newsletter subscriptions.',
-  },
-  {
-    id: 'campaign-commerce' as const,
-    name: 'Forward for the People',
-    kind: 'Campaign & Commerce',
-    blurb:
-      'Grassroots campaign hub, campaign store with merchandise, cart & checkout, donations with FEC disclosures, and volunteer team.',
-  },
-]
-
 export default function GuidedSetupPage() {
   const [sites, setSites] = useState<SiteContext[] | null>(null)
+  const [fullStarters, setFullStarters] = useState<GuidedCatalogEntry[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loadStatus, setLoadStatus] = useState<number | null>(null)
   const [siteId, setSiteId] = useState<string>('')
@@ -77,7 +73,7 @@ export default function GuidedSetupPage() {
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [pendingStarter, setPendingStarter] = useState<{
-    starterId: (typeof fullStarters)[number]['id']
+    starterId: string
     plan: Plan
   } | null>(null)
   const [planConfirmed, setPlanConfirmed] = useState(false)
@@ -100,6 +96,9 @@ export default function GuidedSetupPage() {
         return
       }
       setSites(data.sites as SiteContext[])
+      setFullStarters(
+        Array.isArray(data.fullStarters) ? (data.fullStarters as GuidedCatalogEntry[]) : [],
+      )
       setSiteId((current) =>
         current && (data.sites as SiteContext[]).some((site) => site.id === current)
           ? current
@@ -119,6 +118,13 @@ export default function GuidedSetupPage() {
   const site = useMemo(() => sites?.find((item) => item.id === siteId) ?? null, [sites, siteId])
   const recipeId = guidedRecipes.find(([value]) => value === goal)?.[1] ?? 'writer-blogger'
   const recipe = useMemo(() => starterRecipes.find((item) => item.id === recipeId)!, [recipeId])
+  // SITE-02 PX-14: the recipe chooser renders the shared catalog
+  // model, grouped by use case — the same entries whose recipe ids
+  // the preview and the draft install both use.
+  const recipeGroups = useMemo(
+    () => groupCatalog(buildRecipeEntries(starterRecipes, guidedRecipes)),
+    [],
+  )
   const preview = useMemo(
     () => previewRecipe(recipe.id, site?.id || 'preview'),
     [recipe.id, site?.id],
@@ -168,7 +174,7 @@ export default function GuidedSetupPage() {
     }
   }
 
-  const requestFullStarter = async (starterId: (typeof fullStarters)[number]['id']) => {
+  const requestFullStarter = async (starterId: string) => {
     if (!site) return
     setBusy(true)
     try {
@@ -199,7 +205,7 @@ export default function GuidedSetupPage() {
     }
   }
 
-  const installFullStarter = async (starterId: (typeof fullStarters)[number]['id']) => {
+  const installFullStarter = async (starterId: string) => {
     if (!site) return
     setBusy(true)
     try {
@@ -399,7 +405,11 @@ export default function GuidedSetupPage() {
       ) : null}
 
       {site ? (
-        <section aria-label="Who can see this site" className="surface-card p-6 space-y-3">
+        <section
+          id="visibility"
+          aria-label="Who can see this site"
+          className="surface-card p-6 space-y-3"
+        >
           <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100">
             Who can see {site.name}?
           </h2>
@@ -440,6 +450,7 @@ export default function GuidedSetupPage() {
       ) : null}
 
       <section
+        id="catalog"
         aria-label="Complete starter designs"
         className="p-6 rounded-2xl bg-gradient-to-r from-stone-900 to-stone-800 text-white shadow-lg space-y-4"
       >
@@ -455,30 +466,51 @@ export default function GuidedSetupPage() {
           </p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-          {fullStarters.map((starter) => (
-            <div
-              key={starter.id}
-              className="p-4 rounded-xl bg-white/10 backdrop-blur border border-white/10 flex flex-col justify-between gap-3"
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-sm">{starter.name}</span>
-                  <span className="text-[10px] bg-red-600/80 px-2 py-0.5 rounded text-white">
-                    {starter.kind}
-                  </span>
-                </div>
-                <p className="text-xs text-stone-300 mt-1">{starter.blurb}</p>
-              </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void requestFullStarter(starter.id)}
-                className="btn btn-primary text-xs w-full py-2"
+          {fullStarters.map((entry) => {
+            const starterId = entry.install.type === 'full-starter' ? entry.install.starterId : ''
+            return (
+              <div
+                key={entry.key}
+                className="p-4 rounded-xl bg-white/10 backdrop-blur border border-white/10 flex flex-col justify-between gap-3"
               >
-                {busy ? 'Working…' : `Install ${starter.name} →`}
-              </button>
-            </div>
-          ))}
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-sm">{entry.name}</span>
+                    <span className="text-[10px] bg-red-600/80 px-2 py-0.5 rounded text-white">
+                      Complete site
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-300 mt-1">{entry.blurb}</p>
+                  {entry.includes.length ? (
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {entry.includes.slice(0, 6).map((feature) => (
+                        <span
+                          key={feature}
+                          className="text-[10px] bg-white/10 px-2 py-0.5 rounded text-stone-200"
+                        >
+                          {feature}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                  {entry.requiresModules.length ? (
+                    <p className="text-[11px] text-stone-400 mt-2">
+                      Uses the {entry.requiresModules.join(', ')} module — part of Renegade, checked
+                      during install planning.
+                    </p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void requestFullStarter(starterId)}
+                  className="btn btn-primary text-xs w-full py-2"
+                >
+                  {busy ? 'Working…' : `Install ${entry.name} →`}
+                </button>
+              </div>
+            )
+          })}
         </div>
         {pendingStarter ? (
           <div className="p-4 rounded-xl bg-white text-stone-900 space-y-3" role="alert">
@@ -560,8 +592,153 @@ export default function GuidedSetupPage() {
         </section>
       ) : null}
 
+      {site?.guidance ? (
+        <section aria-label="Your setup checklist" className="surface-card p-6 space-y-4">
+          <div>
+            <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+              Your setup checklist
+            </h2>
+            <p className="text-xs text-stone-600 dark:text-stone-400 mt-1">
+              Checked from your site's real state — an item is only marked done when it has actually
+              happened. The highlighted item is your next step.
+            </p>
+          </div>
+          <ol className="space-y-2">
+            {site.guidance.checklist.map((item) => (
+              <li
+                key={item.id}
+                className={`flex flex-col sm:flex-row sm:items-center gap-2 rounded-xl border p-3 ${
+                  item.state === 'next'
+                    ? 'border-red-500 bg-red-50/40 dark:bg-red-950/20'
+                    : 'border-stone-200 dark:border-stone-800'
+                }`}
+              >
+                <span
+                  className={`badge text-[10px] shrink-0 ${
+                    item.state === 'done'
+                      ? 'badge-brand'
+                      : item.state === 'next'
+                        ? 'badge-error'
+                        : 'badge-neutral'
+                  }`}
+                >
+                  {item.state === 'done'
+                    ? '✓ Done'
+                    : item.state === 'next'
+                      ? 'Next step'
+                      : item.state === 'guided'
+                        ? 'Guide'
+                        : 'To do'}
+                </span>
+                <div className="flex-1 space-y-0.5">
+                  <p className="text-xs font-bold text-stone-900 dark:text-stone-100">
+                    {item.label}
+                  </p>
+                  <p className="text-xs text-stone-600 dark:text-stone-400">{item.detail}</p>
+                </div>
+                {item.state !== 'done' ? (
+                  <a href={item.href} className="btn btn-secondary text-xs shrink-0">
+                    Go
+                  </a>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
+      {site?.guidance && site.guidance.suggestions.length > 0 ? (
+        <section aria-label="Grow your site" className="surface-card p-6 space-y-4">
+          <div>
+            <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100">Grow your site</h2>
+            <p className="text-xs text-stone-600 dark:text-stone-400 mt-1">
+              Based on what your site already does — suggestions, never obligations. Nothing here is
+              required to launch.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {site.guidance.suggestions.map((suggestion) => (
+              <div
+                key={suggestion.moduleId}
+                className="rounded-xl border border-stone-200 dark:border-stone-800 p-4 space-y-2"
+              >
+                <p className="text-xs font-bold text-stone-900 dark:text-stone-100">
+                  {suggestion.title}
+                </p>
+                <p className="text-xs text-stone-600 dark:text-stone-400">{suggestion.reason}</p>
+                <p className="text-[11px] text-stone-500">{suggestion.availabilityNote}</p>
+                <a href={suggestion.href} className="btn btn-secondary text-xs">
+                  Open Capability Center
+                </a>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {site?.guidance?.handoff ? (
+        <section id="handoff" aria-label="Your handoff kit" className="surface-card p-6 space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                Your handoff kit
+              </h2>
+              <p className="text-xs text-stone-600 dark:text-stone-400 mt-1">
+                Who owns this site, where everything lives, and how to take it with you. Save a copy
+                somewhere safe.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="btn btn-secondary text-xs shrink-0"
+            >
+              Print / save
+            </button>
+          </div>
+          <ul className="space-y-1 text-xs text-stone-700 dark:text-stone-300 list-disc pl-5">
+            {site.guidance.handoff.summary.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {site.guidance.handoff.destinations.map((destination) => (
+              <a
+                key={destination.href}
+                href={destination.href}
+                className="rounded-xl border border-stone-200 dark:border-stone-800 p-3 block hover:border-stone-400"
+              >
+                <span className="text-xs font-bold text-stone-900 dark:text-stone-100">
+                  {destination.label}
+                </span>
+                <span className="block text-[11px] text-stone-500 mt-0.5">
+                  {destination.purpose}
+                </span>
+              </a>
+            ))}
+          </div>
+          <div className="rounded-xl bg-stone-100 dark:bg-stone-900/60 border border-stone-200 dark:border-stone-800 p-4 space-y-2">
+            <p className="text-xs font-bold text-stone-900 dark:text-stone-100">
+              {site.guidance.handoff.exportPath.label}
+            </p>
+            <p className="text-xs text-stone-600 dark:text-stone-400">
+              {site.guidance.handoff.exportPath.detail}
+            </p>
+            <a href={site.guidance.handoff.exportPath.href} className="btn btn-secondary text-xs">
+              Open site export
+            </a>
+          </div>
+          <ul className="space-y-1 text-xs text-stone-700 dark:text-stone-300 list-disc pl-5">
+            {site.guidance.handoff.responsibilities.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <p className="text-[11px] text-stone-500">{site.guidance.handoff.credentialsNote}</p>
+        </section>
+      ) : null}
+
       {site?.examples && site.examples.removableCount + site.examples.protectedCount > 0 ? (
-        <section aria-label="Example content" className="surface-card p-6 space-y-3">
+        <section id="examples" aria-label="Example content" className="surface-card p-6 space-y-3">
           <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100">Example content</h2>
           <p className="text-xs text-stone-600 dark:text-stone-400">
             This site still has {site.examples.removableCount} example item(s) installed by a
@@ -628,38 +805,52 @@ export default function GuidedSetupPage() {
         <div className="lg:col-span-7 space-y-6">
           <div className="space-y-3">
             <span className="form-label">Step 1: Choose your site type</span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {guidedRecipes.map(([value, id]) => {
-                const targetRecipe = starterRecipes.find((item) => item.id === id)
-                const isSelected = value === goal
-                const icon = recipeIcons[value] ?? '📄'
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => {
-                      setGoal(value)
-                      setDirty(true)
-                    }}
-                    className={`surface-card p-4 text-left transition-all flex items-start gap-3.5 cursor-pointer ${
-                      isSelected
-                        ? 'ring-2 ring-red-600 border-red-500 bg-red-50/20 dark:bg-red-950/20 shadow-md'
-                        : 'hover:border-stone-400'
-                    }`}
-                  >
-                    <span className="text-2xl">{icon}</span>
-                    <div className="space-y-1">
-                      <p className="font-bold text-sm text-stone-900 dark:text-stone-100 leading-snug">
-                        {targetRecipe?.label}
-                      </p>
-                      <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                        Starter design included
-                      </p>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
+            {recipeGroups.map(({ group, entries }) => (
+              <div key={group.id} className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                  {group.label}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {entries.map((entry) => {
+                    const entryGoal =
+                      entry.install.type === 'draft-design' ? entry.install.goal : ''
+                    const entryRecipeId =
+                      entry.install.type === 'draft-design' ? entry.install.recipeId : undefined
+                    const targetRecipe = entryRecipeId
+                      ? starterRecipes.find((item) => item.id === entryRecipeId)
+                      : undefined
+                    const isSelected = entryGoal === goal
+                    const icon = recipeIcons[entryGoal] ?? '📄'
+                    return (
+                      <button
+                        key={entry.key}
+                        type="button"
+                        onClick={() => {
+                          setGoal(entryGoal)
+                          setDirty(true)
+                        }}
+                        aria-pressed={isSelected}
+                        className={`surface-card p-4 text-left transition-all flex items-start gap-3.5 cursor-pointer ${
+                          isSelected
+                            ? 'ring-2 ring-red-600 border-red-500 bg-red-50/20 dark:bg-red-950/20 shadow-md'
+                            : 'hover:border-stone-400'
+                        }`}
+                      >
+                        <span className="text-2xl">{icon}</span>
+                        <div className="space-y-1">
+                          <p className="font-bold text-sm text-stone-900 dark:text-stone-100 leading-snug">
+                            {targetRecipe?.label ?? entry.name}
+                          </p>
+                          <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                            Starter design included
+                          </p>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="surface-card p-6 space-y-4">

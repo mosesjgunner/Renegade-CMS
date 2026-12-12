@@ -3,6 +3,7 @@ import {
   operatorSiteReadAccess,
   operatorSiteUpdateAccess,
 } from '../modules/operations/operator-grants'
+import { validateGoalEventTypes } from '../modules/analytics/goals'
 import type { Access, CollectionConfig } from 'payload'
 import { ownerFields, retentionFields } from './canonical-shared'
 
@@ -125,7 +126,19 @@ export const AnalyticsGoals: CollectionConfig = {
     ...ownerFields(),
     { name: 'key', type: 'text', required: true },
     { name: 'name', type: 'text', required: true },
-    { name: 'eventTypes', type: 'json', required: true },
+    {
+      name: 'eventTypes',
+      type: 'json',
+      required: true,
+      // SITE-02 PX-10: a goal is an ordered step list over the known
+      // event vocabulary. Refuse a malformed definition at write time
+      // rather than letting it silently never fire.
+      validate: (value) => validateGoalEventTypes(value),
+      admin: {
+        description:
+          'Ordered funnel steps: an array of event type names, or { eventType, contentId } to narrow a step to one block (overlay steps) or product (product steps). 2-8 steps.',
+      },
+    },
     { name: 'definition', type: 'textarea', required: true },
     { name: 'enabled', type: 'checkbox', defaultValue: true },
   ],

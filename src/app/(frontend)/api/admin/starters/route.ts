@@ -9,7 +9,8 @@ import { starterDefinitions } from '@/modules/starters/definitions'
 import {
   getStarterStatus,
   installStarter,
-  planStarterInstall,
+  planStarterInstallWithPreflight,
+  preflightStarterInstall,
   upgradeStarter,
   rollbackStarterLayout,
 } from '@/modules/starters/service'
@@ -91,6 +92,9 @@ export async function GET(request: Request) {
     summary: s.summary,
     description: s.description,
     features: s.features,
+    // PX-11: the capability declaration, so catalog surfaces can show
+    // what a starter needs before anyone installs it.
+    requirements: s.requirements,
     pagesCount: s.pages.length,
     articlesCount: s.articles.length,
     templatesCount: s.templates.length,
@@ -200,14 +204,29 @@ export async function POST(request: Request) {
     if (action === 'plan') {
       // Starter-change impact preview (UXI-06): what a different
       // starter would create vs. what already exists and is preserved.
+      // PX-11: the plan now also carries the capability preflight
+      // verdict for the target install (additive field).
       if (!starterId || !Object.hasOwn(starterDefinitions, starterId)) {
         throw new Error(`Valid starterId is required. Received: ${starterId}`)
       }
-      const plan = await planStarterInstall(payload, {
+      const plan = await planStarterInstallWithPreflight(payload, {
         siteId,
         starterId: starterId as StarterId,
       })
       return NextResponse.json({ plan })
+    }
+
+    if (action === 'preflight') {
+      // Capability preflight only (SITE-02 PX-11): can this install
+      // serve this starter, and what must be fixed first? No writes.
+      if (!starterId || !Object.hasOwn(starterDefinitions, starterId)) {
+        throw new Error(`Valid starterId is required. Received: ${starterId}`)
+      }
+      const preflight = await preflightStarterInstall(payload, {
+        siteId,
+        starterId: starterId as StarterId,
+      })
+      return NextResponse.json({ preflight })
     }
 
     if (action === 'examples') {

@@ -1,4 +1,5 @@
 import { loadOperatorReport, reportWindow } from '@/modules/analytics/operator-report'
+import { loadGoalFunnels } from '@/modules/analytics/funnels'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
@@ -42,11 +43,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: (error as Error).message }, { status: 400 })
   }
   const report = await loadOperatorReport(payload, siteId, window)
+  // SITE-02 PX-10: owner-defined goal funnels over the same verified
+  // event set and window — an added section, not a second report.
+  const goals = await loadGoalFunnels(payload, siteId, window)
   return NextResponse.json({
     siteId,
     dateWindow: window,
     campaigns: report.campaignFunnels.filter((row) => !campaign || row.campaign === campaign),
     unattributedConversions: report.unattributedConversions,
     definitions: report.definitions,
+    goals,
   })
 }

@@ -369,6 +369,24 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
+      "file": "src/app/(frontend)/api/admin/site-health/issues/[id]/acknowledge/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "SITE-03 CX-03 launch control center route: authenticates the operator in-handler (payload.auth plus role check) and verifies the operator's grant on the finding's site before acknowledging."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/site-health/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "SITE-03 CX-03 launch control center route: authenticates the operator in-handler (payload.auth plus role check) and resolves an authorized site (resolveRedirectSite) before building the report."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/site-health/run/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "SITE-03 CX-03 launch control center route: authenticates the operator in-handler (payload.auth plus role check) and resolves an authorized site (resolveRedirectSite) before running the preflight."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/social/accounts/route.ts",
       "class": "adminRoute",
       "count": 1,
@@ -787,6 +805,12 @@
       "class": "overrideAccess",
       "count": 2,
       "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/site-health/issues/[id]/acknowledge/route.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "SITE-03 CX-03: loads the finding by id to resolve its site for the operator grant check; the acknowledgement mutation itself is delegated to the quality service's waive/ignore functions."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/accounts/route.ts",
@@ -2423,14 +2447,14 @@
     {
       "file": "src/modules/presentation/composition.ts",
       "class": "overrideAccess",
-      "count": 31,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). SITE-02 PX-03 raised the count 25 -> 31 for the pattern composition services (duplicatePattern, getPatternUsage, previewTemplateSync), which follow the same module-service pattern and verify site/surface scope before reading."
+      "count": 32,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). SITE-02 PX-03 raised the count 25 -> 31 for the pattern composition services (duplicatePattern, getPatternUsage, previewTemplateSync), which follow the same module-service pattern and verify site/surface scope before reading. SITE-02 PX-15 raised the count 31 -> 32 for setLayoutTrashed (the layout trash/restore service): its findByID read follows the same module-service pattern — the calling layouts route enforces staff + operator record access and the write lock before the service runs, and the mutation itself runs through the caller's request (overrideAccess: false) whenever a request is supplied."
     },
     {
       "file": "src/modules/presentation/public-queries.ts",
       "class": "overrideAccess",
-      "count": 9,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). PX-04 adds two read-only composition resolvers (resolveVideoBlock/resolveAudioBlock) that project published media through the media publishing policy for public rendering; members-gated episodes project as locked with no enclosure URL, so the override widens no access to gated content. SITE-02 PX-05 raises the count 8 -> 10 for resolvePlaylistBlock's two read-only finds (the referenced show and its episodes, both site-scoped in the query), which reuse the same projection: gated episodes list by title only, with no enclosure URL, so the override widens no access."
+      "count": 10,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). PX-04 adds two read-only composition resolvers (resolveVideoBlock/resolveAudioBlock) that project published media through the media publishing policy for public rendering; members-gated episodes project as locked with no enclosure URL, so the override widens no access to gated content. SITE-02 PX-05 raises the count 8 -> 10 for resolvePlaylistBlock's two read-only finds (the referenced show and its episodes, both site-scoped in the query), which reuse the same projection: gated episodes list by title only, with no enclosure URL, so the override widens no access. SITE-04 CE-04 (CE04-01) raises the recorded count 9 -> 10 for resolveImageBlock's one read-only find: the referenced media asset is looked up site-scoped in the where clause, and the resolver records only whether the asset exists on the document's own site — a missing or foreign asset projects as an explicit unavailable reason with no asset data, so the override widens no access."
     },
     {
       "file": "src/modules/presentation/query-adapters.ts",
@@ -2595,6 +2619,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/site-health/service.ts",
+      "class": "overrideAccess",
+      "count": 5,
+      "justification": "SITE-03 CX-03 launch service: server-side reads/writes of the quality findings store and site state after the calling admin route authenticated the operator and verified site access; the staging-exposure tripwire read deliberately omits overrideAccess so it tests the anonymous view."
+    },
+    {
       "file": "src/modules/social/activitypub-runtime.ts",
       "class": "overrideAccess",
       "count": 16,
@@ -2639,8 +2669,20 @@
     {
       "file": "src/modules/starters/service.ts",
       "class": "overrideAccess",
-      "count": 31,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 34,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). SITE-02 PX-13 added two: the starter-forms provisioning step reads form-definitions by publicPath (global unique index) to disambiguate an installed path, and sets the provisioned form's activeSchema — both inside the same install transaction and operator gate as every other starter write."
+    },
+    {
+      "file": "src/modules/starters/verification.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "SITE-02 PX-11 post-install verification: server-side read of the site's page-layouts records so every installed page can be re-rendered through the public layout component; runs only inside installStarter (behind the admin route's operator gate) or an operator-invoked re-verification, never from a public path. SITE-02 PX-13 added one: the form check family reads the site's form-definitions records so each starter-declared form can be proven resolvable for its own site and no other."
+    },
+    {
+      "file": "src/app/(frontend)/not-found.tsx",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "SITE-02 PX-13 owner-editable 404: the public not-found boundary reads the host site's published page-layout at the reserved '/404' path with the same overrideAccess read the canonical page route performs for every public layout; the record still has to pass canRenderPublic and isPublicPageLayout before rendering, and any failure falls back to the fixed 404 copy."
     },
     {
       "file": "src/modules/telecom/inbound-webhook.ts",
@@ -3085,30 +3127,6 @@
       "class": "processEnv",
       "count": 1,
       "justification": "Route handler reads RENEGADE_IPFS_NODE_ID from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/site-health/issues/[id]/acknowledge/route.ts",
-      "class": "adminRoute",
-      "count": 1,
-      "justification": "SITE-03 CX-03 launch control center route: authenticates the operator in-handler (payload.auth plus role check) and verifies the operator's grant on the finding's site before acknowledging."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/site-health/issues/[id]/acknowledge/route.ts",
-      "class": "overrideAccess",
-      "count": 1,
-      "justification": "SITE-03 CX-03: loads the finding by id to resolve its site for the operator grant check; the acknowledgement mutation itself is delegated to the quality service's waive/ignore functions."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/site-health/route.ts",
-      "class": "adminRoute",
-      "count": 1,
-      "justification": "SITE-03 CX-03 launch control center route: authenticates the operator in-handler (payload.auth plus role check) and resolves an authorized site (resolveRedirectSite) before building the report."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/site-health/run/route.ts",
-      "class": "adminRoute",
-      "count": 1,
-      "justification": "SITE-03 CX-03 launch control center route: authenticates the operator in-handler (payload.auth plus role check) and resolves an authorized site (resolveRedirectSite) before running the preflight."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/worker/route.ts",
@@ -3567,12 +3585,6 @@
       "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (LOCAL_E2E_TEST_MODE) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES)."
     },
     {
-      "file": "src/modules/site-health/service.ts",
-      "class": "overrideAccess",
-      "count": 5,
-      "justification": "SITE-03 CX-03 launch service: server-side reads/writes of the quality findings store and site state after the calling admin route authenticated the operator and verified site access; the staging-exposure tripwire read deliberately omits overrideAccess so it tests the anonymous view."
-    },
-    {
       "file": "src/modules/social/adapters/youtube.ts",
       "class": "processEnv",
       "count": 2,
@@ -3781,6 +3793,12 @@
       "class": "processEnv",
       "count": 13,
       "justification": "CLI script entrypoint (operator-invoked): reads DATABASE_URL, RENEGADE_ALLOW_UNSAFE_COLLECTION_COUNT, RENEGADE_MODULES, UPGRADE_MIGRATION_DATABASE_URL directly from process.env; standalone tooling has no config-module consumer layer."
+    },
+    {
+      "file": "src/modules/guided/service.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "SITE-02 PX-14 guided facts gatherer: two read-only, site-scoped finds (page-layouts, form-definitions) called only from the guided-setup admin route after its session auth and operator site-access gate resolve the site; the service aggregates counts/flags for the setup checklist and performs no writes."
     }
   ]
 }

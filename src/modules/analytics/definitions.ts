@@ -126,4 +126,38 @@ export const TELEMETRY_METRIC_DEFINITIONS: Record<string, TelemetryMetricDefinit
     uncertaintyDisclosure:
       'Provider payout, fees and net settlement unknown; snapshots never added to canonical orders.',
   },
+  overlay_events: {
+    key: 'overlay_events',
+    label: 'Overlay Opens & Closes',
+    grain: 'Raw event (analytics-events)',
+    formula:
+      'COUNT(analytics_events WHERE eventType IN ("overlay_open", "overlay_close") AND consentBasis = "analytics-consent")',
+    source:
+      'First-party client beacon (/api/analytics/collect) forwarded by the consent-gated ConsentManager',
+    definition:
+      'Actual overlay opens and closes executed by the public interaction runtime, keyed by the target block id. A frequency-cap-suppressed open records nothing; a close records only when an open overlay closed.',
+    caveats: [
+      'Client observations, never conversions: they open and advance goal funnels but cannot close one.',
+      'Recorded only for visitors with current analytics consent; the runtime itself holds no consent state.',
+    ],
+    uncertaintyDisclosure:
+      'Unconsented visitors open overlays too; those opens are unmeasured by design, not estimated.',
+  },
+  goal_funnels: {
+    key: 'goal_funnels',
+    label: 'Owner-Defined Goal Funnels',
+    grain: 'Ordered steps per consent subject (analytics-events + analytics-goals)',
+    formula:
+      'Per subject, step k reached only by an event at/after the step k-1 event; step rate = reached(k) / reached(k-1)',
+    source:
+      'Goal definitions from analytics-goals evaluated over the operator report verified event set',
+    definition:
+      'Owner-defined ordered funnels (for example page view → overlay open → form submit) with each step denominator stated as the subjects who reached the previous step.',
+    caveats: [
+      'Canonical steps (form submit, payment completed) count only trusted events verified against the canonical record in the window — the operator report rule.',
+      'Subjects are site-scoped consent hashes, not people; events without a subject hash are reported as unlinked, never attributed.',
+    ],
+    uncertaintyDisclosure:
+      'Consented, retained traffic only. A funnel describes the measured journey; it does not estimate the unmeasured one.',
+  },
 }

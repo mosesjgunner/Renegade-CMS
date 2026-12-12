@@ -1113,6 +1113,51 @@ export async function checkLayoutDeletionSafeguards(
   return { safe: true }
 }
 
+/**
+ * 7c. Trash / restore for layouts (SITE-02 PX-15, the CX-01 fold).
+ *
+ * Editorial content has had soft trash all along (status archived +
+ * retention tombstone via the content route, revision history kept);
+ * layouts only had the safeguarded HARD delete above, so an operator
+ * who removed a page layout destroyed it outright. Trash here is the
+ * retention layer the collection already carries: `retentionMode:
+ * 'tombstone'` + `removeFromDiscovery`. Every public consumer already
+ * honors it — the page route and the global-region shell gate on
+ * `canRenderPublic`, discovery excludes tombstones, and the anonymous
+ * collection read now excludes them too — so a trashed layout vanishes
+ * from the public site immediately while its blocks, unknown blocks and
+ * revision history stay intact for restore. Restore returns the record
+ * to `permanent` retention; the layout's own status is never touched,
+ * so a restored published page comes back exactly as it was.
+ */
+export function isLayoutTrashed(doc: Record<string, unknown>): boolean {
+  return doc.retentionMode === 'tombstone'
+}
+
+export async function setLayoutTrashed(
+  payload: Payload,
+  args: { layoutId: string; trashed: boolean; req?: unknown },
+): Promise<{ id: string; trashed: boolean }> {
+  const existing = (await payload.findByID({
+    collection: 'page-layouts',
+    id: args.layoutId,
+    depth: 0,
+    overrideAccess: true,
+  })) as unknown as Record<string, unknown>
+  if (isLayoutTrashed(existing) === args.trashed)
+    return { id: args.layoutId, trashed: args.trashed }
+  await payload.update({
+    collection: 'page-layouts',
+    id: args.layoutId,
+    overrideAccess: args.req ? false : true,
+    req: args.req,
+    data: args.trashed
+      ? { retentionMode: 'tombstone', removeFromDiscovery: true }
+      : { retentionMode: 'permanent', removeFromDiscovery: false },
+  } as never)
+  return { id: args.layoutId, trashed: args.trashed }
+}
+
 /** 8. Export presentation documents and theme settings */
 export async function exportPresentationPackage(
   payload: Payload,

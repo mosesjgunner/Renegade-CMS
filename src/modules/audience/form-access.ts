@@ -37,11 +37,16 @@ export const guardFormWrite =
     const next = { ...originalDoc, ...data }
     let siteId = relationId(next.site)
     if (kind !== 'definition') {
+      // Pass the caller's req through so the lookup joins the
+      // caller's transaction — starter installs provision a form and
+      // its schema inside one transaction, and an unscoped lookup
+      // cannot see the uncommitted form (SITE-02 PX-13).
       const form = await req.payload.findByID({
         collection: 'form-definitions' as never,
         id: relationId(next.form),
         depth: 0,
         overrideAccess: true,
+        req,
       } as never)
       const formSite = relationId((form as unknown as Record<string, unknown>).site)
       if (kind === 'submission' && formSite !== siteId)
@@ -99,11 +104,15 @@ export const guardFormWrite =
         409,
       )
     if (kind === 'definition' && next.activeSchema) {
+      // Same transaction passthrough as the schema guard above: the
+      // active schema may have been created moments earlier inside
+      // the caller's transaction (starter install).
       const schema = await req.payload.findByID({
         collection: 'form-schemas' as never,
         id: relationId(next.activeSchema),
         depth: 0,
         overrideAccess: true,
+        req,
       } as never)
       if (
         relationId((schema as unknown as Record<string, unknown>).form) !== relationId(next.id) ||

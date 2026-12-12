@@ -1,4 +1,16 @@
 import type { StarterDefinition } from './contracts'
+import { localServicesStarter } from './kits/local-services'
+import { restaurantCafeStarter } from './kits/restaurant-cafe'
+import { agencyConsultingStarter } from './kits/agency-consulting'
+import { creatorPortfolioStarter } from './kits/creator-portfolio'
+import { podcastMediaStarter } from './kits/podcast-media'
+import { magazineStarter } from './kits/magazine'
+import { retailStorefrontStarter } from './kits/retail-storefront'
+import { professionalPracticeStarter } from './kits/professional-practice'
+import { nonprofitStarter } from './kits/nonprofit'
+import { membershipCommunityStarter } from './kits/membership-community'
+import { eventsVenueStarter } from './kits/events-venue'
+import { saasLaunchStarter } from './kits/saas-launch'
 
 export const publicationCommunityStarter: StarterDefinition = {
   id: 'publication-community',
@@ -22,6 +34,24 @@ export const publicationCommunityStarter: StarterDefinition = {
     'Reusable Patterns (Newsletter, Community Spotlight, Ethics Pledge)',
     'Versioned Global Regions (Header, Announcement, Reader Support CTA, Footer)',
   ],
+  // PX-11 capability declaration: this starter's blocks declare no
+  // module requirements and install writes only floor collections,
+  // so it installs on the lean floor exactly as shipped.
+  requirements: {
+    presentation: '^1.0.0',
+    requiredModules: [],
+    optionalModules: [],
+    requiredCollections: [
+      'sites',
+      'members',
+      'profiles',
+      'publications',
+      'media-assets',
+      'content',
+      'page-layouts',
+    ],
+    optionalProviders: [],
+  },
   navigation: {
     primary: [
       { label: 'Dispatches', href: '/articles' },
@@ -622,6 +652,37 @@ export const campaignCommerceStarter: StarterDefinition = {
     'Reusable Patterns (Grassroots Donate Bar, Urgent Action Alert, Legal Disclosure)',
     'Versioned Global Regions (Header, Matching Drive Announcement, Volunteer CTA, Footer)',
   ],
+  // PX-11 capability declaration: install writes products and the
+  // donation campaign into commerce-owned collections, so the
+  // Commerce module is a hard requirement — before this declaration
+  // existed, a module-off install silently skipped both and shipped
+  // a store/donate shell. The newsletter module is optional (one
+  // newsletter-cta block), and live money movement needs a payment
+  // provider the operator connects after install.
+  requirements: {
+    presentation: '^1.0.0',
+    requiredModules: ['commerce'],
+    optionalModules: ['newsletter'],
+    requiredCollections: [
+      'sites',
+      'members',
+      'profiles',
+      'publications',
+      'media-assets',
+      'content',
+      'page-layouts',
+      'products',
+      'donation-campaigns',
+    ],
+    optionalProviders: [
+      {
+        id: 'payment-provider',
+        label: 'Payment provider',
+        nextAction:
+          'Connect a payment provider under Commerce → Connections to take live donations and payments. Until then, checkout and donations run in local test mode and no money moves.',
+      },
+    ],
+  },
   navigation: {
     primary: [
       { label: 'Action Updates', href: '/articles' },
@@ -1287,4 +1348,17 @@ export const campaignCommerceStarter: StarterDefinition = {
 export const starterDefinitions: Record<string, StarterDefinition> = {
   'publication-community': publicationCommunityStarter,
   'campaign-commerce': campaignCommerceStarter,
+  // SITE-02 PX-13 flagship catalog, first tranche (D1: 12 industry kits).
+  'local-services': localServicesStarter,
+  'restaurant-cafe': restaurantCafeStarter,
+  'agency-consulting': agencyConsultingStarter,
+  'creator-portfolio': creatorPortfolioStarter,
+  'podcast-media': podcastMediaStarter,
+  magazine: magazineStarter,
+  'retail-storefront': retailStorefrontStarter,
+  'professional-practice': professionalPracticeStarter,
+  nonprofit: nonprofitStarter,
+  'membership-community': membershipCommunityStarter,
+  'events-venue': eventsVenueStarter,
+  'saas-launch': saasLaunchStarter,
 }
