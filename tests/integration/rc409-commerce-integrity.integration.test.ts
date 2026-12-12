@@ -446,6 +446,131 @@ describe('RC4-09: checkout recovery after abandonment', () => {
   }, 120000)
 })
 
+describe('V1-27: negative checkout outcomes', () => {
+  it.each(['failed', 'cancelled'] as const)(
+    'shows a %s payment without producing an order and recovers stock on expiry',
+    async (kind) => {
+      const suffix = randomUUID().slice(0, 8)
+      const { merchant, capability } = await createMerchantAndCapability(suffix)
+      const { product, sku } = await createPublishedProduct(String(merchant.id), suffix, {
+        inventoryQuantity: 1,
+      })
+
+      const firstCart = await guestCartWithItem(String(product.id), sku)
+      const quote = await guestProposal(firstCart)
+      expect(quote.status, await quote.clone().text()).toBe(200)
+      const { proposal } = await quote.json()
+      const checkout = await initiateForProposal(
+        String(proposal.id),
+        String(capability.id),
+        firstCart,
+      )
+      const attempts = await payload.find({
+        collection: 'payment-attempts',
+        where: { checkoutSession: { equals: checkout.sessionId } },
+        depth: 0,
+        overrideAccess: true,
+      })
+      expect(attempts.docs).toHaveLength(1)
+      const [attempt] = attempts.docs
+
+      // Start at the worker's verified inbox boundary with a synthetic outcome.
+      const now = new Date().toISOString()
+      const eventKey = `local-test-${kind}:${attempt.id}`
+      const inbox = await payload.create({
+        collection: 'payment-webhook-events',
+        data: {
+          merchantConnection: merchant.id,
+          providerKey: 'deterministic-test',
+          providerEventId: eventKey,
+          payloadHash: createHash('sha256').update(eventKey).digest('hex'),
+          verifiedAt: now,
+          occurredAt: now,
+          normalizedKind: kind,
+          processingState: 'received',
+          attempts: 0,
+          providerReference: attempt.providerReference,
+          sanitizedEvidence: { attemptId: String(attempt.id) },
+        },
+        overrideAccess: true,
+      })
+      const processEvent = () =>
+        (processPaymentEventTask.handler as any)({
+          input: { webhookEventId: String(inbox.id) },
+          req: { payload },
+        })
+      await processEvent()
+      await processEvent()
+
+      const status = await guestStatus(checkout.sessionId, checkout.possession)
+      expect(status.status, await status.clone().text()).toBe(200)
+      const body = await status.json()
+      expect(body.payment.state).toBe(kind)
+      expect(body.order).toBeNull()
+      expect(body.downloads).toHaveLength(0)
+      const [{ docs: intentRows }, processed] = await Promise.all([
+        payload.find({
+          collection: 'payment-intents',
+          where: { checkoutSession: { equals: checkout.sessionId } },
+          overrideAccess: true,
+        }),
+        payload.findByID({
+          collection: 'payment-webhook-events',
+          id: inbox.id,
+          overrideAccess: true,
+        }),
+      ])
+      expect(intentRows).toHaveLength(1)
+      expect(intentRows[0].state).toBe(kind)
+      expect(intentRows[0].financialEvents).toHaveLength(1)
+      expect(processed.processingState).toBe('processed')
+      expect(processed.attempts).toBe(1)
+
+      const secondCart = await guestCartWithItem(String(product.id), sku)
+      const whileReserved = await guestProposal(secondCart)
+      expect(whileReserved.status).toBe(409)
+
+      // These share a deadline at checkout creation. Move all three clocks
+      // without changing state, as if the quote had elapsed naturally.
+      const expiresAt = new Date(Date.now() - 60_000).toISOString()
+      await payload.update({
+        collection: 'checkout-sessions',
+        id: checkout.sessionId,
+        data: { expiresAt },
+        overrideAccess: true,
+      })
+      await payload.update({
+        collection: 'checkout-proposals',
+        id: String(proposal.id),
+        data: { expiresAt },
+        overrideAccess: true,
+      })
+      await payload.update({
+        collection: 'inventory-reservations',
+        where: { proposal: { equals: String(proposal.id) } },
+        data: { expiresAt },
+        overrideAccess: true,
+      })
+      await (abandonCheckoutTask.handler as any)({ req: { payload } })
+
+      const secondQuote = await guestProposal(secondCart)
+      expect(secondQuote.status, await secondQuote.clone().text()).toBe(200)
+      const { proposal: secondProposal } = await secondQuote.json()
+      const second = await initiateForProposal(
+        String(secondProposal.id),
+        String(capability.id),
+        secondCart,
+      )
+      await confirmAndSettle(second.sessionId, second.actionUrl, second.possession)
+      const orders = await orderForSession(second.sessionId)
+      expect(orders).toHaveLength(1)
+      expect(orders[0].state).toBe('paid')
+      expect(await orderForSession(checkout.sessionId)).toHaveLength(0)
+    },
+    120000,
+  )
+})
+
 describe('RC4-09: SHOP-UX #20 mid-payment restart drill (state-level)', () => {
   it('completes an interrupted payment from durable records alone', async () => {
     const suffix = randomUUID().slice(0, 8)
