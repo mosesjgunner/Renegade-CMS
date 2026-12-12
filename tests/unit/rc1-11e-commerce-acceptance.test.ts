@@ -364,13 +364,20 @@ describe('RC1 11E inventory, retry, digital delivery, refunds and Commerce Comma
         }
         if (collection === 'checkout-sessions') {
           return {
-            docs: [{ id: 'sess-stale-1', proposal: 'prop-stale-1', state: 'open' }],
+            docs: [
+              { id: 'sess-stale-1', proposal: 'prop-stale-1', state: 'open' },
+              { id: 'sess-settled-1', proposal: 'prop-settled-1', state: 'pending' },
+            ],
           }
         }
         return { docs: [] }
       }),
       update: vi.fn(async (arg: any) => {
         updates.push(arg)
+        if (arg.collection === 'checkout-sessions') {
+          const id = arg.where.and[0].id.equals
+          return { docs: id === 'sess-stale-1' ? [{ id, ...arg.data }] : [], errors: [] }
+        }
         return arg
       }),
       jobs: { queue: vi.fn().mockResolvedValue({ id: 'job-recovered' }) },
@@ -394,6 +401,14 @@ describe('RC1 11E inventory, retry, digital delivery, refunds and Commerce Comma
     expect(
       updates.some((u) => u.collection === 'checkout-proposals' && u.data.state === 'expired'),
     ).toBe(true)
+    const expirationWrites = updates.filter(
+      (u) => u.collection === 'inventory-reservations' || u.collection === 'checkout-proposals',
+    )
+    expect(expirationWrites).toHaveLength(2)
+    expect(expirationWrites.map((u) => u.where.and[0])).toEqual([
+      { proposal: { equals: 'prop-stale-1' } },
+      { id: { equals: 'prop-stale-1' } },
+    ])
   })
 
   it('enforces digital delivery preflight, grant availability, and full-refund revocation', async () => {
