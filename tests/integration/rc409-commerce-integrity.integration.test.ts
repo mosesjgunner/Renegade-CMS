@@ -12,7 +12,7 @@
  *    initiation completes from durable database records alone — no
  *    in-memory checkout state is carried across the "restart".
  *  - SHOP-UX #16: refund of a fulfilled order through the admin refund
- *    route — order ends refunded in full, buyer readback agrees.
+ *    route — partial refund, safe replay, and refund of the exact remainder; buyer readback agrees.
  *  - SHOP-UX #2: a 100-product storefront paginates completely with no
  *    duplicate or missing products.
  *  - POD full loop over HTTP against the loopback simulator: job created
@@ -512,7 +512,7 @@ describe('RC4-09: SHOP-UX #20 mid-payment restart drill (state-level)', () => {
 })
 
 describe('RC4-09: SHOP-UX #16 refund of a fulfilled order', () => {
-  it('fulfills through the operator route, then refunds in full through the admin refund route', async () => {
+  it('fulfills, refunds partially, replays safely, and refunds the exact remainder', async () => {
     const suffix = randomUUID().slice(0, 8)
     const { merchant, capability } = await createMerchantAndCapability(suffix)
     const { product, sku } = await createPublishedProduct(String(merchant.id), suffix, {
@@ -576,22 +576,66 @@ describe('RC4-09: SHOP-UX #16 refund of a fulfilled order', () => {
     } as never)) as any
     expect(fulfilled.state).toBe('fulfilled')
 
-    // Full refund of the fulfilled order through the admin refund route.
-    const refund = await refundsRoute(
-      new Request('http://localhost/api/admin/commerce/refunds', {
-        method: 'POST',
-        headers: operatorHeaders,
-        body: JSON.stringify({
-          action: 'request',
-          orderId: String(order.id),
-          amountMinor: String(order.amountMinor),
-          reason: 'RC4-09 SHOP-UX #16: refund after fulfillment',
+    const refundRequest = (body: Record<string, unknown>) =>
+      refundsRoute(
+        new Request('http://localhost/api/admin/commerce/refunds', {
+          method: 'POST',
+          headers: operatorHeaders,
+          body: JSON.stringify({ orderId: String(order.id), ...body }),
         }),
-      }),
-    )
+      )
+    const previewRefundRequest = async (amountMinor: string, reason: string) => {
+      const response = await refundRequest({ action: 'preview', amountMinor, reason })
+      expect(response.status, await response.clone().text()).toBe(200)
+      const { reviewToken } = await response.json()
+      expect(typeof reviewToken).toBe('string')
+      return { action: 'request', amountMinor, reason, reviewToken }
+    }
+    const partialAmount = '500'
+    const captured = BigInt(order.amountMinor)
+    const remainder = (captured - BigInt(partialAmount)).toString()
+    const partialRequest = await previewRefundRequest(partialAmount, 'Adjust a fulfilled order')
+    const partial = await refundRequest(partialRequest)
+    expect(partial.status, await partial.clone().text()).toBe(200)
+    const partialBody = await partial.json()
+    expect(partialBody.refund.state).toBe('succeeded')
+
+    const replay = await refundRequest(partialRequest)
+    expect(replay.status, await replay.clone().text()).toBe(200)
+    const replayBody = await replay.json()
+    expect(replayBody.replay).toBe(true)
+    expect(replayBody.refund.id).toBe(partialBody.refund.id)
+
+    const partlyRefunded = (await payload.findByID({
+      collection: 'orders',
+      id: order.id,
+      depth: 0,
+      overrideAccess: true,
+    } as never)) as any
+    expect(partlyRefunded.state).toBe('fulfilled')
+    expect(partlyRefunded.refundExtension.state).toBe('partial')
+    expect(String(partlyRefunded.refundExtension.refundedAmountMinor)).toBe(partialAmount)
+
+    const tooMuch = await refundRequest({
+      action: 'preview',
+      amountMinor: (BigInt(remainder) + 1n).toString(),
+      reason: 'Check the remaining balance',
+    })
+    expect(tooMuch.status, await tooMuch.clone().text()).toBe(422)
+    const finalRequest = await previewRefundRequest(remainder, 'Return the remaining balance')
+    const refund = await refundRequest(finalRequest)
     expect(refund.status, await refund.clone().text()).toBe(200)
     const refundBody = await refund.json()
     expect(refundBody.refund.state).toBe('succeeded')
+
+    const refunds = await payload.find({
+      collection: 'commerce-refunds',
+      where: { order: { equals: order.id } },
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(refunds.totalDocs).toBe(2)
+    expect(refunds.docs.reduce((total, row) => total + BigInt(row.amountMinor), 0n)).toBe(captured)
 
     const after = (await payload.findByID({
       collection: 'orders',
