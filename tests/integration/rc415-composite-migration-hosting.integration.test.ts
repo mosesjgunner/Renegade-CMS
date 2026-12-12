@@ -354,10 +354,44 @@ describe('RC4-15 Part A: legacy migration over the real HTTP routes', () => {
     // 6. Rollback through the route: the target returns to its
     // pre-migration state — the isolated site and everything the run
     // created on it are gone.
-    const rollbackRes = await rollbackRoute(
-      jsonPost(`http://localhost/api/migration/legacy/rollback/${runId}`, operatorHeaders),
-      { params: Promise.resolve({ runId }) },
-    )
+    const rollback = () =>
+      rollbackRoute(
+        jsonPost(`http://localhost/api/migration/legacy/rollback/${runId}`, operatorHeaders),
+        { params: Promise.resolve({ runId }) },
+      )
+    const mounted = new Set((publishedLayouts as any).docs.map((layout: any) => String(layout.id)))
+    const layoutConfig = payload.collections['page-layouts'].config
+    const originalBeforeDelete = layoutConfig.hooks.beforeDelete
+    let firstLayoutId: string | null = null
+    // Fail inside a real Payload hook after the first layout was removed.
+    // This also checks that a filtered delete's per-document error is not swallowed.
+    layoutConfig.hooks.beforeDelete = [
+      ...(originalBeforeDelete ?? []),
+      ({ id }) => {
+        if (!mounted.has(String(id))) return
+        if (firstLayoutId) throw new Error('Fixture interruption after the first layout deletion.')
+        firstLayoutId = String(id)
+      },
+    ]
+    try {
+      const interrupted = await rollback()
+      expect(interrupted.status).toBe(400)
+      expect((await interrupted.json()).error).toBe('Rollback could not remove a record.')
+    } finally {
+      layoutConfig.hooks.beforeDelete = originalBeforeDelete
+    }
+    expect(firstLayoutId).not.toBeNull()
+    expect((await store.getMigrationRun(runId))?.stage).toBe('activated')
+    const partial = await payload.find({
+      collection: 'page-layouts',
+      where: { site: { equals: siteId } },
+      limit: 100,
+      depth: 0,
+      overrideAccess: true,
+    } as never)
+    expect((partial as any).docs).toHaveLength(mounted.size - 1)
+
+    const rollbackRes = await rollback()
     expect(rollbackRes.status, await rollbackRes.clone().text()).toBe(200)
     const rolledBack = await rollbackRes.json()
     expect(rolledBack.stage).toBe('rolled-back')
