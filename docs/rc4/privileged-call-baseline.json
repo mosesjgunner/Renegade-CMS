@@ -1583,8 +1583,8 @@
     {
       "file": "src/modules/audience/form-runtime.ts",
       "class": "overrideAccess",
-      "count": 9,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 10,
+      "justification": "Server-side site-scoped public form intake; the worker may look up an existing subscriber by the persisted submission site and normalized email hash, then rechecks verified consent and suppression before triggering the approved form-bound workflow. It does not create subscribers or grant consent."
     },
     {
       "file": "src/modules/audience/form-tasks.ts",
