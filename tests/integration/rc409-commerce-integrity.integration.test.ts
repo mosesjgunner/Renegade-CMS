@@ -26,6 +26,14 @@
  *    reference creates exactly one renewal order; replays create none
  *    (RC4-09 fix #9).
  */
+import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
+import { Pool } from 'pg'
 import { createServer, type Server } from 'node:http'
 import { createHash, randomUUID } from 'node:crypto'
 import { getPayload, type Payload } from 'payload'
@@ -46,7 +54,11 @@ import { POST as fulfillmentRoute } from '../../src/app/(frontend)/api/admin/ful
 import { POST as podWebhookRoute } from '../../src/app/(frontend)/api/commerce/pod/webhook/route'
 import { POST as subscriptionCheckoutRoute } from '../../src/app/(frontend)/api/commerce/subscriptions/checkout/route'
 import { POST as commerceWebhookRoute } from '../../src/app/(frontend)/api/commerce/webhooks/[provider]/route'
-import { abandonCheckoutTask, processPaymentEventTask } from '../../src/modules/commerce/tasks'
+import {
+  abandonCheckoutTask,
+  processPaymentEventTask,
+  recoverStaleCommerceJobs,
+} from '../../src/modules/commerce/tasks'
 import { createDeterministicPaymentAdapter } from '../../src/modules/commerce/payment-provider'
 import { parseStorefrontParams, queryStorefront } from '../../src/modules/commerce/storefront'
 import { EMULATOR_CAPABILITIES, PodEmulatorAdapter } from '../../src/modules/commerce/pod-emulator'
@@ -634,6 +646,150 @@ describe('RC4-09: SHOP-UX #20 mid-payment restart drill (state-level)', () => {
     })
     expect(await orderForSession(sessionId)).toHaveLength(1)
   }, 120000)
+})
+
+describe('V1-37: payment worker interruption before order commit', () => {
+  it('reclaims an actually killed checkout worker without duplicate order or stock consumption', async () => {
+    const suffix = randomUUID().slice(0, 8)
+    const { merchant, capability } = await createMerchantAndCapability(suffix)
+    const { product, sku } = await createPublishedProduct(String(merchant.id), suffix, {
+      inventoryQuantity: 3,
+    })
+    const cookie = await guestCartWithItem(String(product.id), sku)
+    const proposalRes = await guestProposal(cookie)
+    expect(proposalRes.status, await proposalRes.clone().text()).toBe(200)
+    const { proposal } = await proposalRes.json()
+    const { sessionId, actionUrl, possession } = await initiateForProposal(
+      String(proposal.id),
+      String(capability.id),
+      cookie,
+    )
+    const reference = actionUrl.split('/').at(-1)!
+    const confirm = await confirmRoute(
+      new Request('http://localhost/api/commerce/checkout/test/confirm', {
+        method: 'POST',
+        headers: {
+          host: 'localhost',
+          'content-type': 'application/x-www-form-urlencoded',
+          cookie: possession!,
+        },
+        body: `reference=${encodeURIComponent(reference)}`,
+      }),
+    )
+    expect(confirm.status, await confirm.clone().text()).toBe(303)
+    const attempts = await payload.find({
+      collection: 'payment-attempts',
+      where: { checkoutSession: { equals: sessionId } },
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(attempts.docs).toHaveLength(1)
+    const attempt = attempts.docs[0]
+    const inbox = async () =>
+      (
+        await payload.find({
+          collection: 'payment-webhook-events',
+          where: { providerEventId: { equals: `local-test-paid:${attempt.id}` } },
+          depth: 0,
+          overrideAccess: true,
+        })
+      ).docs[0]
+    const event = await inbox()
+    expect(event).toBeTruthy()
+    const jobs = async () =>
+      (
+        await payload.find({
+          collection: 'payload-jobs',
+          where: {
+            and: [
+              { queue: { equals: 'commerce' } },
+              { taskSlug: { equals: 'commerce-process-payment-event' } },
+            ],
+          },
+          depth: 0,
+          pagination: false,
+          overrideAccess: true,
+        })
+      ).docs.filter(
+        (job) => (job.input as { webhookEventId?: string })?.webhookEventId === String(event.id),
+      )
+    const firstJobs = await jobs()
+    expect(firstJobs).toHaveLength(1)
+    const job = firstJobs[0]
+    const dir = mkdtempSync(join(tmpdir(), 'renegade-v137-payment-'))
+    const marker = join(dir, 'before-commit')
+    const helper = 'tests/helpers/v137-payment-worker.ts'
+    const worker = spawn(
+      process.execPath,
+      ['--import', 'tsx', helper, String(job.id), sessionId, marker],
+      {
+        stdio: ['ignore', 'ignore', 'pipe'],
+      },
+    )
+    const exited = once(worker, 'exit')
+    let stderr = ''
+    worker.stderr.on('data', (chunk) => {
+      stderr += String(chunk)
+    })
+    try {
+      for (let i = 0; i < 600 && !existsSync(marker) && worker.exitCode == null; i++)
+        await delay(50)
+      expect(existsSync(marker), stderr).toBe(true)
+      expect((await jobs())[0].processing).toBe(true)
+      expect((await inbox()).processingState).toBe('processing')
+      expect(await orderForSession(sessionId)).toHaveLength(0)
+      worker.kill('SIGKILL')
+      expect((await exited)[1]).toBe('SIGKILL')
+    } finally {
+      if (worker.exitCode == null && worker.signalCode == null) worker.kill('SIGKILL')
+      await exited
+      rmSync(dir, { recursive: true, force: true })
+    }
+    expect(await orderForSession(sessionId)).toHaveLength(0)
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL })
+    try {
+      await pool.query(
+        "UPDATE payload_jobs SET updated_at = now() - interval '1 hour' WHERE id = $1",
+        [job.id],
+      )
+      await pool.query(
+        "UPDATE payment_webhook_events SET updated_at = now() - interval '1 hour' WHERE id = $1",
+        [event.id],
+      )
+    } finally {
+      await pool.end()
+    }
+
+    expect(await recoverStaleCommerceJobs(payload)).toBeGreaterThanOrEqual(2)
+    const recoveredJobs = await jobs()
+    expect(recoveredJobs.find(({ id }) => id === job.id)?.processing).toBe(false)
+    const freshWorker = () =>
+      promisify(execFile)(
+        process.execPath,
+        ['--import', 'tsx', helper, recoveredJobs.map(({ id }) => id).join(','), sessionId],
+        { timeout: 45_000 },
+      )
+    await freshWorker()
+    expect((await inbox()).processingState).toBe('processed')
+    const orders = await orderForSession(sessionId)
+    expect(orders).toHaveLength(1)
+    expect(orders[0].state).toBe('paid')
+    const readback = await guestStatus(sessionId, possession)
+    expect(readback.status).toBe(200)
+    expect((await readback.json()).order).not.toBeNull()
+    await delay(1_100)
+    await freshWorker()
+    expect(await orderForSession(sessionId)).toHaveLength(1)
+    const persistedProduct = await payload.findByID({
+      collection: 'products',
+      id: product.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(
+      persistedProduct.variants?.find((variant) => variant.sku === sku)?.inventoryQuantity,
+    ).toBe(2)
+  }, 150000)
 })
 
 describe('RC4-09: SHOP-UX #16 refund of a fulfilled order', () => {
