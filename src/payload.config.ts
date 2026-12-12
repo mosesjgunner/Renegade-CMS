@@ -61,6 +61,13 @@ export default buildConfig({
                 Component: './modules/admin/RenderedQualityCenter',
                 path: '/rendered-quality',
               },
+              // SITE-03 CX-03: the launch control center reads the
+              // quality module's findings store, so it registers under
+              // the same gate; its API routes answer 503 without it.
+              launchControl: {
+                Component: './modules/admin/LaunchControlCenter',
+                path: '/launch-control',
+              },
             }
           : {}),
         // V1-UX-01: no Payload views are registered for /workflow,
