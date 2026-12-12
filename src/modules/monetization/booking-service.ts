@@ -65,9 +65,9 @@ export async function reserveSeats(
       `UPDATE service_slots
           SET booked_count = booked_count + $1, updated_at = now()
         WHERE id = $2 AND site_id = $3 AND status = 'open'
-          AND capacity IS NOT NULL AND booked_count + $1 <= capacity
+          AND product_id = $4 AND capacity IS NOT NULL AND booked_count + $1 <= capacity
         RETURNING booked_count`,
-      [input.seats, input.slotId, siteId],
+      [input.seats, input.slotId, siteId, input.productId],
     )
     if (updated.rowCount === 0) {
       await client.query('ROLLBACK')

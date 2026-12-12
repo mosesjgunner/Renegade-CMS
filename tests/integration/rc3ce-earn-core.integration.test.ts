@@ -338,46 +338,48 @@ describe('RC3-CE earn core journeys', () => {
 
   it('CE-T04/T05: service slot capacity is atomic; cancellation releases seats', async () => {
     await setup()
-    const product = await payload.create({
-      collection: 'products',
-      data: {
-        site: siteId,
-        merchantConnection: merchant.id,
-        name: `CE Service ${suffix}`,
-        slug: `ce-service-${suffix}`,
-        canonicalPath: `/services/ce-service-${suffix}`,
-        kind: 'service',
-        state: 'draft',
-        productCapabilities: ['shippable'],
-        optionDimensions: [],
-        variants: [
-          {
-            sku: `SVC-${suffix}`,
-            title: 'Standard session',
-            status: 'active',
-            optionValues: {},
-            inventoryPolicy: 'tracked',
-            inventoryQuantity: 100,
-            weightGrams: 300,
-            dimensionsMm: { length: 200, width: 150, height: 50 },
-          },
-        ],
-        prices: [{ currency: 'USD', amountMinor: '5000', variantSku: `SVC-${suffix}` }],
-        offers: [
-          {
-            id: `offer-svc-${suffix}`,
-            version: 1,
-            status: 'active',
-            variantSku: `SVC-${suffix}`,
-            amountMinor: '5000',
-            currency: 'USD',
-            taxDisplay: 'exclusive',
-            segmentPolicy: { mode: 'public' },
-          },
-        ],
-      },
-      overrideAccess: true,
-    })
+    const createService = (key: string) =>
+      payload.create({
+        collection: 'products',
+        data: {
+          site: siteId,
+          merchantConnection: merchant.id,
+          name: `CE Service ${key}`,
+          slug: `ce-service-${key}`,
+          canonicalPath: `/services/ce-service-${key}`,
+          kind: 'service',
+          state: 'draft',
+          productCapabilities: ['shippable'],
+          optionDimensions: [],
+          variants: [
+            {
+              sku: `SVC-${key}`,
+              title: 'Standard session',
+              status: 'active',
+              optionValues: {},
+              inventoryPolicy: 'tracked',
+              inventoryQuantity: 100,
+              weightGrams: 300,
+              dimensionsMm: { length: 200, width: 150, height: 50 },
+            },
+          ],
+          prices: [{ currency: 'USD', amountMinor: '5000', variantSku: `SVC-${key}` }],
+          offers: [
+            {
+              id: `offer-svc-${key}`,
+              version: 1,
+              status: 'active',
+              variantSku: `SVC-${key}`,
+              amountMinor: '5000',
+              currency: 'USD',
+              taxDisplay: 'exclusive',
+              segmentPolicy: { mode: 'public' },
+            },
+          ],
+        },
+        overrideAccess: true,
+      })
+    const product = await createService(suffix)
     expect(product.kind).toBe('service')
     const slot = await createSlot(payload, siteId, {
       product: String(product.id),
@@ -386,6 +388,21 @@ describe('RC3-CE earn core journeys', () => {
       timezone: 'America/Chicago',
       capacity: 2,
     })
+    const otherService = await createService(`${suffix}-other`)
+    // A different service at the same site cannot claim this slot or consume a seat.
+    await expect(
+      reserveSeats(payload, siteId, {
+        slotId: String(slot.id),
+        productId: String(otherService.id),
+        seats: 1,
+      }),
+    ).rejects.toThrow(/capacity/)
+    const noBookings = await payload.find({
+      collection: 'service-bookings',
+      where: { slot: { equals: slot.id } },
+      overrideAccess: true,
+    })
+    expect(noBookings.docs).toHaveLength(0)
     const first = await reserveSeats(payload, siteId, {
       slotId: String(slot.id),
       productId: String(product.id),
