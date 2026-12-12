@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Payload } from 'payload'
+import { NotFound, type Payload } from 'payload'
 import { loadConfig } from '../../core/config'
 import { uploadMedia } from '../../media/workflow'
 import { inspectMedia, mediaStorage } from '../../media/storage'
@@ -775,12 +775,27 @@ export class PayloadLegacyMigrationStore implements LegacyMigrationStore {
     // rollback reference clearing, site deletion) already use overrideAccess
     // for the same reason. Collection hooks (e.g. the authors beforeDelete
     // reference guard) still run and still block deleting records in use.
-    await this.payload.delete({
-      collection: collection as never,
-      id,
-      overrideAccess: true,
-      user: this.actor,
-    })
+    try {
+      await this.payload.delete({
+        collection: collection as never,
+        id,
+        overrideAccess: true,
+        user: this.actor,
+      })
+    } catch (error) {
+      if (!(error instanceof NotFound)) throw error
+      // The earlier attempt may have completed this deletion before
+      // rollback was interrupted. A hook's NotFound must not hide a row
+      // that still exists: keep all lifecycle and reference guards in force.
+      const remaining = await this.payload.findByID({
+        collection: collection as never,
+        id,
+        depth: 0,
+        disableErrors: true,
+        overrideAccess: true,
+      })
+      if (remaining) throw error
+    }
   }
 
   async clearContentRollbackReferences(contentIds: string[]): Promise<void> {
