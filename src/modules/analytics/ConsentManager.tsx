@@ -3,6 +3,8 @@
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
+import { ANALYTICS_BEACON_EVENT, isBeaconDetail } from './beacon'
+
 type Choices = { necessary: true; analytics: boolean; personalization: boolean; marketing: boolean }
 type Policy = {
   analyticsEnabled: boolean
@@ -101,7 +103,7 @@ export function ConsentManager({ siteId }: { siteId?: string }) {
     }
     cookie('renegade-aid', identity.anonymousId, 60 * 60 * 24 * 90)
     cookie('renegade-sid', identity.sessionId, 60 * 30)
-    const send = (eventType: string) =>
+    const send = (eventType: string, contentId?: string) =>
       void fetch('/api/analytics/collect', {
         method: 'POST',
         credentials: 'same-origin',
@@ -112,6 +114,7 @@ export function ConsentManager({ siteId }: { siteId?: string }) {
           eventType,
           path: location.pathname + location.search,
           occurredAt: new Date().toISOString(),
+          ...(contentId ? { contentId } : {}),
           ...identity,
         }),
       })
@@ -134,7 +137,23 @@ export function ConsentManager({ siteId }: { siteId?: string }) {
       }
       if (url.protocol !== 'http:' && url.protocol !== 'https:') return
       send(url.origin === location.origin ? 'click_internal' : 'click_outbound')
+      // SITE-02 PX-10: a product link inside a product carousel is
+      // also a product observation, keyed by the product the slide
+      // carries. The generic click above is unchanged.
+      const slide = anchor.closest('[data-component="commerce.product-carousel"] [data-product-id]')
+      const productId = slide?.getAttribute('data-product-id')
+      if (productId) send('product_click', productId)
     }
+    // SITE-02 PX-10: the beacon bridge. Producers (the interaction
+    // runtime's overlay actions) dispatch typed window events; this
+    // listener — which exists only inside this consent-gated effect —
+    // is the sole forwarder, so no consent means nothing is sent.
+    const onBeacon = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail
+      if (!isBeaconDetail(detail)) return
+      send(detail.eventType, detail.contentId)
+    }
+    window.addEventListener(ANALYTICS_BEACON_EVENT, onBeacon)
     const depths = new Set<number>()
     const onScroll = () => {
       const doc = document.documentElement
@@ -151,6 +170,7 @@ export function ConsentManager({ siteId }: { siteId?: string }) {
     return () => {
       document.removeEventListener('click', onClick)
       window.removeEventListener('scroll', onScroll)
+      window.removeEventListener(ANALYTICS_BEACON_EVENT, onBeacon)
     }
   }, [siteId, policy, choices, isGpc, isDnt])
   if (!policy || choices === undefined) return null

@@ -45,20 +45,26 @@ export async function hydratePublicQueries(payload: Payload, document: Presentat
   // projection. The component set and the article content-type rule
   // are unchanged from the inline implementation this replaces.
   const cache = createQueryAdapterCache()
-  for (const blocks of Object.values(next.slots)) {
-    for (const block of blocks ?? []) {
-      if (
-        isHiddenEverywhere(block) ||
-        ![
-          'publisher.article-list',
-          'publisher.feature-grid',
-          'publisher.article-grid',
-          'publisher.event-list',
-          'publisher.content-carousel',
-          'publisher.query-list',
-        ].includes(block.component)
-      )
-        continue
+  const theme = resolveTheme(document.theme.id)
+  // SITE-04 CE-04 fix (CE04-03): the walk descends into container slot
+  // children with the same recursion the composition hydrator's
+  // visitBlock uses — a query block nested inside a section/columns
+  // block executes its query exactly like a top-level one. The shared
+  // adapter cache spans the whole walk, so identical queries across
+  // nesting levels still execute once (no N+1), and PX-08's
+  // permission/cap discipline is unchanged (it lives in the adapter).
+  const visit = async (block: LayoutBlock): Promise<void> => {
+    if (isHiddenEverywhere(block)) return
+    if (
+      [
+        'publisher.article-list',
+        'publisher.feature-grid',
+        'publisher.article-grid',
+        'publisher.event-list',
+        'publisher.content-carousel',
+        'publisher.query-list',
+      ].includes(block.component)
+    ) {
       const query =
         block.props.query && typeof block.props.query === 'object'
           ? (block.props.query as Record<string, unknown>)
@@ -82,7 +88,16 @@ export async function hydratePublicQueries(payload: Payload, document: Presentat
       if (outcome.state === 'ok') block.props.queryResults = outcome.items
       else if (outcome.state === 'unavailable') block.props.queryUnavailable = outcome.reason
     }
+    const definition = theme.componentRegistry[block.component]
+    if (!definition) return
+    for (const field of slotFieldNames(definition)) {
+      const children = block.props[field]
+      if (!Array.isArray(children)) continue
+      for (const child of children as LayoutBlock[]) await visit(child)
+    }
   }
+  for (const blocks of Object.values(next.slots))
+    for (const block of blocks ?? []) await visit(block as LayoutBlock)
   return next
 }
 
@@ -185,6 +200,45 @@ async function resolveGalleryBlock(payload: Payload, siteId: string, block: Layo
     return
   }
   block.props.galleryItems = galleryItems
+}
+
+/**
+ * Resolve an image block's media reference (SITE-04 CE-04 fix,
+ * CE04-01). Until this fix `publisher.image` had no composition
+ * resolver at all: the block rendered its stored `/media/<id>` href
+ * blind, so deleting the referenced asset left a dead image on the
+ * published page forever. The resolver follows the sibling pattern —
+ * the asset must exist on the document's own site; a missing or
+ * foreign asset resolves to an explicit unavailable reason the
+ * renderer shows instead of the dead URL. A block whose media prop
+ * carries no canonical reference is left untouched (the renderer's
+ * own configuration state).
+ */
+async function resolveImageBlock(payload: Payload, siteId: string, block: LayoutBlock) {
+  const media =
+    block.props.media && typeof block.props.media === 'object'
+      ? (block.props.media as StoreDoc)
+      : null
+  if (!media) return
+  const reference = referenceOf(media)
+  const hrefId =
+    typeof media.href === 'string' ? media.href.match(/\/media\/([a-f0-9-]+)/i)?.[1] : undefined
+  const mediaId = reference?.id || hrefId
+  if (!mediaId) return
+  if (reference?.siteId && reference.siteId !== siteId) {
+    block.props.imageUnavailable = 'The selected image belongs to another site.'
+    return
+  }
+  const found = await payload.find({
+    collection: 'media-assets',
+    where: { and: [{ id: { equals: mediaId } }, { site: { equals: siteId } }] },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  } as never)
+  if (!(found.docs as unknown as StoreDoc[])[0]) {
+    block.props.imageUnavailable = 'The selected image is not available on this site.'
+  }
 }
 
 /** Resolve a form block through the audience runtime: published, site-scoped, consent intact. */
@@ -577,6 +631,9 @@ const compositionResolvers: Record<
   'publisher.query-item': resolveQueryItemBlock,
   'commerce.product-carousel': resolveProductCarouselBlock,
   'publisher.portfolio-grid': resolvePortfolioGridBlock,
+  // SITE-04 CE-04 (CE04-01): the image block resolves its media
+  // reference so a deleted asset degrades to an explicit reason.
+  'publisher.image': resolveImageBlock,
 }
 
 const MAX_PATTERN_DEPTH = 5

@@ -10,6 +10,13 @@ import { transactionPayload } from '../core/transaction-payload'
 import { starterDefinitions } from './definitions'
 import { exampleContentChecksum } from './provenance'
 import type { StarterId, StarterInstallStatus } from './contracts'
+import { RENEGADE_PRESENTATION_VERSION } from '../presentation/contracts'
+import {
+  evaluateStarterPreflight,
+  type InstallProfile,
+  type StarterPreflightReport,
+} from './preflight'
+import { verifyStarterInstall, type StarterVerificationReport } from './verification'
 import { snapshotLayout } from '../presentation/snapshots'
 import { importMarkdownToRichText } from '../editorial/markdown'
 import { withExecutionLock } from '../operations/execution-lock'
@@ -17,6 +24,7 @@ import {
   beginRecipeRun,
   completeRecipeRun,
   failRecipeRun,
+  getRecipeRun,
   recordRecipeSteps,
   stageRecipeMedia,
   type RecipeRunHandle,
@@ -165,6 +173,7 @@ const STARTER_STEP_KEYS = [
   'articles',
   'products',
   'campaign',
+  'forms',
   'templates',
   'patterns',
   'globals',
@@ -274,6 +283,78 @@ export async function planStarterInstall(
   }
 }
 
+/**
+ * Derive the target install profile preflight evaluates against
+ * (SITE-02 PX-11): the collections this process actually registered,
+ * plus provider probes. The one real probe today is
+ * `payment-provider`: an active merchant connection for the site.
+ * An unregistered collection probes as unconfigured — the probe
+ * never throws for a module that is off.
+ */
+export async function deriveInstallProfile(
+  payload: Payload,
+  siteId?: string,
+): Promise<InstallProfile> {
+  const registeredCollections = Object.keys(payload.collections ?? {})
+  const providerStates: Record<string, boolean> = {}
+  if (registeredCollections.includes('merchant-connections')) {
+    const connections = await payload
+      .count({
+        collection: 'merchant-connections',
+        where: {
+          and: [
+            { status: { equals: 'active' } },
+            ...(siteId ? [{ site: { equals: siteId } }] : []),
+          ],
+        },
+        overrideAccess: true,
+      } as never)
+      .catch(() => ({ totalDocs: 0 }))
+    providerStates['payment-provider'] = connections.totalDocs > 0
+  }
+  return {
+    presentationVersion: RENEGADE_PRESENTATION_VERSION,
+    registeredCollections,
+    providerStates,
+  }
+}
+
+/**
+ * The capability preflight for installing a starter on a site
+ * (SITE-02 PX-11): evaluates the starter's declaration against the
+ * target install and reports blockers/warnings in plain language
+ * BEFORE anything is installed. An injected profile is the test seam
+ * (mirroring the theme lifecycle's injected package list); the route
+ * surface never passes one.
+ */
+export async function preflightStarterInstall(
+  payload: Payload,
+  input: { siteId: string; starterId: StarterId; profile?: InstallProfile },
+): Promise<StarterPreflightReport> {
+  const starter = starterDefinitions[input.starterId]
+  if (!Object.hasOwn(starterDefinitions, input.starterId))
+    throw new Error(`Unknown starter experience: ${input.starterId}`)
+  const profile = input.profile ?? (await deriveInstallProfile(payload, input.siteId))
+  return evaluateStarterPreflight(starter, profile)
+}
+
+/**
+ * The full install plan an operator reviews before mutation: the
+ * additive collision plan (what exists vs. what would be new) plus
+ * the capability preflight verdict (whether this install can serve
+ * the starter at all, and what to fix first).
+ */
+export async function planStarterInstallWithPreflight(
+  payload: Payload,
+  input: { siteId: string; starterId: StarterId; profile?: InstallProfile },
+): Promise<StarterInstallPlan & { preflight: StarterPreflightReport }> {
+  const [plan, preflight] = await Promise.all([
+    planStarterInstall(payload, input),
+    preflightStarterInstall(payload, input),
+  ])
+  return { ...plan, preflight }
+}
+
 export async function installStarter(
   payload: Payload,
   input:
@@ -282,6 +363,8 @@ export async function installStarter(
         siteId?: string
         starterId: StarterId
         ownerEmail?: string
+        /** Test seam only; production derives the profile from the running install. */
+        profile?: InstallProfile
       },
 ): Promise<{
   success: boolean
@@ -289,6 +372,7 @@ export async function installStarter(
   siteId: string
   summary: string
   nextSteps?: { homeLayoutId?: string; homePath: string; firstArticleId?: string }
+  verification?: StarterVerificationReport
 }> {
   const writtenKeys: string[] = []
   const storage = mediaStorage(loadConfig())
@@ -312,6 +396,56 @@ export async function installStarter(
       })
       if (existing.docs[0]) siteId = String(existing.docs[0].id)
     }
+
+    // Idempotent return (S2-10) BEFORE the preflight gate: a completed
+    // run is not a new install attempt, so it is never gated.
+    // Re-running a finished install returns its prior outcome even if
+    // the install's capabilities have since changed — that state is
+    // reported by post-install verification, not by refusing a return
+    // that writes nothing. The read-only lookup also keeps a refused
+    // first install journal-free (no run is opened below until the
+    // gate passes).
+    if (siteId) {
+      const prior = await getRecipeRun(payload, siteId, starter.id, starter.version)
+      if (prior?.status === 'completed')
+        return {
+          success: true,
+          starterId: starter.id,
+          siteId,
+          summary: prior.summary ?? `Installed ${starter.name} (${starter.version}).`,
+        }
+    }
+
+    // Capability preflight gate (SITE-02 PX-11): evaluate the
+    // starter's declaration against this install BEFORE the run is
+    // journaled or anything is staged or written. A refused verdict
+    // therefore leaves the site byte-identical by construction, and
+    // replaces the old behavior where module-gated content (products,
+    // the donation campaign) was silently skipped mid-provision.
+    const injectedProfile = typeof input === 'string' ? undefined : input.profile
+    const profile = injectedProfile ?? (await deriveInstallProfile(payload, siteId))
+    const preflight = evaluateStarterPreflight(starter, profile)
+    if (preflight.verdict === 'refused') {
+      const blockers = preflight.findings.filter((finding) => finding.severity === 'blocker')
+      throw new Error(
+        `"${starter.name}" cannot be installed on this install yet. ` +
+          blockers
+            .map((finding) =>
+              finding.nextAction
+                ? `${finding.message} Next action: ${finding.nextAction}`
+                : finding.message,
+            )
+            .join(' '),
+      )
+    }
+    const preflightStep: RecipeStepOutcome = {
+      status: 'done',
+      detail:
+        `Capability preflight ${preflight.verdict}: ${preflight.findings.length} finding(s) ` +
+        `(${preflight.findings.filter((finding) => finding.severity === 'warning').length} warning(s), 0 blockers) ` +
+        `across ${preflight.provenance.length} declared requirement(s).`,
+    }
+
     let run: RecipeRunHandle | undefined
     if (siteId) {
       run = await beginRecipeRun(payload, {
@@ -392,12 +526,46 @@ export async function installStarter(
     const steps: Record<string, RecipeStepOutcome> = {}
     for (const stepKey of STARTER_STEP_KEYS)
       steps[stepKey] = { status: 'done', targetId: result.siteId }
+    // The preflight outcome is part of the installation journal
+    // (dependency provenance, SITE-02 PX-11): what the starter
+    // declared, what this install proved it could serve.
+    steps.preflight = { ...preflightStep, targetId: result.siteId }
     await recordRecipeSteps(payload, run, steps)
+
+    // Post-install verification (SITE-02 PX-11): re-render every
+    // installed layout through the public machinery and re-check the
+    // recorded counts before the run may call itself complete. An
+    // install that cannot prove itself fails the run honestly
+    // instead of reporting success.
+    const verificationProfile =
+      injectedProfile ?? (await deriveInstallProfile(payload, result.siteId))
+    const verification = await verifyStarterInstall(payload, {
+      siteId: result.siteId,
+      starterId: starter.id,
+      status: await getStarterStatus(payload, result.siteId),
+      profile: verificationProfile,
+    })
+    await recordRecipeSteps(payload, run, {
+      verify: {
+        status: verification.verified ? 'done' : 'conflict',
+        targetId: result.siteId,
+        detail: verification.verified
+          ? `Post-install verification passed: ${verification.checks.map((check) => check.label).join('; ')}.`
+          : `Post-install verification failed: ${verification.failures.join(' ')}`,
+      },
+    })
+    if (!verification.verified) {
+      const failure = new Error(
+        `"${starter.name}" was installed, but post-install verification failed: ${verification.failures.join(' ')}`,
+      )
+      await failRecipeRun(payload, run, failure)
+      throw failure
+    }
     await completeRecipeRun(payload, run, {
       summary: result.summary,
       targets: { site: result.siteId },
     })
-    return result
+    return { ...result, verification }
   })
 }
 
@@ -646,6 +814,23 @@ async function provisionStarter(
     })
   }
 
+  // The starter's own page layouts are first-class pages of the
+  // installed site, so block links may target them (SITE-02 PX-13:
+  // the flagship kits' journeys move between their own pages —
+  // services, menu, pricing, booking). They bind as route references
+  // to the path the same install is about to create.
+  for (const layout of starter.layouts) {
+    if (layout.surface !== 'page' || layout.path === '/') continue
+    if (!linkReferences.has(layout.path)) {
+      linkReferences.set(layout.path, {
+        id: `route:${layout.path.slice(1)}`,
+        siteId,
+        label: layout.name,
+        href: layout.path,
+      })
+    }
+  }
+
   // 6. Provision Canonical Pages
   for (const page of starter.pages) {
     const pageBody = toLexicalDocument(page.body || page.summary || page.title)
@@ -684,6 +869,9 @@ async function provisionStarter(
     })
   }
 
+  // Working forms a starter declares (SITE-02 PX-13) bind here once
+  // provisioned (step 9.5 below, before any layout is written).
+  const formReferences = new Map<string, any>()
   const bindBlocks = (blocks: any[]) =>
     blocks.map((block) => {
       const next = structuredClone(block)
@@ -695,6 +883,37 @@ async function provisionStarter(
           )
           if (!canonical) throw new Error(`Starter ${field} target missing: ${reference.href}`)
           next.props[field] = { ...canonical, label: reference.label || canonical.label }
+        }
+      }
+      const formReference = next.props.form
+      if (
+        formReference &&
+        typeof formReference.id === 'string' &&
+        formReference.id.startsWith('starter-form:')
+      ) {
+        const canonical = formReferences.get(formReference.id.slice('starter-form:'.length))
+        if (!canonical) throw new Error(`Starter form target missing: ${formReference.id}`)
+        next.props.form = { ...canonical, label: formReference.label || canonical.label }
+      }
+      // Link-typed props under any other name (navigation items,
+      // footer columns, pricing CTAs, breadcrumbs — SITE-02 PX-13)
+      // must also arrive at the layout write path as canonical
+      // link-chooser references, not raw {href, label} pairs. Any
+      // top-level prop whose value is a link-shaped object with an
+      // href this install knows is rebound; unknown hrefs are left
+      // for the layout validator to reject with its own message.
+      for (const [key, value] of Object.entries(next.props)) {
+        if (key === 'link' || key === 'media' || key === 'form') continue
+        if (!value || typeof value !== 'object' || Array.isArray(value)) continue
+        const href = (value as { href?: unknown }).href
+        if (typeof href !== 'string') continue
+        const canonical = linkReferences.get(href) ?? mediaReferences.get(href)
+        if (canonical) {
+          const label = (value as { label?: unknown }).label
+          next.props[key] = {
+            ...canonical,
+            label: typeof label === 'string' && label ? label : canonical.label,
+          }
         }
       }
       return next
@@ -853,6 +1072,83 @@ async function provisionStarter(
         data: { lifecycle: 'active' },
         overrideAccess: true,
       } as never)
+    }
+  }
+
+  // 9.5. Provision Working Forms (SITE-02 PX-13): a kit's primary
+  // journey ends in a recorded lead, so its declared forms install
+  // with it — a form-definitions record plus the published schema
+  // snapshot the public runtime resolves. `publicPath` carries a
+  // global unique index, so when another site already owns the
+  // declared path the installed path gains a site suffix (the same
+  // disambiguation the members step applies to emails); the form's
+  // identity for binding is its declared `ref`, never the path.
+  if (
+    starter.forms &&
+    starter.forms.length > 0 &&
+    Boolean(payload.collections['form-definitions'])
+  ) {
+    for (const formDef of starter.forms) {
+      const pathOwner = await (payload as any).find({
+        collection: 'form-definitions',
+        where: { publicPath: { equals: formDef.publicPath } },
+        limit: 1,
+        depth: 0,
+        overrideAccess: true,
+      })
+      const pathTakenByOtherSite =
+        pathOwner.docs.length > 0 && String(pathOwner.docs[0].site) !== String(siteId)
+      const installedPublicPath = pathTakenByOtherSite
+        ? `${formDef.publicPath}-${String(siteId).slice(0, 8)}`
+        : formDef.publicPath
+      const form = await upsertRecord(
+        payload,
+        'form-definitions',
+        { and: [{ site: { equals: siteId } }, { name: { equals: formDef.name } }] },
+        {
+          site: siteId,
+          name: formDef.name,
+          title: formDef.title,
+          template: formDef.template,
+          publicPath: installedPublicPath,
+          visibility: 'public',
+          actions: formDef.actions,
+        },
+      )
+      const snapshot = {
+        version: 1,
+        locale: 'en',
+        consentText: formDef.consentText,
+        consentRevision: formDef.consentRevision,
+        fields: formDef.fields,
+      }
+      const schema = await upsertRecord(
+        payload,
+        'form-schemas',
+        {
+          and: [{ form: { equals: form.id } }, { version: { equals: 1 } }],
+        },
+        {
+          form: form.id,
+          version: 1,
+          state: 'published',
+          locale: 'en',
+          consentText: formDef.consentText,
+          consentRevision: formDef.consentRevision,
+          schema: snapshot,
+        },
+      )
+      await (payload as any).update({
+        collection: 'form-definitions',
+        id: form.id,
+        data: { activeSchema: schema.id },
+        overrideAccess: true,
+      })
+      formReferences.set(formDef.ref, {
+        id: String(form.id),
+        siteId,
+        label: formDef.title,
+      })
     }
   }
 
@@ -1041,7 +1337,7 @@ async function provisionStarter(
     success: true,
     starterId: starter.id,
     siteId,
-    summary: `Installed ${starter.name} (${starter.version}) with ${starter.pages.length} pages, ${starter.articles.length} dispatches, ${starter.templates.length} templates, ${starter.patterns.length} patterns, ${starter.globals.length} global regions, and ${starter.media.length} governed media assets.`,
+    summary: `Installed ${starter.name} (${starter.version}) with ${starter.pages.length} pages, ${starter.articles.length} dispatches, ${starter.templates.length} templates, ${starter.patterns.length} patterns, ${starter.globals.length} global regions, ${starter.forms?.length ?? 0} working forms, and ${starter.media.length} governed media assets.`,
     // Designed next steps (UXI-06): real records the operator can open
     // next — the installed homepage layout and the first sample post.
     nextSteps: {
@@ -1106,11 +1402,17 @@ export async function getStarterStatus(
   const donationsCount = donationsResult.docs.length
 
   // A shared global theme/onboarding selection does not identify this site's starter.
-  const source = content.find((record) =>
-    ['starter:publication-community', 'starter:campaign-commerce'].includes(
-      record.importSourceSystem,
-    ),
-  )?.importSourceSystem
+  // The installed starter is whichever registered catalog entry the
+  // site's content was imported from (SITE-02 PX-13: the catalog is
+  // the registry, not a hardcoded pair of ids).
+  const source = content.find((record) => {
+    const system = record.importSourceSystem
+    return (
+      typeof system === 'string' &&
+      system.startsWith('starter:') &&
+      Object.hasOwn(starterDefinitions, system.slice('starter:'.length))
+    )
+  })?.importSourceSystem
   const activeStarterId = source?.slice('starter:'.length) as StarterId | undefined
 
   const installed = Boolean(layouts.length > 0 && activeStarterId)

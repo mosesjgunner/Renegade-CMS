@@ -28,6 +28,8 @@ const baseSettings: ResolvedSiteSettings = {
   logoUrl: '/media/media-logo-1',
   defaultSocialImageId: 'media-social-1',
   defaultSocialImageUrl: '/media/media-social-1',
+  faviconId: null,
+  faviconUrl: null,
   footerText: '© 2026 Renegade',
   indexingMode: 'index',
   launchState: 'live',
