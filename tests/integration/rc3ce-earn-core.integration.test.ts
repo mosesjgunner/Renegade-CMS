@@ -6,6 +6,7 @@ import { ensureRenegadePartyDemo } from '../helpers/renegadeparty-demo'
 import { POST as createDonationCheckout } from '../../src/app/(frontend)/api/commerce/donations/intent/route'
 import { POST as confirmLocalTestPayment } from '../../src/app/(frontend)/api/commerce/checkout/test/confirm/route'
 import { GET as earnSummary, POST as earnPost } from '../../src/app/(frontend)/api/admin/earn/route'
+import { POST as bookingRoute } from '../../src/app/(frontend)/api/admin/earn/bookings/route'
 import { GET as statementRoute } from '../../src/app/(frontend)/api/admin/earn/statement/route'
 import { processPaymentEventTask } from '../../src/modules/commerce/tasks'
 import { statementForSite } from '../../src/modules/monetization/earn-service'
@@ -407,29 +408,33 @@ describe('RC3-CE earn core journeys', () => {
     })
     expect(Number(storedSlot.bookedCount)).toBe(0)
 
-    // Concurrency: two parallel claims on a one-seat slot — exactly one wins.
-    const raceSlot = await createSlot(payload, siteId, {
-      product: String(product.id),
-      startsAt: '2026-12-21T15:00:00.000Z',
-      endsAt: '2026-12-21T16:00:00.000Z',
-      timezone: 'America/Chicago',
-      capacity: 1,
+    // The operators use the real booking route for the last-slot race.
+    const book = (action: string, input: Record<string, unknown>) =>
+      bookingRoute(
+        adminRequest('http://localhost/api/admin/earn/bookings', { action, siteId, ...input }),
+      )
+    const created = await book('create-slot', {
+      data: {
+        product: String(product.id),
+        startsAt: '2026-12-21T15:00:00.000Z',
+        endsAt: '2026-12-21T16:00:00.000Z',
+        timezone: 'America/Chicago',
+        capacity: 1,
+      },
     })
-    const outcomes = await Promise.allSettled([
-      reserveSeats(payload, siteId, {
-        slotId: String(raceSlot.id),
-        productId: String(product.id),
-        seats: 1,
-      }),
-      reserveSeats(payload, siteId, {
-        slotId: String(raceSlot.id),
-        productId: String(product.id),
-        seats: 1,
-      }),
+    expect(created.status, await created.clone().text()).toBe(200)
+    const { slot: raceSlot } = await created.json()
+    const reserve = (buyerEmail: string) =>
+      book('reserve-seats', {
+        data: { slotId: String(raceSlot.id), productId: String(product.id), seats: 1, buyerEmail },
+      })
+    const responses = await Promise.all([
+      reserve('first@example.test'),
+      reserve('second@example.test'),
     ])
-    expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1)
-    expect(outcomes.filter((o) => o.status === 'rejected')).toHaveLength(1)
-    const raceStored: any = await payload.findByID({
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409])
+    const { bookingId } = await responses.find((response) => response.status === 200)!.json()
+    const raceStored = await payload.findByID({
       collection: 'service-slots',
       id: raceSlot.id,
       overrideAccess: true,
@@ -441,5 +446,14 @@ describe('RC3-CE earn core journeys', () => {
       overrideAccess: true,
     })
     expect(bookings.docs).toHaveLength(1)
+    expect(String(bookings.docs[0].id)).toBe(String(bookingId))
+
+    const cancelled = await book('cancel-booking', { bookingId })
+    expect(cancelled.status, await cancelled.clone().text()).toBe(200)
+    const replacement = await reserve('replacement@example.test')
+    expect(replacement.status, await replacement.clone().text()).toBe(200)
+    const replay = await book('cancel-booking', { bookingId })
+    expect(replay.status).toBe(404)
+    expect((await reserve('fourth@example.test')).status).toBe(409)
   }, 60_000)
 })
