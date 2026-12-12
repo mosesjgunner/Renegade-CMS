@@ -48,7 +48,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../src/payload.config'
@@ -359,27 +359,28 @@ describe('RC4-15 Part A: legacy migration over the real HTTP routes', () => {
         jsonPost(`http://localhost/api/migration/legacy/rollback/${runId}`, operatorHeaders),
         { params: Promise.resolve({ runId }) },
       )
-    const nativeDelete = payload.delete.bind(payload)
-    let deletedLayoutId: string | null = null
-    // Only interrupt our fixture's second layout deletion. All other
-    // database writes, route authorization and collection hooks stay real.
     const mounted = new Set((publishedLayouts as any).docs.map((layout: any) => String(layout.id)))
-    const once = vi.spyOn(payload as any, 'delete').mockImplementation(async (input: any) => {
-      if (input.collection !== 'page-layouts' || !mounted.has(String(input.id)))
-        return nativeDelete(input)
-      if (deletedLayoutId) throw new Error('Fixture interruption after the first layout deletion.')
-      const result = await nativeDelete(input)
-      deletedLayoutId = String(input.id)
-      return result
-    })
+    const layoutConfig = payload.collections['page-layouts'].config
+    const originalBeforeDelete = layoutConfig.hooks.beforeDelete
+    let firstLayoutId: string | null = null
+    // Fail inside a real Payload hook after the first layout was removed.
+    // This also checks that a filtered delete's per-document error is not swallowed.
+    layoutConfig.hooks.beforeDelete = [
+      ...(originalBeforeDelete ?? []),
+      ({ id }) => {
+        if (!mounted.has(String(id))) return
+        if (firstLayoutId) throw new Error('Fixture interruption after the first layout deletion.')
+        firstLayoutId = String(id)
+      },
+    ]
     try {
       const interrupted = await rollback()
       expect(interrupted.status).toBe(400)
-      expect((await interrupted.json()).error).toContain('Fixture interruption')
+      expect((await interrupted.json()).error).toBe('Rollback could not remove a record.')
     } finally {
-      once.mockRestore()
+      layoutConfig.hooks.beforeDelete = originalBeforeDelete
     }
-    expect(deletedLayoutId).not.toBeNull()
+    expect(firstLayoutId).not.toBeNull()
     expect((await store.getMigrationRun(runId))?.stage).toBe('activated')
     const partial = await payload.find({
       collection: 'page-layouts',
