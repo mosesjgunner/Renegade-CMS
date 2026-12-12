@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { z } from 'zod'
 
 /**
  * RC3-CE service & event bookings (CE-02, contract §3 R4).
@@ -17,6 +18,16 @@ function poolOf(db: any): any {
   return pool
 }
 
+const slotTimestamp = z.iso.datetime({ offset: true })
+
+function slotInstant(value: string | null | undefined, field: string) {
+  if (value == null) return value
+  if (!slotTimestamp.safeParse(value).success || !Number.isFinite(Date.parse(value))) {
+    throw new Error(`${field} must be a timestamp with an explicit UTC offset.`)
+  }
+  return new Date(value).toISOString()
+}
+
 export async function createSlot(
   db: any,
   siteId: string,
@@ -30,9 +41,22 @@ export async function createSlot(
 ): Promise<any> {
   if (!Number.isInteger(data.capacity) || data.capacity < 0)
     throw new Error('Slot capacity must be a non-negative integer.')
+  const startsAt = slotInstant(data.startsAt, 'Slot start')
+  const endsAt = slotInstant(data.endsAt, 'Slot end')
+  if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
+    throw new Error('Slot end must be after the start.')
+  }
+  if (data.timezone != null) {
+    try {
+      if (/^[+-]/.test(data.timezone)) throw new Error('Expected a named timezone.')
+      new Intl.DateTimeFormat('en', { timeZone: data.timezone })
+    } catch {
+      throw new Error('Slot timezone must be a valid named timezone.')
+    }
+  }
   return db.create({
     collection: 'service-slots',
-    data: { ...data, site: siteId, bookedCount: 0, status: 'open' },
+    data: { ...data, startsAt, endsAt, site: siteId, bookedCount: 0, status: 'open' },
     depth: 0,
     overrideAccess: true,
   })
