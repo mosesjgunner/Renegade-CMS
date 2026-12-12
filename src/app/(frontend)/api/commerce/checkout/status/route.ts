@@ -191,6 +191,9 @@ export async function GET(request: Request) {
       payment: attempt
         ? {
             state: attempt.state,
+            ...(attempt.failure?.code === 'booking-hold-unavailable'
+              ? { bookingReviewRequired: true }
+              : {}),
             amountMinor: attempt.amountMinor,
             currency: attempt.currency,
             lastReconciledAt: attempt.lastReconciledAt ?? null,

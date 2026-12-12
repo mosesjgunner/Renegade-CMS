@@ -941,8 +941,8 @@
     {
       "file": "src/app/(frontend)/api/commerce/checkout/initiate/route.ts",
       "class": "overrideAccess",
-      "count": 35,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "count": 36,
+      "justification": "Read the bound proposal after checkout ownership and merchant authorization; check the exact site, proposal, slot and quantity in a read-only booking transaction before provider use."
     },
     {
       "file": "src/app/(frontend)/api/commerce/checkout/methods/route.ts",
@@ -965,8 +965,8 @@
     {
       "file": "src/app/(frontend)/api/commerce/crypto/verify/route.ts",
       "class": "overrideAccess",
-      "count": 13,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "count": 15,
+      "justification": "Read only the already validated payment intent’s linked checkout and quote to refuse unsupported booking verification before using a provider."
     },
     {
       "file": "src/app/(frontend)/api/commerce/donations/campaign/[campaignId]/route.ts",
@@ -1733,8 +1733,8 @@
     {
       "file": "src/modules/commerce/tasks.ts",
       "class": "overrideAccess",
-      "count": 48,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 52,
+      "justification": "Under the verified webhook and attempt lock, read the bound quote and apply payment, booking and order or late-payment review using scoped transactions; no new buyer permissions."
     },
     {
       "file": "src/modules/community/comment-composer.ts",
@@ -2179,6 +2179,12 @@
       "class": "overrideAccess",
       "count": 3,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/monetization/booking-options.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "Booking time reads are limited to the authenticated or guest-owned cart’s resolved same-site service products, and return no buyer or order information."
     },
     {
       "file": "src/modules/monetization/booking-service.ts",
@@ -2787,6 +2793,12 @@
       "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
+      "file": "src/app/(frontend)/api/commerce/checkout/initiate/route.ts",
+      "class": "payloadDb",
+      "count": 3,
+      "justification": "Read the bound proposal after checkout ownership and merchant authorization; check the exact site, proposal, slot and quantity in a read-only booking transaction before provider use."
+    },
+    {
       "file": "src/app/(frontend)/api/commerce/proposal/route.ts",
       "class": "payloadDb",
       "count": 3,
@@ -2843,8 +2855,8 @@
     {
       "file": "src/modules/commerce/tasks.ts",
       "class": "payloadDb",
-      "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
+      "count": 6,
+      "justification": "Under the verified webhook and attempt lock, read the bound quote and apply payment, booking and order or late-payment review using scoped transactions; no new buyer permissions."
     },
     {
       "file": "src/modules/community/service.ts",

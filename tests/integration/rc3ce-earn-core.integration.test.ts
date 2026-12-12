@@ -435,6 +435,7 @@ describe('RC3-CE earn core journeys', () => {
     const holdsSlot = await createSlot(payload, siteId, {
       product: String(product.id),
       capacity: 1,
+      startsAt: new Date(Date.now() + 86_400_000).toISOString(),
     })
     const pool = payload.db.pool
     const db = drizzle(pool)

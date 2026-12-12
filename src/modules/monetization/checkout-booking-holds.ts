@@ -38,7 +38,7 @@ export async function holdCheckoutSeats(
      WHERE p.id = ${key.proposalId} AND p.site_id = ${key.siteId}
        AND p.state = 'active' AND p.expires_at > statement_timestamp()
        AND s.id = ${key.slotId} AND s.product_id = ${key.productId} AND s.status = 'open'
-       AND (s.starts_at IS NULL OR s.starts_at > statement_timestamp())
+       AND s.starts_at > statement_timestamp()
        AND s.booked_count + ${seats} + (
          SELECT COALESCE(sum(h.seats), 0)
            FROM service_booking_holds h JOIN checkout_proposals owner ON owner.id = h.proposal_id
@@ -68,6 +68,7 @@ export async function confirmCheckoutSeats(
   tx: BookingTransaction,
   key: HoldKey,
   orderId: string,
+  expectedSeats?: number,
 ): Promise<string> {
   await lockSlot(tx, key)
   const result = await tx.execute(sql`
@@ -84,7 +85,8 @@ export async function confirmCheckoutSeats(
        AND h.site_id = ${key.siteId} AND h.product_id = ${key.productId}
   `)
   const hold = result.rows[0]
-  if (!hold) throw new BookingHoldUnavailable()
+  if (!hold || (expectedSeats !== undefined && Number(hold.seats) !== expectedSeats))
+    throw new BookingHoldUnavailable()
   if (hold.booking_id) {
     if (String(hold.previous_order_id) !== orderId) throw new BookingHoldUnavailable()
     return String(hold.booking_id)
@@ -93,7 +95,7 @@ export async function confirmCheckoutSeats(
   const updated = await tx.execute(sql`
     UPDATE service_slots SET booked_count = booked_count + ${Number(hold.seats)}, updated_at = now()
      WHERE id = ${key.slotId} AND status = 'open'
-       AND (starts_at IS NULL OR starts_at > statement_timestamp())
+       AND starts_at > statement_timestamp()
        AND booked_count + ${Number(hold.seats)} <= capacity
     RETURNING id
   `)
@@ -113,4 +115,23 @@ export async function confirmCheckoutSeats(
   `)
   if (linked.rows.length !== 1) throw new BookingHoldUnavailable()
   return bookingId
+}
+
+export async function assertLiveCheckoutSeats(
+  tx: BookingTransaction,
+  key: HoldKey,
+  seats: number,
+): Promise<void> {
+  const result = await tx.execute(sql`
+    SELECT h.proposal_id FROM service_booking_holds h
+     JOIN checkout_proposals p ON p.id = h.proposal_id AND p.site_id = h.site_id
+     JOIN service_slots s ON s.id = h.slot_id AND s.site_id = h.site_id
+    WHERE h.proposal_id = ${key.proposalId} AND h.site_id = ${key.siteId}
+      AND h.slot_id = ${key.slotId} AND h.product_id = ${key.productId}
+      AND h.seats = ${seats} AND h.booking_id IS NULL
+      AND h.expires_at > statement_timestamp() AND p.expires_at > statement_timestamp()
+      AND p.state IN ('active', 'consumed') AND s.status = 'open'
+      AND s.starts_at > statement_timestamp()
+  `)
+  if (result.rows.length !== 1) throw new BookingHoldUnavailable()
 }

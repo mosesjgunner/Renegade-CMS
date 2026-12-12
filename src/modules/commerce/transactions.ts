@@ -20,7 +20,7 @@ export function commerceTransactionPayload(
   })
 }
 
-function transactionDb(payload: Payload, transactionID: string | number) {
+export function commerceTransactionDb(payload: Payload, transactionID: string | number) {
   const db = payload.db as unknown as {
     sessions?: Record<
       string,
@@ -39,7 +39,7 @@ export async function lockCommerceStock(
   productIds: string[],
   cartId?: string,
 ) {
-  const db = transactionDb(payload, transactionID)
+  const db = commerceTransactionDb(payload, transactionID)
   for (const productId of [...new Set(productIds)].sort())
     await db.execute(sql`SELECT id FROM products WHERE id = ${productId}::uuid FOR UPDATE`)
   if (cartId) await db.execute(sql`SELECT id FROM carts WHERE id = ${cartId}::uuid FOR UPDATE`)
@@ -51,7 +51,7 @@ export async function reservedCommerceStock(
   productId: string,
   variantSku: string,
 ) {
-  const result = await transactionDb(payload, transactionID).execute(sql`
+  const result = await commerceTransactionDb(payload, transactionID).execute(sql`
     SELECT coalesce(sum(quantity), 0) AS reserved FROM inventory_reservations
     WHERE product_id = ${productId}::uuid AND variant_sku = ${variantSku}
       AND status = 'active' AND expires_at > now()`)

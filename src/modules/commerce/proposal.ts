@@ -1,3 +1,4 @@
+import type { BookingCheckoutSelection } from '../monetization/checkout-booking-selection'
 import { createHash, randomUUID } from 'node:crypto'
 import type { VersionedCart } from './cart'
 import type { PricingSnapshot } from './pricing'
@@ -101,6 +102,7 @@ export function computeProposalIntegrityHash(proposal: {
   customerEmail: string
   buyerCountry?: string
   shippingPostalCode?: string
+  bookingSelection?: BookingCheckoutSelection
   items: readonly {
     productId: string
     variantSku: string
@@ -126,6 +128,11 @@ export function computeProposalIntegrityHash(proposal: {
     proposal.shippingPostalCode ?? '',
     itemsDigest,
     ...(proposal.buyerCountry ? [`buyer-country:${proposal.buyerCountry}`] : []),
+    ...(proposal.bookingSelection
+      ? [
+          `booking:${proposal.bookingSelection.slotId}:${proposal.bookingSelection.productId}:${proposal.bookingSelection.seats}`,
+        ]
+      : []),
   ].join(';')
 
   return `sha256:${createHash('sha256').update(raw).digest('hex')}`

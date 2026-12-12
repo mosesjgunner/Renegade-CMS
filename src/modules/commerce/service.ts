@@ -15,6 +15,10 @@ import {
 } from './contracts'
 import { persistOrderFulfillment } from './fulfillment-persistence'
 import { accrueMarketFeeForOrder } from '../marketplace/service'
+import {
+  readBookingCheckoutSelection,
+  type BookingCheckoutSelection,
+} from '../monetization/checkout-booking-selection'
 
 export type CartLine = {
   productId: string
@@ -601,7 +605,13 @@ export async function publishProductRelease(
 /** Applies a server-verified settlement to the canonical Order exactly once. */
 export async function finalizeVerifiedOrder(
   db: any,
-  input: { intent: any; session: any; merchantId: string; verifiedAt: string },
+  input: {
+    intent: any
+    session: any
+    merchantId: string
+    verifiedAt: string
+    confirmBooking?: (selection: BookingCheckoutSelection, orderId: string) => Promise<void>
+  },
 ) {
   const found = await db.find({
     collection: 'orders',
@@ -629,6 +639,9 @@ export async function finalizeVerifiedOrder(
           overrideAccess: true,
         })
     : null
+  const booking = readBookingCheckoutSelection(proposal?.pricingSnapshot)
+  if (booking && !input.confirmBooking)
+    throw new Error('Booking checkout requires transactional settlement.')
   if (!order) {
     order = await db.create({
       collection: 'orders',
@@ -667,6 +680,8 @@ export async function finalizeVerifiedOrder(
       overrideAccess: true,
     })
   }
+  if (booking && input.confirmBooking) await input.confirmBooking(booking, String(order.id))
+
   const alreadySettled = order.receipt?.state === 'issued'
   const lines = (Array.isArray(order.items) ? order.items : []) as InventoryLine[]
   const productIds = [...new Set(lines.map((line) => line.productId).filter(Boolean))]
