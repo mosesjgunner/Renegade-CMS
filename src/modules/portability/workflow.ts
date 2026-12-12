@@ -14,7 +14,14 @@ export type {
   CollisionOption,
 } from './preflight'
 
-/** Collections that describe a site and can safely cross an installation boundary. */
+/**
+ * Collections that describe a site and can safely cross an installation
+ * boundary. CE05-01: `contacts`, `form-definitions`, `form-schemas` and
+ * `form-submissions` are portable under the owner's Dec 12, 2026 ruling —
+ * personal data travels by default and is left behind only by the owner's
+ * explicit export opt-out (see site-export.ts); the collections
+ * themselves are part of the format either way.
+ */
 export const PORTABLE_COLLECTIONS = [
   'sites',
   'brands',
@@ -51,6 +58,14 @@ export const PORTABLE_COLLECTIONS = [
   'inventory-items',
   'creator-projects',
   'site-settings',
+  // CE05-01 (owner ruling, Dec 12, 2026): a site's forms and the
+  // people who wrote in through them are part of the site. Contacts
+  // come first (submissions point at them), then form definitions,
+  // their schemas, and submissions last (they point at all three).
+  'contacts',
+  'form-definitions',
+  'form-schemas',
+  'form-submissions',
 ] as const
 export type PortableCollection = (typeof PORTABLE_COLLECTIONS)[number]
 export const isPortableCollection = (value: string): value is PortableCollection =>
@@ -87,6 +102,16 @@ export type ImportExecutionReport = {
    * `sha256:...` of the manifest record's data), for every record in
    * the manifest, written or not. */
   sourceChecksums: Readonly<Record<string, string>>
+  /**
+   * CE05-01: per-collection outcome counts — created / updated /
+   * skipped / failed for every collection the manifest carried. The
+   * import report states exact counts (form definitions restored,
+   * submissions restored, contacts restored) instead of implying a
+   * completeness it did not deliver.
+   */
+  collectionCounts: Readonly<
+    Record<string, { created: number; updated: number; skipped: number; failed: number }>
+  >
 }
 /** Small persistence boundary, usable by Payload and integration-test fakes. */
 export interface PortableStore {
@@ -218,13 +243,40 @@ export async function importPortableManifest(
     idMap[`${record.collection}/${record.id}`] =
       store.writtenId?.(record.collection, record.id) ?? record.id
   }
+  // CE05-01: per-collection outcome counts for the import report.
+  // Created/updated/skipped are bumped where they happen; failed is
+  // derived from failedRows at return time so every failure path
+  // (unsupported, collision-blocked, exhausted retries, abort) is
+  // counted exactly once.
+  const collectionCounts: Record<
+    string,
+    { created: number; updated: number; skipped: number; failed: number }
+  > = {}
+  const bumpCount = (collection: string, kind: 'created' | 'updated' | 'skipped' | 'failed') => {
+    const entry = (collectionCounts[collection] ??= {
+      created: 0,
+      updated: 0,
+      skipped: 0,
+      failed: 0,
+    })
+    entry[kind]++
+  }
+  const summarizeCounts = () => {
+    for (const row of failedRows) bumpCount(row.collection, 'failed')
+    return collectionCounts
+  }
   const attempt = async (record: PortableRecord): Promise<Error | null> => {
     try {
       if (!dryRun) {
         const existing = await store.read(record.collection, record.id),
           outcome = await store.write(record.collection, record.id, record.data)
-        if (existing || outcome === 'updated') updated++
-        else created++
+        if (existing || outcome === 'updated') {
+          updated++
+          bumpCount(record.collection, 'updated')
+        } else {
+          created++
+          bumpCount(record.collection, 'created')
+        }
         noteWrittenId(record)
         if (record.collection === 'media-assets') {
           await store.reconcileMedia?.(record)
@@ -259,6 +311,7 @@ export async function importPortableManifest(
       }
       if (completed.has(sourceId)) {
         skipped++
+        bumpCount(record.collection, 'skipped')
         noteWrittenId(record)
         continue
       }
@@ -286,6 +339,7 @@ export async function importPortableManifest(
       preflight,
       idMap,
       sourceChecksums,
+      collectionCounts: summarizeCounts(),
       checkpoint: {
         runId: options.runId,
         sourceChecksum,
@@ -310,6 +364,7 @@ export async function importPortableManifest(
     }
     if (completed.has(sourceId)) {
       skipped++
+      bumpCount(record.collection, 'skipped')
       noteWrittenId(record)
       continue
     }
@@ -318,6 +373,7 @@ export async function importPortableManifest(
       // record — a no-op skip under either collision policy, and the
       // checkpoint may honestly mark it complete.
       skipped++
+      bumpCount(record.collection, 'skipped')
       completed.add(sourceId)
       noteWrittenId(record)
       continue
@@ -395,6 +451,7 @@ export async function importPortableManifest(
     preflight,
     idMap,
     sourceChecksums,
+    collectionCounts: summarizeCounts(),
     checkpoint: {
       runId: options.runId,
       sourceChecksum,

@@ -365,6 +365,29 @@ export type MediaManifestEntry = {
   mimeType?: string
 }
 export type PortableRecord = { collection: string; id: string; data: Record<string, unknown> }
+/**
+ * CE05-01 (owner ruling, Dec 12, 2026): personal data travels BY
+ * DEFAULT — form submissions and contacts are part of the portable
+ * site unless the owner explicitly unchecks them at export. Form
+ * definitions and their schemas always travel (a site's forms are
+ * its own structure, not personal data). The counts are stated in
+ * the manifest itself, so the export report, the archive and the
+ * import report all say exactly what crossed — and what was left
+ * behind by choice — instead of implying completeness.
+ */
+export type PortablePersonalDataReport = {
+  included: boolean
+  exported: Readonly<{
+    'form-definitions': number
+    'form-schemas': number
+    'form-submissions': number
+    contacts: number
+  }>
+  excludedByChoice: Readonly<{
+    'form-submissions': number
+    contacts: number
+  }>
+}
 export type PortableManifest = {
   format: 'renegade-portable-export'
   version: number
@@ -374,6 +397,8 @@ export type PortableManifest = {
   checksums: Record<string, string>
   exclusions: readonly string[]
   transferNotes: readonly string[]
+  /** CE05-01: present on archives produced by the site exporter. */
+  personalData?: PortablePersonalDataReport
 }
 /**
  * Secret-material key guard. Keys are normalized before matching —
