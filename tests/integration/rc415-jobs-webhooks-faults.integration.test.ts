@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 
@@ -391,12 +393,45 @@ describe('RC4-15 fault injection: jobs (#83)', () => {
     })
     const corpseId = String(queued.id)
     createdJobIds.push(corpseId)
-    await payload.update({
-      collection: 'payload-jobs',
-      id: corpseId,
-      data: { processing: true } as never,
-      overrideAccess: true,
+    const directory = await mkdtemp(path.join(tmpdir(), 'rc415-killed-heartbeat-'))
+    const marker = path.join(directory, 'handler')
+    const child = spawn(
+      process.execPath,
+      ['--import', 'tsx', 'tests/helpers/rc415-pause-claimed-heartbeat.ts', corpseId, marker],
+      { env: process.env, stdio: ['ignore', 'ignore', 'pipe'] },
+    )
+    let stderr = ''
+    child.stderr?.on('data', (bytes) => {
+      stderr = (stderr + String(bytes)).slice(-4000)
     })
+    const exited = new Promise<{ signal: string | null }>((resolve, reject) => {
+      child.once('error', reject)
+      child.once('exit', (_code, signal) => resolve({ signal }))
+    })
+    try {
+      await Promise.race([
+        exited.then(() => {
+          throw new Error('Worker exited before claiming job: ' + stderr)
+        }),
+        (async () => {
+          for (let elapsed = 0; elapsed < 30_000; elapsed += 100) {
+            const message = await readFile(marker, 'utf8').catch(() => null)
+            if (message === 'handler-entered\n') return
+            await new Promise((resolve) => setTimeout(resolve, 100))
+          }
+          throw new Error('Worker never entered the claimed handler: ' + stderr)
+        })(),
+      ])
+      expect((await jobRow(corpseId)).processing).toBe(true)
+      expect(child.kill('SIGKILL')).toBe(true)
+      expect((await exited).signal).toBe('SIGKILL')
+      expect((await jobRow(corpseId)).processing).toBe(true)
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+      await exited.catch(() => undefined)
+      await rm(directory, { recursive: true, force: true })
+    }
+    // Fast-forward the persisted age only; the claim was made by the killed child.
     await ageJobRow(corpseId)
 
     // Witnesses alongside the corpse:
