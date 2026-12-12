@@ -413,6 +413,37 @@ describe('RC3-CE earn core journeys', () => {
       bookingRoute(
         adminRequest('http://localhost/api/admin/earn/bookings', { action, siteId, ...input }),
       )
+    // At the fall-back transition, these local times look reversed, but
+    // the offset makes the actual scheduled duration 45 minutes.
+    const transitionSlot = {
+      product: String(product.id),
+      startsAt: '2027-11-07T01:30:00-05:00',
+      endsAt: '2027-11-07T01:15:00-06:00',
+      timezone: 'America/Chicago',
+      capacity: 1,
+    }
+    const ambiguous = await book('create-slot', {
+      data: { ...transitionSlot, startsAt: '2027-11-07T01:30:00' },
+    })
+    expect(ambiguous.status).toBe(400)
+    expect((await ambiguous.json()).error).toContain('explicit UTC offset')
+    const backwards = await book('create-slot', {
+      data: { ...transitionSlot, endsAt: '2027-11-07T01:15:00-05:00' },
+    })
+    expect(backwards.status).toBe(400)
+    const invalidZone = await book('create-slot', {
+      data: { ...transitionSlot, timezone: 'Chicago' },
+    })
+    expect(invalidZone.status).toBe(400)
+
+    const repeatedHour = await book('create-slot', { data: transitionSlot })
+    expect(repeatedHour.status, await repeatedHour.clone().text()).toBe(200)
+    expect((await repeatedHour.json()).slot).toMatchObject({
+      startsAt: '2027-11-07T06:30:00.000Z',
+      endsAt: '2027-11-07T07:15:00.000Z',
+      timezone: 'America/Chicago',
+    })
+
     const created = await book('create-slot', {
       data: {
         product: String(product.id),
