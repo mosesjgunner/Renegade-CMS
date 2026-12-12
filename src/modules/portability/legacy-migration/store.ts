@@ -775,12 +775,20 @@ export class PayloadLegacyMigrationStore implements LegacyMigrationStore {
     // rollback reference clearing, site deletion) already use overrideAccess
     // for the same reason. Collection hooks (e.g. the authors beforeDelete
     // reference guard) still run and still block deleting records in use.
-    await this.payload.delete({
+    if (!id.trim()) throw new Error('Rollback requires a nonempty record ID.')
+    // Payload's filtered delete is idempotent when the exact ID is gone.
+    // It still executes the same deletion hooks on a matching record and
+    // reports their failures through errors rather than throwing them.
+    const result = await this.payload.delete({
       collection: collection as never,
-      id,
+      where: { id: { equals: id } },
       overrideAccess: true,
       user: this.actor,
     })
+    if (result.errors.length) {
+      const failure = result.errors[0]
+      throw new Error(failure.isPublic ? failure.message : 'Rollback could not remove a record.')
+    }
   }
 
   async clearContentRollbackReferences(contentIds: string[]): Promise<void> {
