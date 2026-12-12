@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import type { Payload } from 'payload'
 
 import { PublicLayout } from '../public/PublicLayout'
@@ -246,6 +245,19 @@ export async function verifyStarterInstall(
   const expectedLayouts = starter.layouts.length
   let rendered = 0
   const renderFailures: string[] = []
+  // react-dom/server loads through a bundler-ignored native import.
+  // Next 16 (Turbopack) rejects react-dom/server anywhere in the app
+  // module graph — under the react-server condition its build throws
+  // by design ("react-dom/server is not supported in React Server
+  // Components") — and that ban covers route handlers as well as
+  // server components, so no static or bundled import of it can
+  // survive `next build`. This verification runs in Node at runtime,
+  // where the Node build of react-dom/server is the correct one and
+  // the native import resolves it. Do not "simplify" this back into a
+  // static import: that is exactly what broke the tranche-2 build.
+  const { renderToStaticMarkup } = await import(
+    /* webpackIgnore: true */ /* turbopackIgnore: true */ 'react-dom/server'
+  )
   for (const doc of pageLayouts) {
     const path = String(doc.path ?? '')
     try {
