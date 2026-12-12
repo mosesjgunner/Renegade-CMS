@@ -16,8 +16,8 @@
  *  - SHOP-UX #2: a 100-product storefront paginates completely with no
  *    duplicate or missing products.
  *  - POD full loop over HTTP against the loopback simulator: job created
- *    from a paid order, hold released, submitted through the simulator
- *    adapter seam, shipped via a signed provider webhook — the tracking
+ *    from a paid order, hold released, reconciled after a lost simulator
+ *    response without resubmitting, shipped via a signed provider webhook. The tracking
  *    fields persisted by RC4-09 fix #2 are what the buyer status route
  *    renders.
  *  - F-02 recurring donations: the intent route refuses a recurring
@@ -823,6 +823,8 @@ describe('RC4-09: POD full loop over HTTP against the loopback simulator', () =>
   let server: Server
   let emulator: PodEmulatorAdapter
   const storedOrders = new Map<string, any>()
+  let createRequests = 0
+  let loseNextCreateResponse = false
 
   beforeAll(async () => {
     emulator = new PodEmulatorAdapter()
@@ -860,10 +862,16 @@ describe('RC4-09: POD full loop over HTTP against the loopback simulator', () =>
             })
           }
           case 'create': {
+            createRequests++
             if (!storedOrders.has(key)) {
               const result = await emulator.createOrder(body)
               storedOrders.set(key, result)
               storedOrders.set(`ext:${result.externalOrderId}`, result)
+            }
+            if (loseNextCreateResponse) {
+              loseNextCreateResponse = false
+              res.destroy()
+              return
             }
             return send(200, storedOrders.get(key))
           }
@@ -906,7 +914,7 @@ describe('RC4-09: POD full loop over HTTP against the loopback simulator', () =>
     await new Promise<void>((resolve) => server.close(() => resolve()))
   })
 
-  it('submits through the simulator, ships via signed webhook, and the buyer sees tracking', async () => {
+  it('recovers a lost fulfillment response without sending twice, then shows tracking', async () => {
     const suffix = randomUUID().slice(0, 8)
     const { merchant, capability } = await createMerchantAndCapability(suffix)
 
@@ -1149,14 +1157,41 @@ describe('RC4-09: POD full loop over HTTP against the loopback simulator', () =>
       assertSiteAccess as any,
     )
     expect(released).toBeTruthy()
+    loseNextCreateResponse = true
     const submitted = await executePodOperatorAction(
-      payload as any,
+      payload,
       String(job.id),
       'submit-pod-job',
-      actor as any,
-      assertSiteAccess as any,
+      String(demo.userId),
+      (site) => expect(site).toBe(siteId),
     )
-    expect(submitted).toBeTruthy()
+    expect(submitted.success).toBe(false)
+    expect(submitted.retryable).toBe(false)
+    expect(submitted.job.state).toBe('exception')
+    expect(submitted.job.externalOrderId).toBeFalsy()
+    expect(createRequests).toBe(1)
+
+    // The provider accepted the order; the operator must reconcile, not resend.
+    const duplicate = await executePodOperatorAction(
+      payload,
+      String(job.id),
+      'submit-pod-job',
+      String(demo.userId),
+      (site) => expect(site).toBe(siteId),
+    )
+    expect(duplicate.success).toBe(false)
+    expect(createRequests).toBe(1)
+
+    const recovered = await executePodOperatorAction(
+      payload,
+      String(job.id),
+      'reconcile-pod-job',
+      String(demo.userId),
+      (site) => expect(site).toBe(siteId),
+    )
+    expect(recovered.success).toBe(true)
+    expect(recovered.job.attemptCount).toBe(1)
+    expect(createRequests).toBe(1)
     const submittedJob = (await payload.findByID({
       collection: 'pod-jobs',
       id: job.id,
