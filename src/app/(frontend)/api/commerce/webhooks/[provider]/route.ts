@@ -465,6 +465,24 @@ export async function POST(
       { status: 202 },
     )
 
+  // Store a verified expiry witness only for the exact hosted attempt.
+  // Local timers, decline events and generic cancellations do not prove this.
+  const evidence = { ...event.sanitizedEvidence }
+  const unpaidExpiryCandidate =
+    provider === 'stripe-test' && event.kind === 'cancelled' && evidence.unpaidHostedExpiry === true
+  const verifiedUnpaidHostedExpiry =
+    unpaidExpiryCandidate &&
+    attemptId === String(attempt.id) &&
+    event.providerReference === attempt.providerReference &&
+    typeof event.amountMinor === 'string' &&
+    /^[1-9][0-9]*$/.test(event.amountMinor) &&
+    event.amountMinor === attempt.amountMinor &&
+    event.currency === attempt.currency
+  if (unpaidExpiryCandidate && !verifiedUnpaidHostedExpiry)
+    return NextResponse.json({ error: 'Checkout expiry could not be verified.' }, { status: 409 })
+  delete evidence.unpaidHostedExpiry
+  delete evidence.verifiedUnpaidHostedExpiry
+
   const merchantId =
     typeof attempt.merchantConnection === 'object'
       ? String(attempt.merchantConnection.id)
@@ -484,7 +502,8 @@ export async function POST(
         normalizedKind: event.kind,
         providerReference: attempt.providerReference,
         sanitizedEvidence: {
-          ...event.sanitizedEvidence,
+          ...evidence,
+          ...(verifiedUnpaidHostedExpiry ? { verifiedUnpaidHostedExpiry: true } : {}),
           attemptId: String(attempt.id),
           ...(event.providerPaymentReference
             ? { providerPaymentReference: event.providerPaymentReference }

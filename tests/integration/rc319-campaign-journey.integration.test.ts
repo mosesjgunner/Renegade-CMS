@@ -596,6 +596,115 @@ describe('RC3-19 campaign journey', () => {
     expect((after as any).docs.length).toBe(before)
   }, 120_000)
 
+  it('stops delayed actions after approval, workflow or subscriber eligibility changes', async () => {
+    const cases = [
+      ['paused-workflow', { status: 'paused' }, 'definition-not-active'],
+      ['approval-revoked', { approvedAt: null }, 'definition-not-approved'],
+      ['new-version', { version: '2' }, 'definition-changed'],
+      [
+        'same-version-edit',
+        {
+          actions: [
+            { type: 'delay', minutes: 0 },
+            { type: 'add-tag', tag: `replacement-${suffix}` },
+          ],
+        },
+        'definition-changed',
+      ],
+      ['withdrawn', {}, 'subscriber-not-eligible'],
+    ] as const
+
+    for (const [label, change, reason] of cases) {
+      const tag = `rc319-delayed-${label}-${suffix}`
+      const definition = (await payload.create({
+        collection: 'automation-definitions',
+        data: {
+          site: siteA,
+          name: tag,
+          status: 'active',
+          version: '1',
+          approvedAt: new Date().toISOString(),
+          trigger: { type: 'confirmed-subscription' },
+          actions: [
+            { type: 'delay', minutes: 0 },
+            { type: 'add-tag', tag },
+          ],
+        },
+        overrideAccess: true,
+      } as never)) as Doc
+      const sourceEventId = `rc319-delayed:${tag}`
+      const fired = await triggerAutomations(payload, {
+        siteId: siteA,
+        subscriberId,
+        triggerType: 'confirmed-subscription',
+        sourceEventId,
+      })
+      const parked = fired.find((entry) => entry.definitionId === String(definition.id))
+      expect(parked?.status).toBe('paused')
+
+      const setWithdrawal = (at: string | null) =>
+        payload.update({
+          collection: 'subscribers',
+          id: subscriberId,
+          data: { globalUnsubscribedAt: at },
+          overrideAccess: true,
+        } as never)
+      try {
+        if (label === 'withdrawn') await setWithdrawal(new Date().toISOString())
+        else
+          await payload.update({
+            collection: 'automation-definitions',
+            id: definition.id,
+            data: change,
+            overrideAccess: true,
+          } as never)
+
+        await resumeDueAutomationRuns(payload)
+        const stopped = (await payload.findByID({
+          collection: 'automation-runs',
+          id: parked?.runId,
+          overrideAccess: true,
+        } as never)) as Doc
+        expect(stopped).toMatchObject({
+          status: 'failed',
+          nextRunAt: null,
+          outcome: {
+            stopReason: reason,
+            steps: [{ index: 0, type: 'delay', result: 'paused' }],
+          },
+        })
+        expect(stopped.outcome.steps).toHaveLength(1)
+        expect(await findOne('contact-tags', { name: { equals: tag } })).toBeUndefined()
+        expect(
+          await findOne('contact-tags', { name: { equals: `replacement-${suffix}` } }),
+        ).toBeUndefined()
+
+        // A previously stopped run cannot emit after the same event is replayed.
+        if (label === 'withdrawn') {
+          await setWithdrawal(null)
+          const replay = await triggerAutomations(payload, {
+            siteId: siteA,
+            subscriberId,
+            triggerType: 'confirmed-subscription',
+            sourceEventId,
+          })
+          expect(
+            replay.find((entry) => entry.definitionId === String(definition.id)),
+          ).toMatchObject({ runId: parked?.runId, status: 'failed' })
+          expect(await findOne('contact-tags', { name: { equals: tag } })).toBeUndefined()
+        }
+      } finally {
+        if (label === 'withdrawn') await setWithdrawal(null)
+        await payload.update({
+          collection: 'automation-definitions',
+          id: definition.id,
+          data: { status: 'archived' },
+          overrideAccess: true,
+        } as never)
+      }
+    }
+  }, 120_000)
+
   it('segments the automated audience and reads the campaign back (#29/#33/#34)', async () => {
     // Segment on the tag the automation itself applied (#34 audience).
     const tag = await findOne('contact-tags', {

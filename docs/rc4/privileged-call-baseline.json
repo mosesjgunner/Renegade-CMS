@@ -2867,8 +2867,8 @@
     {
       "file": "src/modules/commerce/tasks.ts",
       "class": "payloadDb",
-      "count": 6,
-      "justification": "Under the verified webhook and attempt lock, read the bound quote and apply payment, booking and order or late-payment review using scoped transactions; no new buyer permissions."
+      "count": 9,
+      "justification": "Server-scheduled expiry locks and rechecks the checkout before atomically releasing its quote and reservations. Verified payment tasks retain their existing scoped transactions; no new buyer permissions."
     },
     {
       "file": "src/modules/community/service.ts",

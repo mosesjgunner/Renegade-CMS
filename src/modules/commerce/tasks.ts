@@ -3,7 +3,11 @@ import {
   confirmCheckoutSeats,
 } from '../monetization/checkout-booking-holds'
 import { readBookingCheckoutSelection } from '../monetization/checkout-booking-selection'
-import { commerceTransactionDb, commerceTransactionPayload } from './transactions'
+import {
+  commerceTransactionDb,
+  commerceTransactionPayload,
+  lockExpiredCheckoutSession,
+} from './transactions'
 import { executeRefund } from './refund-execution'
 import { reconcileOrderReferral, reconcileSiteReferrals } from './referral-lifecycle'
 import { revokeOrderDigitalAccess } from './digital-delivery'
@@ -199,53 +203,64 @@ export const abandonCheckoutTask = {
   concurrency: () => 'commerce.abandon-checkouts',
   schedule: [{ cron: '0 */15 * * * *', queue: 'operations' }],
   handler: async ({ req }: { req: any }) => {
-    const stale = await req.payload.find({
+    const payload = req.payload
+    const cutoff = new Date().toISOString()
+    const stale = await payload.find({
       collection: 'checkout-sessions',
       where: {
-        and: [
-          { state: { in: ['open', 'pending'] } },
-          { expiresAt: { less_than_equal: new Date().toISOString() } },
-        ],
+        and: [{ state: { in: ['open', 'pending'] } }, { expiresAt: { less_than_equal: cutoff } }],
       },
       limit: 100,
+      depth: 0,
       overrideAccess: true,
     })
-    for (const session of stale.docs) {
-      const abandoned = await req.payload.update({
-        collection: 'checkout-sessions',
-        where: {
-          and: [
-            { id: { equals: session.id } },
-            { state: { in: ['open', 'pending'] } },
-            { expiresAt: { less_than_equal: new Date().toISOString() } },
-          ],
-        },
-        data: { state: 'abandoned' },
-        overrideAccess: true,
-      })
-      if (!abandoned.docs.length) continue
-      const proposalId = relationId(session.proposal)
-      if (proposalId) {
-        await req.payload
-          .update({
-            collection: 'inventory-reservations',
-            where: {
-              and: [{ proposal: { equals: proposalId } }, { status: { equals: 'active' } }],
-            },
-            data: { status: 'expired' },
+    for (const candidate of stale.docs) {
+      const id = String(candidate.id)
+      const transactionID = await payload.db.beginTransaction()
+      if (!transactionID) throw new Error('Checkout expiry requires transactional storage.')
+      try {
+        // Payload bulk update selects then writes. Lock and recheck on the
+        // same transaction as the state change and reservation cleanup.
+        const locked = await lockExpiredCheckoutSession(payload, transactionID, id, cutoff)
+        if (locked) {
+          const scoped = commerceTransactionPayload(payload, transactionID)
+          await scoped.update({
+            collection: 'checkout-sessions',
+            id,
+            data: { state: 'abandoned' },
             overrideAccess: true,
           })
-          .catch(() => undefined)
-        await req.payload
-          .update({
-            collection: 'checkout-proposals',
-            where: {
-              and: [{ id: { equals: proposalId } }, { state: { in: ['active', 'consumed'] } }],
-            },
-            data: { state: 'expired' },
-            overrideAccess: true,
-          })
-          .catch(() => undefined)
+          if (locked.proposalId) {
+            const reservations = await scoped.update({
+              collection: 'inventory-reservations',
+              where: {
+                and: [
+                  { proposal: { equals: locked.proposalId } },
+                  { status: { equals: 'active' } },
+                ],
+              },
+              data: { status: 'expired' },
+              overrideAccess: true,
+            })
+            const proposals = await scoped.update({
+              collection: 'checkout-proposals',
+              where: {
+                and: [
+                  { id: { equals: locked.proposalId } },
+                  { state: { in: ['active', 'consumed'] } },
+                ],
+              },
+              data: { state: 'expired' },
+              overrideAccess: true,
+            })
+            if (reservations.errors?.length || proposals.errors?.length)
+              throw new Error('Checkout expiry could not release its reservation and quote.')
+          }
+        }
+        await payload.db.commitTransaction(transactionID)
+      } catch (error) {
+        await payload.db.rollbackTransaction(transactionID)
+        throw error
       }
     }
     return { output: {} }

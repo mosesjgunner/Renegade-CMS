@@ -1248,6 +1248,16 @@ export function createStripeTestAdapter(input: {
             livemode: Boolean(event.livemode),
             status: String(object.status ?? object.payment_status ?? ''),
             attemptId: String(metadata.renegade_attempt_id ?? ''),
+            // A general cancellation is not evidence of an unpaid hosted expiry.
+            ...(type === 'checkout.session.expired' &&
+            event.livemode === false &&
+            object.object === 'checkout.session' &&
+            object.mode === 'payment' &&
+            object.status === 'expired' &&
+            object.payment_status === 'unpaid' &&
+            /^cs_test_[A-Za-z0-9_]+$/.test(providerReference)
+              ? { unpaidHostedExpiry: true }
+              : {}),
           },
         }
       } catch {
