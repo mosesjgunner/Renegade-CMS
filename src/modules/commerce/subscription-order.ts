@@ -94,13 +94,37 @@ export async function ensureSubscriptionOrder(payload: any, sub: any, merchantId
 const renewalOrderNumber = (sub: any, invoiceReference: string) =>
   `SUB-${sub.id}-INV-${invoiceReference.replace(/[^A-Za-z0-9_-]/g, '-')}`.slice(0, 190)
 
+// Do not synthesize a paid receipt from a subscription's advertised price.
+function verifiedInvoiceReceipt(order: any, sub: any, event: any, invoiceReference: string | null) {
+  const raw = event.evidence?.amountMinor
+  const amount = typeof raw === 'number' && Number.isSafeInteger(raw) ? String(raw) : raw
+  const currency = event.evidence?.currency
+  if (
+    !invoiceReference ||
+    typeof amount !== 'string' ||
+    !/^[1-9][0-9]*$/.test(amount) ||
+    amount !== String(order.amountMinor) ||
+    typeof currency !== 'string' ||
+    currency.toUpperCase() !== String(order.currency).toUpperCase() ||
+    !Number.isFinite(Date.parse(event.occurredAt))
+  )
+    return undefined
+  return {
+    state: 'issued',
+    receiptNumber: `receipt_${order.id}`,
+    providerKey: sub.providerKey,
+    invoiceReference,
+    amountMinor: amount,
+    currency: currency.toUpperCase(),
+    verifiedAt: event.occurredAt,
+  }
+}
+
 export async function settleSubscriptionOrder(payload: any, sub: any, event: any) {
   // Only an invoice confirms a collected payment. Trials/activation alone do not.
   if (event.kind !== 'invoice_paid') return
-  const invoiceReference =
-    typeof event.evidence?.invoiceReference === 'string' && event.evidence.invoiceReference
-      ? event.evidence.invoiceReference
-      : null
+  const invoice = event.invoiceReference ?? event.evidence?.invoiceReference
+  const invoiceReference = typeof invoice === 'string' && invoice.trim() ? invoice : null
   const found = await payload.find({
     collection: 'orders',
     where: { orderNumber: { equals: `SUB-${sub.id}` } },
@@ -110,11 +134,13 @@ export async function settleSubscriptionOrder(payload: any, sub: any, event: any
   })
   const order = found.docs[0]
   if (order && order.state === 'pending-payment') {
+    const receipt = verifiedInvoiceReceipt(order, sub, event, invoiceReference)
     await payload.update({
       collection: 'orders',
       id: order.id,
       data: {
         state: 'paid',
+        ...(receipt ? { receipt } : {}),
         transitionLog: [
           {
             kind: 'subscription-invoice-paid',

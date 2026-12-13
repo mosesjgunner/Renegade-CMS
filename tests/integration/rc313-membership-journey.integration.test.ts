@@ -19,7 +19,15 @@ import {
 } from '../../src/modules/commerce/payment-provider'
 import { hasEntitlement } from '../../src/modules/commerce/subscription-service'
 import { reconcileBillingSubscription } from '../../src/modules/commerce/subscription-reconciliation'
-import { automationResumeTask } from '../../src/modules/audience/tasks'
+import { automationResumeTask, emailDeliveryTask } from '../../src/modules/audience/tasks'
+import { POST as analyticsConsent } from '../../src/app/(frontend)/api/analytics/consent/route'
+import { POST as analyticsCollect } from '../../src/app/(frontend)/api/analytics/collect/route'
+import { POST as submitLead } from '../../src/app/(frontend)/api/forms/[formId]/route'
+import { POST as subscribeLead } from '../../src/app/(frontend)/api/subscribers/subscribe/route'
+import { POST as confirmLead } from '../../src/app/(frontend)/api/subscribers/confirm/route'
+import { GET as checkoutReceipt } from '../../src/app/(frontend)/api/commerce/checkout/status/route'
+import { localMailSinkReceipts } from '../../src/modules/email/delivery'
+import { loadOperatorReport, reportWindow } from '../../src/modules/analytics/operator-report'
 import { audienceDigest } from '../../src/modules/audience/contracts'
 import { processPaymentEventTask } from '../../src/modules/commerce/tasks'
 import {
@@ -227,6 +235,189 @@ beforeAll(async () => {
 afterAll(async () => {
   await teardownRc2World(payload, world)
 })
+
+const funnelAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko)'
+
+async function enrollLeadFromCampaign(site: string, host: string, email: string, campaign: string) {
+  const origin = `https://${host}`
+  const post = (path: string, body: unknown, cookie?: string) =>
+    new Request(`${origin}${path}`, {
+      method: 'POST',
+      headers: {
+        host,
+        origin,
+        'content-type': 'application/json',
+        'user-agent': funnelAgent,
+        ...(cookie ? { cookie } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+  const consent = await analyticsConsent(
+    post('/api/analytics/consent', { siteId: site, choices: { analytics: true } }),
+  )
+  expect(consent.status, await consent.clone().text()).toBe(200)
+  const cookie = consent.headers.get('set-cookie')!.split(';')[0]
+  const landing = await analyticsCollect(
+    post(
+      '/api/analytics/collect',
+      {
+        id: randomUUID(),
+        siteId: site,
+        eventType: 'page_view',
+        path: `/?utm_campaign=${campaign}&utm_medium=email`,
+      },
+      cookie,
+    ),
+  )
+  expect(landing.status, await landing.clone().text()).toBe(201)
+
+  const form = await payload.create({
+    collection: 'form-definitions',
+    data: {
+      site,
+      name: campaign,
+      title: 'Join',
+      template: 'newsletter-signup',
+      publicPath: `/forms/${campaign}`,
+      visibility: 'public',
+      actions: [{ type: 'create-contact', emailField: 'email' }],
+    },
+    overrideAccess: true,
+  } as never)
+  const formId = String(form.id)
+  const consentText = 'Send me updates from this site.'
+  const consentRevision = 'v124-fixture'
+  const schema = await payload.create({
+    collection: 'form-schemas',
+    data: {
+      site,
+      form: formId,
+      version: 1,
+      state: 'published',
+      locale: 'en',
+      consentText,
+      consentRevision,
+      schema: {
+        version: 1,
+        locale: 'en',
+        consentText,
+        consentRevision,
+        fields: [
+          { key: 'email', type: 'email', label: 'Email', required: true },
+          { key: 'consent', type: 'checkbox', label: 'Consent', required: true },
+        ],
+      },
+    },
+    overrideAccess: true,
+  } as never)
+  await payload.update({
+    collection: 'form-definitions',
+    id: formId,
+    data: { activeSchema: schema.id },
+    overrideAccess: true,
+  } as never)
+  const formRes = await submitLead(
+    post(
+      `/api/forms/${formId}`,
+      { values: { email, consent: true }, idempotencyKey: randomUUID() },
+      cookie,
+    ),
+    { params: Promise.resolve({ formId }) },
+  )
+  expect(formRes.status, await formRes.clone().text()).toBe(201)
+
+  const list = await payload.create({
+    collection: 'audience-lists',
+    data: { site, name: campaign, status: 'active', doubleOptIn: true },
+    overrideAccess: true,
+  } as never)
+  const welcomeSubject = `Welcome to ${campaign}`
+  const welcome = await payload.create({
+    collection: 'email-messages',
+    data: {
+      site,
+      subject: welcomeSubject,
+      purpose: 'newsletter',
+      channel: 'email',
+      language: 'en',
+      kind: 'bulk',
+      status: 'draft',
+      blocks: [{ type: 'text', text: 'Welcome aboard.' }],
+      audience: { lists: [list.id] },
+    },
+    overrideAccess: true,
+  } as never)
+  await payload.update({
+    collection: 'email-messages',
+    id: welcome.id,
+    data: { status: 'review' },
+    overrideAccess: true,
+  })
+  await payload.update({
+    collection: 'email-messages',
+    id: welcome.id,
+    data: { status: 'scheduled', scheduledFor: new Date(Date.now() - 1000).toISOString() },
+    overrideAccess: true,
+  })
+  await payload.create({
+    collection: 'automation-definitions',
+    data: {
+      site,
+      name: campaign,
+      version: '1',
+      status: 'active',
+      reentryPolicy: 'never',
+      approvedAt: new Date().toISOString(),
+      trigger: { type: 'confirmed-subscription' },
+      actions: [{ type: 'send-approved-message', messageId: String(welcome.id) }],
+    },
+    overrideAccess: true,
+  } as never)
+  const subscribed = await subscribeLead(
+    post('/api/subscribers/subscribe', { email, siteId: site, listId: list.id }),
+  )
+  expect(subscribed.status, await subscribed.clone().text()).toBe(202)
+  const subscriber = (
+    await payload.find({
+      collection: 'subscribers',
+      where: { and: [{ site: { equals: site } }, { email: { equals: email } }] },
+      depth: 0,
+      limit: 1,
+      overrideAccess: true,
+    })
+  ).docs[0]
+  expect(subscriber).toBeTruthy()
+  const deliveries = (where: any) =>
+    payload.find({
+      collection: 'email-deliveries',
+      where: { and: [{ subscriber: { equals: subscriber.id } }, where] },
+      limit: 10,
+      depth: 0,
+      overrideAccess: true,
+    })
+  const deliver = (id: string) =>
+    (emailDeliveryTask.handler as any)({ input: { deliveryId: id }, req: { payload } })
+  const question = (await deliveries({})).docs[0]
+  expect(question).toBeTruthy()
+  await deliver(String(question.id))
+  const confirmation = localMailSinkReceipts().find(
+    (entry) => entry.to === email && entry.subject.includes('Confirm'),
+  )
+  const token = confirmation?.text.match(/token=([a-zA-Z0-9_-]+)/)?.[1]
+  expect(token).toBeTruthy()
+  const confirmed = await confirmLead(post('/api/subscribers/confirm', { token }))
+  expect(confirmed.status, await confirmed.clone().text()).toBe(200)
+  const messages = (await deliveries({ message: { equals: welcome.id } })).docs
+  expect(messages).toHaveLength(1)
+  await deliver(String(messages[0].id))
+  expect(
+    localMailSinkReceipts().filter(
+      (entry) => entry.to === email && entry.subject === welcomeSubject,
+    ),
+  ).toHaveLength(1)
+
+  return cookie
+}
 
 describe('RC3-13 membership: purchase in provider test mode', () => {
   let subscriptionId = ''
@@ -748,6 +939,99 @@ describe('RC3-13 membership: refund revocation and second-site isolation', () =>
 })
 
 describe('RC3-13 focused readbacks: shop and donations', () => {
+  it('attributes the same lead and first paid membership receipt to one campaign', async () => {
+    const siteId = world.siteA.siteId
+    const buyer = world.siteA.subscriber
+    // Use a separate plan so this journey does not share a checkout with the
+    // ordering and cancellation fixtures in this file.
+    const source = await payload.findByID({
+      collection: 'plan-revisions',
+      id: planAId,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...plan } = source
+    const campaign = `membership-funnel-${world.suffix}`
+    const independentlyPriced = await payload.create({
+      collection: 'plan-revisions',
+      data: {
+        ...plan,
+        planKey: campaign,
+        providerMappings: { 'deterministic-test': `det_price_${campaign}` },
+      },
+      overrideAccess: true,
+    })
+    const saved = await payload.findGlobal({ slug: 'site-settings', overrideAccess: true })
+    await payload.updateGlobal({
+      slug: 'site-settings',
+      data: { privacy: { ...saved.privacy, analyticsEnabled: true } },
+      overrideAccess: true,
+    })
+    try {
+      const cookie = await enrollLeadFromCampaign(siteId, hostA, buyer.email, campaign)
+      const started = await purchase(
+        hostA,
+        buyer.memberId,
+        String(independentlyPriced.id),
+        campaign,
+      )
+      expect(started.status, await started.clone().text()).toBe(201)
+      const { subscriptionId } = await started.json()
+      const subscription = await subscriptionRow(subscriptionId)
+      const ref = String(subscription.providerSubscriptionReference)
+      const providerEventId = `${campaign}-paid`
+      fixture.setSubscriptionState(ref, { state: 'active' })
+      const event: NormalizedSubscriptionEvent = {
+        providerEventId,
+        subscriptionReference: ref,
+        kind: 'invoice_paid',
+        occurredAt: nextTs(),
+        sequence: 1,
+        invoiceReference: `invoice-${campaign}`,
+        evidence: { invoiceReference: `invoice-${campaign}`, amountMinor: '1200', currency: 'USD' },
+      }
+      expect((await sendEvent(event)).status).toBe(202)
+      expect((await sendEvent(event)).status).toBe(200)
+      const order = await orderFor(subscriptionId)
+      expect(order.state).toBe('paid')
+      expect(order.receipt?.receiptNumber).toBeTruthy()
+      const headers = memberHeaders(hostA, buyer.memberId, { 'user-agent': funnelAgent })
+      headers.set('cookie', [headers.get('cookie'), cookie].join('; '))
+      const receipt = () =>
+        checkoutReceipt(
+          new Request(
+            `https://${hostA}/api/commerce/checkout/status?session=${rel(order.checkoutSession)}`,
+            { headers },
+          ),
+        )
+      const observed = await receipt()
+      expect(observed.status, await observed.clone().text()).toBe(200)
+      expect((await observed.json()).order).toMatchObject({ id: order.id, state: 'paid' })
+      expect((await receipt()).status).toBe(200)
+      expect(
+        await hasEntitlement(payload, {
+          subjectId: buyer.memberId,
+          siteId,
+          resource: 'members-lounge',
+          capability: 'read',
+        }),
+      ).toBe(true)
+      const report = await loadOperatorReport(payload, siteId, reportWindow(new URLSearchParams()))
+      expect(report.campaignFunnels.find((row) => row.campaign === campaign)).toMatchObject({
+        landings: 1,
+        conversions: 2,
+        convertedSubjects: 1,
+        conversionAmounts: { USD: '1200' },
+      })
+    } finally {
+      await payload.updateGlobal({
+        slug: 'site-settings',
+        data: { privacy: saved.privacy },
+        overrideAccess: true,
+      })
+    }
+  })
+
   it('reads back the shop paid order with its session and amounts in agreement', async () => {
     const order = (await payload.findByID({
       collection: 'orders',
