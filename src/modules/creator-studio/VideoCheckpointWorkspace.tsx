@@ -26,6 +26,14 @@ type EditIntent =
   | { action: 'clip.move'; operation: ClipTarget & { toFrame: number } }
   | { action: 'clip.split'; operation: ClipTarget & { atFrame: number } }
 
+type VerifiedVideoChange =
+  | { action: 'source.append-cfr'; operation: { assetId: string } }
+  | Extract<EditIntent, { action: 'clip.split' }>
+  | {
+      action: 'clip.trim'
+      operation: ClipTarget & { edge: 'head' | 'tail'; deltaFrames: number; mode: 'trim' }
+    }
+
 function blankProject(title: string, name: string) {
   const rate = { num: 30, den: 1 }
   const size = { width: 1280, height: 720 }
@@ -164,11 +172,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     }
   }
 
-  async function saveVerifiedVideoChange(
-    change:
-      | { action: 'source.append-cfr'; operation: { assetId: string } }
-      | Extract<EditIntent, { action: 'clip.split' }>,
-  ) {
+  async function saveVerifiedVideoChange(change: VerifiedVideoChange) {
     if (!project || dirty || saving || conflict) return
     setSaving(true)
     setClipError('')
@@ -534,6 +538,74 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                           </button>
                         </form>
                       )}
+                    {asset?.kind === 'video' && clip.durationFrames > 1 && (
+                      <form
+                        aria-label="Trim video"
+                        className="flex flex-wrap items-end gap-2"
+                        onSubmit={(event) => {
+                          event.preventDefault()
+                          const fields = new FormData(event.currentTarget)
+                          const edge = fields.get('trimEdge')
+                          const value = fields.get('trimFrames')
+                          const amount = Number(value)
+                          if (
+                            (edge !== 'head' && edge !== 'tail') ||
+                            !Number.isSafeInteger(amount) ||
+                            amount < 1 ||
+                            amount >= clip.durationFrames ||
+                            amount > 1800
+                          )
+                            return
+                          void saveVerifiedVideoChange({
+                            action: 'clip.trim',
+                            operation: {
+                              sequenceId: active.id,
+                              clipId: clip.id,
+                              edge,
+                              deltaFrames: edge === 'head' ? amount : -amount,
+                              mode: 'trim',
+                            },
+                          })
+                        }}
+                      >
+                        <label className="flex flex-col gap-1">
+                          Trim from
+                          <select
+                            name="trimEdge"
+                            className={field}
+                            disabled={saving || track.locked || dirty || conflict}
+                          >
+                            <option value="head">Start</option>
+                            <option value="tail">End</option>
+                          </select>
+                        </label>
+                        <label className="flex flex-col gap-1">
+                          Frames to remove
+                          <input
+                            key={clip.timelineStartFrame + ':' + clip.durationFrames}
+                            className={field}
+                            name="trimFrames"
+                            type="number"
+                            min={1}
+                            max={Math.min(1800, clip.durationFrames - 1)}
+                            step={1}
+                            defaultValue={1}
+                            required
+                            disabled={saving || track.locked || dirty || conflict}
+                          />
+                        </label>
+                        <button
+                          className={button}
+                          disabled={saving || track.locked || dirty || conflict}
+                        >
+                          Check, trim and save video
+                        </button>
+                        <p className="w-full text-sm">
+                          Removes frames without moving the other clips.
+                          {dirty && ' Save your other changes first.'}
+                        </p>
+                      </form>
+                    )}
                   </li>
                 )
               }),

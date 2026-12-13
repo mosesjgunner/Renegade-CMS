@@ -381,6 +381,70 @@ try {
   await expect(reopened.getByText('Saved revision 15.', { exact: true })).toBeVisible()
   await reopened.reload()
   await expect(rightVideo).toBeVisible()
+  const trim = async (clipText: string, edge: 'head' | 'tail', frames: number) => {
+    const clip = reopened.getByRole('listitem').filter({ hasText: clipText })
+    const form = clip.getByRole('form', { name: 'Trim video' })
+    await form.getByLabel('Trim from').selectOption(edge)
+    await form.getByLabel('Frames to remove').fill(String(frames))
+    const requested = reopened.waitForResponse(
+      (response) => response.url() === projectAPI && response.request().method() === 'POST',
+    )
+    await form.getByLabel('Frames to remove').press('Enter')
+    const result = await requested
+    expect(result.status(), await result.text()).toBe(200)
+    expect(result.request().postDataJSON()).toMatchObject({
+      action: 'clip.trim',
+      operation: { edge, deltaFrames: edge === 'head' ? frames : -frames, mode: 'trim' },
+    })
+    return result.json()
+  }
+  await reopened.getByLabel('Sequence name').fill('Dirty trim draft')
+  await expect(
+    reopened.getByRole('button', { name: 'Check, trim and save video' }).first(),
+  ).toBeDisabled()
+  await expect(reopened.getByLabel('Sequence name')).toHaveValue('Dirty trim draft')
+  await reopened.getByLabel('Sequence name').fill('Saved from first tab')
+  const headTrim = await trim('Private camera · Frame 114 · 15 frames', 'head', 3)
+  expect(headTrim.revision).toBe(16)
+  expect(headTrim.sequences[0].tracks[0].clips.slice(-2)).toMatchObject([
+    {
+      timelineStartFrame: 105,
+      durationFrames: 9,
+      mediaRef: { sourceInFrame: 0, sourceOutFrame: 9 },
+    },
+    {
+      timelineStartFrame: 117,
+      durationFrames: 12,
+      mediaRef: { sourceInFrame: 12, sourceOutFrame: 24 },
+    },
+  ])
+  const tailTrim = await trim('Private camera · Frame 105 · 9 frames', 'tail', 2)
+  expect(tailTrim.revision).toBe(17)
+  expect(tailTrim.sequences[0].tracks[0].clips.slice(-2)).toMatchObject([
+    {
+      timelineStartFrame: 105,
+      durationFrames: 7,
+      mediaRef: { sourceInFrame: 0, sourceOutFrame: 7 },
+    },
+    {
+      timelineStartFrame: 117,
+      durationFrames: 12,
+      mediaRef: { sourceInFrame: 12, sourceOutFrame: 24 },
+    },
+  ])
+  expect(tailTrim.history.versions.at(-1).ops[0]).toMatchObject({
+    type: 'clip.trim',
+    payload: { sourceEvidence: { frameCount: 24 } },
+    inverse: { type: 'clip.trim', payload: { edge: 'tail', deltaFrames: 2, mode: 'trim' } },
+  })
+  await reopened.getByRole('button', { name: 'Undo last save' }).press('Enter')
+  await expect(reopened.getByText('Saved revision 18.', { exact: true })).toBeVisible()
+  await expect(leftVideo).toBeVisible()
+  await reopened.getByRole('button', { name: 'Redo last save' }).press('Enter')
+  await expect(reopened.getByText('Saved revision 19.', { exact: true })).toBeVisible()
+  await reopened.reload()
+  await expect(reopened.getByText('Private camera · Frame 105 · 7 frames')).toBeVisible()
+  await expect(reopened.getByText('Private camera · Frame 117 · 12 frames')).toBeVisible()
   const legacy = await context.newPage()
   await legacy.goto(editorURL + '?project=' + recipe.id)
   await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
@@ -406,7 +470,7 @@ try {
     (await anonymous.request.get(projectAPI + '&exportDownload=' + queuedExport.id)).status(),
   ).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement and split, opt-in recipe copy, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split and trim, opt-in recipe copy, and signed-out denial',
   )
 } finally {
   await browser?.close()
