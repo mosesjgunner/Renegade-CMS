@@ -12,6 +12,15 @@ import { deleteLocalTake, readLocalChunk, writeLocalTake } from './capture-local
 export const captureEndpoint = '/api/creator/capture-sessions'
 export const captureURL = (id: string) => captureEndpoint + '?id=' + encodeURIComponent(id)
 
+export class CreatorRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}
+
 export async function captureRequest<T>(
   url: string,
   method = 'GET',
@@ -42,7 +51,11 @@ export async function captureRequest<T>(
     })
     if (response.status === 204) return undefined as T
     const data = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(data.error || 'Server recording storage is unavailable.')
+    if (!response.ok)
+      throw new CreatorRequestError(
+        data.error || 'Server recording storage is unavailable.',
+        response.status,
+      )
     return data as T
   } finally {
     clearTimeout(timeout)

@@ -1,0 +1,116 @@
+import { randomUUID } from 'node:crypto'
+import { chromium, expect } from '@playwright/test'
+import { getPayload } from 'payload'
+import config from '../../src/payload.config'
+import { consumeMagicLink, issueMagicLink } from '../../src/modules/identity/member-identity'
+
+const origin = new URL(process.env.APP_URL ?? '')
+const database = new URL(process.env.DATABASE_URL ?? '')
+if (
+  origin.protocol !== 'http:' ||
+  origin.hostname !== '127.0.0.1' ||
+  database.hostname !== '127.0.0.1' ||
+  !database.pathname.endsWith('_release_acceptance')
+)
+  throw new Error('Browser smoke expects the isolated Video Studio database.')
+const access = { depth: 0, overrideAccess: true } as const
+const payload = await getPayload({ config })
+let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined
+try {
+  const handle = 'video-checkpoint-browser-' + randomUUID().slice(0, 8)
+  const site = await payload.create({
+    collection: 'sites',
+    ...access,
+    data: {
+      name: 'Timeline Browser',
+      slug: handle,
+      lifecycle: 'active',
+      visibility: 'public',
+      communityRegistrationPolicy: 'invite',
+      commentReactionCodes: ['thumbs_up'],
+      creatorPolicy: { enabled: true, selfServiceSpaces: true },
+    },
+  })
+  await payload.updateGlobal({
+    slug: 'site-settings',
+    ...access,
+    data: {
+      siteName: 'Video Browser',
+      canonicalOrigin: origin.origin,
+      canonicalOriginsBySite: { [site.id]: origin.origin },
+      launchState: 'live',
+    },
+  })
+  const email = handle + '@example.test'
+  const member = await payload.create({
+    collection: 'members',
+    ...access,
+    data: { email, displayName: handle, status: 'active' },
+  })
+  await payload.create({
+    collection: 'member-site-roles',
+    ...access,
+    data: {
+      site: site.id,
+      member: member.id,
+      role: 'contributor',
+      creatorCapabilities: ['media.edit-own'],
+    },
+  })
+  const issued = await issueMagicLink(payload as never, email)
+  const session = await consumeMagicLink(payload as never, issued.token!)
+  browser = await chromium.launch({
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+  })
+  const context = await browser.newContext()
+  await context.addCookies([
+    { name: 'renegade-member', value: session!.sessionToken, url: origin.origin, httpOnly: true },
+    { name: 'renegade-member-csrf', value: randomUUID(), url: origin.origin },
+  ])
+  await context.route(/^https?:/, (route) =>
+    new URL(route.request().url()).origin === origin.origin ? route.continue() : route.abort(),
+  )
+  const editorURL = origin.origin + '/studio/media-edit'
+  const first = await context.newPage()
+  await first.goto(editorURL, { timeout: 120_000 })
+  await expect(first.getByRole('heading', { name: 'Media editor', exact: true })).toBeVisible()
+  await first.getByRole('link', { name: 'Try the timeline preview' }).click()
+  await expect(first.getByRole('heading', { name: 'Video Studio timeline preview' })).toBeVisible()
+  await first.getByLabel('Project title').fill('Browser private timeline')
+  await first.getByLabel('Sequence name').fill('Opening sequence')
+  await first.getByRole('button', { name: 'Create timeline' }).click()
+  await expect(first.getByText('Saved revision 1.', { exact: true })).toBeVisible({
+    timeout: 30_000,
+  })
+  const saved = new URL(first.url())
+  expect(saved.searchParams.get('project')).toBeTruthy()
+
+  const second = await context.newPage()
+  await second.goto(saved.href)
+  await expect(second.getByLabel('Project title')).toHaveValue('Browser private timeline')
+  await expect(second.getByLabel('Sequence name')).toHaveValue('Opening sequence')
+  await first.getByLabel('Sequence name').fill('Saved from first tab')
+  await first.getByRole('button', { name: 'Save timeline' }).click()
+  await expect(first.getByText('Saved revision 2.', { exact: true })).toBeVisible()
+  await second.getByLabel('Sequence name').fill('Unsaved second tab')
+  await second.getByRole('button', { name: 'Save timeline' }).click()
+  await expect(second.getByRole('main').getByRole('alert')).toContainText(
+    'Your edits are still here',
+  )
+  await expect(second.getByLabel('Sequence name')).toHaveValue('Unsaved second tab')
+
+  const reopened = await context.newPage()
+  await reopened.goto(saved.href)
+  await expect(reopened.getByLabel('Sequence name')).toHaveValue('Saved from first tab')
+  const anonymous = await browser.newPage()
+  await anonymous.route(/^https?:/, (route) =>
+    new URL(route.request().url()).origin === origin.origin ? route.continue() : route.abort(),
+  )
+  await anonymous.goto(saved.href)
+  await expect(anonymous.getByText('Sign in with an account', { exact: false })).toBeVisible()
+  await expect(anonymous.getByLabel('Sequence name')).toHaveCount(0)
+  console.log('PASS opt-in v2 create, reopen, save, stale conflict, and signed-out denial')
+} finally {
+  await browser?.close()
+  await payload.destroy()
+}
