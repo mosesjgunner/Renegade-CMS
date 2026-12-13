@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { captureAccess } from '@/modules/creator-studio/capture-service'
 import { submissionActor } from '@/modules/creator-studio/submission-http'
 import { RecorderWorkspace } from '@/modules/creator-studio/RecorderWorkspace'
+import { StudioSignInLink } from '@/modules/creator-studio/StudioSignInLink'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,8 +25,12 @@ export default async function RecordPage() {
       <h1 className="text-3xl font-bold">Record</h1>
       {actor && permitted ? (
         <RecorderWorkspace scope={`${actor.siteId}:${actor.memberId}`} />
+      ) : !actor ? (
+        <p>
+          <StudioSignInLink /> with an account that has Creator Studio upload access on this site.
+        </p>
       ) : (
-        <p>Sign in with an account that has Creator Studio upload access on this site.</p>
+        <p>Your account does not have Creator Studio upload access on this site.</p>
       )}
     </main>
   )

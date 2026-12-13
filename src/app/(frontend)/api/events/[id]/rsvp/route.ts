@@ -1,9 +1,40 @@
 import config from '@payload-config'
 import { getPayload } from 'payload'
 
-import { cancelRsvp, EventRsvpError, registerRsvp } from '@/modules/events/rsvps'
+import {
+  cancelRsvp,
+  countRsvpsByStatus,
+  EventRsvpError,
+  listRsvps,
+  registerRsvp,
+} from '@/modules/events/rsvps'
 import { currentMember, readMemberSession, verifyCsrf } from '@/modules/identity/member-identity'
 import { isRegisteredCollection } from '@/modules/public/registered-collections'
+
+/**
+ * UX2-05 / V1-16 INV-02 roster leg: GET is the authorized operator
+ * roster. It authenticates with the Payload operator session (not the
+ * member session) and delegates the grant check to `listRsvps`, which
+ * fails closed with 403 for anyone without operator access to the
+ * event. Non-operators therefore get no roster data.
+ */
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const payload = await getPayload({ config })
+  if (!isRegisteredCollection(payload, 'events'))
+    return Response.json({ error: 'Not found' }, { status: 404 })
+  const { user } = await payload.auth({ headers: request.headers })
+  if (!user) return Response.json({ error: 'Sign-in required to view the roster' }, { status: 401 })
+  try {
+    const [rsvps, counts] = await Promise.all([
+      listRsvps(payload, { eventId: id, user }),
+      countRsvpsByStatus(payload, { eventId: id, user }),
+    ])
+    return Response.json({ rsvps, counts })
+  } catch (error) {
+    return fail(error, 'Failed to load the roster')
+  }
+}
 
 /**
  * RC4-06 WS-5: event RSVP (#18). POST registers the signed-in member

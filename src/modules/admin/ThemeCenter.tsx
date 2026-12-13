@@ -7,6 +7,12 @@ import { gt } from 'semver'
 import type { InstalledTheme } from '../presentation/packages'
 import type { ThemeState } from '../presentation/lifecycle'
 import type { StarterId, StarterInstallStatus } from '../starters/contracts'
+import {
+  classifySurfaceFailure,
+  SurfaceHttpError,
+  SurfaceStatePanel,
+  type SurfaceFailure,
+} from './forms'
 
 type ThemeModel = {
   site: string
@@ -56,6 +62,9 @@ export default function ThemeCenter() {
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState<'info' | 'success' | 'error'>('info')
   const [busy, setBusy] = useState(false)
+  // UX2-02: a failed initial load is a shared surface state with a real
+  // retry (refresh), not only a text message line.
+  const [loadFailure, setLoadFailure] = useState<SurfaceFailure | null>(null)
   const refreshSequence = useRef(0)
 
   const refresh = useCallback(async (site?: string) => {
@@ -70,11 +79,20 @@ export default function ThemeCenter() {
       const themesData = await themesRes.json()
       if (sequence !== refreshSequence.current) return
       if (themesRes.ok) {
+        setLoadFailure(null)
         setModel(themesData)
         const configuration = themesData.state.draft ?? themesData.state.active
         setSelectedTheme(configuration ? `${configuration.id}@${configuration.version}` : '')
         setTokens(JSON.stringify(configuration?.tokens ?? {}, null, 2))
       } else {
+        setLoadFailure(
+          classifySurfaceFailure(
+            new SurfaceHttpError(
+              themesRes.status,
+              themesData.error || 'Failed to load theme state.',
+            ),
+          ),
+        )
         setMessage(themesData.error || 'Failed to load theme state.')
         setMessageType('error')
       }
@@ -89,8 +107,13 @@ export default function ThemeCenter() {
           setSelectedRollbackPath((prev) => (!prev ? startersData.rollbackOptions[0].path : prev))
         }
       }
-    } catch {
+    } catch (cause) {
       if (sequence !== refreshSequence.current) return
+      setLoadFailure(
+        classifySurfaceFailure(cause, {
+          online: typeof navigator === 'undefined' ? true : navigator.onLine,
+        }),
+      )
       setMessage('Failed to load discovery data. Check network and database status.')
       setMessageType('error')
     }
@@ -328,6 +351,16 @@ export default function ThemeCenter() {
       </nav>
 
       {/* Status Feedback Banner */}
+      {loadFailure ? (
+        <SurfaceStatePanel
+          kind={loadFailure.kind}
+          message={`${loadFailure.message} Theme and starter data may be missing or out of date below.`}
+          requiresSignIn={loadFailure.requiresSignIn}
+          onRetry={() => void refresh(model?.site)}
+          retryLabel="Retry loading themes"
+          testId="theme-load-error"
+        />
+      ) : null}
       {message && (
         <div
           role="status"

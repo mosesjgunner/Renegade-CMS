@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { StudioSignInLink } from './StudioSignInLink'
 
 const endpoint = '/api/creator-studio/submissions'
 type Target = { key: string; title: string; kind: string }
@@ -246,6 +247,7 @@ export function SubmissionWorkspace({
   destination?: string
 }) {
   const [workspace, setWorkspace] = useState<Workspace>()
+  const [loadFailed, setLoadFailed] = useState(false)
   const [published, setPublished] = useState<{
     target: Target
     items: (Submission & { url: string })[]
@@ -267,7 +269,10 @@ export function SubmissionWorkspace({
     }
   }, [publicTarget])
   useEffect(() => {
-    void refresh().catch((error: Error) => setMessage(error.message))
+    void refresh().catch((error: Error) => {
+      setLoadFailed(true)
+      setMessage(error.message)
+    })
     return () => controller.current?.abort()
   }, [refresh])
   function select(files: FileList | null) {
@@ -369,6 +374,11 @@ export function SubmissionWorkspace({
     <main className="mx-auto max-w-4xl space-y-6 p-6">
       <h1 className="text-3xl font-bold">{published?.target.title ?? 'Community submissions'}</h1>
       {message && <p role="status">{message}</p>}
+      {loadFailed && !workspace && !published && (
+        <p>
+          <StudioSignInLink /> to open your submissions.
+        </p>
+      )}
       {published && (
         <ul className="space-y-4">
           {published.items.map((item) => (

@@ -16,6 +16,7 @@
 
 export type SaveState =
   | { status: 'idle' }
+  | { status: 'dirty' }
   | { status: 'saving'; attempt: number; startedAt: number }
   | {
       status: 'saved'
@@ -34,6 +35,7 @@ export type SaveState =
   | { status: 'error'; message: string; retryable: boolean }
 
 export type SaveEvent =
+  | { type: 'EDIT_DIRTY' }
   | { type: 'SAVE_START'; at: number }
   | { type: 'SAVE_ACK'; at: number; version?: string | number }
   | { type: 'SAVE_OFFLINE'; at: number; message: string }
@@ -45,6 +47,15 @@ export const initialSaveState: SaveState = { status: 'idle' }
 
 export function saveStateReducer(state: SaveState, event: SaveEvent): SaveState {
   switch (event.type) {
+    case 'EDIT_DIRTY':
+      // UX2-02 (UXF-011): `dirty` is the shared name for "local edits the
+      // server has not acknowledged". It is reachable from idle/saved
+      // only — an in-flight save or a failure state already says more
+      // than dirty does, and EDIT_DIRTY must never mask them.
+      if (state.status === 'idle' || state.status === 'saved' || state.status === 'dirty') {
+        return { status: 'dirty' }
+      }
+      return state
     case 'SAVE_START':
       return {
         status: 'saving',

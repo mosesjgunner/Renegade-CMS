@@ -2,6 +2,12 @@
 
 import { useState } from 'react'
 import { ConfirmDestructive } from './forms'
+import {
+  buildActivateConfirmation,
+  buildImportConfirmation,
+  buildRollbackConfirmation,
+  redirectPlanProblems,
+} from './migration-confirmations'
 import type { MigrationReport } from '../portability/legacy-migration/types'
 
 export default function LegacyMigrationReview({
@@ -206,7 +212,7 @@ export default function LegacyMigrationReview({
             <h1 style={{ fontSize: '24px', fontWeight: 700, margin: 0, color: '#0f172a' }}>
               Legacy Site Migration Review (PRE-05)
             </h1>
-            <p style={{ color: '#64748b', fontSize: '14px', margin: '4px 0 0 0' }}>
+            <p style={{ color: '#475569', fontSize: '14px', margin: '4px 0 0 0' }}>
               Safe, repeatable WordPress migration with presentation reconstruction, URL redirect
               planning, and quarantine safety.
             </p>
@@ -272,8 +278,7 @@ export default function LegacyMigrationReview({
                 <ConfirmDestructive
                   key={`activate:${report.runId}`}
                   triggerLabel="Activate migration"
-                  scope={scope}
-                  consequence={`This publishes ${reportCounts.layouts} imported layout(s). The ${reportCounts.redirects} public redirect(s) created by this run were already enabled at import and can apply if the destination is routed. Check the destination before directing traffic.`}
+                  {...buildActivateConfirmation(report, scope)}
                   confirmLabel="Activate and make public"
                   disabled={loading}
                   onConfirm={handleActivate}
@@ -297,8 +302,7 @@ export default function LegacyMigrationReview({
                 <ConfirmDestructive
                   key={`rollback:${report.runId}`}
                   triggerLabel="Review migration rollback"
-                  scope={scope}
-                  consequence={`Removes this run’s ${reportCounts.content} content item(s), ${reportCounts.media} media item(s), ${reportCounts.layouts} layout(s), ${reportCounts.redirects} redirect(s) and related records. ${report.createdEntityIds.siteId ? 'The site created by this run is also removed.' : 'The existing destination site itself is not deleted.'} Removal can fail if the records are still in use. There is no automatic undo.`}
+                  {...buildRollbackConfirmation(report, scope)}
                   confirmLabel="Remove this migration’s records"
                   disabled={loading}
                   onConfirm={handleRollback}
@@ -341,21 +345,22 @@ export default function LegacyMigrationReview({
           <h2 style={{ fontSize: '18px', fontWeight: 600, marginTop: 0, color: '#0f172a' }}>
             Import Legacy WordPress Export (WXR)
           </h2>
-          <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '12px' }}>
+          <p style={{ fontSize: '14px', color: '#475569', marginBottom: '12px' }}>
             Paste the XML content of a WordPress eXtended RSS (WXR) export or upload a file. The
             pipeline will inspect, normalize, map, dry-run preflight, and import safely into an
             isolated site.
           </p>
-          <p style={{ fontSize: '14px', color: '#64748b' }}>
+          <p style={{ fontSize: '14px', color: '#475569' }}>
             Supports WXR 1.0?1.2 articles, pages, author mapping, taxonomy, acquired images and URL
             redirects. Headings, paragraphs and quotes become editable prose; other HTML becomes
             text. Plugin/PHP/script artifacts are quarantined. Templates require review; arbitrary
             WordPress themes do not convert. Import requires authority over all sites because author
             identities are global.
           </p>
-          <label>
+          <label style={{ display: 'block', minWidth: 0 }}>
             WordPress WXR XML file
             <input
+              style={{ display: 'block', maxWidth: '100%' }}
               type="file"
               accept=".xml,text/xml,application/xml"
               disabled={loading}
@@ -376,9 +381,10 @@ export default function LegacyMigrationReview({
               }}
             />
           </label>
-          <label>
+          <label style={{ display: 'block', minWidth: 0 }}>
             Original media files (match exported filenames; no remote download)
             <input
+              style={{ display: 'block', maxWidth: '100%' }}
               type="file"
               multiple
               disabled={loading}
@@ -470,8 +476,7 @@ export default function LegacyMigrationReview({
               <ConfirmDestructive
                 key={report.runId}
                 triggerLabel="Review import into an isolated site"
-                scope="A new isolated Renegade site"
-                consequence={`The dry run plans ${reportCounts.content} content item(s), ${reportCounts.layouts} layout(s), and ${reportCounts.redirects} redirect(s). It did not write data or verify media recovery. Import writes content and enables redirects on the destination; keep traffic away while reviewing. Imported layouts still need separate activation.`}
+                {...buildImportConfirmation(report)}
                 confirmLabel="Import into a new site"
                 disabled={loading}
                 onConfirm={() => handleExecute(wxrInput)}
@@ -530,7 +535,7 @@ export default function LegacyMigrationReview({
               border: '1px solid #e2e8f0',
             }}
           >
-            <div style={{ color: '#64748b', fontSize: '12px', fontWeight: 600 }}>
+            <div style={{ color: '#475569', fontSize: '12px', fontWeight: 600 }}>
               CONTENT RECORDS &bull; Posts &amp; Pages
             </div>
             <div
@@ -552,7 +557,7 @@ export default function LegacyMigrationReview({
               border: '1px solid #e2e8f0',
             }}
           >
-            <div style={{ color: '#64748b', fontSize: '12px', fontWeight: 600 }}>Taxonomy</div>
+            <div style={{ color: '#475569', fontSize: '12px', fontWeight: 600 }}>Taxonomy</div>
             <div
               data-testid="metric-taxonomy"
               style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a' }}
@@ -571,7 +576,7 @@ export default function LegacyMigrationReview({
               border: '1px solid #e2e8f0',
             }}
           >
-            <div style={{ color: '#64748b', fontSize: '12px', fontWeight: 600 }}>MEDIA ASSETS</div>
+            <div style={{ color: '#475569', fontSize: '12px', fontWeight: 600 }}>MEDIA ASSETS</div>
             <div
               data-testid="metric-media"
               style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a' }}
@@ -588,14 +593,17 @@ export default function LegacyMigrationReview({
               border: '1px solid #e2e8f0',
             }}
           >
-            <div style={{ color: '#64748b', fontSize: '12px', fontWeight: 600 }}>URL REDIRECTS</div>
+            <div style={{ color: '#475569', fontSize: '12px', fontWeight: 600 }}>URL REDIRECTS</div>
             <div
               data-testid="metric-redirects"
               style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a' }}
             >
               {report.reconciliation.created.redirects}
             </div>
-            <div style={{ fontSize: '11px', color: '#16a34a' }}>0 Loops, 0 Collisions</div>
+            <div style={{ fontSize: '11px', color: '#16a34a' }}>
+              {redirectPlanProblems(report).loops} Loops, {redirectPlanProblems(report).collisions}{' '}
+              Collisions
+            </div>
           </div>
           <div
             style={{
@@ -605,7 +613,7 @@ export default function LegacyMigrationReview({
               border: '1px solid #e2e8f0',
             }}
           >
-            <div style={{ color: '#64748b', fontSize: '12px', fontWeight: 600 }}>PRESENTATION</div>
+            <div style={{ color: '#475569', fontSize: '12px', fontWeight: 600 }}>PRESENTATION</div>
             <div
               data-testid="metric-presentation"
               style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a' }}
@@ -777,7 +785,7 @@ export default function LegacyMigrationReview({
                 <tr key={item.sourceId} style={{ borderBottom: '1px solid #f1f5f9' }}>
                   <td style={{ padding: '12px' }}>
                     <div style={{ fontWeight: 600, color: '#0f172a' }}>{item.sourceTitle}</div>
-                    <div style={{ fontSize: '11px', color: '#64748b' }}>
+                    <div style={{ fontSize: '11px', color: '#475569' }}>
                       <span style={{ textTransform: 'uppercase', marginRight: '6px' }}>
                         {item.sourceType}
                       </span>
@@ -793,7 +801,7 @@ export default function LegacyMigrationReview({
                   </td>
                   <td style={{ padding: '12px' }}>
                     <div style={{ fontWeight: 600, color: '#0f172a' }}>{item.renegadeTitle}</div>
-                    <div style={{ fontSize: '11px', color: '#64748b' }}>{item.renegadePath}</div>
+                    <div style={{ fontSize: '11px', color: '#475569' }}>{item.renegadePath}</div>
                   </td>
                   <td style={{ padding: '12px' }}>
                     <span
@@ -871,7 +879,13 @@ export default function LegacyMigrationReview({
 
       {/* Presentation Tab */}
       {report && activeTab === 'presentation' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+            gap: '16px',
+          }}
+        >
           <div
             style={{
               background: '#fff',
@@ -883,7 +897,7 @@ export default function LegacyMigrationReview({
             <h3 style={{ fontSize: '16px', fontWeight: 600, marginTop: 0 }}>
               Derived Design Tokens (Serif Editorial)
             </h3>
-            <p style={{ fontSize: '12px', color: '#64748b' }}>
+            <p style={{ fontSize: '12px', color: '#475569' }}>
               Extracted from theme export mapping and representative public HTML. No arbitrary CSS
               properties injected.
             </p>
@@ -1070,7 +1084,7 @@ export default function LegacyMigrationReview({
                     </span>
                   </td>
                   <td style={{ padding: '12px', fontWeight: 600 }}>{q.name}</td>
-                  <td style={{ padding: '12px', color: '#64748b' }}>{q.location}</td>
+                  <td style={{ padding: '12px', color: '#475569' }}>{q.location}</td>
                   <td style={{ padding: '12px', color: '#475569' }}>{q.reason}</td>
                   <td
                     style={{

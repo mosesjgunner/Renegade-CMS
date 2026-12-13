@@ -8,12 +8,14 @@ import {
   MAX_CATALOG_MANIFEST_WORKS,
 } from '@/modules/creator-catalog/intake-limits'
 import { captureRequest } from '@/modules/creator-studio/capture-sync'
+import { StudioSignInLink } from '@/modules/creator-studio/StudioSignInLink'
 
 const endpoint = '/api/creator-studio/catalog-import'
 type Report = { runId: string; replayed: boolean; classification: CatalogClassification }
 
 export default function CatalogImportPage() {
   const [allowed, setAllowed] = useState(false)
+  const [accessFailed, setAccessFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('Checking catalog import access…')
   const [report, setReport] = useState<Report>()
@@ -26,8 +28,9 @@ export default function CatalogImportPage() {
         setMessage('')
       })
       .catch((error: unknown) => {
-        if (active)
-          setMessage(error instanceof Error ? error.message : 'Catalog access unavailable.')
+        if (!active) return
+        setAccessFailed(true)
+        setMessage(error instanceof Error ? error.message : 'Catalog access unavailable.')
       })
     return () => {
       active = false
@@ -63,6 +66,11 @@ export default function CatalogImportPage() {
       <h1 className="text-3xl font-bold">Review a catalog import</h1>
       <p>Staging checks your file. It does not publish works, grant access, or send messages.</p>
       <p role="status">{message}</p>
+      {accessFailed && !allowed && (
+        <p>
+          <StudioSignInLink /> with an account that has catalog import access on this site.
+        </p>
+      )}
       {allowed && (
         <form onSubmit={stage} className="space-y-3">
           <fieldset disabled={busy} className="space-y-3">

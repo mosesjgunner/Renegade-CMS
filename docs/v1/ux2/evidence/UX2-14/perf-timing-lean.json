@@ -1,0 +1,70 @@
+{
+  "vehicle": "next dev --webpack (dev profile; NOT production evidence)",
+  "profile": "lean (RENEGADE_MODULES unset), PERF-00 bench world: fresh 196/196 migrations + db:seed on ux214_perf_release_acceptance",
+  "method": "tests/rc4-14/bench.mjs route set, 1 cold + 10 warm hits per route, timing-only (pg_stat_statements window NOT RUN: extension not preloaded on this rig's PostgreSQL and a restart would disrupt sibling lanes)",
+  "routes": [
+    {
+      "name": "public-home",
+      "coldMs": 12988.5,
+      "coldStatus": 200,
+      "warmP50": 132.3,
+      "warmP95": 318.2
+    },
+    {
+      "name": "public-articles",
+      "coldMs": 3733.4,
+      "coldStatus": 200,
+      "warmP50": 261.4,
+      "warmP95": 566.4
+    },
+    {
+      "name": "public-article",
+      "coldMs": 5456.2,
+      "coldStatus": 200,
+      "warmP50": 769.6,
+      "warmP95": 3192.3
+    },
+    {
+      "name": "public-events",
+      "coldMs": 1151.8,
+      "coldStatus": 404,
+      "warmP50": 207.5,
+      "warmP95": 245.5
+    },
+    {
+      "name": "public-store",
+      "coldMs": 1059.6,
+      "coldStatus": 404,
+      "warmP50": 201.1,
+      "warmP95": 228.1
+    },
+    {
+      "name": "admin-shell",
+      "coldMs": 47383.8,
+      "coldStatus": 200,
+      "warmP50": 1519.9,
+      "warmP95": 1935.8
+    },
+    {
+      "name": "admin-api-schedule-health",
+      "coldMs": 1103.4,
+      "coldStatus": 200,
+      "warmP50": 24.4,
+      "warmP95": 82.9
+    },
+    {
+      "name": "rest-content-read",
+      "coldMs": 1096.7,
+      "coldStatus": 200,
+      "warmP50": 86.9,
+      "warmP95": 275.4
+    },
+    {
+      "name": "rest-social-queue-list",
+      "coldMs": 1096.6,
+      "coldStatus": 404,
+      "warmP50": 24.2,
+      "warmP95": 37.2
+    }
+  ]
+}
