@@ -31,6 +31,7 @@ import {
   type VideoClipMove,
 } from '../../src/modules/creator-studio/video-project/timeline-clip-move'
 import { readOwnedVfrConform } from '../../src/modules/creator-studio/video-project/slip-source-proof'
+import { applyVideoStillCut } from '../../src/modules/creator-studio/video-project/timeline-still-split'
 import { applyVideoClipSlip } from '../../src/modules/creator-studio/video-project/timeline-clip-slip'
 import { applyVideoClipTrim } from '../../src/modules/creator-studio/video-project/timeline-clip-trim'
 import type {
@@ -1183,12 +1184,84 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       expect(
         (await slipAt(before.id, before.revision, operation, { host: otherOrigin })).status,
       ).toBe(404)
+      const splitAt = (
+        id: string,
+        revision: number,
+        change: Record<string, unknown> = {
+          sequenceId: 'main',
+          clipId: 'camera-clip',
+          atFrame: 13,
+        },
+        options: { auth?: Record<string, string>; host?: string } = {},
+      ) =>
+        postMediaEdit(
+          request(query + '&id=' + id, {
+            ...options,
+            body: { action: 'clip.split', revision, operation: change },
+          }),
+        )
+      const splitProject = await footageProject(camera.id)
+      const cut = { sequenceId: 'main', clipId: 'camera-clip', atFrame: 13 }
+      for (const atFrame of [10, 18, 13.5]) {
+        expect((await splitAt(splitProject.id, 1, { ...cut, atFrame })).status).toBe(400)
+      }
+      expect(
+        (await splitAt(splitProject.id, 1, { ...cut, sourceEvidence: { frameCount: 24 } })).status,
+      ).toBe(400)
+      expect((await splitAt(splitProject.id, 1, cut, { auth: signedOutsider })).status).toBe(404)
+      expect(await reopenVideoProject(payload, actor, splitProject.id)).toEqual(splitProject)
+      const splitVideo = await splitAt(splitProject.id, 1)
+      expect(splitVideo.status, await splitVideo.clone().text()).toBe(200)
+      const clipped = await splitVideo.json()
+      expect(clipped.sequences[0].tracks[0].clips).toMatchObject([
+        {
+          id: 'camera-clip',
+          timelineStartFrame: 10,
+          durationFrames: 3,
+          mediaRef: { sourceInFrame: 2, sourceOutFrame: 5 },
+        },
+        {
+          timelineStartFrame: 13,
+          durationFrames: 5,
+          mediaRef: { sourceInFrame: 5, sourceOutFrame: 10 },
+        },
+      ])
+      const splitReceipt = clipped.history.versions.at(-1).ops[0]
+      expect(splitReceipt).toMatchObject({
+        type: 'clip.split',
+        baseRevision: 1,
+        payload: {
+          sourceEvidence: {
+            frameCount: 24,
+            rate: { num: 30, den: 1 },
+            checksum: expect.stringMatching(/^sha256:/),
+          },
+        },
+        inverse: {
+          type: 'clip.join',
+          payload: {
+            leftClipId: 'camera-clip',
+            rightClipId: clipped.sequences[0].tracks[0].clips[1].id,
+          },
+        },
+      })
+      const joined = applyVideoStillCut(
+        clipped,
+        'main',
+        splitReceipt.inverse,
+        splitReceipt.payload.sourceEvidence,
+      )
+      expect(joined.ok && joined.document.sequences).toEqual(splitProject.sequences)
+      expect(await reopenVideoProject(payload, actor, splitProject.id)).toEqual(clipped)
+      expect((await splitAt(splitProject.id, 1)).status).toBe(409)
       const locked = await footageProject(camera.id, { locked: true })
       expect((await slipAt(locked.id, locked.revision)).status).toBe(409)
       const overstated = await footageProject(camera.id, { durationFrames: 25 })
       expect((await slipAt(overstated.id, overstated.revision)).status).toBe(409)
       const vfr = await footageProject(variable.id)
       expect((await slipAt(vfr.id, vfr.revision)).status).toBe(409)
+      expect((await splitAt(vfr.id, vfr.revision)).status).toBe(409)
+      expect(await reopenVideoProject(payload, actor, vfr.id)).toEqual(vfr)
       expect(await reopenVideoProject(payload, actor, before.id)).toEqual(before)
       expect(await reopenVideoProject(payload, actor, overstated.id)).toEqual(overstated)
       const response = await slipAt(before.id, before.revision)

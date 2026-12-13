@@ -64,3 +64,28 @@ describe('native still split', () => {
     expect(split(project(grouped), 12).ok).toBe(false)
   })
 })
+
+it('uses verified constant-rate video ranges for both the cut and its inverse', () => {
+  const before = {
+    ...project(),
+    media: [{ mediaId: 'image', kind: 'video', durationFrames: 16 }],
+  }
+  const cut = {
+    type: 'clip.split',
+    payload: { clipId: 'still', atFrame: 12, rightClipId: 'right' },
+  } as const
+  const evidence = { mediaId: 'image', rate: { num: 30, den: 1 }, frameCount: 16 }
+  for (const unsafe of [
+    { ...evidence, mediaId: 'other' },
+    { ...evidence, rate: { num: 24, den: 1 } },
+    { ...evidence, frameCount: 12 },
+  ])
+    expect(applyVideoStillCut(before, 'main', cut, unsafe).ok).toBe(false)
+  const split = applyVideoStillCut(before, 'main', cut, evidence)
+  if (!split.ok) throw new Error(split.reason)
+  expect(applyVideoStillCut(split.document, 'main', split.inverse, evidence)).toMatchObject({
+    ok: true,
+    document: before,
+  })
+  expect(applyVideoStillCut(split.document, 'main', split.inverse).ok).toBe(false)
+})

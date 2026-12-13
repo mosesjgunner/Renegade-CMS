@@ -359,6 +359,28 @@ try {
   await expect(reopened.getByText('Saved revision 12.', { exact: true })).toBeVisible()
   await reopened.reload()
   await expect(camera).toBeVisible()
+  const cameraClip = reopened
+    .getByRole('listitem')
+    .filter({ hasText: 'Private camera · Frame 105 · 24 frames' })
+  await cameraClip.getByLabel('Split frame').fill('114')
+  await reopened.getByLabel('Sequence name').fill('Unsaved footage title')
+  await expect(
+    cameraClip.getByRole('button', { name: 'Check, split and save video' }),
+  ).toBeDisabled()
+  await reopened.getByLabel('Sequence name').fill('Saved from first tab')
+  await cameraClip.getByRole('button', { name: 'Check, split and save video' }).press('Enter')
+  await expect(reopened.getByText('Saved revision 13.', { exact: true })).toBeVisible()
+  const leftVideo = reopened.getByText('Private camera · Frame 105 · 9 frames')
+  const rightVideo = reopened.getByText('Private camera · Frame 114 · 15 frames')
+  await expect(leftVideo).toBeVisible()
+  await expect(rightVideo).toBeVisible()
+  await reopened.getByRole('button', { name: 'Undo last save' }).press('Enter')
+  await expect(reopened.getByText('Saved revision 14.', { exact: true })).toBeVisible()
+  await expect(camera).toBeVisible()
+  await reopened.getByRole('button', { name: 'Redo last save' }).press('Enter')
+  await expect(reopened.getByText('Saved revision 15.', { exact: true })).toBeVisible()
+  await reopened.reload()
+  await expect(rightVideo).toBeVisible()
   const legacy = await context.newPage()
   await legacy.goto(editorURL + '?project=' + recipe.id)
   await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
@@ -384,7 +406,7 @@ try {
     (await anonymous.request.get(projectAPI + '&exportDownload=' + queuedExport.id)).status(),
   ).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, opt-in recipe copy, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement and split, opt-in recipe copy, and signed-out denial',
   )
 } finally {
   await browser?.close()

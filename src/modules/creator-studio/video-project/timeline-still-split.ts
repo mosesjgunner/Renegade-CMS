@@ -18,7 +18,18 @@ type EditResult =
 
 const plainKeys = ['id', 'timelineStartFrame', 'durationFrames', 'mediaRef']
 
-function stillSource(project: VideoTimelineView, sequence: Sequence, clip: Clip) {
+type VerifiedMovingSource = Readonly<{
+  mediaId: string
+  rate: Sequence['rate']
+  frameCount: number
+}>
+
+function plainSource(
+  project: VideoTimelineView,
+  sequence: Sequence,
+  clip: Clip,
+  moving?: VerifiedMovingSource,
+) {
   const source = clip.mediaRef
   if (
     !source ||
@@ -30,16 +41,27 @@ function stillSource(project: VideoTimelineView, sequence: Sequence, clip: Clip)
   )
     return
   const media = project.media.find(({ mediaId }) => mediaId === source.mediaId)
-  return media && 'kind' in media && media.kind === 'image' ? source : undefined
+  if (!media || !('kind' in media)) return
+  if (media.kind === 'image' && !moving) return source
+  if (
+    media.kind === 'video' &&
+    moving?.mediaId === media.mediaId &&
+    moving.rate.num === sequence.rate.num &&
+    moving.rate.den === sequence.rate.den &&
+    moving.frameCount === media.durationFrames &&
+    source.sourceOutFrame <= moving.frameCount
+  )
+    return source
 }
 
-/** Deliverable 08 §3.6, static picture only. Keep the placed and source
- * ranges continuous; more complex splits must update the related data too.
+/** Deliverable 08 §3.6. Keep the placed and source ranges continuous.
+ * The server must verify the original clock before passing moving evidence.
  */
 export function applyVideoStillCut(
   project: VideoTimelineView,
   sequenceId: string,
   operation: StillEdit,
+  moving?: VerifiedMovingSource,
 ): EditResult {
   const invalid = { ok: false, reason: 'invalid-placement' } as const
   const unsupported = { ok: false, reason: 'unsupported-clip' } as const
@@ -51,7 +73,7 @@ export function applyVideoStillCut(
   if (!sequence || !track || track.kind !== 'video' || track.locked) return unsupported
   const index = track.clips.findIndex(({ id }) => id === leftId)
   const original = track.clips[index]
-  const source = stillSource(project, sequence, original)
+  const source = plainSource(project, sequence, original, moving)
   if (!source) return unsupported
 
   const clips = [...track.clips]
@@ -85,7 +107,7 @@ export function applyVideoStillCut(
   } else {
     const right = clips[index + 1]
     if (!right || right.id !== operation.payload.rightClipId) return invalid
-    const nextSource = stillSource(project, sequence, right)
+    const nextSource = plainSource(project, sequence, right, moving)
     if (
       !nextSource ||
       source.mediaId !== nextSource.mediaId ||

@@ -65,7 +65,18 @@ export type VideoSplitReceipt = Readonly<{
   actorId: string
   at: string
   baseRevision: number
-  payload: Readonly<{ sequenceId: string; clipId: string; atFrame: number; rightClipId: string }>
+  payload: Readonly<{
+    sequenceId: string
+    clipId: string
+    atFrame: number
+    rightClipId: string
+    sourceEvidence?: Readonly<{
+      mediaId: string
+      rate: { num: number; den: number }
+      frameCount: number
+      checksum: string
+    }>
+  }>
   inverse: Readonly<{
     type: 'clip.join'
     payload: Readonly<{ sequenceId: string; leftClipId: string; rightClipId: string }>

@@ -384,7 +384,7 @@ const split = z.strictObject({
   atFrame: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 })
 
-export async function splitSavedVideoStill(
+export async function splitSavedVideoClip(
   payload: Payload,
   actor: SubmissionActor,
   id: string,
@@ -393,7 +393,7 @@ export async function splitSavedVideoStill(
 ) {
   await requireEdit(payload, actor)
   const parsed = split.safeParse(input)
-  if (!parsed.success) throw new MediaWorkflowError('Select a still clip and a whole split frame.')
+  if (!parsed.success) throw new MediaWorkflowError('Select a clip and a whole split frame.')
   const { sequenceId, ...cut } = parsed.data
   return withUploadLock(payload, `creator-edit:${id}`, async () => {
     const row = await ownEditProject(payload, actor, id, format)
@@ -402,13 +402,43 @@ export async function splitSavedVideoStill(
     const current = reopen(row, actor)
     const prior = historyOf(row)
     const source = verifiedCheckpoint(row, actor)
+    const sequence = current.sequences.find((item) => item.id === sequenceId)
+    const track = sequence?.tracks.find((item) => item.clips.some((clip) => clip.id === cut.clipId))
+    const clip = track?.clips.find((item) => item.id === cut.clipId)
+    if (
+      !sequence ||
+      !track ||
+      track.locked ||
+      track.kind !== 'video' ||
+      !clip ||
+      cut.atFrame <= clip.timelineStartFrame ||
+      cut.atFrame >= clip.timelineStartFrame + clip.durationFrames
+    )
+      throw new MediaWorkflowError('Choose an unlocked plain clip and a frame inside it.')
+    const media = current.media.find((item) => item.mediaId === clip.mediaRef?.mediaId)
+    let evidence: (Awaited<ReturnType<typeof verifySlipSource>> & { mediaId: string }) | undefined
+    if (media && 'kind' in media && media.kind === 'video' && 'assetId' in media) {
+      const pin = source.dependencies.find((item) => item.id === media.assetId)
+      if (!pin) throw editConflict('The saved video source could not be verified.')
+      const { asset } = await ownedEditSource(payload, actor, pin.id)
+      if (asset.publicPolicy !== 'private') throw editConflict('Choose a private video source.')
+      evidence = {
+        ...(await verifySlipSource(payload, actor, pin, sequence.rate)),
+        mediaId: media.mediaId,
+      }
+    }
     const placement = { ...cut, rightClipId: randomUUID() }
-    const applied = applyVideoStillCut(current, sequenceId, {
-      type: 'clip.split',
-      payload: placement,
-    })
+    const applied = applyVideoStillCut(
+      current,
+      sequenceId,
+      {
+        type: 'clip.split',
+        payload: placement,
+      },
+      evidence,
+    )
     if (!applied.ok || applied.inverse.type !== 'clip.join')
-      throw new MediaWorkflowError('Choose an unlocked plain still and a frame inside it.')
+      throw new MediaWorkflowError('Choose an unlocked plain clip and a frame inside it.')
     const inverse = {
       type: applied.inverse.type,
       payload: { sequenceId, ...applied.inverse.payload },
@@ -425,7 +455,18 @@ export async function splitSavedVideoStill(
           createdAt: current.createdAt,
           updatedAt,
         },
-        lookup(tx, actor),
+        async (assetId) => {
+          const fresh = await ownedEditSource(tx, actor, assetId)
+          if (
+            evidence &&
+            media &&
+            'assetId' in media &&
+            assetId === media.assetId &&
+            fresh.asset.publicPolicy !== 'private'
+          )
+            throw editConflict('Choose a private video source.')
+          return { kind: fresh.asset.kind, dependency: fresh.dependency }
+        },
         source.dependencies,
       )
       const checkpoint: VideoCheckpoint = {
@@ -437,7 +478,11 @@ export async function splitSavedVideoStill(
             actorId: actor.memberId,
             at: updatedAt,
             baseRevision: row.revision,
-            payload: { sequenceId, ...placement },
+            payload: {
+              sequenceId,
+              ...placement,
+              ...(evidence ? { sourceEvidence: evidence } : {}),
+            },
             inverse,
           },
         ],

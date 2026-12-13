@@ -164,25 +164,28 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     }
   }
 
-  async function addVideo() {
-    if (!project || dirty || saving || conflict || !videos?.some(({ id }) => id === videoId)) return
+  async function saveVerifiedVideoChange(
+    change:
+      | { action: 'source.append-cfr'; operation: { assetId: string } }
+      | Extract<EditIntent, { action: 'clip.split' }>,
+  ) {
+    if (!project || dirty || saving || conflict) return
     setSaving(true)
     setClipError('')
     setClipNotice('')
     setNotice('')
     try {
       const next = await captureRequest<Document>(projectURL(project.id), 'POST', {
-        action: 'source.append-cfr',
+        ...change,
         revision: project.revision,
-        operation: { assetId: videoId },
       })
       setProject(next)
       setTitle(next.title)
       setSequence(sequenceName(next))
-      setVideoId('')
+      if (change.action === 'source.append-cfr') setVideoId('')
       setNotice(`Saved revision ${next.revision}.`)
     } catch (cause) {
-      setClipError(cause instanceof Error ? cause.message : 'Could not add that video.')
+      setClipError(cause instanceof Error ? cause.message : 'Could not save that video change.')
     } finally {
       setSaving(false)
     }
@@ -392,7 +395,13 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                 className={button}
                 type="button"
                 disabled={!videoId || saving || dirty || conflict}
-                onClick={() => void addVideo()}
+                onClick={() => {
+                  if (videos?.some(({ id }) => id === videoId))
+                    void saveVerifiedVideoChange({
+                      action: 'source.append-cfr',
+                      operation: { assetId: videoId },
+                    })
+                }}
               >
                 Check and add video
               </button>
@@ -459,53 +468,72 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                         </button>
                       </form>
                     )}
-                    {asset?.kind === 'image' && clip.durationFrames > 1 && (
-                      <form
-                        className="flex flex-wrap items-end gap-2"
-                        onSubmit={(event) => {
-                          event.preventDefault()
-                          const value = new FormData(event.currentTarget).get('splitFrame')
-                          if (typeof value !== 'string' || !value.trim()) return
-                          const atFrame = Number(value)
-                          const next = applyVideoStillCut(timeline, active.id, {
-                            type: 'clip.split',
-                            payload: { clipId: clip.id, atFrame, rightClipId: crypto.randomUUID() },
-                          })
-                          if (!next.ok) {
-                            setClipNotice('')
-                            setClipError(
-                              'Choose a whole frame inside an unlocked plain still clip.',
-                            )
-                            return
-                          }
-                          changeClips(next.document, 'Still split. Save to keep both halves.', {
-                            action: 'clip.split',
-                            operation: { sequenceId: active.id, clipId: clip.id, atFrame },
-                          })
-                        }}
-                      >
-                        <label className="flex flex-col gap-1">
-                          Split frame
-                          <input
-                            key={clip.timelineStartFrame + ':' + clip.durationFrames}
-                            className={field}
-                            name="splitFrame"
-                            type="number"
-                            min={clip.timelineStartFrame + 1}
-                            max={clip.timelineStartFrame + clip.durationFrames - 1}
-                            step={1}
-                            defaultValue={
-                              clip.timelineStartFrame + Math.floor(clip.durationFrames / 2)
+                    {(asset?.kind === 'image' || asset?.kind === 'video') &&
+                      clip.durationFrames > 1 && (
+                        <form
+                          className="flex flex-wrap items-end gap-2"
+                          onSubmit={(event) => {
+                            event.preventDefault()
+                            const value = new FormData(event.currentTarget).get('splitFrame')
+                            if (typeof value !== 'string' || !value.trim()) return
+                            const atFrame = Number(value)
+                            if (asset.kind === 'video') {
+                              void saveVerifiedVideoChange({
+                                action: 'clip.split',
+                                operation: { sequenceId: active.id, clipId: clip.id, atFrame },
+                              })
+                              return
                             }
-                            required
-                            disabled={saving || track.locked}
-                          />
-                        </label>
-                        <button className={button} disabled={saving || track.locked}>
-                          Split still
-                        </button>
-                      </form>
-                    )}
+                            const next = applyVideoStillCut(timeline, active.id, {
+                              type: 'clip.split',
+                              payload: {
+                                clipId: clip.id,
+                                atFrame,
+                                rightClipId: crypto.randomUUID(),
+                              },
+                            })
+                            if (!next.ok) {
+                              setClipNotice('')
+                              setClipError(
+                                'Choose a whole frame inside an unlocked plain still clip.',
+                              )
+                              return
+                            }
+                            changeClips(next.document, 'Still split. Save to keep both halves.', {
+                              action: 'clip.split',
+                              operation: { sequenceId: active.id, clipId: clip.id, atFrame },
+                            })
+                          }}
+                        >
+                          <label className="flex flex-col gap-1">
+                            Split frame
+                            <input
+                              key={clip.timelineStartFrame + ':' + clip.durationFrames}
+                              className={field}
+                              name="splitFrame"
+                              type="number"
+                              min={clip.timelineStartFrame + 1}
+                              max={clip.timelineStartFrame + clip.durationFrames - 1}
+                              step={1}
+                              defaultValue={
+                                clip.timelineStartFrame + Math.floor(clip.durationFrames / 2)
+                              }
+                              required
+                              disabled={saving || track.locked || (asset.kind === 'video' && dirty)}
+                            />
+                          </label>
+                          <button
+                            className={button}
+                            disabled={
+                              saving ||
+                              track.locked ||
+                              (asset.kind === 'video' && (dirty || conflict))
+                            }
+                          >
+                            {asset.kind === 'video' ? 'Check, split and save video' : 'Split still'}
+                          </button>
+                        </form>
+                      )}
                   </li>
                 )
               }),
