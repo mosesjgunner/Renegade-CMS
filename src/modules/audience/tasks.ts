@@ -2,6 +2,7 @@
 import type { TaskConfig } from 'payload'
 import { communityEmailTask } from '../community/external-notifications'
 import { resumeDueAutomationRuns } from './automation-executor'
+import { dispatchFirstPaidMembership } from './membership-purchase-source'
 import { formIntakeTask } from './form-tasks'
 import { createHash } from 'node:crypto'
 
@@ -564,13 +565,18 @@ export const newsletterDispatchTask = {
 export const automationResumeTask = {
   slug: 'audience-automation-resume',
   label: 'Audience automation resume',
-  inputSchema: [],
+  inputSchema: [{ name: 'membershipPurchaseOrderId', type: 'text' }],
   outputSchema: [],
   retries: { attempts: 3, backoff: { delay: 1000, type: 'exponential' } },
   concurrency: () => 'audience.automation-resume',
   schedule: [{ cron: '*/30 * * * * *', queue: 'operations' }],
-  handler: async ({ req }: { req: any }) => {
-    await resumeDueAutomationRuns(req.payload)
+  handler: async ({ req, input }: { req: any; input?: { membershipPurchaseOrderId?: string } }) => {
+    const orderId = input?.membershipPurchaseOrderId
+    if (orderId)
+      await withExecutionLock(req.payload, `audience.membership-purchase:${orderId}`, () =>
+        dispatchFirstPaidMembership(req.payload, orderId),
+      )
+    else await resumeDueAutomationRuns(req.payload)
     return { output: {} }
   },
 } as unknown as TaskConfig

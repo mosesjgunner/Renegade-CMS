@@ -19,6 +19,8 @@ import {
 } from '../../src/modules/commerce/payment-provider'
 import { hasEntitlement } from '../../src/modules/commerce/subscription-service'
 import { reconcileBillingSubscription } from '../../src/modules/commerce/subscription-reconciliation'
+import { automationResumeTask } from '../../src/modules/audience/tasks'
+import { audienceDigest } from '../../src/modules/audience/contracts'
 import { processPaymentEventTask } from '../../src/modules/commerce/tasks'
 import {
   consumeMagicLink,
@@ -279,6 +281,64 @@ describe('RC3-13 membership: purchase in provider test mode', () => {
 
   it('settles the receipt and grants gated page + media access on signed payment events', async () => {
     const memberId = world.siteA.member.memberId
+    const verifiedAt = new Date(Date.now() - 60_000).toISOString()
+    const email = `v123-paid-${randomUUID()}@example.test`
+    const buyerSubscription = await payload.create({
+      collection: 'subscribers',
+      data: {
+        site: world.siteA.siteId,
+        member: memberId,
+        email,
+        emailHash: audienceDigest(email),
+        status: 'active',
+        verifiedAt,
+      },
+      overrideAccess: true,
+    })
+    const addFlow = (
+      site: string,
+      planRevisionId: string,
+      approvedAt?: string,
+      status = 'active',
+    ) =>
+      payload.create({
+        collection: 'automation-definitions',
+        data: {
+          site,
+          name: `Membership flow ${randomUUID()}`,
+          status,
+          version: '1',
+          trigger: { type: 'commerce-event', event: 'membership-first-paid', planRevisionId },
+          actions: [{ type: 'add-tag', tag: 'first-paid-membership' }],
+          reentryPolicy: 'never',
+          requiresApproval: true,
+          ...(approvedAt ? { approvedAt } : {}),
+        },
+        overrideAccess: true,
+      } as never)
+    const approved = await addFlow(world.siteA.siteId, planAId, verifiedAt)
+    const wrongPlan = await addFlow(world.siteA.siteId, planBId, verifiedAt)
+    const noApproval = await addFlow(world.siteA.siteId, planAId)
+    const afterWithdrawal = await addFlow(world.siteA.siteId, planAId, verifiedAt, 'paused')
+    const otherSite = await addFlow(world.siteB.siteId, planAId, verifiedAt)
+    const automationRuns = (definition: string) =>
+      payload.find({
+        collection: 'automation-runs',
+        where: { definition: { equals: definition } },
+        overrideAccess: true,
+      })
+    const membershipJobs = async () => {
+      const order = await orderFor(subscriptionId)
+      const jobs = await payload.find({
+        collection: 'payload-jobs',
+        where: { taskSlug: { equals: 'audience-automation-resume' } },
+        overrideAccess: true,
+        pagination: false,
+      })
+      return jobs.docs.filter(
+        (job: any) => job.input?.membershipPurchaseOrderId === String(order.id),
+      )
+    }
     fixture.setSubscriptionState(subscriptionRef, { state: 'active' })
     const activated = await sendEvent({
       providerEventId: `det_evt_a1_activated`,
@@ -289,6 +349,7 @@ describe('RC3-13 membership: purchase in provider test mode', () => {
       evidence: {},
     })
     expect(activated.status).toBe(202)
+    expect(await membershipJobs()).toHaveLength(0)
     const paid = await sendEvent({
       providerEventId: `det_evt_a1_paid`,
       subscriptionReference: subscriptionRef,
@@ -299,6 +360,30 @@ describe('RC3-13 membership: purchase in provider test mode', () => {
       evidence: { invoiceReference: 'det_in_a1', amountMinor: '1200', currency: 'USD' },
     })
     expect(paid.status).toBe(202)
+
+    const [marketingJob] = await membershipJobs()
+    expect(await membershipJobs()).toHaveLength(1)
+    const delivery = { req: { payload }, input: marketingJob.input }
+    await (automationResumeTask.handler as any)(delivery)
+    await (automationResumeTask.handler as any)(delivery)
+    expect((await automationRuns(String(approved.id))).docs).toHaveLength(1)
+    for (const refused of [wrongPlan, noApproval, otherSite])
+      expect((await automationRuns(String(refused.id))).docs).toHaveLength(0)
+
+    await payload.update({
+      collection: 'subscribers',
+      id: buyerSubscription.id,
+      overrideAccess: true,
+      data: { status: 'unsubscribed', globalUnsubscribedAt: new Date().toISOString() },
+    })
+    await payload.update({
+      collection: 'automation-definitions',
+      id: afterWithdrawal.id,
+      overrideAccess: true,
+      data: { status: 'active' },
+    })
+    await (automationResumeTask.handler as any)(delivery)
+    expect((await automationRuns(String(afterWithdrawal.id))).docs).toHaveLength(0)
 
     const row = await subscriptionRow(subscriptionId)
     expect(row.state).toBe('active')

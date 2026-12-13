@@ -31,10 +31,9 @@ import { formIntakeTask } from '../../src/modules/audience/form-tasks'
  * Automation: the product's supported event-driven automation is the form
  * intake pipeline (submission event -> journaled create-contact /
  * create-task effects, resumed by the audience-form-intake worker task).
- * General automation definitions are review records — the UI and the form
- * runtime both label general execution unavailable — so this file also
- * proves the boundary: an unsupported action makes a form unavailable and
- * nothing fires.
+ * A lead automation may run only for a confirmed subscriber and the
+ * specific form selected by an approved definition. An unsupported intake
+ * action still makes the form unavailable and nothing fires.
  *
  * Journey: public subscribe -> confirmation -> segment membership (via the
  * reconciled locale/sourceCampaign projections) -> campaign snapshot ->
@@ -156,6 +155,44 @@ describe('09D closure — automation execution and visitor/UI/local-sink journey
     expect(await loadPublicForm(payload, String(form.id), otherSiteId)).toBeNull()
 
     const intakeEmail = `intake-${suffix}@example.test`
+    const confirmedAt = new Date(Date.now() - 60_000).toISOString()
+    const subscriber = await payload.create({
+      collection: 'subscribers',
+      data: {
+        site: siteId,
+        email: intakeEmail,
+        emailHash: audienceDigest(intakeEmail),
+        status: 'active',
+        verifiedAt: confirmedAt,
+      },
+      overrideAccess: true,
+    })
+    const createLeadAutomation = (site: string, name: string, formId: string, approved = true) =>
+      payload.create({
+        collection: 'automation-definitions',
+        data: {
+          site,
+          name: `Closure ${name} ${suffix}`,
+          status: 'active',
+          version: '1',
+          requiresApproval: true,
+          ...(approved ? { approvedAt: confirmedAt } : {}),
+          trigger: { type: 'form-action', formId },
+          actions: [{ type: 'add-tag', tag: `lead-${name}-${suffix}` }],
+        },
+        overrideAccess: true,
+      })
+    const bound = await createLeadAutomation(siteId, 'bound', String(form.id))
+    const peer = await createLeadAutomation(otherSiteId, 'peer', String(form.id))
+    const otherForm = await createLeadAutomation(siteId, 'other-form', randomUUID())
+    const pending = await createLeadAutomation(siteId, 'pending', String(form.id), false)
+    const runs = () =>
+      payload.find({
+        collection: 'automation-runs',
+        where: { definition: { in: [bound.id, peer.id, otherForm.id, pending.id] } },
+        depth: 0,
+        overrideAccess: true,
+      })
     const input = {
       formId: String(form.id),
       siteId,
@@ -181,8 +218,16 @@ describe('09D closure — automation execution and visitor/UI/local-sink journey
       overrideAccess: true,
     } as never)
     expect(contactsBefore.docs).toHaveLength(0)
+    expect((await runs()).docs).toHaveLength(0)
 
     await (formIntakeTask.handler as any)({ req: { payload } })
+    expect((await runs()).docs).toEqual([
+      expect.objectContaining({
+        definition: bound.id,
+        status: 'completed',
+        subject: expect.objectContaining({ subscriberId: subscriber.id, siteId }),
+      }),
+    ])
 
     const contacts = await payload.find({
       collection: 'contacts',
@@ -237,6 +282,29 @@ describe('09D closure — automation execution and visitor/UI/local-sink journey
       overrideAccess: true,
     } as never)
     expect(tasksAfter.docs).toHaveLength(1)
+
+    // A form's contact consent may create a lead, not a new subscriber or run.
+    const contactOnly = `contact-only-${suffix}@example.test`
+    const contactOnlyHash = audienceDigest(contactOnly)
+    await submitPublicForm(payload, {
+      ...input,
+      values: { ...input.values, email: contactOnly },
+      idempotencyKey: `contact-only-${suffix}`,
+    })
+    await (formIntakeTask.handler as any)({ req: { payload } })
+    const lead = await payload.find({
+      collection: 'contacts',
+      where: { and: [{ site: { equals: siteId } }, { emailHash: { equals: contactOnlyHash } }] },
+      overrideAccess: true,
+    })
+    expect(lead.docs).toHaveLength(1)
+    const noSubscriber = await payload.find({
+      collection: 'subscribers',
+      where: { and: [{ site: { equals: siteId } }, { emailHash: { equals: contactOnlyHash } }] },
+      overrideAccess: true,
+    })
+    expect(noSubscriber.docs).toHaveLength(0)
+    expect((await runs()).docs).toHaveLength(1)
   })
 
   it('automation negatives: cross-site submission is rejected, and an unsupported action makes a form unavailable so nothing fires', async () => {

@@ -1,6 +1,8 @@
 import type { Payload } from 'payload'
 import { createHash } from 'node:crypto'
 import { withExecutionLock } from '../operations/execution-lock'
+import { triggerAutomations } from './automation-executor'
+import { FORM_ACTION_TRIGGER } from './automation-sources'
 import {
   audienceDigest,
   normalizeEmailAddress,
@@ -171,6 +173,31 @@ export async function executeIntakeActions(
               return id(contact.id)
             },
           )
+          // Run only from a persisted form's create-contact action. Lookup
+          // must never create a subscriber or upgrade the form's consent.
+          if (
+            payload.collections.subscribers &&
+            payload.collections['automation-definitions'] &&
+            payload.collections['automation-runs']
+          ) {
+            const subscribers = await payload.find({
+              collection: 'subscribers',
+              where: { and: [{ site: { equals: siteId } }, { emailHash: { equals: hash } }] },
+              limit: 1,
+              depth: 0,
+              overrideAccess: true,
+            })
+            const subscriber = subscribers.docs[0]
+            if (subscriber) {
+              await triggerAutomations(payload, {
+                siteId,
+                triggerType: FORM_ACTION_TRIGGER,
+                subscriberId: id(subscriber.id),
+                sourceEventId: `form-submission:${submissionId}`,
+                formSource: { id: id(input.form.id), submittedAt: String(submission.submittedAt) },
+              })
+            }
+          }
         } else if (state.type === 'create-task') {
           const taskId = actionId(submissionId, state.index)
           const found = await payload.find({

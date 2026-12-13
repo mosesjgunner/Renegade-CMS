@@ -1989,9 +1989,9 @@ export default function AudienceCommandCenter() {
               Automations & Notifications
             </h2>
             <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#94a3b8' }}>
-              Subscription confirmation is the connected event source. Other saved definitions do
-              not start automatically. Form intake and community notifications use separate
-              workflows.
+              Subscription confirmation, approved form workflows, and approved first-paid membership
+              workflows can start automatically. The status on each workflow shows whether its event
+              source is connected.
             </p>
           </div>
 
@@ -2040,7 +2040,11 @@ export default function AudienceCommandCenter() {
                         fontSize: '11px',
                         fontWeight: 600,
                         textTransform: 'uppercase',
-                        color: a.sourceStatus === 'connected' ? '#6ee7b7' : '#94a3b8',
+                        color: ['connected', 'form-connected', 'membership-connected'].includes(
+                          a.sourceStatus ?? '',
+                        )
+                          ? '#6ee7b7'
+                          : '#94a3b8',
                       }}
                     >
                       {a.status}

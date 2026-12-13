@@ -132,7 +132,7 @@ export async function settleSubscriptionOrder(payload: any, sub: any, event: any
       data: { state: 'completed' },
       overrideAccess: true,
     })
-    return
+    return String(order.id)
   }
   // Renewal: the initial order is already paid, so this invoice_paid belongs
   // to a later period. Give that period its own order/receipt, keyed by the
