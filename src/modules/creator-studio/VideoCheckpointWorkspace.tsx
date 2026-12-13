@@ -29,6 +29,7 @@ type EditIntent =
 type VerifiedVideoChange =
   | { action: 'source.append-cfr'; operation: { assetId: string } }
   | Extract<EditIntent, { action: 'clip.split' }>
+  | { action: 'clip.slip'; operation: ClipTarget & { deltaFrames: number } }
   | {
       action: 'clip.trim'
       operation: ClipTarget & { edge: 'head' | 'tail'; deltaFrames: number; mode: 'trim' }
@@ -604,6 +605,72 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                           Removes frames without moving the other clips.
                           {dirty && ' Save your other changes first.'}
                         </p>
+                      </form>
+                    )}
+                    {asset?.kind === 'video' && clip.mediaRef && (
+                      <form
+                        aria-label="Shift video source"
+                        className="flex flex-wrap items-end gap-2"
+                        onSubmit={(event) => {
+                          event.preventDefault()
+                          const fields = new FormData(event.currentTarget)
+                          const direction = fields.get('slipDirection')
+                          const amount = Number(fields.get('slipFrames'))
+                          if (
+                            (direction !== 'earlier' && direction !== 'later') ||
+                            !Number.isSafeInteger(amount) ||
+                            amount < 1 ||
+                            amount > 1800
+                          )
+                            return
+                          void saveVerifiedVideoChange({
+                            action: 'clip.slip',
+                            operation: {
+                              sequenceId: active.id,
+                              clipId: clip.id,
+                              deltaFrames: direction === 'earlier' ? -amount : amount,
+                            },
+                          })
+                        }}
+                      >
+                        <p className="w-full text-sm">
+                          Source frames {clip.mediaRef.sourceInFrame} through{' '}
+                          {clip.mediaRef.sourceOutFrame - 1}. Choose different source frames without
+                          moving or resizing the clip.
+                          {dirty && ' Save your other changes first.'}
+                        </p>
+                        <label className="flex flex-col gap-1">
+                          Shift direction
+                          <select
+                            name="slipDirection"
+                            className={field}
+                            defaultValue="later"
+                            disabled={saving || track.locked || dirty || conflict}
+                          >
+                            <option value="earlier">Earlier source frames</option>
+                            <option value="later">Later source frames</option>
+                          </select>
+                        </label>
+                        <label className="flex flex-col gap-1">
+                          Frames to shift
+                          <input
+                            className={field}
+                            name="slipFrames"
+                            type="number"
+                            min={1}
+                            max={1800}
+                            step={1}
+                            defaultValue={1}
+                            required
+                            disabled={saving || track.locked || dirty || conflict}
+                          />
+                        </label>
+                        <button
+                          className={button}
+                          disabled={saving || track.locked || dirty || conflict}
+                        >
+                          Check, shift and save video
+                        </button>
                       </form>
                     )}
                   </li>

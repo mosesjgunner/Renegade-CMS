@@ -445,6 +445,65 @@ try {
   await reopened.reload()
   await expect(reopened.getByText('Private camera · Frame 105 · 7 frames')).toBeVisible()
   await expect(reopened.getByText('Private camera · Frame 117 · 12 frames')).toBeVisible()
+  const slipClip = reopened
+    .getByRole('listitem')
+    .filter({ hasText: 'Private camera · Frame 105 · 7 frames' })
+  const slipForm = slipClip.getByRole('form', { name: 'Shift video source' })
+  const sourceRange = (start: number, end: number) =>
+    slipForm.getByText(`Source frames ${start} through ${end}.`, { exact: false })
+  const shift = slipForm.getByRole('button', { name: 'Check, shift and save video' })
+  const shiftFrames = slipForm.getByLabel('Frames to shift')
+  await expect(sourceRange(0, 6)).toBeVisible()
+  await reopened.getByLabel('Sequence name').fill('Keep this unrelated draft')
+  await expect(shift).toBeDisabled()
+  await expect(shiftFrames).toBeDisabled()
+  await expect(reopened.getByLabel('Sequence name')).toHaveValue('Keep this unrelated draft')
+  await reopened.getByLabel('Sequence name').fill('Saved from first tab')
+  const submitSlip = async (direction: 'earlier' | 'later', amount: number) => {
+    await slipForm.getByLabel('Shift direction').selectOption(direction)
+    await shiftFrames.fill(String(amount))
+    const requested = reopened.waitForResponse(
+      (response) => response.url() === projectAPI && response.request().method() === 'POST',
+    )
+    await shiftFrames.press('Enter')
+    return requested
+  }
+  const rejectedSlip = await submitSlip('earlier', 1)
+  expect(rejectedSlip.status()).toBe(409)
+  await expect(
+    reopened.getByRole('alert').filter({ hasText: 'This edit would go past the source' }),
+  ).toBeVisible()
+  await expect(sourceRange(0, 6)).toBeVisible()
+  const savedSlip = await submitSlip('later', 3)
+  expect(savedSlip.status(), await savedSlip.text()).toBe(200)
+  expect(savedSlip.request().postDataJSON()).toMatchObject({
+    action: 'clip.slip',
+    revision: 19,
+    operation: { deltaFrames: 3 },
+  })
+  const slipped = await savedSlip.json()
+  expect(slipped.revision).toBe(20)
+  const originalClips = tailTrim.sequences[0].tracks[0].clips
+  const left = originalClips.at(-2)
+  expect(slipped.sequences[0].tracks[0].clips).toEqual([
+    ...originalClips.slice(0, -2),
+    { ...left, mediaRef: { ...left.mediaRef, sourceInFrame: 3, sourceOutFrame: 10 } },
+    originalClips.at(-1),
+  ])
+  expect(slipped.history.versions.at(-1).ops[0]).toMatchObject({
+    type: 'clip.slip',
+    payload: { deltaFrames: 3, sourceEvidence: { frameCount: 24 } },
+    inverse: { type: 'clip.slip', payload: { deltaFrames: -3 } },
+  })
+  await expect(sourceRange(3, 9)).toBeVisible()
+  await reopened.getByRole('button', { name: 'Undo last save' }).press('Enter')
+  await expect(reopened.getByText('Saved revision 21.', { exact: true })).toBeVisible()
+  await expect(sourceRange(0, 6)).toBeVisible()
+  await reopened.getByRole('button', { name: 'Redo last save' }).press('Enter')
+  await expect(reopened.getByText('Saved revision 22.', { exact: true })).toBeVisible()
+  await expect(sourceRange(3, 9)).toBeVisible()
+  await reopened.reload()
+  await expect(sourceRange(3, 9)).toBeVisible()
   const legacy = await context.newPage()
   await legacy.goto(editorURL + '?project=' + recipe.id)
   await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
@@ -470,7 +529,7 @@ try {
     (await anonymous.request.get(projectAPI + '&exportDownload=' + queuedExport.id)).status(),
   ).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split and trim, opt-in recipe copy, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim and slip, opt-in recipe copy, and signed-out denial',
   )
 } finally {
   await browser?.close()
