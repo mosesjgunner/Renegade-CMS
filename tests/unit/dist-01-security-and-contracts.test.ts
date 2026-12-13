@@ -52,14 +52,18 @@ describe('Pass DIST-01: Social Security, Canonical Models & Queue State Machine'
       expect(decrypted).toBe(plaintext)
     })
 
-    it('fails safely with corrupted ciphertext or authentication tag tampering', () => {
+    it.each(['authentication tag', 'ciphertext'] as const)('rejects a changed %s', (part) => {
       const encrypted = encryptSecret('token-to-tamper')
       const [iv, tag, ciphertext] = encrypted.split(':')
+      const bytes = Buffer.from(part === 'authentication tag' ? tag : ciphertext, 'base64url')
 
-      // Tamper with tag
-      const tamperedTag = tag.substring(0, tag.length - 2) + 'AA'
-      const tamperedPackage = `${iv}:${tamperedTag}:${ciphertext}`
+      // Flip an actual byte; changing encoded characters can be a no-op.
+      bytes.writeUInt8(bytes.readUInt8(0) ^ 1, 0)
+      const modified = bytes.toString('base64url')
+      const tamperedPackage =
+        part === 'authentication tag' ? `${iv}:${modified}:${ciphertext}` : `${iv}:${tag}:${modified}`
 
+      expect(tamperedPackage).not.toBe(encrypted)
       expect(() => decryptSecret(tamperedPackage)).toThrow()
     })
 
