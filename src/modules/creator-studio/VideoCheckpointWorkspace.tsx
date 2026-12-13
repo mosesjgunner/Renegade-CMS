@@ -2,19 +2,22 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { captureRequest, CreatorRequestError } from './capture-sync'
+import type { EditSource } from './media-edit-projects'
+import { applyVideoClipMove } from './video-project/timeline-clip-move'
+import { appendTimelineStill, sequenceName } from './video-project/timeline-still'
 
 const query = '?format=video-project-v2'
-const endpoint = '/api/creator-studio/media-edits' + query
+const mediaEndpoint = '/api/creator-studio/media-edits'
+const endpoint = mediaEndpoint + query
 const projectURL = (id: string) => endpoint + '&id=' + encodeURIComponent(id)
 const field = 'rounded border border-current/40 bg-transparent px-3 py-2'
 const button = field + ' disabled:opacity-50'
-type Document = Record<string, unknown> & {
-  id: string
-  revision: number
-  title: string
-  activeSequenceId: string
-  sequences: (Record<string, unknown> & { id: string; name: string })[]
-}
+type Document = Parameters<typeof appendTimelineStill>[0] &
+  Record<string, unknown> & {
+    id: string
+    revision: number
+    title: string
+  }
 
 function blankProject(title: string, name: string) {
   const rate = { num: 30, den: 1 }
@@ -47,8 +50,31 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const [conflict, setConflict] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const active = project?.sequences.find((item) => item.id === project.activeSequenceId)
-  const dirty = title !== (project?.title ?? '') || sequence !== (active?.name ?? 'Main')
+  const [draft, setDraft] = useState<Parameters<typeof appendTimelineStill>[0]>()
+  const [sources, setSources] = useState<EditSource[]>()
+  const [sourceError, setSourceError] = useState('')
+  const [assetId, setAssetId] = useState('')
+  const [clipError, setClipError] = useState('')
+  const [clipNotice, setClipNotice] = useState('')
+  const timeline = draft ?? project
+  const active = timeline?.sequences.find((item) => item.id === timeline.activeSequenceId)
+  const dirty =
+    Boolean(draft) || title !== (project?.title ?? '') || sequence !== sequenceName(project)
+  const ready = Boolean(project)
+  useEffect(() => {
+    if (!ready) return
+    let current = true
+    captureRequest<{ sources: EditSource[] }>(mediaEndpoint)
+      .then(({ sources }) => {
+        if (current) setSources(sources.filter(({ kind }) => kind === 'image'))
+      })
+      .catch(() => {
+        if (current) setSourceError('Could not load your images. Reload to retry.')
+      })
+    return () => {
+      current = false
+    }
+  }, [ready])
 
   useEffect(() => {
     if (!projectId) return
@@ -58,9 +84,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
         if (!current) return
         setProject(opened)
         setTitle(opened.title)
-        setSequence(
-          opened.sequences.find((item) => item.id === opened.activeSequenceId)?.name ?? '',
-        )
+        setSequence(sequenceName(opened))
       })
       .catch(() => {
         if (current) setError('Could not open this timeline. Check your access or reload to retry.')
@@ -79,6 +103,17 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     window.addEventListener('beforeunload', protectDraft)
     return () => window.removeEventListener('beforeunload', protectDraft)
   }, [dirty])
+
+  function changeClips(next: ReturnType<typeof appendTimelineStill>, notice: string) {
+    if (!next) {
+      setClipNotice('')
+      setClipError('That change is not available for this timeline.')
+      return
+    }
+    setDraft(next)
+    setClipError('')
+    setClipNotice(notice)
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -101,9 +136,10 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             revision: project.revision,
             document: {
               ...project,
+              ...draft,
               history: undefined,
               title: title.trim(),
-              sequences: project.sequences.map((item) =>
+              sequences: timeline!.sequences.map((item) =>
                 item.id === project.activeSequenceId ? { ...item, name: sequence.trim() } : item,
               ),
             },
@@ -113,8 +149,11 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             document: blankProject(title.trim(), sequence.trim()),
           }))
       setProject(next)
+      setDraft(undefined)
+      setClipNotice('')
+      setClipError('')
       setTitle(next.title)
-      setSequence(sequence.trim())
+      setSequence(sequenceName(next))
       if (!project)
         window.history.replaceState(null, '', query + '&project=' + encodeURIComponent(next.id))
       setNotice(`Saved revision ${next.revision}.`)
@@ -135,8 +174,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   return (
     <section className="max-w-xl space-y-4">
       <p>
-        Save a new private v2 timeline and name its main sequence. Clip editing and export are not
-        available in this preview. Existing projects stay in the media editor.
+        Create a private v2 timeline, then add still images and move them by frame. Playback and
+        export are not available in this preview. Existing projects stay in the media editor.
       </p>
       {loading && <p role="status">Opening timeline…</p>}
       {(!projectId || project) && (
@@ -170,6 +209,108 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             {saving ? 'Saving…' : project ? 'Save timeline' : 'Create timeline'}
           </button>
         </form>
+      )}
+      {timeline && active && (
+        <section aria-label="Still clips" className="space-y-3">
+          <h2 className="font-semibold">Still clips</h2>
+          <label className="flex flex-col gap-1">
+            Your images
+            <select
+              className={field}
+              value={assetId}
+              disabled={saving || !sources?.length}
+              onChange={(event) => setAssetId(event.target.value)}
+            >
+              <option value="">
+                {!sources
+                  ? 'Loading images…'
+                  : sources.length
+                    ? 'Select an image'
+                    : 'No images available'}
+              </option>
+              {sources?.map((asset) => (
+                <option key={asset.id} value={asset.id}>
+                  {asset.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className={button}
+            type="button"
+            disabled={saving || !assetId}
+            onClick={() => {
+              if (!sources?.some(({ id }) => id === assetId)) return
+              changeClips(
+                appendTimelineStill(timeline, assetId, crypto.randomUUID()),
+                'Image added. Save to keep this change.',
+              )
+            }}
+          >
+            Add image to timeline
+          </button>
+          <ol className="space-y-2">
+            {active.tracks.flatMap((track) =>
+              track.clips.map((clip) => {
+                const media = timeline.media.find((item) => item.mediaId === clip.mediaRef?.mediaId)
+                const asset =
+                  media && 'assetId' in media
+                    ? sources?.find(({ id }) => id === media.assetId)
+                    : undefined
+                const label = asset?.title ?? clip.id
+                return (
+                  <li key={clip.id} className="space-y-1 rounded border border-current/20 p-2">
+                    <p>
+                      {label} · Frame {clip.timelineStartFrame} · {clip.durationFrames} frames
+                    </p>
+                    {asset && (
+                      <form
+                        className="flex flex-wrap items-end gap-2"
+                        onSubmit={(event) => {
+                          event.preventDefault()
+                          const value = new FormData(event.currentTarget).get('frame')
+                          if (typeof value !== 'string' || !value.trim()) return
+                          const moved = applyVideoClipMove(timeline, active.id, {
+                            type: 'clip.move',
+                            payload: { clipId: clip.id, toFrame: Number(value) },
+                          })
+                          if (!moved.ok) {
+                            setClipNotice('')
+                            setClipError(
+                              'That position is not available. Choose a free whole frame on the track.',
+                            )
+                          } else if (moved.document !== timeline) {
+                            changeClips(moved.document, 'Clip moved. Save to keep this change.')
+                          }
+                        }}
+                      >
+                        <label className="flex flex-col gap-1">
+                          Start frame
+                          <input
+                            key={clip.timelineStartFrame}
+                            className={field}
+                            name="frame"
+                            type="number"
+                            min={0}
+                            step={1}
+                            defaultValue={clip.timelineStartFrame}
+                            required
+                            disabled={saving || track.locked}
+                          />
+                        </label>
+                        <button className={button} disabled={saving || track.locked}>
+                          Move clip
+                        </button>
+                      </form>
+                    )}
+                  </li>
+                )
+              }),
+            )}
+          </ol>
+          {(sourceError || clipError) && <p role="alert">{clipError || sourceError}</p>}
+          {clipNotice && <p role="status">{clipNotice}</p>}
+        </section>
       )}
       {error && <p role="alert">{error}</p>}
       {conflict && project && (

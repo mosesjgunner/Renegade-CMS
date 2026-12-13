@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { chromium, expect } from '@playwright/test'
 import { getPayload } from 'payload'
+import sharp from 'sharp'
 import config from '../../src/payload.config'
+import { uploadPrivateStudioFile } from '../../src/modules/creator-studio/studio-upload'
 import { consumeMagicLink, issueMagicLink } from '../../src/modules/identity/member-identity'
 
 const origin = new URL(process.env.APP_URL ?? '')
@@ -28,7 +30,11 @@ try {
       visibility: 'public',
       communityRegistrationPolicy: 'invite',
       commentReactionCodes: ['thumbs_up'],
-      creatorPolicy: { enabled: true, selfServiceSpaces: true },
+      creatorPolicy: {
+        enabled: true,
+        selfServiceSpaces: true,
+        quotas: { bytes: 10_000_000, uploadCount: 4, exportJobs: 2, processingMinutes: 1 },
+      },
     },
   })
   await payload.updateGlobal({
@@ -54,9 +60,23 @@ try {
       site: site.id,
       member: member.id,
       role: 'contributor',
-      creatorCapabilities: ['media.edit-own'],
+      creatorCapabilities: ['media.edit-own', 'media.upload'],
     },
   })
+  const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#335588' } })
+    .png()
+    .toBuffer()
+  for (const title of ['Blue still', 'Second still']) {
+    await uploadPrivateStudioFile(
+      payload,
+      { siteId: site.id, memberId: member.id },
+      new Request(origin.origin + '/upload?' + new URLSearchParams({ title, alt: title }), {
+        method: 'POST',
+        headers: { 'content-type': 'image/png' },
+        body: new Uint8Array(png),
+      }),
+    )
+  }
   const issued = await issueMagicLink(payload as never, email)
   const session = await consumeMagicLink(payload as never, issued.token!)
   browser = await chromium.launch({
@@ -74,6 +94,7 @@ try {
   const first = await context.newPage()
   await first.goto(editorURL, { timeout: 120_000 })
   await expect(first.getByRole('heading', { name: 'Media editor', exact: true })).toBeVisible()
+  await first.getByRole('button', { name: 'Reject non-essential' }).click()
   await first.getByRole('link', { name: 'Try the timeline preview' }).click()
   await expect(first.getByRole('heading', { name: 'Video Studio timeline preview' })).toBeVisible()
   await first.getByLabel('Project title').fill('Browser private timeline')
@@ -85,13 +106,34 @@ try {
   const saved = new URL(first.url())
   expect(saved.searchParams.get('project')).toBeTruthy()
 
+  for (const label of ['Blue still', 'Second still']) {
+    await first.getByLabel('Your images').selectOption({ label }, { timeout: 30_000 })
+    await first.getByRole('button', { name: 'Add image to timeline' }).click()
+  }
+  const blue = first
+    .getByRole('region', { name: 'Still clips' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Blue still' })
+  await expect(blue).toContainText('Frame 0')
+  await blue.getByLabel('Start frame').fill('15')
+  await blue.getByRole('button', { name: 'Move clip' }).click()
+  await expect(first.getByText('That position is not available', { exact: false })).toBeVisible()
+  await expect(blue).toContainText('Frame 0')
+  await blue.getByLabel('Start frame').fill('75')
+  await blue.getByRole('button', { name: 'Move clip' }).click()
+  await expect(blue).toContainText('Frame 75')
+  await first.getByRole('button', { name: 'Save timeline' }).click()
+  await expect(first.getByText('Saved revision 2.', { exact: true })).toBeVisible()
   const second = await context.newPage()
   await second.goto(saved.href)
   await expect(second.getByLabel('Project title')).toHaveValue('Browser private timeline')
   await expect(second.getByLabel('Sequence name')).toHaveValue('Opening sequence')
+  await expect(second.getByText('Blue still · Frame 75 · 30 frames')).toBeVisible({
+    timeout: 30_000,
+  })
   await first.getByLabel('Sequence name').fill('Saved from first tab')
   await first.getByRole('button', { name: 'Save timeline' }).click()
-  await expect(first.getByText('Saved revision 2.', { exact: true })).toBeVisible()
+  await expect(first.getByText('Saved revision 3.', { exact: true })).toBeVisible()
   await second.getByLabel('Sequence name').fill('Unsaved second tab')
   await second.getByRole('button', { name: 'Save timeline' }).click()
   await expect(second.getByRole('main').getByRole('alert')).toContainText(
@@ -109,7 +151,9 @@ try {
   await anonymous.goto(saved.href)
   await expect(anonymous.getByText('Sign in with an account', { exact: false })).toBeVisible()
   await expect(anonymous.getByLabel('Sequence name')).toHaveCount(0)
-  console.log('PASS opt-in v2 create, reopen, save, stale conflict, and signed-out denial')
+  console.log(
+    'PASS opt-in v2 create, still placement/move, overlap rejection, reopen, stale conflict, and signed-out denial',
+  )
 } finally {
   await browser?.close()
   await payload.destroy()
