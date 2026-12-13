@@ -1,0 +1,1362 @@
+{
+  "$defs": {
+    "AudioEnvelope": {
+      "additionalProperties": false,
+      "description": "Volume automation as keyframe points in clip-local or track-local frames (scope declared by owner). Gain values in hundredths of dB.",
+      "properties": {
+        "points": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "frame": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "gainDbHundredths": {
+                "maximum": 1200,
+                "minimum": -6000,
+                "type": "integer"
+              },
+              "interpolation": {
+                "$ref": "#/$defs/Interpolation"
+              }
+            },
+            "required": ["frame", "gainDbHundredths"],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["points"],
+      "type": "object"
+    },
+    "CaptionTrack": {
+      "additionalProperties": false,
+      "description": "Caption documents live on VideoProject.captionTracks[] (project level), bound to sequences via caption-track clips' captionRef. One CaptionTrack has one rate context: the rate of the sequence that owns its clips; cross-rate reuse requires a conform copy (07 \u00a76.9).",
+      "properties": {
+        "assetId": {
+          "$ref": "#/$defs/uuid",
+          "description": "DAM asset id of an imported SRT/VTT file, when applicable."
+        },
+        "cues": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "endFrame": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "speaker": {
+                "type": "string"
+              },
+              "startFrame": {
+                "description": "Sequence frames (caption tracks are bound to one sequence rate \u2014 see 07 \u00a76.9).",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "style": {
+                "additionalProperties": true,
+                "description": "Caption style overrides validated by the caption style registry.",
+                "type": "object"
+              },
+              "text": {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              "words": {
+                "description": "Optional word timings (only from a word-capable transcription provider or import \u2014 never fabricated; EDL precedent). Frames are sequence frames; sample offsets may refine.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "endFrame": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "startFrame": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["startFrame", "endFrame", "text"],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": ["id", "startFrame", "endFrame", "text"],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string"
+        },
+        "language": {
+          "description": "BCP-47 tag, e.g. 'en'.",
+          "type": "string"
+        },
+        "source": {
+          "default": "manual",
+          "enum": ["manual", "transcription", "import-srt", "import-vtt", "translation"],
+          "type": "string"
+        },
+        "transcriptDocId": {
+          "description": "Reference to the podcast-studio transcript/caption document (transcript revision id) this track derives from, when source=transcription. The transcript document remains the word-timing authority; cues here are the editorial copy.",
+          "type": "string"
+        }
+      },
+      "required": ["id", "language"],
+      "type": "object"
+    },
+    "Clip": {
+      "additionalProperties": false,
+      "properties": {
+        "audio": {
+          "additionalProperties": false,
+          "properties": {
+            "cleanupPresetId": {
+              "description": "e.g. the podcast-studio voice-cleanup preset id (reuse, not a copy of its parameters).",
+              "type": "string"
+            },
+            "envelope": {
+              "$ref": "#/$defs/AudioEnvelope"
+            },
+            "fadeInFrames": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fadeInSamples": {
+              "description": "Sample-accurate fade override; when present it wins over fadeInFrames for audio.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fadeOutFrames": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fadeOutSamples": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "gainDbHundredths": {
+              "maximum": 1200,
+              "minimum": -6000,
+              "type": "integer"
+            },
+            "muted": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "captionRef": {
+          "additionalProperties": false,
+          "description": "Present on caption-track clips: binds the clip range to cues in a CaptionTrack document.",
+          "properties": {
+            "captionTrackId": {
+              "$ref": "#/$defs/id"
+            },
+            "cueIds": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["captionTrackId"],
+          "type": "object"
+        },
+        "durationFrames": {
+          "description": "Timeline (output) duration in sequence frames. Differs from source duration when speed != 1/1.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "effects": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EffectInstance"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "generator": {
+          "additionalProperties": false,
+          "description": "Procedurally generated clip (e.g. solid colour, silence). No arbitrary code.",
+          "properties": {
+            "colorHex": {
+              "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+              "type": "string"
+            },
+            "kind": {
+              "enum": ["solid", "silence", "tone"],
+              "type": "string"
+            }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        "groupId": {
+          "$ref": "#/$defs/id",
+          "description": "User grouping (distinct from linking): selection/organisation only unless an op explicitly targets the group."
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "labelColor": {
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "linkedGroupId": {
+          "$ref": "#/$defs/id",
+          "description": "Clips sharing a linkedGroupId move/trim/select together (linked A/V). Absent = unlinked."
+        },
+        "mediaRef": {
+          "additionalProperties": false,
+          "description": "Present for media clips; absent for nested-sequence, text, and generated clips (exactly one of mediaRef / sequenceRef / text / generator is present).",
+          "properties": {
+            "audioOffsetSamples": {
+              "description": "Sub-frame audio trim offset in 48 kHz samples relative to the frame-aligned in-point. May be negative only as a slip within available handles; validators bound it to the source.",
+              "type": "integer"
+            },
+            "mediaId": {
+              "$ref": "#/$defs/id"
+            },
+            "sourceAudioInSample": {
+              "description": "Sample-accurate audio in-point when it cannot be derived from frames (e.g. audio-only clips).",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sourceInFrame": {
+              "description": "In-point in source-rate (or conformed) frames.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sourceOutFrame": {
+              "description": "Out-point, exclusive. sourceOutFrame > sourceInFrame.",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": ["mediaId", "sourceInFrame", "sourceOutFrame"],
+          "type": "object"
+        },
+        "name": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "sequenceRef": {
+          "additionalProperties": false,
+          "description": "Nested sequence used as a clip.",
+          "properties": {
+            "sequenceId": {
+              "$ref": "#/$defs/id"
+            },
+            "sourceInFrame": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sourceOutFrame": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": ["sequenceId", "sourceInFrame", "sourceOutFrame"],
+          "type": "object"
+        },
+        "speed": {
+          "$ref": "#/$defs/Speed"
+        },
+        "text": {
+          "additionalProperties": false,
+          "description": "Text/title clip payload (text tracks; also overlay text). Styled via effect/transform + style fields; no raw HTML.",
+          "properties": {
+            "align": {
+              "enum": ["left", "center", "right"],
+              "type": "string"
+            },
+            "colorHex": {
+              "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+              "type": "string"
+            },
+            "content": {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            "fontAssetId": {
+              "$ref": "#/$defs/uuid"
+            },
+            "fontFamily": {
+              "type": "string"
+            },
+            "sizeHundredths": {
+              "description": "Font size in hundredths of a point/px unit declared by the style; integer by design.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "styleRef": {
+              "description": "Brand/text style id from Renegade brand system, if any.",
+              "type": "string"
+            }
+          },
+          "required": ["content"],
+          "type": "object"
+        },
+        "timelineStartFrame": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        }
+      },
+      "required": ["id", "timelineStartFrame", "durationFrames"],
+      "type": "object"
+    },
+    "EffectInstance": {
+      "additionalProperties": false,
+      "properties": {
+        "effectId": {
+          "description": "Effect registry id (e.g. 'renegade.color.exposure', 'renegade.transition.dissolve' is NOT here \u2014 transitions are separate). Registry defines parameter schema, preview tier, and FFmpeg render mapping. Arbitrary FFmpeg args/shaders are forbidden (ADR-10).",
+          "type": "string"
+        },
+        "effectVersion": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "keyframes": {
+          "items": {
+            "$ref": "#/$defs/Keyframe"
+          },
+          "type": "array"
+        },
+        "maskRef": {
+          "description": "Optional mask (shape/asset) reference id, per effects spec.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": true,
+          "description": "Parameter values validated against the registry entry's JSON Schema. Numeric params use the registry's declared integer/fixed-point units where the registry so declares.",
+          "type": "object"
+        }
+      },
+      "required": ["id", "effectId"],
+      "type": "object"
+    },
+    "FrameRange": {
+      "additionalProperties": false,
+      "description": "Half-open range [startFrame, startFrame+durationFrames) in integer frames at the owning sequence rate (timeline ranges) or source rate (source ranges, as qualified by MediaReference.sourceRate).",
+      "properties": {
+        "durationFrames": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "startFrame": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": ["startFrame", "durationFrames"],
+      "type": "object"
+    },
+    "Interpolation": {
+      "additionalProperties": false,
+      "properties": {
+        "inTangentHundredths": {
+          "type": "integer"
+        },
+        "kind": {
+          "default": "linear",
+          "description": "Interpolation FROM this keyframe to the next.",
+          "enum": ["hold", "linear", "bezier", "ease-in", "ease-out", "ease-in-out"],
+          "type": "string"
+        },
+        "outTangentHundredths": {
+          "description": "Bezier out-tangent slope in hundredths (fixed-point). Present iff kind=bezier.",
+          "type": "integer"
+        }
+      },
+      "required": ["kind"],
+      "type": "object"
+    },
+    "Keyframe": {
+      "additionalProperties": false,
+      "properties": {
+        "frame": {
+          "description": "Frame offset RELATIVE to the owning clip's timeline start (clip-local), in sequence frames.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interpolation": {
+          "$ref": "#/$defs/Interpolation"
+        },
+        "property": {
+          "description": "Dotted property path within the owning object, e.g. 'transform.opacityTenThousandths', 'params.exposureHundredths', 'audio.gainDbHundredths'.",
+          "type": "string"
+        },
+        "value": {
+          "description": "Typed value matching the property's declared type (integer fixed-point, boolean, string enum, or hex colour). Numbers MUST be integers where the property is an integer property."
+        }
+      },
+      "required": ["property", "frame", "value"],
+      "type": "object"
+    },
+    "Marker": {
+      "additionalProperties": false,
+      "properties": {
+        "colorHex": {
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "durationFrames": {
+          "default": 0,
+          "description": "0 = point marker; >0 = range marker (chapter ranges, highlight ranges).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "default": "marker",
+          "enum": ["marker", "chapter", "highlight", "todo", "in", "out"],
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "startFrame": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": ["id", "startFrame"],
+      "type": "object"
+    },
+    "MediaReference": {
+      "additionalProperties": false,
+      "properties": {
+        "assetId": {
+          "$ref": "#/$defs/uuid",
+          "description": "DAM media-assets id. The only durable pointer to bytes."
+        },
+        "audioChannels": {
+          "maximum": 32,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blobId": {
+          "$ref": "#/$defs/uuid",
+          "description": "DAM media-blobs id pinned at snapshot time (mirrors v1 Dependency.blob)."
+        },
+        "checksum": {
+          "description": "Content checksum for relinking and integrity verification (mirrors v1 Dependency.checksum).",
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "durationFrames": {
+          "description": "Source duration in source-rate frames (CFR) or conformed frames (VFR).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "durationSamples": {
+          "description": "Source audio duration in 48 kHz samples, when the asset carries audio.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "height": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "video",
+            "audio",
+            "image",
+            "graphic",
+            "caption",
+            "transcript",
+            "lut",
+            "font",
+            "other"
+          ],
+          "type": "string"
+        },
+        "mediaId": {
+          "$ref": "#/$defs/id",
+          "description": "Project-local id for this reference."
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "offline": {
+          "default": false,
+          "description": "True when the asset cannot currently be resolved (missing/relink-needed). Offline media never blocks opening the project.",
+          "type": "boolean"
+        },
+        "proxyAssetId": {
+          "$ref": "#/$defs/uuid",
+          "description": "Server-generated editing proxy (media-variants / video-assets output). Editing aid only; renders never use the proxy unless a preset explicitly requests a draft render."
+        },
+        "rights": {
+          "additionalProperties": false,
+          "description": "Snapshot of DAM rights state at pin time. Authoritative rights remain on the DAM asset; renders re-check at queue time (v1 precedent).",
+          "properties": {
+            "licenseType": {
+              "type": "string"
+            },
+            "rightsExpiresAt": {
+              "$ref": "#/$defs/dateTime"
+            },
+            "rightsStatus": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "sizeBytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sourceRate": {
+          "$ref": "#/$defs/Rational",
+          "description": "Native frame rate of a CFR video source. Absent for audio/image/VFR sources (see vfr)."
+        },
+        "sourceTimebase": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": ["cfr", "vfr"],
+              "type": "string"
+            },
+            "nominalRate": {
+              "$ref": "#/$defs/Rational"
+            },
+            "timebase": {
+              "$ref": "#/$defs/Rational",
+              "description": "Container timebase (ticks per second as a rational) for VFR timestamp mapping."
+            }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        "vfr": {
+          "additionalProperties": false,
+          "description": "VFR conform record. Present iff sourceTimebase.kind='vfr'. The conformed mapping is derived deterministically from demuxer per-frame presentation timestamps; this record makes it auditable and re-doable.",
+          "properties": {
+            "conformedRate": {
+              "$ref": "#/$defs/Rational"
+            },
+            "frameCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "frameMapRef": {
+              "description": "Optional reference to a stored per-frame timestamp map (large VFR sources); inline frameMap is forbidden above implementation-defined size.",
+              "type": "string"
+            },
+            "policy": {
+              "default": "conform-to-sequence-rate",
+              "enum": ["conform-to-sequence-rate", "conform-to-nominal-rate"],
+              "type": "string"
+            }
+          },
+          "required": ["conformedRate"],
+          "type": "object"
+        },
+        "width": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": ["mediaId", "assetId", "kind"],
+      "type": "object"
+    },
+    "Operation": {
+      "additionalProperties": false,
+      "description": "One structured edit operation. Applying ops in order to a snapshot MUST be deterministic and hash-stable.",
+      "properties": {
+        "actorId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "at": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "baseRevision": {
+          "description": "Revision the op was authored against.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "gestureId": {
+          "description": "Coalescing key: all micro-ops of one drag/gesture share a gestureId and commit as ONE undo step (05 \u00a715.2).",
+          "type": "string"
+        },
+        "inverse": {
+          "additionalProperties": true,
+          "description": "The inverse operation (same Operation shape, minus nesting) that exactly restores the prior state. Stored, not recomputed, for hash-exact undo (EDL engine precedent).",
+          "type": "object"
+        },
+        "opId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "payload": {
+          "additionalProperties": true,
+          "description": "Op-specific arguments (ids, frame integers, prior values where the inverse needs them). Validated per-op by the engine, not by this schema.",
+          "type": "object"
+        },
+        "type": {
+          "description": "Operation type from the timeline-engine operations table (08 \u00a74), e.g. 'clip.trim', 'clip.split', 'clip.move', 'effect.setParam', 'track.add'. The set is closed and versioned with the engine spec.",
+          "type": "string"
+        }
+      },
+      "required": ["opId", "type", "actorId", "at", "baseRevision"],
+      "type": "object"
+    },
+    "ProjectHistory": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Index into versions[] of the current snapshot \u2014 identical semantics to v1 History.cursor.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "versions": {
+          "description": "Snapshot list, capped (v1 kept 24; v2 cap is a storage policy, not a schema constant \u2014 see 07 \u00a77.4).",
+          "items": {
+            "$ref": "#/$defs/ProjectRevision"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": ["cursor", "versions"],
+      "type": "object"
+    },
+    "ProjectRevision": {
+      "additionalProperties": false,
+      "properties": {
+        "authorId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "dependencies": {
+          "description": "Pinned DAM dependencies for this revision (v1 Dependency shape, sorted by asset id).",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "blob": {
+                "$ref": "#/$defs/uuid"
+              },
+              "checksum": {
+                "pattern": "^sha256:[a-f0-9]{64}$",
+                "type": "string"
+              },
+              "id": {
+                "$ref": "#/$defs/uuid"
+              },
+              "mimeType": {
+                "type": "string"
+              },
+              "size": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["id", "blob", "checksum", "size", "mimeType"],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "hash": {
+          "description": "editHash({document-without-history, dependencies}) \u2014 stable-stringify SHA-256, v1 formula extended (07 \u00a77.2).",
+          "type": "string"
+        },
+        "label": {
+          "description": "Named version label ('v1 for review'). Absent = autosave/checkpoint snapshot.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "ops": {
+          "description": "Operations applied on top of the PREVIOUS revision's snapshot to reach this revision (the op-log segment). Empty for the first revision and for compacted checkpoints.",
+          "items": {
+            "$ref": "#/$defs/Operation"
+          },
+          "type": "array"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "snapshot": {
+          "description": "Inline full document snapshot (document minus history), OR absent when snapshotRef is used (externalised snapshot storage). Exactly one representation per revision in storage; the exported bundle always inlines.",
+          "type": "object"
+        },
+        "snapshotRef": {
+          "description": "Storage pointer for an externalised snapshot (e.g. a media-blobs/checksum reference).",
+          "type": "string"
+        }
+      },
+      "required": ["revision", "hash", "createdAt"],
+      "type": "object"
+    },
+    "Rational": {
+      "additionalProperties": false,
+      "description": "Positive rational. Frame rates: 30000/1001 (29.97), 24000/1001 (23.976), 25/1, 30/1, 50/1, 60000/1001 (59.94), 60/1. Must be stored reduced (gcd(num,den)=1) \u2014 validators enforce.",
+      "properties": {
+        "den": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "num": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": ["num", "den"],
+      "type": "object"
+    },
+    "RenderJob": {
+      "additionalProperties": false,
+      "properties": {
+        "createdAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "errorCode": {
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/uuid",
+          "description": "media-edit-exports row id (extended), i.e. the durable record; the Payload job itself is referenced by payloadJobId."
+        },
+        "idempotencyKey": {
+          "description": "editHash([projectId, revision, snapshotHash, sequenceId, presetId, renderCompilerVersion, requestKey]) \u2014 v1 formula extended with sequenceId.",
+          "type": "string"
+        },
+        "outputAssetId": {
+          "$ref": "#/$defs/uuid",
+          "description": "DAM media-assets id of the verified render output (private until published; v1 precedent)."
+        },
+        "payloadJobId": {
+          "description": "Payload jobs row on the media-heavy queue (task slug e.g. 'creator-media-export-v2').",
+          "type": "string"
+        },
+        "presetId": {
+          "$ref": "#/$defs/id"
+        },
+        "progressPercent": {
+          "description": "NEW in v2 (v1 exports exposed state only). Written by the render task from FFmpeg progress.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "requestKey": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "sequenceId": {
+          "$ref": "#/$defs/id"
+        },
+        "state": {
+          "enum": ["pending", "queued", "rendering", "verifying", "ready", "failed", "cancelled"],
+          "type": "string"
+        }
+      },
+      "required": ["id", "presetId", "sequenceId", "state"],
+      "type": "object"
+    },
+    "RenderPreset": {
+      "additionalProperties": false,
+      "properties": {
+        "audioBitrateKbps": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "audioCodec": {
+          "enum": ["aac", "opus", "mp3", "pcm", "none"],
+          "type": "string"
+        },
+        "burnCaptions": {
+          "default": false,
+          "type": "boolean"
+        },
+        "container": {
+          "enum": ["mp4", "webm", "mov", "mp3", "wav", "gif", "png-sequence"],
+          "type": "string"
+        },
+        "crf": {
+          "description": "Quality-based encoding control where the codec supports it; mutually exclusive in practice with a fixed bitrate target \u2014 compiler validates.",
+          "maximum": 63,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": {
+          "type": "string"
+        },
+        "embedCaptions": {
+          "default": true,
+          "type": "boolean"
+        },
+        "height": {
+          "maximum": 16384,
+          "minimum": 16,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "loudness": {
+          "additionalProperties": false,
+          "description": "Mirrors EdlLoudnessTarget semantics (podcast render precedent: two-pass loudnorm + ebur128 gate).",
+          "properties": {
+            "integratedLufsHundredths": {
+              "description": "e.g. -1600 = -16.00 LUFS.",
+              "type": "integer"
+            },
+            "lraHundredths": {
+              "type": "integer"
+            },
+            "truePeakDbtpHundredths": {
+              "description": "e.g. -150 = -1.50 dBTP.",
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "range": {
+          "$ref": "#/$defs/FrameRange",
+          "description": "Optional render range (in/out). Absent = whole sequence."
+        },
+        "rate": {
+          "$ref": "#/$defs/Rational",
+          "description": "Output frame rate; may differ from sequence rate (conform at render)."
+        },
+        "videoBitrateKbps": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "videoCodec": {
+          "enum": ["h264", "vp9", "av1", "none"],
+          "type": "string"
+        },
+        "width": {
+          "maximum": 16384,
+          "minimum": 16,
+          "type": "integer"
+        }
+      },
+      "required": ["id", "name", "container", "width", "height", "rate"],
+      "type": "object"
+    },
+    "SampleRange": {
+      "additionalProperties": false,
+      "description": "Sample-accurate audio range at the canonical 48 kHz working rate. Used for sub-frame audio trims/offsets.",
+      "properties": {
+        "durationSamples": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sampleRate": {
+          "const": 48000
+        },
+        "startSample": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": ["startSample", "durationSamples"],
+      "type": "object"
+    },
+    "Sequence": {
+      "additionalProperties": false,
+      "properties": {
+        "audioSampleRate": {
+          "const": 48000
+        },
+        "color": {
+          "additionalProperties": false,
+          "properties": {
+            "outputSpace": {
+              "default": "rec709",
+              "enum": ["rec709", "rec2020", "srgb"],
+              "type": "string"
+            },
+            "workingSpace": {
+              "default": "rec709",
+              "enum": ["rec709", "rec2020", "srgb", "scene-linear"],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "dropFrame": {
+          "default": false,
+          "description": "Drop-frame timecode display flag (29.97/59.94 only). Display only; never changes stored frames.",
+          "type": "boolean"
+        },
+        "durationFrames": {
+          "description": "Derived: max clip end across tracks. Stored as a cache; validators recompute and reject disagreement beyond a stale-cache flag \u2014 implementations SHOULD recompute rather than trust.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "height": {
+          "maximum": 16384,
+          "minimum": 16,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "markers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Marker"
+          },
+          "type": "array"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "pixelAspectRatio": {
+          "$ref": "#/$defs/Rational",
+          "description": "Default 1/1."
+        },
+        "rate": {
+          "$ref": "#/$defs/Rational",
+          "description": "Sequence frame rate. ALL timeline frame integers in this sequence are in this rate."
+        },
+        "tracks": {
+          "items": {
+            "$ref": "#/$defs/Track"
+          },
+          "type": "array"
+        },
+        "transitions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Transition"
+          },
+          "type": "array"
+        },
+        "width": {
+          "maximum": 16384,
+          "minimum": 16,
+          "type": "integer"
+        }
+      },
+      "required": ["id", "name", "rate", "width", "height", "tracks"],
+      "type": "object"
+    },
+    "Speed": {
+      "additionalProperties": false,
+      "description": "Constant rate as a rational (rate = source frames consumed per timeline frame). Speed ramps are expressed as an EffectInstance with keyframed rate, not here.",
+      "properties": {
+        "den": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "frameBlending": {
+          "default": "nearest",
+          "description": "optical-flow is render-time only; preview degrades to blend and must label the degradation.",
+          "enum": ["nearest", "blend", "optical-flow"],
+          "type": "string"
+        },
+        "maintainPitch": {
+          "default": true,
+          "type": "boolean"
+        },
+        "num": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "reverse": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": ["num", "den"],
+      "type": "object"
+    },
+    "Track": {
+      "additionalProperties": false,
+      "properties": {
+        "audio": {
+          "additionalProperties": false,
+          "description": "Track-level audio settings (audio tracks).",
+          "properties": {
+            "envelope": {
+              "$ref": "#/$defs/AudioEnvelope"
+            },
+            "gainDbHundredths": {
+              "description": "Track gain in hundredths of dB (integer; -6000..+1200 = -60.00..+12.00 dB). No float dB in the canonical model.",
+              "maximum": 1200,
+              "minimum": -6000,
+              "type": "integer"
+            },
+            "panHundredths": {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "clips": {
+          "description": "Sorted by timelineStartFrame; clips on one track MUST NOT overlap (transitions are separate objects referencing adjacent clips).",
+          "items": {
+            "$ref": "#/$defs/Clip"
+          },
+          "type": "array"
+        },
+        "heightPx": {
+          "description": "UI hint only.",
+          "maximum": 512,
+          "minimum": 16,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "description": "video: full-frame media clips + nested sequences. audio: audio clips. text: title/text clips (text payload on clip). caption: caption clips bound to a CaptionTrack doc. overlay: graphic/image overlay clips.",
+          "enum": ["video", "audio", "text", "caption", "overlay"],
+          "type": "string"
+        },
+        "locked": {
+          "default": false,
+          "type": "boolean"
+        },
+        "muted": {
+          "default": false,
+          "description": "Audio tracks (and AV clips' audio). No effect on video-only tracks.",
+          "type": "boolean"
+        },
+        "name": {
+          "maxLength": 120,
+          "type": "string"
+        },
+        "solo": {
+          "default": false,
+          "type": "boolean"
+        },
+        "visible": {
+          "default": true,
+          "description": "Video/overlay/text/caption visibility ('eye').",
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "kind", "clips"],
+      "type": "object"
+    },
+    "Transform": {
+      "additionalProperties": false,
+      "description": "2D transform. All values are integers in fixed-point units so keyframes interpolate without float drift: positions in hundredths of a pixel in sequence coordinates, scale in ten-thousandths (10000 = 1.0), rotation in hundredths of a degree, opacity in ten-thousandths.",
+      "properties": {
+        "anchorXHundredthsPx": {
+          "type": "integer"
+        },
+        "anchorYHundredthsPx": {
+          "type": "integer"
+        },
+        "crop": {
+          "additionalProperties": false,
+          "description": "Crop in ten-thousandths of source width/height (0..10000).",
+          "properties": {
+            "bottom": {
+              "maximum": 9999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "left": {
+              "maximum": 9999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "right": {
+              "maximum": 9999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "top": {
+              "maximum": 9999,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "fit": {
+          "default": "none",
+          "enum": ["none", "contain", "cover"],
+          "type": "string"
+        },
+        "flipHorizontal": {
+          "default": false,
+          "type": "boolean"
+        },
+        "flipVertical": {
+          "default": false,
+          "type": "boolean"
+        },
+        "keyframes": {
+          "description": "Keyframes targeting transform properties (property path e.g. 'transform.positionXHundredthsPx').",
+          "items": {
+            "$ref": "#/$defs/Keyframe"
+          },
+          "type": "array"
+        },
+        "opacityTenThousandths": {
+          "maximum": 10000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "positionXHundredthsPx": {
+          "type": "integer"
+        },
+        "positionYHundredthsPx": {
+          "type": "integer"
+        },
+        "rotationHundredthsDeg": {
+          "description": "Any integer; 9000 = 90.00 degrees. v1's 90-degree-step limit does not carry over.",
+          "type": "integer"
+        },
+        "scaleXTenThousandths": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "scaleYTenThousandths": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "Transition": {
+      "additionalProperties": false,
+      "description": "Transitions live on the Sequence (sequence.transitions), referencing two adjacent clips on one track. Handles: a transition longer than available handles is invalid.",
+      "properties": {
+        "alignment": {
+          "default": "center-at-cut",
+          "enum": ["center-at-cut", "start-at-cut", "end-at-cut"],
+          "type": "string"
+        },
+        "durationFrames": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "leftClipId": {
+          "$ref": "#/$defs/id"
+        },
+        "params": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "rightClipId": {
+          "$ref": "#/$defs/id"
+        },
+        "trackId": {
+          "$ref": "#/$defs/id"
+        },
+        "transitionId": {
+          "description": "Registry id, e.g. 'renegade.transition.cross-dissolve', 'renegade.transition.dip-to-colour', 'renegade.transition.wipe'. A cut is the ABSENCE of a Transition.",
+          "type": "string"
+        }
+      },
+      "required": ["id", "trackId", "leftClipId", "rightClipId", "transitionId", "durationFrames"],
+      "type": "object"
+    },
+    "dateTime": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "id": {
+      "description": "Stable local identifier, unique within its containing collection.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "type": "string"
+    },
+    "uuid": {
+      "format": "uuid",
+      "type": "string"
+    }
+  },
+  "$id": "https://renegadefoundation.org/schemas/video-project/v2/project-schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Canonical, non-destructive, deterministic project document for Renegade Video Studio. Rational integer time everywhere: timeline positions/durations are integer frames at the sequence rate; audio offsets are integer samples at 48000 Hz. No float seconds in the canonical model. See 07-canonical-project-schema.md.",
+  "properties": {
+    "activeSequenceId": {
+      "description": "Id of the sequence open in the editor. Must equal a Sequence.id.",
+      "type": "string"
+    },
+    "captionTracks": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CaptionTrack"
+      },
+      "type": "array"
+    },
+    "createdAt": {
+      "$ref": "#/$defs/dateTime"
+    },
+    "history": {
+      "$ref": "#/$defs/ProjectHistory"
+    },
+    "id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "markers": {
+      "default": [],
+      "description": "Project-level markers (sequence markers live on Sequence).",
+      "items": {
+        "$ref": "#/$defs/Marker"
+      },
+      "type": "array"
+    },
+    "media": {
+      "description": "Media pool: every external asset referenced by any sequence, keyed by local mediaId. Clips reference mediaId, never a raw path/URL.",
+      "items": {
+        "$ref": "#/$defs/MediaReference"
+      },
+      "type": "array"
+    },
+    "metadata": {
+      "additionalProperties": true,
+      "description": "Open extension bag. Unknown keys MUST be preserved on round-trip (EDL parser precedent). Namespaced keys recommended, e.g. 'renegade.cmos.*'.",
+      "type": "object"
+    },
+    "origin": {
+      "additionalProperties": false,
+      "properties": {
+        "converterVersion": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "native",
+            "recipe-v1-converted",
+            "otio-import",
+            "podcast-edl-derived",
+            "template",
+            "duplicate"
+          ],
+          "type": "string"
+        },
+        "sourceProjectId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sourceRecipeHash": {
+          "description": "editHash of the v1 snapshot when kind=recipe-v1-converted.",
+          "type": "string"
+        }
+      },
+      "required": ["kind"],
+      "type": "object"
+    },
+    "ownerId": {
+      "$ref": "#/$defs/uuid",
+      "description": "Payload member id. Mirrors media-edit-projects.owner."
+    },
+    "renderJobs": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RenderJob"
+      },
+      "type": "array"
+    },
+    "renderPresets": {
+      "items": {
+        "$ref": "#/$defs/RenderPreset"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "revision": {
+      "description": "Optimistic-concurrency revision, incremented on every committed save. Aligns with media-edit-projects.revision.",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "schema": {
+      "const": "renegade.videoProject",
+      "description": "Document type discriminator."
+    },
+    "schemaVersion": {
+      "const": 2,
+      "description": "Major schema version. Additive-only changes within a major; see migration rules in 07 \u00a711."
+    },
+    "sequences": {
+      "items": {
+        "$ref": "#/$defs/Sequence"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "siteId": {
+      "$ref": "#/$defs/uuid",
+      "description": "Payload site (tenant) id. Mirrors media-edit-projects.site."
+    },
+    "title": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "updatedAt": {
+      "$ref": "#/$defs/dateTime"
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "title",
+    "createdAt",
+    "updatedAt",
+    "revision",
+    "media",
+    "sequences",
+    "activeSequenceId",
+    "renderPresets",
+    "history"
+  ],
+  "title": "VideoProject v2 \u2014 Renegade Video Studio canonical project document",
+  "type": "object"
+}
