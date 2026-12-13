@@ -6,7 +6,12 @@ import sharp from 'sharp'
 import config from '../../src/payload.config'
 import { uploadPrivateStudioFile } from '../../src/modules/creator-studio/studio-upload'
 import { runQueueOnce } from '../../src/modules/operations/job-runner'
-import { mediaEditQueue } from '../../src/modules/creator-studio/media-edit-recipe'
+import { createEditProject } from '../../src/modules/creator-studio/media-edit-projects'
+import {
+  editStart,
+  mediaEditQueue,
+  newClip,
+} from '../../src/modules/creator-studio/media-edit-recipe'
 import { consumeMagicLink, issueMagicLink } from '../../src/modules/identity/member-identity'
 
 const origin = new URL(process.env.APP_URL ?? '')
@@ -69,8 +74,9 @@ try {
   const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#335588' } })
     .png()
     .toBuffer()
+  const assets: string[] = []
   for (const title of ['Blue still', 'Second still']) {
-    await uploadPrivateStudioFile(
+    const uploaded = await uploadPrivateStudioFile(
       payload,
       { siteId: site.id, memberId: member.id },
       new Request(origin.origin + '/upload?' + new URLSearchParams({ title, alt: title }), {
@@ -79,7 +85,17 @@ try {
         body: new Uint8Array(png),
       }),
     )
+    assets.push(uploaded.id)
   }
+  const recipe = await createEditProject(
+    payload,
+    { siteId: site.id, memberId: member.id },
+    {
+      ...editStart(),
+      title: 'Original still recipe',
+      clips: assets.map((id) => newClip(id, 0.15)),
+    },
+  )
   const issued = await issueMagicLink(payload as never, email)
   const session = await consumeMagicLink(payload as never, issued.token!)
   browser = await chromium.launch({
@@ -223,6 +239,20 @@ try {
   expect(download.suggestedFilename()).toMatch(/\.mp4$/)
   const downloadedBytes = await readFile(await download.path())
   expect(downloadedBytes.subarray(4, 8).toString()).toBe('ftyp')
+  const legacy = await context.newPage()
+  await legacy.goto(editorURL + '?project=' + recipe.id)
+  await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
+  await legacy.getByRole('button', { name: 'Create timeline copy', exact: true }).click()
+  const openCopy = legacy.getByRole('link', { name: 'Open timeline copy' })
+  await expect(openCopy).toBeVisible()
+  expect(new URL(legacy.url()).searchParams.get('project')).toBe(recipe.id)
+  const convertedURL = new URL((await openCopy.getAttribute('href'))!, origin)
+  expect(convertedURL.searchParams.get('project')).not.toBe(recipe.id)
+  await openCopy.click()
+  await expect(legacy.getByRole('heading', { name: 'Video Studio timeline preview' })).toBeVisible()
+  await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
+  await expect(legacy.getByText('Blue still · Frame 0 · 5 frames')).toBeVisible()
+  await expect(legacy.getByText('Second still · Frame 5 · 4 frames')).toBeVisible()
   const anonymous = await browser.newPage()
   await anonymous.route(/^https?:/, (route) =>
     new URL(route.request().url()).origin === origin.origin ? route.continue() : route.abort(),
@@ -234,9 +264,11 @@ try {
     (await anonymous.request.get(projectAPI + '&exportDownload=' + queuedExport.id)).status(),
   ).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private MP4 export/download, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private MP4 export/download, opt-in recipe copy, and signed-out denial',
   )
 } finally {
   await browser?.close()
   await payload.destroy()
 }
+// Payload/FFmpeg may leave idle worker timers; by here every assertion and cleanup completed.
+process.exit(0)

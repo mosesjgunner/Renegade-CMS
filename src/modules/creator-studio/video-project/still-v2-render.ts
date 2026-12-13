@@ -25,7 +25,7 @@ function plan(document: SavedDocument) {
     document.sequences.length !== 1 ||
     !plainKeys(
       document,
-      'schema schemaVersion id siteId ownerId title createdAt updatedAt revision history media sequences activeSequenceId renderPresets metadata provenance',
+      'schema schemaVersion id siteId ownerId title createdAt updatedAt revision history media sequences activeSequenceId renderPresets metadata origin',
     )
   )
     throw refuse()
@@ -42,7 +42,17 @@ function plan(document: SavedDocument) {
     !plainKeys(sequence, 'id name rate width height durationFrames tracks') ||
     tracks.length !== 1 ||
     !preset ||
-    presets.length !== 1 ||
+    (presets.length !== 1 &&
+      !(
+        presets.length === 2 &&
+        'origin' in document &&
+        document.origin &&
+        typeof document.origin === 'object' &&
+        'kind' in document.origin &&
+        document.origin.kind === 'recipe-v1-converted' &&
+        preset.id === 'landscape-720p' &&
+        presets[1]?.id === 'vertical-720p'
+      )) ||
     !plainKeys(preset, 'id name width height rate container') ||
     preset.container !== 'mp4' ||
     preset.width !== width ||

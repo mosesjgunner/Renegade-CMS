@@ -7153,6 +7153,7 @@ export interface MediaEditProject {
   site: string | Site;
   owner: string | Member;
   format: string;
+  conversionKey?: string | null;
   title: string;
   revision: number;
   history:
@@ -15793,6 +15794,7 @@ export interface MediaEditProjectsSelect<T extends boolean = true> {
   site?: T;
   owner?: T;
   format?: T;
+  conversionKey?: T;
   title?: T;
   revision?: T;
   history?: T;

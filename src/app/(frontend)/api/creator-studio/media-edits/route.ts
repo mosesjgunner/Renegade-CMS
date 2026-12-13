@@ -169,6 +169,13 @@ export async function POST(request: Request) {
     if (v2) {
       const action = input.action
       const restore = action === 'undo' || action === 'redo'
+      if (id && action === 'convert-still-recipe') {
+        const { convertStillRecipeProject } = await import(
+          '@/modules/creator-studio/video-project-server'
+        )
+        const result = await convertStillRecipeProject(payload, actor, id, input.revision)
+        return json(result.document, result.created ? 201 : 200)
+      }
       if (id && action === 'export')
         return json(await queueEditExport(payload, actor, id, input, true), 202)
       if (

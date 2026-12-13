@@ -25,6 +25,7 @@ export const MediaEditProjects: CollectionConfig = {
       validate: (value: unknown) =>
         value === 'recipe-v1' || value === 'video-project-v2' || 'Unknown edit project format.',
     },
+    { name: 'conversionKey', type: 'text', unique: true, admin: { hidden: true } },
     { name: 'title', type: 'text', required: true },
     { name: 'revision', type: 'number', required: true },
     { name: 'history', type: 'json', required: true },

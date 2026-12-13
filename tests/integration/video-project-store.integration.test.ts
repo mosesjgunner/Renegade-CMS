@@ -14,12 +14,17 @@ import {
   POST as postMediaEdit,
 } from '../../src/app/(frontend)/api/creator-studio/media-edits/route'
 import { runQueueOnce } from '../../src/modules/operations/job-runner'
-import { mediaEditQueue } from '../../src/modules/creator-studio/media-edit-recipe'
+import {
+  editStart,
+  mediaEditQueue,
+  newClip,
+} from '../../src/modules/creator-studio/media-edit-recipe'
 import { consumeMagicLink, issueMagicLink } from '../../src/modules/identity/member-identity'
 import {
   createEditProject,
   listEditProjects,
   ownEditProject,
+  saveEditProject,
 } from '../../src/modules/creator-studio/media-edit-projects'
 import {
   applyVideoClipMove,
@@ -27,7 +32,7 @@ import {
 } from '../../src/modules/creator-studio/video-project/timeline-clip-move'
 import { renderSavedStillTimeline } from '../../src/modules/creator-studio/video-project/still-v2-render'
 import { loadConfig } from '../../src/modules/core/config'
-import { resolveFfmpegBinary } from '../../src/modules/media/ffmpeg'
+import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../src/modules/media/ffmpeg'
 import { uploadPrivateStudioFile } from '../../src/modules/creator-studio/studio-upload'
 import {
   createVideoProject,
@@ -659,6 +664,206 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     expect(range.status).toBe(206)
     expect(range.headers.get('content-range')).toBe('bytes 0-15/' + bytes.length)
     expect(Buffer.from(await range.arrayBuffer())).toEqual(bytes.subarray(0, 16))
+    await payload.update({
+      collection: 'sites',
+      id: site.id,
+      ...access,
+      data: {
+        creatorPolicy: {
+          enabled: true,
+          selfServiceSpaces: true,
+          quotas: { bytes: 20_000_000, uploadCount: 4, exportJobs: 8, processingMinutes: 1 },
+        },
+      },
+    })
+    const red = await uploadPrivateStudioFile(
+      payload,
+      actor,
+      new Request('http://localhost/upload?title=Red&alt=Red+square', {
+        method: 'POST',
+        headers: { 'content-type': 'image/png' },
+        body: new Uint8Array(
+          await sharp({ create: { width: 32, height: 32, channels: 3, background: '#aa3322' } })
+            .png()
+            .toBuffer(),
+        ),
+      }),
+    )
+    const recipe = {
+      ...editStart(),
+      title: 'Still recipe',
+      // The first absolute boundary rounds to 5; the second to 9.
+      // Rounding each 0.15s duration independently would incorrectly give 10.
+      clips: [newClip(uploaded.id, 0.15), newClip(red.id, 0.15)],
+    }
+    const v1 = await createEditProject(payload, actor, recipe)
+    const savedLegacy = await saveEditProject(payload, actor, v1.id, {
+      action: 'save',
+      revision: v1.revision,
+      recipe: { ...recipe, title: 'Alternate still recipe' },
+    })
+    const current = await saveEditProject(payload, actor, v1.id, {
+      action: 'undo',
+      revision: savedLegacy.revision,
+    })
+    const oldUrl = '?id=' + v1.id
+    const convertUrl = query + '&id=' + v1.id
+    const cloneBody = { action: 'convert-still-recipe', revision: current.revision }
+    const reject = await createEditProject(payload, actor, {
+      ...recipe,
+      clips: [{ ...recipe.clips[0], fadeIn: 0.05 }, recipe.clips[1]],
+    })
+    const blocked = await postMediaEdit(
+      request(query + '&id=' + reject.id, {
+        body: { ...cloneBody, revision: reject.revision },
+      }),
+    )
+    expect(blocked.status).toBe(409)
+    expect(await blocked.json()).toMatchObject({ error: expect.stringContaining('effects') })
+    expect(
+      (await postMediaEdit(request(convertUrl, { body: { ...cloneBody, revision: v1.revision } })))
+        .status,
+    ).toBe(409)
+    expect(
+      (await postMediaEdit(request(convertUrl, { auth: signedOutsider, body: cloneBody }))).status,
+    ).toBe(404)
+    expect(
+      (await postMediaEdit(request(convertUrl, { host: otherOrigin, body: cloneBody }))).status,
+    ).toBe(404)
+    const copies = await Promise.all(
+      [0, 1].map(() => postMediaEdit(request(convertUrl, { body: cloneBody }))),
+    )
+    expect(copies.map((item) => item.status).sort()).toEqual([200, 201])
+    const documents = await Promise.all(copies.map((item) => item.json()))
+    const [converted] = documents
+    expect(documents[1]).toEqual(converted)
+    expect(converted.id).not.toBe(v1.id)
+    expect(converted).toMatchObject({
+      title: recipe.title,
+      origin: {
+        kind: 'recipe-v1-converted',
+        sourceProjectId: v1.id,
+        sourceRecipeHash: current.hash,
+      },
+      history: {
+        cursor: 0,
+        versions: [{ dependencies: current.dependencies }, { dependencies: current.dependencies }],
+      },
+      metadata: { mappingReport: { frames: 9, availableExport: 'landscape-720p' } },
+      sequences: [
+        {
+          tracks: [
+            {
+              clips: [
+                { timelineStartFrame: 0, durationFrames: 5 },
+                { timelineStartFrame: 5, durationFrames: 4 },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const newUrl = query + '&id=' + converted.id
+    const redoConverted = await postMediaEdit(
+      request(newUrl, { body: { action: 'redo', revision: converted.revision } }),
+    )
+    expect(redoConverted.status, await redoConverted.clone().text()).toBe(200)
+    const redone = await redoConverted.json()
+    expect(redone).toMatchObject({ title: savedLegacy.recipe.title, history: { cursor: 1 } })
+    const undoConverted = await postMediaEdit(
+      request(newUrl, { body: { action: 'undo', revision: redone.revision } }),
+    )
+    expect(undoConverted.status, await undoConverted.clone().text()).toBe(200)
+    const restoredCopy = await undoConverted.json()
+    expect(restoredCopy).toMatchObject({ title: recipe.title, history: { cursor: 0 } })
+    expect(await (await getMediaEdit(request(oldUrl))).json()).toEqual(current)
+    expect(await (await getMediaEdit(request(newUrl))).json()).toEqual(restoredCopy)
+
+    const runExport = async (url: string, revision: number, profile: string) => {
+      const response = await postMediaEdit(
+        request(url, { body: { action: 'export', revision, profile } }),
+      )
+      expect(response.status, await response.clone().text()).toBe(202)
+      const pending = await response.json()
+      const row = await payload.findByID({
+        collection: 'media-edit-exports',
+        id: pending.id,
+        ...access,
+      })
+      await runQueueOnce(payload, {
+        queue: mediaEditQueue,
+        limit: 1,
+        schedules: false,
+        where: { id: { equals: row.jobId } },
+      })
+      const results = await (await getMediaEdit(request(url + '&exports=1'))).json()
+      const output = results.find((item: { id: string }) => item.id === row.id)
+      expect(output).toMatchObject({ state: 'ready' })
+      const mp4 = await getMediaEdit(
+        request(
+          profile === 'landscape' ? '?asset=' + output.video : url + '&exportDownload=' + row.id,
+        ),
+      )
+      expect(mp4.status).toBe(200)
+      return Buffer.from(await mp4.arrayBuffer())
+    }
+    const oldMp4 = await runExport(oldUrl, current.revision, 'landscape')
+    const newMp4 = await runExport(newUrl, restoredCopy.revision, profile)
+    const renderCheckDir = await mkdtemp(join(tmpdir(), 'recipe-conversion-compare-'))
+    try {
+      const inspect = async (name: string, bytes: Buffer) => {
+        const filename = join(renderCheckDir, name)
+        await writeFile(filename, bytes)
+        const { stdout } = await promisify(execFile)(resolveFfprobeBinary(), [
+          '-v',
+          'error',
+          '-select_streams',
+          'v:0',
+          '-count_frames',
+          '-show_entries',
+          'stream=nb_read_frames,width,height,avg_frame_rate',
+          '-of',
+          'json',
+          filename,
+        ])
+        const pixels = await promisify(execFile)(
+          resolveFfmpegBinary(),
+          [
+            '-v',
+            'error',
+            '-i',
+            filename,
+            '-vf',
+            'scale=2:2',
+            '-pix_fmt',
+            'rgb24',
+            '-f',
+            'rawvideo',
+            'pipe:1',
+          ],
+          { encoding: 'buffer' },
+        )
+        return { stream: JSON.parse(stdout).streams[0], pixels: pixels.stdout }
+      }
+      const oldOutput = await inspect('legacy.mp4', oldMp4)
+      const newOutput = await inspect('converted.mp4', newMp4)
+      expect(oldOutput.stream).toEqual({
+        width: 1280,
+        height: 720,
+        avg_frame_rate: '30/1',
+        nb_read_frames: '9',
+      })
+      expect(newOutput.stream).toEqual(oldOutput.stream)
+      for (const output of [oldOutput, newOutput]) {
+        const frame = (index: number) => output.pixels.subarray(index * 12, index * 12 + 3)
+        expect(frame(0)).toEqual(frame(4))
+        expect(frame(5)).toEqual(frame(8))
+        expect(frame(4)[2]).toBeGreaterThan(frame(4)[0])
+        expect(frame(5)[0]).toBeGreaterThan(frame(5)[2])
+      }
+    } finally {
+      await rm(renderCheckDir, { recursive: true, force: true })
+    }
   } finally {
     await payload.updateGlobal({
       slug: 'site-settings',

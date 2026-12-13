@@ -13,10 +13,12 @@ import {
   ownedEditSource,
   ownEditProject,
   requireEdit,
+  type EditSnapshot,
 } from '../media-edit-projects'
 import type { SubmissionActor } from '../submission-targets'
 import { prepareVideoCheckpoint, type VideoCheckpoint } from './video-checkpoint'
 import { readVideoProjectDocument } from './project-document'
+import { mapStillRecipe, stillConverterVersion, unsupportedRecipe } from './recipe-conversion'
 import { applyVideoClipMove } from './timeline-clip-move'
 
 const format = 'video-project-v2'
@@ -137,6 +139,123 @@ export async function createVideoProject(payload: Payload, actor: SubmissionActo
       return commitCheckpoint(tx, actor, row.id, checkpoint, [checkpoint])
     })
   })
+}
+
+/**
+ * Opt-in copy of an owned, exact legacy revision. Validate every undo/redo
+ * checkpoint and all its source pins before committing one new project.
+ */
+export async function convertStillRecipeProject(
+  payload: Payload,
+  actor: SubmissionActor,
+  sourceId: string,
+  expectedRevision: unknown,
+) {
+  await requireEdit(payload, actor)
+  return withUploadLock(payload, `creator-edits:${actor.siteId}:${actor.memberId}`, () =>
+    withUploadLock(payload, `creator-edit:${sourceId}`, async () => {
+      const source = await ownEditProject(payload, actor, sourceId)
+      if (source.revision !== expectedRevision)
+        throw editConflict('Save or reload the current recipe before converting.')
+      const history = source.history as { cursor: number; versions: EditSnapshot[] }
+      if (
+        !Number.isInteger(history?.cursor) ||
+        !Array.isArray(history.versions) ||
+        history.versions.length > historyLimit ||
+        !history.versions[history.cursor]
+      )
+        throw editConflict('The saved recipe history could not be verified.')
+      const documents = history.versions.map((version, index) =>
+        mapStillRecipe(version, source.id, index + 1),
+      )
+      const conversionKey = editHash([
+        stillConverterVersion,
+        actor.siteId,
+        actor.memberId,
+        source.id,
+        history.cursor,
+        history.versions.map(({ hash }) => hash),
+      ])
+      const {
+        docs: [existing],
+      } = await payload.find({
+        collection: 'media-edit-projects',
+        ...editAccessOptions,
+        limit: 1,
+        where: {
+          and: [
+            { site: { equals: actor.siteId } },
+            { owner: { equals: actor.memberId } },
+            { format: { equals: format } },
+            { conversionKey: { equals: conversionKey } },
+          ],
+        },
+      })
+      if (existing) return { document: reopen(existing, actor), created: false }
+      const { totalDocs } = await payload.count({
+        collection: 'media-edit-projects',
+        ...editAccessOptions,
+        where: { and: [{ site: { equals: actor.siteId } }, { owner: { equals: actor.memberId } }] },
+      })
+      if (totalDocs >= 100) throw editConflict('This account has reached its 100 project limit.')
+      return releaseTransaction(payload, async (tx) => {
+        const selected = documents[history.cursor]
+        const row = await tx.create({
+          collection: 'media-edit-projects',
+          ...editAccessOptions,
+          data: {
+            site: actor.siteId,
+            owner: actor.memberId,
+            format,
+            conversionKey,
+            title: selected.title,
+            revision: documents.length,
+            history: {},
+          },
+        })
+        const versions: VideoCheckpoint[] = []
+        const live = new Map<string, ReturnType<ReturnType<typeof lookup>>>()
+        const checkSource = (id: string) => {
+          let result = live.get(id)
+          if (!result) {
+            result = lookup(tx, actor)(id)
+            live.set(id, result)
+          }
+          return result
+        }
+        for (const [index, document] of documents.entries()) {
+          const prior = history.versions[index]
+          const checkpoint = await prepareVideoCheckpoint(
+            document,
+            {
+              id: row.id,
+              siteId: actor.siteId,
+              ownerId: actor.memberId,
+              revision: index + 1,
+              createdAt: row.createdAt,
+              updatedAt: row.updatedAt,
+            },
+            checkSource,
+            prior.dependencies,
+          )
+          if (editHash(checkpoint.dependencies) !== editHash(prior.dependencies))
+            throw unsupportedRecipe(index + 1, 'Saved source pins changed.')
+          versions.push(checkpoint)
+        }
+        const updated = await tx.update({
+          collection: 'media-edit-projects',
+          id: row.id,
+          ...editAccessOptions,
+          data: { history: { cursor: history.cursor, versions } },
+        })
+        const pinned = new Set(
+          versions.flatMap(({ dependencies }) => dependencies.map(({ id }) => id)),
+        )
+        for (const id of pinned) await editUsage(tx, actor, row.id, id, 'source', row.revision)
+        return { document: reopen(updated, actor), created: true }
+      })
+    }),
+  )
 }
 
 export async function saveVideoProject(
