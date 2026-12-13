@@ -554,7 +554,10 @@ test.describe('PRE-06 Presentation Pass Gate — Complete Browser & E2E Validati
       const activationReview = migrationPage.getByRole('alertdialog').filter({
         has: migrationPage.getByRole('button', { name: 'Activate and make public' }),
       })
-      await expect(activationReview).toContainText('public redirect(s)')
+      // Same UX2-11 (UXF-012) copy change as PRE-05: the activation
+      // dialog now states the run's real redirect count and that the
+      // redirects go public at activation (CI-FIX-319).
+      await expect(activationReview).toContainText('created by this run go public')
       const [activation] = await Promise.all([
         migrationPage.waitForResponse(
           (response) =>

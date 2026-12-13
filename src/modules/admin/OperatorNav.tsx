@@ -16,6 +16,15 @@ const interviewsLink: OperatorNavLink = { label: 'Interviews', href: '/admin/int
  * Community group is rendered. Every href, label and conditional
  * visibility rule is preserved from the previous flat list — only the
  * grouping and the current-marker logic changed.
+ *
+ * CI-FIX-319: the Menus / Guided setup group is labelled "Setup", not
+ * "Site". A group landmark named "Site" collides with the "Site"
+ * form control labelled on operator pages (e.g. the AI Studio site
+ * picker): two elements answering to the same accessible name is an
+ * a11y defect and broke the AI proposal browser journey with a
+ * strict-mode locator violation. "Setup" names what both links do
+ * (guided setup, and menus as site structure setup) without
+ * colliding with any form control on the shell's pages.
  */
 const NAV_GROUPS: OperatorNavGroup[] = [
   {
@@ -30,7 +39,7 @@ const NAV_GROUPS: OperatorNavGroup[] = [
     ],
   },
   {
-    label: 'Site',
+    label: 'Setup',
     links: [
       { label: 'Menus', href: '/admin/navigation' },
       { label: 'Guided setup', href: '/guided-setup' },

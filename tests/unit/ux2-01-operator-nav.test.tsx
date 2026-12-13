@@ -97,7 +97,7 @@ describe('UX2F-001 grouped operator nav', () => {
     const groups = operatorNavGroups(false)
     expect(groups.map((group) => group.label)).toEqual([
       'Publishing',
-      'Site',
+      'Setup',
       'Media & Creator',
       'Audience & Distribution',
       'Commerce',
@@ -109,7 +109,7 @@ describe('UX2F-001 grouped operator nav', () => {
   it('renders group landmarks and headings in the nav', () => {
     state.pathname = '/admin'
     const html = renderToStaticMarkup(createElement(OperatorNav, { showInterviews: false }))
-    for (const label of ['Publishing', 'Site', 'Media &amp; Creator', 'Commerce', 'Operations']) {
+    for (const label of ['Publishing', 'Setup', 'Media &amp; Creator', 'Commerce', 'Operations']) {
       expect(html).toContain(`aria-label="${label}"`)
     }
     expect(html).toContain('aria-label="Audience &amp; Distribution"')

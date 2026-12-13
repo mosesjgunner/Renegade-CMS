@@ -806,8 +806,13 @@ test.describe('V1-UX-01 navigation matrix', () => {
 
     // Mint a passkey session for an arbitrary operator user (the
     // beforeAll staff pattern), creating the user when needed.
+    // CI-FIX-319: EVERY role gets its own dedicated user — the staff
+    // leg previously reused the shared seeded operator session, but
+    // an earlier gate spec (ai-proposal-workflows) promotes that
+    // seeded user to owner, so in full-gate order the "staff" leg
+    // was silently an owner and saw Interviews. The nav was correct;
+    // the fixture was not role-stable.
     const contextForRole = async (role: 'owner' | 'administrator' | 'staff') => {
-      if (role === 'staff') return staffContext(browser)
       const email = `ux2-01-${role}-${runTag}@example.test`
       const existing = (
         await payload.find({
@@ -843,7 +848,7 @@ test.describe('V1-UX-01 navigation matrix', () => {
 
     const GROUP_LABELS = [
       'Publishing',
-      'Site',
+      'Setup',
       'Media & Creator',
       'Audience & Distribution',
       'Commerce',
