@@ -1,19 +1,14 @@
-import { createHash } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { Readable } from 'node:stream'
-import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
-import { pipeline } from 'node:stream/promises'
 import type { Payload, TaskConfig, Where } from 'payload'
 import type { MediaEditExport } from '@/payload-types'
 import { loadConfig, type AppConfig } from '../core/config'
-import { mediaStorage } from '../media/storage'
 import { withUploadLock } from '../media/upload-staging'
 import { persistReviewedCreatorMedia } from '../media/workflow'
 import { MediaWorkflowError } from '../media/workflow'
 import { withExecutionLock } from '../operations/execution-lock'
+import { materializeEditSources } from './media-edit-sources'
 import { relationId, uuid, type SubmissionActor } from './submission-targets'
 import {
   editAccessOptions,
@@ -164,45 +159,6 @@ export async function queueEditExport(
   })
 }
 
-async function materialize(
-  payload: Payload,
-  config: AppConfig,
-  actor: SubmissionActor,
-  snapshot: EditSnapshot,
-  directory: string,
-  signal: AbortSignal,
-) {
-  const files = new Map<string, { filename: string; mimeType: string }>()
-  const storage = mediaStorage(config)
-  for (const [index, expected] of snapshot.dependencies.entries()) {
-    const { key, dependency } = await ownedEditSource(payload, actor, expected.id)
-    if (editHash(dependency) !== editHash(expected))
-      throw editConflict('A source has changed since this version was saved.')
-    const stream = await storage.open(key, 0, expected.size - 1)
-    if (!stream) throw editConflict('A source is missing from storage.')
-    const filename = `source-${index}`
-    const hash = createHash('sha256')
-    let count = 0
-    await pipeline(
-      Readable.fromWeb(stream as NodeReadableStream<Uint8Array>),
-      async function* (chunks) {
-        for await (const chunk of chunks) {
-          count += chunk.length
-          if (count > expected.size) throw editConflict('Source bytes exceed the saved size.')
-          hash.update(chunk)
-          yield chunk
-        }
-      },
-      createWriteStream(path.join(directory, filename), { mode: 0o600 }),
-      { signal },
-    )
-    if (count !== expected.size || `sha256:${hash.digest('hex')}` !== expected.checksum)
-      throw editConflict('Source integrity verification failed.')
-    files.set(expected.id, { filename, mimeType: expected.mimeType })
-  }
-  return files
-}
-
 async function registerOutput(
   payload: Payload,
   config: AppConfig,
@@ -294,7 +250,14 @@ async function renderExport(payload: Payload, config: AppConfig, id: string, job
       await requireEdit(payload, actor)
       await ownEditProject(payload, actor, project)
       directory = await mkdtemp(path.join(os.tmpdir(), 'renegade-creator-edit-'))
-      const sources = await materialize(payload, config, actor, snapshot, directory, signal)
+      const sources = await materializeEditSources(
+        payload,
+        config,
+        actor,
+        snapshot.dependencies,
+        directory,
+        signal,
+      )
       const result = await renderMediaEdit({
         directory,
         recipe: snapshot.recipe,

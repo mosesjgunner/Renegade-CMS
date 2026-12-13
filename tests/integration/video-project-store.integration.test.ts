@@ -1,7 +1,8 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 import sharp from 'sharp'
@@ -22,6 +23,9 @@ import {
   applyVideoClipMove,
   type VideoClipMove,
 } from '../../src/modules/creator-studio/video-project/timeline-clip-move'
+import { renderSavedStillTimeline } from '../../src/modules/creator-studio/video-project/still-v2-render'
+import { loadConfig } from '../../src/modules/core/config'
+import { resolveFfmpegBinary } from '../../src/modules/media/ffmpeg'
 import { uploadPrivateStudioFile } from '../../src/modules/creator-studio/studio-upload'
 import {
   createVideoProject,
@@ -93,7 +97,7 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       body: new Uint8Array(png),
     }),
   )
-  const rate = { num: 30, den: 1 }
+  const rate = { num: 30_000, den: 1_001 }
   const input = {
     schema: 'renegade.videoProject',
     schemaVersion: 2,
@@ -111,8 +115,8 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
         id: 'main',
         name: 'Main',
         rate,
-        width: 1280,
-        height: 720,
+        width: 64,
+        height: 64,
         tracks: [
           {
             id: 'video',
@@ -129,7 +133,7 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
         ],
       },
     ],
-    renderPresets: [{ id: 'wide', name: 'Wide', container: 'mp4', width: 1280, height: 720, rate }],
+    renderPresets: [{ id: 'wide', name: 'Wide', container: 'mp4', width: 64, height: 64, rate }],
     metadata: { 'test.keep': { value: true } },
   }
 
@@ -415,6 +419,42 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     expect(redo.status, await redo.clone().text()).toBe(200)
     expect(await redo.json()).toMatchObject({ revision: 4, title: 'Saved by API' })
     const beforeMove = await reopenVideoProject(payload, actor, doc.id)
+    const renderPixels = async (revision: number, expectedFrames: number) => {
+      const directory = await mkdtemp(join(tmpdir(), 'video-native-still-'))
+      try {
+        const rendered = await renderSavedStillTimeline(
+          payload,
+          loadConfig(),
+          actor,
+          doc.id,
+          revision,
+          directory,
+        )
+        expect(rendered).toMatchObject({
+          frames: expectedFrames,
+          fps: '30000/1001',
+          width: 64,
+          height: 64,
+        })
+        const { stdout } = await promisify(execFile)(
+          resolveFfmpegBinary(),
+          ['-v', 'error', '-i', rendered.output, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'],
+          { encoding: 'buffer', maxBuffer: 2 * 1024 * 1024, timeout: 20_000 },
+        )
+        expect(stdout.length).toBe(expectedFrames * 64 * 64 * 3)
+        return (frame: number) => [
+          ...stdout.subarray(
+            (64 * 64 * frame + 32 * 64 + 32) * 3,
+            (64 * 64 * frame + 32 * 64 + 32) * 3 + 3,
+          ),
+        ]
+      } finally {
+        await rm(directory, { recursive: true, force: true })
+      }
+    }
+    const beforePixels = await renderPixels(4, 30)
+    expect(beforePixels(0)[2]).toBeGreaterThan(100)
+    expect(beforePixels(29)[2]).toBeGreaterThan(100)
     const operation = { sequenceId: 'main', clipId: 'first', toFrame: 45 }
     const requestMove = { action: 'clip.move', revision: 4, operation }
     expect(
@@ -487,6 +527,41 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       where: { usageKey: { equals: `creator-edit:${doc.id}:source:${uploaded.id}` } },
     })
     expect(movePins.docs).toMatchObject([{ targetRevision: '5' }])
+    const afterPixels = await renderPixels(5, 75)
+    expect(afterPixels(0).every((value) => value < 10)).toBe(true)
+    expect(afterPixels(44).every((value) => value < 10)).toBe(true)
+    expect(afterPixels(45)).toEqual(beforePixels(0))
+    expect(afterPixels(74)).toEqual(beforePixels(29))
+    const unsupported = await createVideoProject(payload, actor, {
+      ...input,
+      sequences: [
+        {
+          ...input.sequences[0],
+          tracks: [...input.sequences[0].tracks, { id: 'extra', kind: 'audio', clips: [] }],
+        },
+      ],
+    })
+    const deniedDir = await mkdtemp(join(tmpdir(), 'video-native-still-denial-'))
+    try {
+      for (const [accessActor, projectId, revision, status] of [
+        [wrongSite, doc.id, 5, 404],
+        [actor, doc.id, 4, 409],
+        [actor, unsupported.id, unsupported.revision, 409],
+      ] as const) {
+        await expect(
+          renderSavedStillTimeline(
+            payload,
+            loadConfig(),
+            accessActor,
+            projectId,
+            revision,
+            deniedDir,
+          ),
+        ).rejects.toMatchObject({ status })
+      }
+    } finally {
+      await rm(deniedDir, { recursive: true, force: true })
+    }
     for (let revision = 5; revision < 29; revision++) {
       const response = await postMediaEdit(
         request(target, {
@@ -507,4 +582,4 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       data: { canonicalOriginsBySite: oldOrigins },
     })
   }
-}, 120_000)
+}, 150_000)

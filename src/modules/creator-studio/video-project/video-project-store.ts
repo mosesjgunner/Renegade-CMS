@@ -85,6 +85,19 @@ export async function reopenVideoProject(payload: Payload, actor: SubmissionActo
   return reopen(await ownEditProject(payload, actor, id, format), actor)
 }
 
+/** Internal renderer input; always resolved from the owned, saved revision. */
+export async function readSavedVideoRenderInput(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  revision: number,
+) {
+  await requireEdit(payload, actor)
+  const row = await ownEditProject(payload, actor, id, format)
+  if (revision !== row.revision) throw editConflict('Save or reload the current version first.')
+  return { document: reopen(row, actor), dependencies: verifiedCheckpoint(row, actor).dependencies }
+}
+
 export async function createVideoProject(payload: Payload, actor: SubmissionActor, input: unknown) {
   await requireEdit(payload, actor)
   return withUploadLock(payload, `creator-edits:${actor.siteId}:${actor.memberId}`, async () => {
