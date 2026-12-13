@@ -35,10 +35,14 @@ import { readOwnedVfrConform } from '../../src/modules/creator-studio/video-proj
 import { applyVideoStillCut } from '../../src/modules/creator-studio/video-project/timeline-still-split'
 import { applyVideoClipSlip } from '../../src/modules/creator-studio/video-project/timeline-clip-slip'
 import { applyVideoClipTrim } from '../../src/modules/creator-studio/video-project/timeline-clip-trim'
-import { applyVideoPointMarkerMove } from '../../src/modules/creator-studio/video-project/timeline-point-marker'
+import {
+  applyVideoPointMarkerMove,
+  applyVideoPointMarkerUpdate,
+} from '../../src/modules/creator-studio/video-project/timeline-point-marker'
 import type {
   VideoCheckpoint,
   VideoMarkerMoveReceipt,
+  VideoMarkerUpdateReceipt,
   VideoSlipReceipt,
   VideoTrimReceipt,
 } from '../../src/modules/creator-studio/video-project/video-checkpoint'
@@ -558,6 +562,7 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
             { id: 'review', startFrame: 7, title: 'Review here', colorHex: '#22cc88' },
             { id: 'chapter', startFrame: 0, kind: 'chapter', title: 'Intro' },
             { id: 'range', startFrame: 12, durationFrames: 3, kind: 'marker' },
+            { id: 'untitled', startFrame: 23, note: 'Keep the position and note' },
           ],
         },
       ],
@@ -637,6 +642,67 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       where: { usageKey: { equals: `creator-edit:${marked.id}:source:${uploaded.id}` } },
     })
     expect(markerPins.docs).toMatchObject([{ targetRevision: String(markerRedone.revision) }])
+
+    const beforeTitle = await reopenVideoProject(payload, actor, marked.id)
+    const titleSelection = { sequenceId: 'main', markerId: 'untitled', title: 'Cut review • 2' }
+    const renameMarker = (
+      operation: Record<string, unknown> = titleSelection,
+      revision = beforeTitle.revision,
+      auth = signed,
+    ) =>
+      postMediaEdit(
+        request(markerTarget, {
+          auth,
+          body: { action: 'marker.update', revision, operation },
+        }),
+      )
+    expect((await renameMarker(titleSelection, beforeTitle.revision, signedOutsider)).status).toBe(
+      404,
+    )
+    expect((await renameMarker({ ...titleSelection, markerId: 'range' })).status).toBe(409)
+    expect((await renameMarker({ ...titleSelection, title: 'x'.repeat(201) })).status).toBe(400)
+    expect((await renameMarker({ ...titleSelection, toFrame: 0 })).status).toBe(400)
+    expect(await (await renameMarker({ ...titleSelection, title: null })).json()).toEqual(
+      beforeTitle,
+    )
+
+    const renamed = await renameMarker()
+    expect(renamed.status, await renamed.clone().text()).toBe(200)
+    const named = await reopenVideoProject(payload, actor, marked.id)
+    expect(await renamed.json()).toEqual(named)
+    expect(named.sequences[0].markers).toEqual([
+      ...beforeTitle.sequences[0].markers!.slice(0, -1),
+      { ...beforeTitle.sequences[0].markers!.at(-1), title: titleSelection.title },
+    ])
+    expect(named.sequences[0].tracks).toEqual(beforeTitle.sequences[0].tracks)
+    expect(named.media).toEqual(beforeTitle.media)
+    const oldCheckpoint = beforeTitle.history.versions[
+      beforeTitle.history.cursor
+    ] as VideoCheckpoint
+    const namedCheckpoint = named.history.versions[named.history.cursor] as VideoCheckpoint
+    expect(namedCheckpoint.dependencies).toEqual(oldCheckpoint.dependencies)
+    const [titleReceipt] = namedCheckpoint.ops as readonly VideoMarkerUpdateReceipt[]
+    expect(titleReceipt).toMatchObject({
+      type: 'marker.update',
+      baseRevision: beforeTitle.revision,
+      payload: titleSelection,
+      inverse: { type: 'marker.update', payload: { ...titleSelection, title: null } },
+    })
+    const replayedTitle = applyVideoPointMarkerUpdate(beforeTitle, titleReceipt)
+    const undoneTitle = applyVideoPointMarkerUpdate(named, titleReceipt.inverse)
+    if (!replayedTitle.ok || !undoneTitle.ok) throw new Error('Title receipt did not replay')
+    expect(projectHash(replayedTitle.document.sequences, namedCheckpoint)).toBe(
+      namedCheckpoint.hash,
+    )
+    expect(projectHash(undoneTitle.document.sequences, oldCheckpoint)).toBe(oldCheckpoint.hash)
+    expect((await renameMarker()).status).toBe(409)
+    expect(await reopenVideoProject(payload, actor, marked.id)).toEqual(named)
+    const pgUndone = await markerHistory('undo', named.revision)
+    expect(pgUndone.sequences).toEqual(beforeTitle.sequences)
+    expect(pgUndone.sequences[0].markers.at(-1)).not.toHaveProperty('title')
+    const pgRedone = await markerHistory('redo', pgUndone.revision)
+    expect(pgRedone.sequences).toEqual(named.sequences)
+    expect(await (await getMediaEdit(request(markerTarget))).json()).toEqual(pgRedone)
 
     const afterPixels = await renderPixels(5, 75)
     expect(afterPixels(0).every((value) => value < 10)).toBe(true)

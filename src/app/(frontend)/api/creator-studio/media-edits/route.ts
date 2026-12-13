@@ -184,6 +184,7 @@ export async function POST(request: Request) {
           action !== 'save' &&
           action !== 'clip.move' &&
           action !== 'marker.move' &&
+          action !== 'marker.update' &&
           action !== 'clip.slip' &&
           action !== 'clip.trim' &&
           action !== 'clip.split' &&
@@ -197,7 +198,7 @@ export async function POST(request: Request) {
         saveVideoProject,
         restoreVideoProjectCheckpoint,
         moveSavedVideoClip,
-        moveSavedVideoPointMarker,
+        editSavedVideoPointMarker,
         editSavedCfrVideoClip,
         splitSavedVideoClip,
       } = await import('@/modules/creator-studio/video-project-server')
@@ -209,9 +210,16 @@ export async function POST(request: Request) {
         )
       if (id && action === 'clip.split')
         return json(await splitSavedVideoClip(payload, actor, id, input.revision, input.operation))
-      if (id && action === 'marker.move')
+      if (id && (action === 'marker.move' || action === 'marker.update'))
         return json(
-          await moveSavedVideoPointMarker(payload, actor, id, input.revision, input.operation),
+          await editSavedVideoPointMarker(
+            payload,
+            actor,
+            id,
+            input.revision,
+            action,
+            input.operation,
+          ),
         )
       if (id && action === 'clip.move')
         return json(await moveSavedVideoClip(payload, actor, id, input.revision, input.operation))

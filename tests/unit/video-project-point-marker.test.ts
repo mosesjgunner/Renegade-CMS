@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { applyVideoPointMarkerMove } from '../../src/modules/creator-studio/video-project/timeline-point-marker'
+import {
+  applyVideoPointMarkerMove,
+  applyVideoPointMarkerUpdate,
+} from '../../src/modules/creator-studio/video-project/timeline-point-marker'
 import type { VideoTimelineView } from '../../src/modules/creator-studio/video-project/timeline-invariants'
 
 const sequence = {
@@ -78,5 +81,32 @@ describe('saved sequence point-marker move', () => {
     const unchanged = applyVideoPointMarkerMove(empty, move(0))
     expect(unchanged.ok && unchanged.document).toBe(empty)
     expect(applyVideoPointMarkerMove(empty, move(1))).toEqual({ ok: false })
+  })
+})
+
+describe('saved sequence point-marker title update', () => {
+  const update = (title: string | null, markerId = 'point') =>
+    ({ type: 'marker.update', payload: { sequenceId: 'main', markerId, title } }) as const
+
+  it('distinguishes removing the title, renaming it, and storing an empty title', () => {
+    const removed = applyVideoPointMarkerUpdate(project, update(null))
+    if (!removed.ok) throw new Error('Marker did not update')
+    const withoutTitle = removed.document
+    expect(withoutTitle.sequences[0].markers?.[0]).not.toHaveProperty('title')
+    const restoredTitle = applyVideoPointMarkerUpdate(withoutTitle, removed.inverse)
+    expect(restoredTitle.ok && restoredTitle.document).toStrictEqual(project)
+    const named = applyVideoPointMarkerUpdate(withoutTitle, update(''))
+    if (!named.ok) throw new Error('Marker did not update')
+    expect(named.document.sequences[0].markers?.[0]).toMatchObject({ title: '', startFrame: 5 })
+    expect(named.inverse.payload.title).toBeNull()
+    const restoredAbsent = applyVideoPointMarkerUpdate(named.document, named.inverse)
+    expect(restoredAbsent.ok && restoredAbsent.document).toStrictEqual(withoutTitle)
+    const unchanged = applyVideoPointMarkerUpdate(named.document, update(''))
+    expect(unchanged.ok && unchanged.document).toBe(named.document)
+  })
+
+  it('rejects out-of-contract titles and nonordinary markers', () => {
+    for (const op of [update('x'.repeat(201)), update('new', 'chapter'), update('new', 'range')])
+      expect(applyVideoPointMarkerUpdate(project, op)).toEqual({ ok: false })
   })
 })

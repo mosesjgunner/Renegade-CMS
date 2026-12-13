@@ -33,6 +33,7 @@ type VideoTimelineSequence = Readonly<{
   markers?: readonly Readonly<{
     id?: string
     kind?: string
+    title?: string
     startFrame: number
     durationFrames?: number
   }>[]

@@ -1,6 +1,6 @@
 import { MediaWorkflowError } from '../../media/workflow'
 import { editConflict, editHash, maxSourceBytes, type Dependency } from '../media-edit-projects'
-import type { VideoPointMarkerMove } from './timeline-point-marker'
+import type { VideoPointMarkerMove, VideoPointMarkerUpdate } from './timeline-point-marker'
 import type { PictureTiming } from './timeline-clip-slip'
 import { readVideoProjectDocument } from './project-document'
 
@@ -84,14 +84,16 @@ export type VideoSplitReceipt = Readonly<{
   }>
 }>
 
-export type VideoMarkerMoveReceipt = VideoPointMarkerMove &
+type MarkerReceipt<Operation> = Operation &
   Readonly<{
     opId: string
     actorId: string
     at: string
     baseRevision: number
-    inverse: VideoPointMarkerMove
+    inverse: Operation
   }>
+export type VideoMarkerMoveReceipt = MarkerReceipt<VideoPointMarkerMove>
+export type VideoMarkerUpdateReceipt = MarkerReceipt<VideoPointMarkerUpdate>
 
 export type VideoCheckpoint = Readonly<{
   revision: number
@@ -106,6 +108,7 @@ export type VideoCheckpoint = Readonly<{
     | VideoTrimReceipt
     | VideoSplitReceipt
     | VideoMarkerMoveReceipt
+    | VideoMarkerUpdateReceipt
   )[]
 }>
 

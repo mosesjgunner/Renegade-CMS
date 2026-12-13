@@ -4,7 +4,7 @@ export {
   createVideoProject,
   convertStillRecipeProject,
   moveSavedVideoClip,
-  moveSavedVideoPointMarker,
+  editSavedVideoPointMarker,
   reopenVideoProject,
   restoreVideoProjectCheckpoint,
   saveVideoProject,

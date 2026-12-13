@@ -31,7 +31,7 @@ import { applyVideoClipSlip } from './timeline-clip-slip'
 import { applyVideoStillCut } from './timeline-still-split'
 import { applyVideoClipTrim } from './timeline-clip-trim'
 import { applyVideoClipMove } from './timeline-clip-move'
-import { applyVideoPointMarkerMove } from './timeline-point-marker'
+import { applyVideoPointMarkerMove, applyVideoPointMarkerUpdate } from './timeline-point-marker'
 
 const format = 'video-project-v2'
 const historyLimit = 24
@@ -389,32 +389,52 @@ export async function moveSavedVideoClip(
   })
 }
 
-const markerMove = z.strictObject({
+const markerSelection = z.strictObject({
   sequenceId: z.string().min(1).max(128),
   markerId: z.string().min(1).max(128),
+})
+const markerMove = markerSelection.extend({
   toFrame: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 })
+const markerUpdate = markerSelection.extend({ title: z.string().max(200).nullable() })
 
-export async function moveSavedVideoPointMarker(
+function readMarkerEdit(type: 'marker.move' | 'marker.update', input: unknown) {
+  if (type === 'marker.update') {
+    const parsed = markerUpdate.safeParse(input)
+    if (!parsed.success) throw new MediaWorkflowError('Select a point marker and a valid title.')
+    return { type, payload: parsed.data } as const
+  }
+  const parsed = markerMove.safeParse(input)
+  if (!parsed.success) throw new MediaWorkflowError('Select a point marker and a whole frame.')
+  return { type, payload: parsed.data } as const
+}
+
+export async function editSavedVideoPointMarker(
   payload: Payload,
   actor: SubmissionActor,
   id: string,
   expectedRevision: unknown,
+  type: 'marker.move' | 'marker.update',
   input: unknown,
 ) {
   await requireEdit(payload, actor)
-  const parsed = markerMove.safeParse(input)
-  if (!parsed.success) throw new MediaWorkflowError('Select a point marker and a whole frame.')
+  const operation = readMarkerEdit(type, input)
   return withUploadLock(payload, `creator-edit:${id}`, async () => {
     const row = await ownEditProject(payload, actor, id, format)
     if (expectedRevision !== row.revision)
       throw editConflict('This project was changed elsewhere. Reload before saving.')
     const current = reopen(row, actor)
     const prior = historyOf(row)
-    const operation = { type: 'marker.move', payload: parsed.data } as const
-    const applied = applyVideoPointMarkerMove(current, operation)
-    if (!applied.ok)
-      throw editConflict('Choose an ordinary point marker and a frame inside its sequence.')
+    const performEdit = () => {
+      if (operation.type === 'marker.update') {
+        const result = applyVideoPointMarkerUpdate(current, operation)
+        return result.ok ? { ...result, edit: { ...operation, inverse: result.inverse } } : null
+      }
+      const result = applyVideoPointMarkerMove(current, operation)
+      return result.ok ? { ...result, edit: { ...operation, inverse: result.inverse } } : null
+    }
+    const applied = performEdit()
+    if (!applied) throw editConflict('Choose an ordinary point marker within its sequence.')
     if (applied.document === current) return current
 
     return releaseTransaction(payload, async (tx) => {
@@ -436,12 +456,11 @@ export async function moveSavedVideoPointMarker(
         ...checked,
         ops: [
           {
-            ...operation,
+            ...applied.edit,
             opId: randomUUID(),
             actorId: actor.memberId,
             at: updatedAt,
             baseRevision: row.revision,
-            inverse: applied.inverse,
           },
         ],
       }
