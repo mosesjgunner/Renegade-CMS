@@ -12,6 +12,7 @@ export async function executeReleaseDistribution(
   release: Partial<CoordinatedRelease>,
   item: ReleaseArtifactItem,
   actorId: string,
+  operatorRetry = false,
 ) {
   const draftId = item.distributionDraftId || item.targetId
   const draft = (await payload.findByID({
@@ -69,18 +70,16 @@ export async function executeReleaseDistribution(
         },
         overrideAccess: true,
       } as never)) as Doc
-    if (queue.status === 'failed') {
-      // An explicit release retry reopens only failed work, retaining attempts and failure history.
-      await payload.update({
-        collection: 'social-queue-items' as never,
-        id: queue.id,
-        data: { status: 'scheduled', nextAttemptAt: null },
-        overrideAccess: true,
-      } as never)
-    }
     if (queue.status !== 'published') {
       try {
-        await executeSocialQueueItem(payload, { queueItemId: String(queue.id), workerId: actorId })
+        // Retry the persisted row through the worker's fence. Do not erase its
+        // backoff, failure classification, or uncertain delivery evidence.
+        const retry = queue.status === 'failed' && operatorRetry
+        await executeSocialQueueItem(payload, {
+          queueItemId: String(queue.id),
+          workerId: actorId,
+          ...(retry ? { mode: 'retry', operatorRequested: true } : {}),
+        })
       } catch {
         /* The provider worker persists actionable failure before returning/throwing. */
       }

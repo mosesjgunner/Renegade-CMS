@@ -2,7 +2,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../src/payload.config'
@@ -21,6 +21,7 @@ import {
   submitReleaseForReview,
 } from '../../src/modules/releases/service'
 import { socialHash } from '../../src/modules/social/contracts'
+import { executeSocialQueueItem } from '../../src/modules/social/tasks'
 import { encryptSecret } from '../../src/modules/social/security'
 import {
   assertFixtureSafeDatabase,
@@ -420,5 +421,178 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
       overrideAccess: true,
     } as never)) as any
     expect(content.status).not.toBe('published')
+  })
+
+  it('release retries honor social backoff and require reconciliation after an uncertain send', async () => {
+    const siteId = world.siteA.siteId
+    const actorId = String(world.siteA.owner.userId)
+    const publisher = { id: actorId, role: 'publisher' }
+    const plannedInstant = new Date().toISOString()
+    const providerState = async () =>
+      (await (await fetch(`${FIXTURE}/state`)).json()) as {
+        requests: Record<string, number>
+        creates: Record<string, number>
+      }
+    const account = await payload.create({
+      collection: 'social-accounts',
+      data: {
+        site: siteId,
+        network: 'bluesky',
+        actorType: 'site',
+        displayName: `Retry account ${suffix}`,
+        externalAccountId: `retry-${suffix}`,
+        capabilityState: 'available',
+        capabilities: {},
+        credentialHealth: 'healthy',
+        connectionReference: `enc:${encryptSecret(
+          JSON.stringify({ identifier: 'bad.test', appPassword: 'pw', service: FIXTURE }),
+        )}`,
+      },
+      overrideAccess: true,
+    })
+    const linkUrl = `https://a.rc2-a04.test/articles/campaign-story-${suffix}`
+    const text = `Prepared campaign retry ${suffix}`
+    const draft = await payload.create({
+      collection: 'social-drafts',
+      data: {
+        site: siteId,
+        title: text,
+        status: 'approved',
+        canonicalUrl: linkUrl,
+        sourceContent: contentId,
+      },
+      overrideAccess: true,
+    })
+    const variant = await payload.create({
+      collection: 'social-network-variants',
+      data: {
+        draft: draft.id,
+        account: account.id,
+        network: 'bluesky',
+        label: 'Retry Bluesky',
+        text,
+        linkUrl,
+        status: 'approved',
+        approvalHash: socialHash({ network: 'bluesky', text, linkUrl, attachments: [] }),
+        idempotencyKey: `retry-gate-variant-${suffix}`,
+      },
+      overrideAccess: true,
+    })
+    const release = await createRelease(payload, {
+      name: text,
+      purpose: 'Campaign retry proof',
+      ownerId: world.siteA.owner.memberId,
+      ownerTeam: 'Editorial & Growth',
+      siteId,
+      publicationId: world.siteA.blogPublicationId,
+      plannedInstant,
+      timeZone: 'UTC',
+      labels: ['campaign', 'retry'],
+    })
+    const releaseId = String(release.id)
+    await pinArtifact(
+      payload,
+      releaseId,
+      {
+        targetType: 'distribution',
+        targetId: draft.id,
+        distributionDraftId: draft.id,
+        title: text,
+        pinnedHash: 'sha256:v125-social-retry',
+      },
+      actorId,
+    )
+    await submitReleaseForReview(payload, releaseId, actorId)
+    expect((await evaluatePreflight(payload, releaseId, { actor: publisher })).blockerCount).toBe(0)
+    await approveRelease(payload, releaseId, publisher)
+    const scheduled = await scheduleRelease(payload, {
+      releaseId,
+      scheduledFor: plannedInstant,
+      timeZone: 'UTC',
+      actorId,
+      idempotencyKey: `retry-gate-schedule-${suffix}`,
+    })
+    const run = () =>
+      executeRelease(payload, {
+        releaseId,
+        actorId,
+        scheduleMutationId: String(scheduled.lastScheduleMutationId),
+      })
+    const retry = () => retryRelease(payload, { releaseId, actorId })
+    const before = await providerState()
+    vi.stubEnv('MESSAGING_HALT', 'true')
+    try {
+      expect((await run()).status).toBe('failed')
+      expect(await providerState()).toEqual(before)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+
+    const found = await payload.find({
+      collection: 'social-queue-items',
+      depth: 0,
+      overrideAccess: true,
+      where: {
+        and: [
+          { variant: { equals: variant.id } },
+          { idempotencyKey: { contains: `release:${releaseId}:` } },
+        ],
+      },
+    })
+    expect(found.docs).toHaveLength(1)
+    const queueId = found.docs[0].id
+    const queue = () =>
+      payload.findByID({
+        collection: 'social-queue-items',
+        id: queueId,
+        depth: 0,
+        overrideAccess: true,
+      })
+    expect(await queue()).toMatchObject({ status: 'failed', attemptCount: 1 })
+
+    // Stand in for a recorded provider backoff: an explicit campaign retry must
+    // honor it exactly as the individual social worker does.
+    const nextAttemptAt = new Date(Date.now() + 30 * 60 * 1000).toISOString()
+    await payload.update({
+      collection: 'social-queue-items',
+      id: queueId,
+      data: { nextAttemptAt },
+      overrideAccess: true,
+    })
+    expect((await retry()).status).toBe('failed')
+    expect(await queue()).toMatchObject({ status: 'failed', attemptCount: 1, nextAttemptAt })
+    expect(await providerState()).toEqual(before)
+
+    // The synthetic backoff has elapsed; a scheduler replay still isn't an
+    // operator-authorized retry.
+    await payload.update({
+      collection: 'social-queue-items',
+      id: queueId,
+      data: { nextAttemptAt: null },
+      overrideAccess: true,
+    })
+    expect((await run()).status).toBe('failed')
+    expect(await queue()).toMatchObject({ status: 'failed', attemptCount: 1 })
+    expect(await providerState()).toEqual(before)
+
+    await fetch(`${FIXTURE}/recover`)
+    expect((await retry()).status).toBe('failed')
+    expect(await queue()).toMatchObject({ status: 'unknown', attemptCount: 2 })
+    const uncertain = await providerState()
+    expect(uncertain.requests['did:plc:bad']).toBe(1)
+    expect(uncertain.creates['did:plc:bad']).toBe(1)
+    expect((await retry()).status).toBe('failed')
+    expect((await providerState()).requests).toEqual(uncertain.requests)
+
+    await executeSocialQueueItem(payload, {
+      queueItemId: queueId,
+      workerId: actorId,
+      mode: 'reconcile',
+    })
+    expect(await queue()).toMatchObject({ status: 'published', attemptCount: 2 })
+    expect((await retry()).status).toBe('completed')
+    const settled = await providerState()
+    expect(settled.requests).toEqual(uncertain.requests)
+    expect(settled.creates).toEqual(uncertain.creates)
   })
 })
