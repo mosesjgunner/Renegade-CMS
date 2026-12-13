@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, type FormEvent } from 'react'
+import { VideoStillExports } from './VideoStillExports'
 import { captureRequest, CreatorRequestError } from './capture-sync'
 import type { EditSource } from './media-edit-projects'
 import { applyVideoClipMove } from './video-project/timeline-clip-move'
@@ -220,8 +221,9 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   return (
     <section className="max-w-xl space-y-4">
       <p>
-        Create a private v2 timeline, then add still images and move them by frame. Playback and
-        export are not available in this preview. Existing projects stay in the media editor.
+        Create a private v2 timeline, then add still images and move them by frame. This preview
+        exports short still timelines only. Playback is not available. Existing projects stay in the
+        media editor.
       </p>
       {loading && <p role="status">Opening timeline…</p>}
       {(!projectId || project) && (
@@ -389,6 +391,17 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           {(sourceError || clipError) && <p role="alert">{clipError || sourceError}</p>}
           {clipNotice && <p role="status">{clipNotice}</p>}
         </section>
+      )}
+      {project && (
+        <VideoStillExports
+          key={project.id}
+          url={projectURL(project.id)}
+          revision={project.revision}
+          disabled={
+            dirty || saving || conflict || !active?.tracks.some((track) => track.clips.length)
+          }
+          buttonClass={button}
+        />
       )}
       {error && <p role="alert">{error}</p>}
       {conflict && project && (

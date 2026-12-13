@@ -1,9 +1,12 @@
+import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { chromium, expect } from '@playwright/test'
 import { getPayload } from 'payload'
 import sharp from 'sharp'
 import config from '../../src/payload.config'
 import { uploadPrivateStudioFile } from '../../src/modules/creator-studio/studio-upload'
+import { runQueueOnce } from '../../src/modules/operations/job-runner'
+import { mediaEditQueue } from '../../src/modules/creator-studio/media-edit-recipe'
 import { consumeMagicLink, issueMagicLink } from '../../src/modules/identity/member-identity'
 
 const origin = new URL(process.env.APP_URL ?? '')
@@ -187,6 +190,39 @@ try {
   await reopened.goto(saved.href)
   await expect(reopened.getByLabel('Sequence name')).toHaveValue('Saved from first tab')
   await expect(reopened.getByText('Second still · Frame 37 · 30 frames')).toBeVisible()
+  const exports = reopened.getByRole('region', { name: 'Private still exports' })
+  const exportButton = exports.getByRole('button', { name: 'Export saved still MP4' })
+  await reopened.getByLabel('Sequence name').fill('Temporary unsaved title')
+  await expect(exportButton).toBeDisabled()
+  await reopened.getByLabel('Sequence name').fill('Saved from first tab')
+  const queueResponse = reopened.waitForResponse(
+    (response) => response.url() === projectAPI && response.request().method() === 'POST',
+  )
+  await exportButton.press('Enter')
+  const queued = await queueResponse
+  expect(queued.status()).toBe(202)
+  const queuedExport = await queued.json()
+  await expect(exports.getByText('Revision 6: Queued')).toBeVisible()
+  await expect(exports.getByRole('link', { name: /Download/ })).toHaveCount(0)
+  const exportRow = await payload.findByID({
+    collection: 'media-edit-exports',
+    id: queuedExport.id,
+    ...access,
+  })
+  await runQueueOnce(payload, {
+    queue: mediaEditQueue,
+    limit: 1,
+    schedules: false,
+    where: { id: { equals: exportRow.jobId } },
+  })
+  const downloadLink = exports.getByRole('link', { name: 'Download revision 6 MP4' })
+  await expect(downloadLink).toBeVisible({ timeout: 20_000 })
+  const downloaded = reopened.waitForEvent('download')
+  await downloadLink.click()
+  const download = await downloaded
+  expect(download.suggestedFilename()).toMatch(/\.mp4$/)
+  const downloadedBytes = await readFile(await download.path())
+  expect(downloadedBytes.subarray(4, 8).toString()).toBe('ftyp')
   const anonymous = await browser.newPage()
   await anonymous.route(/^https?:/, (route) =>
     new URL(route.request().url()).origin === origin.origin ? route.continue() : route.abort(),
@@ -194,8 +230,11 @@ try {
   await anonymous.goto(saved.href)
   await expect(anonymous.getByText('Sign in with an account', { exact: false })).toBeVisible()
   await expect(anonymous.getByLabel('Sequence name')).toHaveCount(0)
+  expect(
+    (await anonymous.request.get(projectAPI + '&exportDownload=' + queuedExport.id)).status(),
+  ).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private MP4 export/download, and signed-out denial',
   )
 } finally {
   await browser?.close()
