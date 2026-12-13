@@ -149,11 +149,19 @@ export async function POST(request: Request) {
     if (v2) {
       const action = input.action
       const restore = action === 'undo' || action === 'redo'
-      if ((!id && action !== 'create') || (id && action !== 'save' && !restore))
-        throw new MediaWorkflowError('Select a supported action for a v2 video project.')
-      const { createVideoProject, saveVideoProject, restoreVideoProjectCheckpoint } = await import(
-        '@/modules/creator-studio/video-project-server'
+      if (
+        (!id && action !== 'create') ||
+        (id && action !== 'save' && action !== 'clip.move' && !restore)
       )
+        throw new MediaWorkflowError('Select a supported action for a v2 video project.')
+      const {
+        createVideoProject,
+        saveVideoProject,
+        restoreVideoProjectCheckpoint,
+        moveSavedVideoClip,
+      } = await import('@/modules/creator-studio/video-project-server')
+      if (id && action === 'clip.move')
+        return json(await moveSavedVideoClip(payload, actor, id, input.revision, input.operation))
       if (id && restore)
         return json(await restoreVideoProjectCheckpoint(payload, actor, id, input.revision, action))
       return id

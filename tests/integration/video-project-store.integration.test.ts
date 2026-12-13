@@ -18,6 +18,10 @@ import {
   listEditProjects,
   ownEditProject,
 } from '../../src/modules/creator-studio/media-edit-projects'
+import {
+  applyVideoClipMove,
+  type VideoClipMove,
+} from '../../src/modules/creator-studio/video-project/timeline-clip-move'
 import { uploadPrivateStudioFile } from '../../src/modules/creator-studio/studio-upload'
 import {
   createVideoProject,
@@ -410,6 +414,92 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     const redo = await postMediaEdit(request(target, { body: { action: 'redo', revision: 3 } }))
     expect(redo.status, await redo.clone().text()).toBe(200)
     expect(await redo.json()).toMatchObject({ revision: 4, title: 'Saved by API' })
+    const beforeMove = await reopenVideoProject(payload, actor, doc.id)
+    const operation = { sequenceId: 'main', clipId: 'first', toFrame: 45 }
+    const requestMove = { action: 'clip.move', revision: 4, operation }
+    expect(
+      (await postMediaEdit(request(target, { body: requestMove, auth: signedOutsider }))).status,
+    ).toBe(404)
+    expect(
+      (
+        await postMediaEdit(
+          request(target, {
+            body: { ...requestMove, operation: { ...operation, actorId: otherMember.id } },
+          }),
+        )
+      ).status,
+    ).toBe(400)
+    expect(
+      (
+        await postMediaEdit(
+          request(target, { body: { ...requestMove, operation: { ...operation, toFrame: 1.5 } } }),
+        )
+      ).status,
+    ).toBe(400)
+    const noChange = await postMediaEdit(
+      request(target, { body: { ...requestMove, operation: { ...operation, toFrame: 0 } } }),
+    )
+    expect(noChange.status).toBe(200)
+    expect(await noChange.json()).toMatchObject({ revision: 4 })
+    const failure = vi
+      .spyOn(payload.db, 'commitTransaction')
+      .mockRejectedValueOnce(new Error('move did not commit'))
+    try {
+      expect((await postMediaEdit(request(target, { body: requestMove }))).status).toBe(500)
+    } finally {
+      failure.mockRestore()
+    }
+    expect(await reopenVideoProject(payload, actor, doc.id)).toEqual(beforeMove)
+
+    const result = await postMediaEdit(request(target, { body: requestMove }))
+    expect(result.status, await result.clone().text()).toBe(200)
+    const afterMove = await reopenVideoProject(payload, actor, doc.id)
+    expect(afterMove).toMatchObject({ revision: 5, history: { cursor: 2 } })
+    const savedHistory = afterMove.history.versions[2] as {
+      ops: {
+        type: 'clip.move'
+        payload: { sequenceId: string } & VideoClipMove['payload']
+        inverse: VideoClipMove
+      }[]
+    }
+    expect(savedHistory.ops).toMatchObject([
+      {
+        type: 'clip.move',
+        actorId: author.id,
+        baseRevision: 4,
+        payload: operation,
+        inverse: {
+          type: 'clip.move',
+          payload: { clipId: 'first', toFrame: 0, toTrackId: 'video' },
+        },
+      },
+    ])
+    const [receipt] = savedHistory.ops
+    const replayed = applyVideoClipMove(beforeMove, receipt.payload.sequenceId, receipt)
+    expect(replayed).toMatchObject({ ok: true, document: { sequences: afterMove.sequences } })
+    const reversed = applyVideoClipMove(afterMove, 'main', receipt.inverse)
+    expect(reversed).toMatchObject({ ok: true, document: { sequences: beforeMove.sequences } })
+    expect((await postMediaEdit(request(target, { body: requestMove }))).status).toBe(409)
+    expect(await reopenVideoProject(payload, actor, doc.id)).toEqual(afterMove)
+    const movePins = await payload.find({
+      collection: 'media-usages',
+      ...access,
+      where: { usageKey: { equals: `creator-edit:${doc.id}:source:${uploaded.id}` } },
+    })
+    expect(movePins.docs).toMatchObject([{ targetRevision: '5' }])
+    for (let revision = 5; revision < 29; revision++) {
+      const response = await postMediaEdit(
+        request(target, {
+          body: { ...requestMove, revision, operation: { ...operation, toFrame: 45 + revision } },
+        }),
+      )
+      expect(response.status, await response.clone().text()).toBe(200)
+    }
+    const bounded = await reopenVideoProject(payload, actor, doc.id)
+    expect(bounded).toMatchObject({ revision: 29, history: { cursor: 23 } })
+    expect(bounded.history.versions).toHaveLength(24)
+    expect(bounded.history.versions[0]).toMatchObject({ ops: [] })
+    expect(bounded.history.versions.at(-1)).toMatchObject({ ops: [{ type: 'clip.move' }] })
   } finally {
     await payload.updateGlobal({
       slug: 'site-settings',

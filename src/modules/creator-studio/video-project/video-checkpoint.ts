@@ -12,6 +12,16 @@ type ProjectIdentity = Readonly<{
   updatedAt: string
 }>
 type Source = Readonly<{ kind: string; dependency: Dependency }>
+export type VideoMoveReceipt = Readonly<{
+  opId: string
+  type: 'clip.move'
+  actorId: string
+  at: string
+  baseRevision: number
+  payload: Readonly<{ sequenceId: string; clipId: string; toFrame: number; toTrackId?: string }>
+  inverse: Readonly<{ type: 'clip.move'; payload: VideoMoveReceipt['payload'] }>
+}>
+
 export type VideoCheckpoint = Readonly<{
   revision: number
   createdAt: string
@@ -19,7 +29,7 @@ export type VideoCheckpoint = Readonly<{
   snapshot: JsonRecord
   dependencies: readonly Dependency[]
   hash: string
-  ops: readonly []
+  ops: readonly VideoMoveReceipt[]
 }>
 
 const record = (value: unknown): JsonRecord => {

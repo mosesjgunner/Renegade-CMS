@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
 import type { Payload } from 'payload'
 import type { MediaEditProject } from '@/payload-types'
 import { releaseTransaction } from '../../releases/transaction'
 import { withUploadLock } from '../../media/upload-staging'
+import { MediaWorkflowError } from '../../media/workflow'
 import {
   editAccessOptions,
   editConflict,
@@ -14,11 +17,28 @@ import {
 import type { SubmissionActor } from '../submission-targets'
 import { prepareVideoCheckpoint, type VideoCheckpoint } from './video-checkpoint'
 import { readVideoProjectDocument } from './project-document'
+import { applyVideoClipMove } from './timeline-clip-move'
 
 const format = 'video-project-v2'
 const historyLimit = 24
 type VideoHistory = Readonly<{ cursor: number; versions: readonly VideoCheckpoint[] }>
 const historyOf = (row: MediaEditProject) => row.history as unknown as VideoHistory
+const move = z.strictObject({
+  sequenceId: z.string().min(1).max(128),
+  clipId: z.string().min(1).max(128),
+  toFrame: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  toTrackId: z.string().min(1).max(128).optional(),
+})
+
+function appendCheckpoint(history: VideoHistory, checkpoint: VideoCheckpoint) {
+  const versions = [...history.versions.slice(0, history.cursor + 1), checkpoint].slice(
+    -historyLimit,
+  )
+  // The oldest retained entry is a complete checkpoint with no retained
+  // predecessor. Do not expose it as a replayable segment.
+  if (versions[0].ops?.length) versions[0] = { ...versions[0], ops: [] }
+  return versions
+}
 
 function verifiedCheckpoint(row: MediaEditProject, actor: SubmissionActor, cursor?: number) {
   const history = historyOf(row)
@@ -135,10 +155,66 @@ export async function saveVideoProject(
         lookup(tx, actor),
         prior.versions[prior.cursor]?.dependencies,
       )
-      const versions = [...prior.versions.slice(0, prior.cursor + 1), checkpoint].slice(
-        -historyLimit,
+      return commitCheckpoint(tx, actor, id, checkpoint, appendCheckpoint(prior, checkpoint))
+    })
+  })
+}
+
+/** Apply one ordinary move on a trusted saved document. The receipt, inverse,
+ * snapshot and source pins are written in the same transaction. */
+export async function moveSavedVideoClip(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  expectedRevision: unknown,
+  rawMove: unknown,
+) {
+  await requireEdit(payload, actor)
+  const parsed = move.safeParse(rawMove)
+  if (!parsed.success) throw new MediaWorkflowError('Select a clip and a whole frame.')
+  const { sequenceId, ...placement } = parsed.data
+  return withUploadLock(payload, `creator-edit:${id}`, async () => {
+    const row = await ownEditProject(payload, actor, id, format)
+    if (expectedRevision !== row.revision)
+      throw editConflict('This project was changed elsewhere. Reload before saving.')
+    const current = reopen(row, actor)
+    const prior = historyOf(row)
+    const applied = applyVideoClipMove(current, sequenceId, {
+      type: 'clip.move',
+      payload: placement,
+    })
+    if (!applied.ok) throw new MediaWorkflowError('That clip cannot move to the selected frame.')
+    if (applied.document === current) return current
+    return releaseTransaction(payload, async (tx) => {
+      const updatedAt = new Date().toISOString()
+      const checked = await prepareVideoCheckpoint(
+        applied.document,
+        {
+          id,
+          siteId: actor.siteId,
+          ownerId: actor.memberId,
+          revision: row.revision + 1,
+          createdAt: current.createdAt,
+          updatedAt,
+        },
+        lookup(tx, actor),
+        prior.versions[prior.cursor]?.dependencies,
       )
-      return commitCheckpoint(tx, actor, id, checkpoint, versions)
+      const checkpoint: VideoCheckpoint = {
+        ...checked,
+        ops: [
+          {
+            opId: randomUUID(),
+            type: 'clip.move',
+            actorId: actor.memberId,
+            at: updatedAt,
+            baseRevision: row.revision,
+            payload: parsed.data,
+            inverse: { type: 'clip.move', payload: { sequenceId, ...applied.inverse.payload } },
+          },
+        ],
+      }
+      return commitCheckpoint(tx, actor, id, checkpoint, appendCheckpoint(prior, checkpoint))
     })
   })
 }
