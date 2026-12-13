@@ -61,7 +61,9 @@ describe('Pass DIST-01: Social Security, Canonical Models & Queue State Machine'
       bytes.writeUInt8(bytes.readUInt8(0) ^ 1, 0)
       const modified = bytes.toString('base64url')
       const tamperedPackage =
-        part === 'authentication tag' ? `${iv}:${modified}:${ciphertext}` : `${iv}:${tag}:${modified}`
+        part === 'authentication tag'
+          ? `${iv}:${modified}:${ciphertext}`
+          : `${iv}:${tag}:${modified}`
 
       expect(tamperedPackage).not.toBe(encrypted)
       expect(() => decryptSecret(tamperedPackage)).toThrow()
