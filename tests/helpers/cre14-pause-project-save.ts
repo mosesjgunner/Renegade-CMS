@@ -2,12 +2,14 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { getPayload } from 'payload'
 import config from '../../src/payload.config'
 import { saveEditProject } from '../../src/modules/creator-studio/media-edit-projects'
+import { saveVideoProject } from '../../src/modules/creator-studio/video-project-server'
 
-const [inputFile, marker, pauseAt] = process.argv.slice(2)
+const [inputFile, marker, pauseAt, format = 'recipe-v1'] = process.argv.slice(2)
 if (
   !inputFile ||
   !marker ||
   !['before', 'after'].includes(pauseAt) ||
+  !['recipe-v1', 'video-project-v2'].includes(format) ||
   !new URL(process.env.DATABASE_URL!).pathname.endsWith('_release_acceptance')
 )
   throw new Error('A dedicated acceptance database, save input and marker are required.')
@@ -23,7 +25,9 @@ payload.db.commitTransaction = async (transactionId) => {
   })
 }
 try {
-  await saveEditProject(payload, actor, projectId, input)
+  if (format === 'video-project-v2')
+    await saveVideoProject(payload, actor, projectId, input.revision, input.document)
+  else await saveEditProject(payload, actor, projectId, input)
   throw new Error('Expected to be killed during the save.')
 } finally {
   await payload.destroy()

@@ -1,3 +1,7 @@
+import { spawn } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 import sharp from 'sharp'
@@ -236,6 +240,71 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     data: { rightsStatus: 'pending' },
   })
 
+  const crashSave = async (pauseAt: 'before' | 'after', title: string) => {
+    const dir = await mkdtemp(join(tmpdir(), 'video-checkpoint-crash-'))
+    const inputFile = join(dir, 'input.json')
+    const marker = join(dir, 'marker')
+    const document = { ...input, title }
+    await writeFile(
+      inputFile,
+      JSON.stringify({ actor, projectId: created.id, input: { revision: 6, document } }),
+      { mode: 0o600 },
+    )
+    const child = spawn(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        'tests/helpers/cre14-pause-project-save.ts',
+        inputFile,
+        marker,
+        pauseAt,
+        'video-project-v2',
+      ],
+      { env: process.env, stdio: ['ignore', 'ignore', 'pipe'] },
+    )
+    let stderr = ''
+    child.stderr?.on('data', (bytes) => {
+      stderr = (stderr + String(bytes)).slice(-4000)
+    })
+    const exited = new Promise<NodeJS.Signals | null>((resolve, reject) => {
+      child.once('error', reject)
+      child.once('exit', (_code, signal) => resolve(signal))
+    })
+    void exited.catch(() => undefined)
+    try {
+      for (let elapsed = 0; elapsed < 30_000; elapsed += 100) {
+        if ((await readFile(marker, 'utf8').catch(() => '')) === 'save-paused\n') break
+        if (child.exitCode !== null || child.signalCode !== null)
+          throw new Error('Save process exited before its commit marker: ' + stderr)
+        if (elapsed === 29_900) throw new Error('Save process did not reach its marker: ' + stderr)
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      const revision = pauseAt === 'before' ? 6 : 7
+      expect(await reopenVideoProject(payload, actor, created.id)).toMatchObject({ revision })
+      expect(await pins()).toMatchObject([{ targetRevision: String(revision) }])
+      expect(child.kill('SIGKILL')).toBe(true)
+      expect(await exited).toBe('SIGKILL')
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+      await exited.catch(() => undefined)
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+  await crashSave('before', 'Must not survive rollback')
+  expect(await reopenVideoProject(payload, actor, created.id)).toEqual(branched)
+  expect(await pins()).toMatchObject([{ targetRevision: '6' }])
+  await crashSave('after', 'Committed and recovered')
+  const recovered = await reopenVideoProject(payload, actor, created.id)
+  expect(recovered).toMatchObject({ title: 'Committed and recovered', revision: 7 })
+  expect(recovered.history.versions).toHaveLength(3)
+  expect(await pins()).toMatchObject([{ targetRevision: '7' }])
+  await expect(
+    saveVideoProject(payload, actor, created.id, 6, { ...input, title: 'Retry a lost response' }),
+  ).rejects.toMatchObject({ status: 409 })
+  expect(await reopenVideoProject(payload, actor, created.id)).toEqual(recovered)
+  expect(await pins()).toMatchObject([{ targetRevision: '7' }])
+
   // Exercise the same authenticated HTTP handler an editor uses.
   const suffix = randomUUID()
   const origin = `https://creator-${suffix}.example.test`
@@ -348,4 +417,4 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       data: { canonicalOriginsBySite: oldOrigins },
     })
   }
-}, 60_000)
+}, 120_000)

@@ -17,6 +17,7 @@ type Document = Parameters<typeof appendTimelineStill>[0] &
     id: string
     revision: number
     title: string
+    history: { cursor: number; versions: readonly unknown[] }
   }
 
 function blankProject(title: string, name: string) {
