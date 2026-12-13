@@ -124,6 +124,12 @@ try {
   await expect(blue).toContainText('Frame 75')
   await first.getByRole('button', { name: 'Save timeline' }).click()
   await expect(first.getByText('Saved revision 2.', { exact: true })).toBeVisible()
+  await first.getByRole('button', { name: 'Undo last save' }).click()
+  await expect(first.getByText('Saved revision 3.', { exact: true })).toBeVisible()
+  await expect(blue).toHaveCount(0)
+  await first.getByRole('button', { name: 'Redo last save' }).click()
+  await expect(first.getByText('Saved revision 4.', { exact: true })).toBeVisible()
+  await expect(blue).toContainText('Frame 75')
   const second = await context.newPage()
   await second.goto(saved.href)
   await expect(second.getByLabel('Project title')).toHaveValue('Browser private timeline')
@@ -133,7 +139,7 @@ try {
   })
   await first.getByLabel('Sequence name').fill('Saved from first tab')
   await first.getByRole('button', { name: 'Save timeline' }).click()
-  await expect(first.getByText('Saved revision 3.', { exact: true })).toBeVisible()
+  await expect(first.getByText('Saved revision 5.', { exact: true })).toBeVisible()
   await second.getByLabel('Sequence name').fill('Unsaved second tab')
   await second.getByRole('button', { name: 'Save timeline' }).click()
   await expect(second.getByRole('main').getByRole('alert')).toContainText(
@@ -152,7 +158,7 @@ try {
   await expect(anonymous.getByText('Sign in with an account', { exact: false })).toBeVisible()
   await expect(anonymous.getByLabel('Sequence name')).toHaveCount(0)
   console.log(
-    'PASS opt-in v2 create, still placement/move, overlap rejection, reopen, stale conflict, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move, overlap rejection, undo/redo, reopen, stale conflict, and signed-out denial',
   )
 } finally {
   await browser?.close()

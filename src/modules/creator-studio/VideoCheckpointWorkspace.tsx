@@ -115,6 +115,29 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     setClipNotice(notice)
   }
 
+  async function restore(direction: 'undo' | 'redo') {
+    if (!project || dirty || saving || conflict) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const next = await captureRequest<Document>(projectURL(project.id), 'POST', {
+        action: direction,
+        revision: project.revision,
+      })
+      setProject(next)
+      setTitle(next.title)
+      setSequence(sequenceName(next))
+      setClipError('')
+      setClipNotice('')
+      setNotice(`Saved revision ${next.revision}.`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not restore that version.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function save(event: FormEvent) {
     event.preventDefault()
     if (
@@ -209,6 +232,34 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             {saving ? 'Saving…' : project ? 'Save timeline' : 'Create timeline'}
           </button>
         </form>
+      )}
+      {project && (
+        <div className="flex flex-wrap gap-2" aria-label="Saved timeline history">
+          <button
+            className={button}
+            type="button"
+            disabled={dirty || saving || conflict || project.history.cursor <= 0}
+            onClick={() => void restore('undo')}
+          >
+            Undo last save
+          </button>
+          <button
+            className={button}
+            type="button"
+            disabled={
+              dirty ||
+              saving ||
+              conflict ||
+              project.history.cursor >= project.history.versions.length - 1
+            }
+            onClick={() => void restore('redo')}
+          >
+            Redo last save
+          </button>
+          {dirty && (
+            <p className="w-full text-sm">Save your edits before using saved timeline history.</p>
+          )}
+        </div>
       )}
       {timeline && active && (
         <section aria-label="Still clips" className="space-y-3">

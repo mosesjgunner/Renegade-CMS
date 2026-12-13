@@ -20,16 +20,29 @@ const historyLimit = 24
 type VideoHistory = Readonly<{ cursor: number; versions: readonly VideoCheckpoint[] }>
 const historyOf = (row: MediaEditProject) => row.history as unknown as VideoHistory
 
-function reopen(row: MediaEditProject, actor: SubmissionActor) {
+function verifiedCheckpoint(row: MediaEditProject, actor: SubmissionActor, cursor?: number) {
   const history = historyOf(row)
-  const checkpoint = history?.versions?.[history.cursor]
+  const index = cursor ?? history?.cursor
+  const checkpoint = Number.isInteger(index) ? history?.versions?.[index] : undefined
   if (
     !checkpoint ||
-    checkpoint.revision !== row.revision ||
+    !Number.isSafeInteger(checkpoint.revision) ||
+    checkpoint.revision < 1 ||
+    checkpoint.revision > row.revision ||
+    checkpoint.snapshot?.revision !== checkpoint.revision ||
+    checkpoint.snapshot.id !== row.id ||
+    checkpoint.snapshot.siteId !== actor.siteId ||
+    checkpoint.snapshot.ownerId !== actor.memberId ||
     checkpoint.hash !==
       editHash({ snapshot: checkpoint.snapshot, dependencies: checkpoint.dependencies })
   )
     throw editConflict('The saved video checkpoint could not be verified.')
+  return checkpoint
+}
+
+function reopen(row: MediaEditProject, actor: SubmissionActor) {
+  const history = historyOf(row)
+  const checkpoint = verifiedCheckpoint(row, actor)
   const result = readVideoProjectDocument({
     ...checkpoint.snapshot,
     id: row.id,
@@ -126,6 +139,61 @@ export async function saveVideoProject(
         -historyLimit,
       )
       return commitCheckpoint(tx, actor, id, checkpoint, versions)
+    })
+  })
+}
+
+/** Move the saved-history cursor, not the concurrency revision. The revision
+ * always advances, so a tab holding the older view cannot overwrite it. */
+export async function restoreVideoProjectCheckpoint(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  expectedRevision: unknown,
+  direction: 'undo' | 'redo',
+) {
+  await requireEdit(payload, actor)
+  return withUploadLock(payload, `creator-edit:${id}`, async () => {
+    const row = await ownEditProject(payload, actor, id, format)
+    if (expectedRevision !== row.revision)
+      throw editConflict('This project was changed elsewhere. Reload before saving.')
+    const current = reopen(row, actor)
+    const history = historyOf(row)
+    const cursor = history.cursor + (direction === 'undo' ? -1 : 1)
+    if (cursor < 0 || cursor >= history.versions.length) return current
+    const checkpoint = verifiedCheckpoint(row, actor, cursor)
+    return releaseTransaction(payload, async (tx) => {
+      const revision = row.revision + 1
+      // Historical inputs are not fresh permission to view or use an asset.
+      // Re-resolve the original pinned media before changing anything.
+      const resolved = await prepareVideoCheckpoint(
+        checkpoint.snapshot,
+        {
+          id,
+          siteId: actor.siteId,
+          ownerId: actor.memberId,
+          revision: checkpoint.revision,
+          createdAt: current.createdAt,
+          updatedAt: checkpoint.createdAt,
+        },
+        lookup(tx, actor),
+        checkpoint.dependencies,
+      )
+      if (resolved.hash !== checkpoint.hash)
+        throw editConflict('The saved video checkpoint no longer matches its sources.')
+      const updated = await tx.update({
+        collection: 'media-edit-projects',
+        id,
+        ...editAccessOptions,
+        data: {
+          title: String(checkpoint.snapshot.title),
+          revision,
+          history: { cursor, versions: history.versions },
+        },
+      })
+      for (const dependency of resolved.dependencies)
+        await editUsage(tx, actor, id, dependency.id, 'source', revision)
+      return reopen(updated, actor)
     })
   })
 }

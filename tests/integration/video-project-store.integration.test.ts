@@ -18,6 +18,7 @@ import { uploadPrivateStudioFile } from '../../src/modules/creator-studio/studio
 import {
   createVideoProject,
   reopenVideoProject,
+  restoreVideoProjectCheckpoint,
   saveVideoProject,
 } from '../../src/modules/creator-studio/video-project/video-project-store'
 
@@ -182,6 +183,59 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
   expect(await reopenVideoProject(payload, actor, created.id)).toEqual(saved)
   expect(await pins()).toMatchObject([{ targetRevision: '2' }])
 
+  const undo = await restoreVideoProjectCheckpoint(payload, actor, created.id, 2, 'undo')
+  expect(undo).toMatchObject({ revision: 3, title: input.title, history: { cursor: 0 } })
+  expect(await pins()).toMatchObject([{ targetRevision: '3' }])
+  expect(await reopenVideoProject(payload, actor, created.id)).toEqual(undo)
+  await expect(saveVideoProject(payload, actor, created.id, 2, input)).rejects.toMatchObject({
+    status: 409,
+  })
+  await expect(
+    restoreVideoProjectCheckpoint(payload, wrongSite, created.id, 3, 'redo'),
+  ).rejects.toMatchObject({ status: 404 })
+  const failedRestore = vi
+    .spyOn(payload.db, 'commitTransaction')
+    .mockRejectedValueOnce(new Error('test restore commit failure'))
+  try {
+    await expect(
+      restoreVideoProjectCheckpoint(payload, actor, created.id, 3, 'redo'),
+    ).rejects.toThrow('test restore commit failure')
+  } finally {
+    failedRestore.mockRestore()
+  }
+  expect(await reopenVideoProject(payload, actor, created.id)).toEqual(undo)
+  expect(await pins()).toMatchObject([{ targetRevision: '3' }])
+  const redone = await restoreVideoProjectCheckpoint(payload, actor, created.id, 3, 'redo')
+  expect(redone).toMatchObject({ revision: 4, title: saved.title, history: { cursor: 1 } })
+  await restoreVideoProjectCheckpoint(payload, actor, created.id, 4, 'undo')
+  const branched = await saveVideoProject(payload, actor, created.id, 5, {
+    ...input,
+    title: 'New branch after undo',
+  })
+  expect(branched).toMatchObject({ revision: 6, history: { cursor: 1 } })
+  expect(branched.history.versions).toHaveLength(2)
+  expect(await restoreVideoProjectCheckpoint(payload, actor, created.id, 6, 'redo')).toEqual(
+    branched,
+  )
+
+  await payload.update({
+    collection: 'media-assets',
+    ...access,
+    id: uploaded.id,
+    data: { rightsStatus: 'expired' },
+  })
+  await expect(
+    restoreVideoProjectCheckpoint(payload, actor, created.id, 6, 'undo'),
+  ).rejects.toMatchObject({ status: 404 })
+  expect(await reopenVideoProject(payload, actor, created.id)).toEqual(branched)
+  expect(await pins()).toMatchObject([{ targetRevision: '6' }])
+  await payload.update({
+    collection: 'media-assets',
+    ...access,
+    id: uploaded.id,
+    data: { rightsStatus: 'pending' },
+  })
+
   // Exercise the same authenticated HTTP handler an editor uses.
   const suffix = randomUUID()
   const origin = `https://creator-${suffix}.example.test`
@@ -278,6 +332,15 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       title: 'Saved by API',
       revision: 2,
     })
+    const undoBody = { action: 'undo', revision: 2 }
+    expect((await postMediaEdit(request(target, { body: undoBody, auth: {} }))).status).toBe(403)
+    const restored = await postMediaEdit(request(target, { body: undoBody }))
+    expect(restored.status, await restored.clone().text()).toBe(200)
+    expect(await restored.json()).toMatchObject({ revision: 3, title: input.title })
+    expect((await postMediaEdit(request(target, { body: undoBody }))).status).toBe(409)
+    const redo = await postMediaEdit(request(target, { body: { action: 'redo', revision: 3 } }))
+    expect(redo.status, await redo.clone().text()).toBe(200)
+    expect(await redo.json()).toMatchObject({ revision: 4, title: 'Saved by API' })
   } finally {
     await payload.updateGlobal({
       slug: 'site-settings',

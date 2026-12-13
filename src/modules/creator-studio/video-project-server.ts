@@ -2,5 +2,6 @@
 export {
   createVideoProject,
   reopenVideoProject,
+  restoreVideoProjectCheckpoint,
   saveVideoProject,
 } from './video-project/video-project-store'
