@@ -45,6 +45,24 @@ export async function lockCommerceStock(
   if (cartId) await db.execute(sql`SELECT id FROM carts WHERE id = ${cartId}::uuid FOR UPDATE`)
 }
 
+/** Recheck expiry after obtaining the persistent session row lock. */
+export async function lockExpiredCheckoutSession(
+  payload: Payload,
+  transactionID: string | number,
+  id: string,
+  cutoff: string,
+): Promise<{ proposalId: string | null } | null> {
+  const result = await commerceTransactionDb(payload, transactionID).execute(sql`
+    SELECT proposal_id FROM checkout_sessions
+    WHERE id = ${id}::uuid
+      AND state IN ('open', 'pending')
+      AND expires_at <= ${cutoff}::timestamptz
+    FOR UPDATE
+  `)
+  const row = result.rows[0]
+  return row ? { proposalId: typeof row.proposal_id === 'string' ? row.proposal_id : null } : null
+}
+
 export async function reservedCommerceStock(
   payload: Payload,
   transactionID: string | number,

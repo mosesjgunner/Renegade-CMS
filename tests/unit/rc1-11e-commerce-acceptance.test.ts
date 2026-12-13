@@ -350,7 +350,18 @@ describe('RC1 11E inventory, retry, digital delivery, refunds and Commerce Comma
 
   it('recovers stale processing webhook events and releases reservations on checkout abandonment', async () => {
     const updates: any[] = []
+    const commit = vi.fn()
+    const locked = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ proposal_id: 'prop-stale-1' }] })
+      .mockResolvedValueOnce({ rows: [] })
     const mockPayload: any = {
+      db: {
+        sessions: { 'expiry-tx': { db: { execute: locked } } },
+        beginTransaction: vi.fn().mockResolvedValue('expiry-tx'),
+        commitTransaction: commit,
+        rollbackTransaction: vi.fn(),
+      },
       collections: {
         'payment-webhook-events': {},
         'inventory-reservations': {},
@@ -374,10 +385,6 @@ describe('RC1 11E inventory, retry, digital delivery, refunds and Commerce Comma
       }),
       update: vi.fn(async (arg: any) => {
         updates.push(arg)
-        if (arg.collection === 'checkout-sessions') {
-          const id = arg.where.and[0].id.equals
-          return { docs: id === 'sess-stale-1' ? [{ id, ...arg.data }] : [], errors: [] }
-        }
         return arg
       }),
       jobs: { queue: vi.fn().mockResolvedValue({ id: 'job-recovered' }) },
@@ -401,6 +408,12 @@ describe('RC1 11E inventory, retry, digital delivery, refunds and Commerce Comma
     expect(
       updates.some((u) => u.collection === 'checkout-proposals' && u.data.state === 'expired'),
     ).toBe(true)
+    expect(locked).toHaveBeenCalledTimes(2)
+    expect(commit).toHaveBeenCalledTimes(2)
+    const sessionWrites = updates.filter((u) => u.collection === 'checkout-sessions')
+    expect(sessionWrites).toMatchObject([
+      { id: 'sess-stale-1', req: { transactionID: 'expiry-tx' } },
+    ])
     const expirationWrites = updates.filter(
       (u) => u.collection === 'inventory-reservations' || u.collection === 'checkout-proposals',
     )

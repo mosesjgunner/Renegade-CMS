@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import config from '../../src/payload.config'
 import { getPayload } from 'payload'
 import { ensureRenegadePartyDemo } from '../helpers/renegadeparty-demo'
@@ -11,7 +11,7 @@ import { POST as initiateRoute } from '../../src/app/(frontend)/api/commerce/che
 import { POST as confirmRoute } from '../../src/app/(frontend)/api/commerce/checkout/test/confirm/route'
 import { GET as statusRoute } from '../../src/app/(frontend)/api/commerce/checkout/status/route'
 import { createSlot } from '../../src/modules/monetization/booking-service'
-import { processPaymentEventTask } from '../../src/modules/commerce/tasks'
+import { abandonCheckoutTask, processPaymentEventTask } from '../../src/modules/commerce/tasks'
 import { automationResumeTask } from '../../src/modules/audience/tasks'
 import { audienceDigest } from '../../src/modules/audience/contracts'
 import {
@@ -445,6 +445,128 @@ describe('RC3-20 shop journey (definition of done)', () => {
     })
     await (automationResumeTask.handler as any)(run)
     expect(await count(String(optOut.id))).toBe(0)
+  })
+
+  it('commits stale checkout and reservation expiry together without replacing a completed checkout', async () => {
+    process.env.LOCAL_E2E_TEST_MODE = 'true'
+    const payload = await getPayload({ config })
+    const demo = await ensureRenegadePartyDemo(payload)
+    const siteId = demo.siteId
+    const suffix = randomUUID().slice(0, 8)
+    await enableCheckout(payload, siteId)
+    const { merchant, capability } = await createMerchantAndCapability(payload, siteId, suffix)
+    const product = await createPublishedProduct(payload, demo, siteId, merchant.id, suffix)
+    const createCheckout = async () => {
+      const cookie = await guestCartWithItem(String(product.id), `WIDGET-${suffix}-S`)
+      const quote = await proposalRoute(
+        jsonRequest(
+          'http://localhost/api/commerce/proposal',
+          proposalBody({ termsAccepted: true, privacyAccepted: true }),
+          cookie,
+        ),
+      )
+      expect(quote.status, await quote.clone().text()).toBe(200)
+      const { proposal } = await quote.json()
+      const started = await initiateRoute(
+        jsonRequest(
+          'http://localhost/api/commerce/checkout/initiate',
+          { proposalId: proposal.id, capabilityId: capability.id },
+          cookie,
+        ),
+      )
+      expect(started.status, await started.clone().text()).toBe(200)
+      const { sessionId } = await started.json()
+      return { sessionId: String(sessionId), proposalId: String(proposal.id) }
+    }
+    const concurrent = await createCheckout()
+    const expired = await createCheckout()
+    const access = { depth: 0, overrideAccess: true } as const
+    const markStale = async (id: string) =>
+      payload.update({
+        collection: 'checkout-sessions',
+        id,
+        data: { expiresAt: new Date(Date.now() - 60_000).toISOString() },
+        ...access,
+      })
+    await markStale(concurrent.sessionId)
+    await markStale(expired.sessionId)
+    const session = (id: string) =>
+      payload.findByID({ collection: 'checkout-sessions', id, ...access })
+    const quote = (id: string) =>
+      payload.findByID({ collection: 'checkout-proposals', id, ...access })
+    const reservations = async (proposalId: string) =>
+      (
+        await payload.find({
+          collection: 'inventory-reservations',
+          where: { proposal: { equals: proposalId } },
+          ...access,
+        })
+      ).docs
+    const run = async (afterScan?: () => Promise<unknown>) => {
+      const find = payload.find.bind(payload)
+      const scan = vi.spyOn(payload, 'find').mockImplementationOnce((async (
+        options: Parameters<typeof payload.find>[0],
+      ) => {
+        const result = await find({
+          ...options,
+          where: {
+            and: [options.where ?? {}, { id: { in: [concurrent.sessionId, expired.sessionId] } }],
+          },
+        })
+        await afterScan?.()
+        return result
+      }) as typeof payload.find)
+      try {
+        return await (abandonCheckoutTask.handler as any)({ req: { payload } })
+      } finally {
+        scan.mockRestore()
+      }
+    }
+
+    const beforeConcurrent = await quote(concurrent.proposalId)
+    // Force the abort on one eligible checkout, not the concurrent fixture.
+    await payload.update({
+      collection: 'checkout-sessions',
+      id: concurrent.sessionId,
+      data: { state: 'completed' },
+      ...access,
+    })
+    const failure = vi
+      .spyOn(payload.db, 'commitTransaction')
+      .mockRejectedValueOnce(new Error('expiry restart before commit'))
+    try {
+      await expect(run()).rejects.toThrow('expiry restart before commit')
+    } finally {
+      failure.mockRestore()
+    }
+    expect((await session(expired.sessionId)).state).toBe('open')
+    expect((await quote(expired.proposalId)).state).toBe('consumed')
+    expect(await reservations(expired.proposalId)).toMatchObject([{ status: 'active' }])
+
+    await payload.update({
+      collection: 'checkout-sessions',
+      id: concurrent.sessionId,
+      data: { state: 'open' },
+      ...access,
+    })
+    // Emulate a settlement writer winning after the real stale-candidate scan.
+    await run(() =>
+      payload.update({
+        collection: 'checkout-sessions',
+        id: concurrent.sessionId,
+        data: { state: 'completed' },
+        ...access,
+      }),
+    )
+    expect((await session(concurrent.sessionId)).state).toBe('completed')
+    expect((await quote(concurrent.proposalId)).state).toBe(beforeConcurrent.state)
+    expect(await reservations(concurrent.proposalId)).toMatchObject([{ status: 'active' }])
+    expect((await session(expired.sessionId)).state).toBe('abandoned')
+    expect((await quote(expired.proposalId)).state).toBe('expired')
+    expect(await reservations(expired.proposalId)).toMatchObject([{ status: 'expired' }])
+    await run()
+    expect((await session(expired.sessionId)).state).toBe('abandoned')
+    expect(await reservations(expired.proposalId)).toMatchObject([{ status: 'expired' }])
   })
 
   it('guest discovers, buys once, and reads the confirmation with the possession token', async () => {

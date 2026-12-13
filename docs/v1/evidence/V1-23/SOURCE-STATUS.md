@@ -12,3 +12,5 @@ The Audience Command Center reports source connectivity separately from a defini
 The membership workflow is keyed by the initial order, so repeating delivery cannot start a second run. The event never opts someone into marketing. The configured actions remain subject to the executor's delivery safeguards.
 
 Abandoned-cart, guest purchase, re-engagement, published-content, release, anniversary, and community events are not connected by this slice. V1-24's full lead-to-membership funnel and live provider evidence are separate.
+
+The checkout expiry worker locks each candidate row and rechecks eligibility inside the same transaction that changes the session, quote and inventory reservations. A candidate already marked completed is untouched, and a failed commit can be retried. Expiry alone is not proof that a provider will not settle payment. This does not start an abandoned-cart workflow or send any message.
