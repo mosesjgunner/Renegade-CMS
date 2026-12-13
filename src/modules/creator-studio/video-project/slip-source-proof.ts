@@ -14,7 +14,7 @@ import { createVfrConform } from './vfr-conform'
 
 const exec = promisify(execFile)
 const unsupported = () =>
-  editConflict('Slip is available only for short, silent, same-rate MP4 source footage.')
+  editConflict('This edit needs short, silent MP4 footage at the sequence frame rate.')
 
 type Stream = {
   codec_type?: string

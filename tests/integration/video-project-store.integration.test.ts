@@ -32,7 +32,11 @@ import {
 } from '../../src/modules/creator-studio/video-project/timeline-clip-move'
 import { readOwnedVfrConform } from '../../src/modules/creator-studio/video-project/slip-source-proof'
 import { applyVideoClipSlip } from '../../src/modules/creator-studio/video-project/timeline-clip-slip'
-import type { VideoSlipReceipt } from '../../src/modules/creator-studio/video-project/video-checkpoint'
+import { applyVideoClipTrim } from '../../src/modules/creator-studio/video-project/timeline-clip-trim'
+import type {
+  VideoSlipReceipt,
+  VideoTrimReceipt,
+} from '../../src/modules/creator-studio/video-project/video-checkpoint'
 import { renderSavedStillTimeline } from '../../src/modules/creator-studio/video-project/still-v2-render'
 import { loadConfig } from '../../src/modules/core/config'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../src/modules/media/ffmpeg'
@@ -1180,6 +1184,69 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       )
       expect(redo.status, await redo.clone().text()).toBe(200)
       expect(await redo.json()).toMatchObject({ revision: 4, sequences: after.sequences })
+      const trimInput = { ...operation, edge: 'head', deltaFrames: 3, mode: 'trim' } as const
+      const trimAt = (
+        id: string,
+        revision: number,
+        selection: Record<string, unknown> = trimInput,
+      ) =>
+        postMediaEdit(
+          request(query + '&id=' + id, {
+            body: { action: 'clip.trim', revision, operation: selection },
+          }),
+        )
+      expect((await trimAt(before.id, 4, { ...trimInput, mode: 'ripple' })).status).toBe(400)
+      expect((await trimAt(before.id, 4, { ...trimInput, sourceEvidence: {} })).status).toBe(400)
+      expect((await trimAt(before.id, 4, { ...trimInput, deltaFrames: 8 })).status).toBe(409)
+      expect((await trimAt(locked.id, locked.revision)).status).toBe(409)
+      expect((await trimAt(vfr.id, vfr.revision)).status).toBe(409)
+      const beforeTrim = await reopenVideoProject(payload, actor, before.id)
+      expect(beforeTrim.revision).toBe(4)
+      const trimmed = await trimAt(before.id, 4)
+      expect(trimmed.status, await trimmed.clone().text()).toBe(200)
+      const afterTrim = await trimmed.json()
+      const trimReceipt = afterTrim.history.versions.at(-1).ops[0] as VideoTrimReceipt
+      expect(trimReceipt).toMatchObject({
+        type: 'clip.trim',
+        baseRevision: 4,
+        payload: {
+          ...trimInput,
+          sourceEvidence: { frameCount: 24, checksum: receipt.payload.sourceEvidence.checksum },
+        },
+        inverse: { type: 'clip.trim', payload: { ...trimInput, deltaFrames: -3 } },
+      })
+      expect(afterTrim.sequences[0].tracks[0].clips[0]).toMatchObject({
+        timelineStartFrame: 13,
+        durationFrames: 5,
+        mediaRef: { sourceInFrame: 10, sourceOutFrame: 15 },
+      })
+      const replay = applyVideoClipTrim(
+        beforeTrim,
+        'main',
+        trimReceipt,
+        trimReceipt.payload.sourceEvidence,
+      )
+      if (!replay.ok) throw new Error(replay.reason)
+      expect(replay.document.sequences).toEqual(afterTrim.sequences)
+      const reverse = applyVideoClipTrim(
+        replay.document,
+        'main',
+        trimReceipt.inverse,
+        trimReceipt.payload.sourceEvidence,
+      )
+      if (!reverse.ok) throw new Error(reverse.reason)
+      expect(JSON.stringify(reverse.document)).toBe(JSON.stringify(beforeTrim))
+      expect((await trimAt(before.id, 4)).status).toBe(409)
+      const trimUndo = await postMediaEdit(
+        request(query + '&id=' + before.id, { body: { action: 'undo', revision: 5 } }),
+      )
+      expect(trimUndo.status, await trimUndo.clone().text()).toBe(200)
+      expect(await trimUndo.json()).toMatchObject({ revision: 6, sequences: beforeTrim.sequences })
+      const trimRedo = await postMediaEdit(
+        request(query + '&id=' + before.id, { body: { action: 'redo', revision: 6 } }),
+      )
+      expect(trimRedo.status, await trimRedo.clone().text()).toBe(200)
+      expect(await trimRedo.json()).toMatchObject({ revision: 7, sequences: afterTrim.sequences })
       const unchanged = await reopenVideoProject(payload, actor, before.id)
       await payload.update({
         collection: 'media-assets',
@@ -1187,7 +1254,8 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
         id: camera.id,
         data: { rightsExpiresAt: '2020-01-01T00:00:00.000Z' },
       })
-      expect((await slipAt(before.id, 4)).status).toBe(404)
+      expect((await slipAt(before.id, 7)).status).toBe(404)
+      expect((await trimAt(before.id, 7)).status).toBe(404)
       expect(await reopenVideoProject(payload, actor, before.id)).toEqual(unchanged)
     } finally {
       await rm(footage, { recursive: true, force: true })

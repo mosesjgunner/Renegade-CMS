@@ -41,6 +41,24 @@ export type VideoSlipReceipt = Readonly<{
   }>
 }>
 
+type TrimSelection = Readonly<{
+  sequenceId: string
+  clipId: string
+  edge: 'head' | 'tail'
+  deltaFrames: number
+  mode: 'trim'
+}>
+
+export type VideoTrimReceipt = Readonly<{
+  opId: string
+  type: 'clip.trim'
+  actorId: string
+  at: string
+  baseRevision: number
+  payload: TrimSelection & Readonly<{ sourceEvidence: PictureTiming & { checksum: string } }>
+  inverse: Readonly<{ type: 'clip.trim'; payload: TrimSelection }>
+}>
+
 export type VideoCheckpoint = Readonly<{
   revision: number
   createdAt: string
@@ -48,7 +66,7 @@ export type VideoCheckpoint = Readonly<{
   snapshot: JsonRecord
   dependencies: readonly Dependency[]
   hash: string
-  ops: readonly (VideoMoveReceipt | VideoSlipReceipt)[]
+  ops: readonly (VideoMoveReceipt | VideoSlipReceipt | VideoTrimReceipt)[]
 }>
 
 const record = (value: unknown): JsonRecord => {

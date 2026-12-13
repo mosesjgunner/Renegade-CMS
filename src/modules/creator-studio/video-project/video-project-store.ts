@@ -21,6 +21,7 @@ import { readVideoProjectDocument } from './project-document'
 import { mapStillRecipe, stillConverterVersion, unsupportedRecipe } from './recipe-conversion'
 import { verifySlipSource } from './slip-source-proof'
 import { applyVideoClipSlip } from './timeline-clip-slip'
+import { applyVideoClipTrim } from './timeline-clip-trim'
 import { applyVideoClipMove } from './timeline-clip-move'
 
 const format = 'video-project-v2'
@@ -39,6 +40,22 @@ const slip = z.strictObject({
   clipId: z.string().min(1).max(128),
   deltaFrames: z.number().int().min(-1800).max(1800),
 })
+
+const trim = slip.extend({ edge: z.enum(['head', 'tail']), mode: z.literal('trim') })
+
+function readCfrPictureOperation(kind: 'clip.slip' | 'clip.trim', input: unknown) {
+  if (kind === 'clip.trim') {
+    const parsed = trim.safeParse(input)
+    if (!parsed.success)
+      throw new MediaWorkflowError('Select a clip, an edge, and a whole-frame trim.')
+    const { sequenceId, ...payload } = parsed.data
+    return { sequenceId, operation: { type: kind, payload } } as const
+  }
+  const parsed = slip.safeParse(input)
+  if (!parsed.success) throw new MediaWorkflowError('Select a clip and a whole-frame slip.')
+  const { sequenceId, ...payload } = parsed.data
+  return { sequenceId, operation: { type: kind, payload } } as const
+}
 
 function appendCheckpoint(history: VideoHistory, checkpoint: VideoCheckpoint) {
   const versions = [...history.versions.slice(0, history.cursor + 1), checkpoint].slice(
@@ -359,19 +376,19 @@ export async function moveSavedVideoClip(
   })
 }
 
-/** Save a slip only after proving the original bytes have a real CFR clock.
+/** Save a source-window edit only after proving the original bytes have a real CFR clock.
  * No caller-supplied timing evidence is trusted or written into the receipt. */
-export async function slipSavedVideoClip(
+export async function editSavedCfrVideoClip(
   payload: Payload,
   actor: SubmissionActor,
   id: string,
   expectedRevision: unknown,
+  kind: 'clip.slip' | 'clip.trim',
   input: unknown,
 ) {
   await requireEdit(payload, actor)
-  const parsed = slip.safeParse(input)
-  if (!parsed.success) throw new MediaWorkflowError('Select a clip and a whole-frame slip.')
-  const { sequenceId, ...shift } = parsed.data
+  const { sequenceId, operation } = readCfrPictureOperation(kind, input)
+  const { clipId } = operation.payload
   return withUploadLock(payload, `creator-edit:${id}`, async () => {
     const row = await ownEditProject(payload, actor, id, format)
     if (expectedRevision !== row.revision)
@@ -380,10 +397,10 @@ export async function slipSavedVideoClip(
     const history = historyOf(row)
     const checkpoint = verifiedCheckpoint(row, actor)
     const sequence = current.sequences.find(({ id }) => id === sequenceId)
-    const track = sequence?.tracks.find(({ clips }) => clips.some(({ id }) => id === shift.clipId))
-    const clip = track?.clips.find(({ id }) => id === shift.clipId)
+    const track = sequence?.tracks.find(({ clips }) => clips.some(({ id }) => id === clipId))
+    const clip = track?.clips.find(({ id }) => id === clipId)
     if (!sequence || !track || !clip) throw editConflict('That clip is not in the saved timeline.')
-    if (track.locked) throw editConflict('Unlock this track before slipping a clip.')
+    if (track.locked) throw editConflict('Unlock this track before editing a clip.')
     const ref = clip.mediaRef
     const media = current.media.find(({ mediaId }) => mediaId === ref?.mediaId)
     if (
@@ -410,15 +427,15 @@ export async function slipSavedVideoClip(
       mediaId: ref.mediaId,
       basis: 'cfr-silent-unit-speed' as const,
     }
-    const applied = applyVideoClipSlip(
-      current,
-      sequenceId,
-      { type: 'clip.slip', payload: shift },
-      evidence,
-    )
+    const applied =
+      operation.type === 'clip.trim'
+        ? applyVideoClipTrim(current, sequenceId, operation, evidence)
+        : applyVideoClipSlip(current, sequenceId, operation, evidence)
     if (!applied.ok) {
       if (applied.reason === 'insufficient-handles')
-        throw editConflict('The slip would go past the source footage.')
+        throw editConflict('This edit would go past the source or leave no frames.')
+      if (applied.reason === 'compound-edit-required' || applied.reason === 'invalid-placement')
+        throw editConflict('This edit would overlap another clip or needs a coordinated edit.')
       throw editConflict('The clip range does not match the verified source footage.')
     }
     if (applied.document === current) return current
@@ -437,20 +454,34 @@ export async function slipSavedVideoClip(
         lookup(tx, actor),
         checkpoint.dependencies,
       )
-      const saved: VideoCheckpoint = {
-        ...next,
-        ops: [
-          {
-            opId: randomUUID(),
-            type: 'clip.slip',
-            actorId: actor.memberId,
-            at: updatedAt,
-            baseRevision: row.revision,
-            payload: { ...parsed.data, sourceEvidence: evidence },
-            inverse: { type: 'clip.slip', payload: { sequenceId, ...applied.inverse.payload } },
-          },
-        ],
+      const metadata = {
+        opId: randomUUID(),
+        actorId: actor.memberId,
+        at: updatedAt,
+        baseRevision: row.revision,
       }
+      const inverseDelta = applied.inverse.payload.deltaFrames
+      const edit =
+        operation.type === 'clip.trim'
+          ? ({
+              ...metadata,
+              type: operation.type,
+              payload: { sequenceId, ...operation.payload, sourceEvidence: evidence },
+              inverse: {
+                type: operation.type,
+                payload: { sequenceId, ...operation.payload, deltaFrames: inverseDelta },
+              },
+            } as const)
+          : ({
+              ...metadata,
+              type: operation.type,
+              payload: { sequenceId, ...operation.payload, sourceEvidence: evidence },
+              inverse: {
+                type: operation.type,
+                payload: { sequenceId, ...operation.payload, deltaFrames: inverseDelta },
+              },
+            } as const)
+      const saved: VideoCheckpoint = { ...next, ops: [edit] }
       return commitCheckpoint(tx, actor, id, saved, appendCheckpoint(history, saved))
     })
   })
