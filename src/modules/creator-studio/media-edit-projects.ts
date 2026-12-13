@@ -274,6 +274,7 @@ export async function saveEditProject(
     if (input.revision !== project.revision)
       throw editConflict('This project was changed elsewhere. Reload before saving.')
     let history: History = { cursor, versions }
+    let saveDependencies: Dependency[] = []
     if (input.action === 'undo' && cursor > 0) history = { cursor: cursor - 1, versions }
     if (input.action === 'redo' && cursor < versions.length - 1)
       history = { cursor: cursor + 1, versions }
@@ -285,22 +286,27 @@ export async function saveEditProject(
         const previous = pinned.get(dependency.id)
         if (previous && editHash(previous) !== editHash(dependency))
           throw editConflict('A source changed. Remove it and explicitly select it again.')
-        await editUsage(payload, actor, id, dependency.id, 'source')
       }
+      saveDependencies = next.dependencies
       const kept = [...versions.slice(0, cursor + 1), next].slice(-historyLimit)
       history = { cursor: kept.length - 1, versions: kept }
     }
     if (history.cursor === cursor && history.versions === versions) return editProjectView(project)
-    const updated = await payload.update({
-      collection: 'media-edit-projects',
-      id,
-      ...editAccessOptions,
-      data: {
-        title: history.versions[history.cursor].recipe.title,
-        revision: project.revision + 1,
-        history,
-      },
+    return releaseTransaction(payload, async (tx) => {
+      const revision = project.revision + 1
+      const updated = await tx.update({
+        collection: 'media-edit-projects',
+        id,
+        ...editAccessOptions,
+        data: {
+          title: history.versions[history.cursor].recipe.title,
+          revision,
+          history,
+        },
+      })
+      for (const dependency of saveDependencies)
+        await editUsage(tx, actor, id, dependency.id, 'source', revision)
+      return editProjectView(updated)
     })
-    return editProjectView(updated)
   })
 }
