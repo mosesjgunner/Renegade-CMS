@@ -1605,6 +1605,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/audience/shop-purchase-source.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "Internal durable shop-purchase worker reads the canonical order, checkout, member cart and single same-site active subscriber. The executor checks prior verified consent, current suppression and approval; buyer-entered email is never used."
+    },
+    {
       "file": "src/modules/audience/tasks.ts",
       "class": "overrideAccess",
       "count": 19,

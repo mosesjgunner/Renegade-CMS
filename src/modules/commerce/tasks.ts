@@ -164,6 +164,23 @@ async function settleOrder(req: any, intent: any, session: any, attempt: any, in
         )
       },
     })
+    if (
+      !finalized.replay &&
+      finalized.purchaserMemberId &&
+      payload.collections?.subscribers &&
+      payload.collections?.['automation-definitions'] &&
+      Array.isArray(finalized.order.items) &&
+      finalized.order.items.some((item: any) => item?.productId)
+    ) {
+      // Commit the order and the durable source event together. Never send
+      // marketing inline or derive permission from a checkout email.
+      await payload.jobs.queue({
+        task: 'audience-automation-resume',
+        input: { shopPurchaseOrderId: String(finalized.order.id) },
+        queue: 'operations',
+        req: { ...req, transactionID },
+      })
+    }
     await payload.db.commitTransaction(transactionID)
     return finalized
   } catch (error) {

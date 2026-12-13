@@ -12,6 +12,13 @@ import { POST as confirmRoute } from '../../src/app/(frontend)/api/commerce/chec
 import { GET as statusRoute } from '../../src/app/(frontend)/api/commerce/checkout/status/route'
 import { createSlot } from '../../src/modules/monetization/booking-service'
 import { processPaymentEventTask } from '../../src/modules/commerce/tasks'
+import { automationResumeTask } from '../../src/modules/audience/tasks'
+import { audienceDigest } from '../../src/modules/audience/contracts'
+import {
+  consumeMagicLink,
+  issueMagicLink,
+  memberSessionCookie,
+} from '../../src/modules/identity/member-identity'
 
 /**
  * RC3-20 SHOP-UX definition-of-done journey, proven at the HTTP route layer on
@@ -257,6 +264,187 @@ describe('RC3-20 shop journey (definition of done)', () => {
       overrideAccess: true,
     })
     expect(storedB.consents.marketingAccepted).toBe(false)
+  })
+
+  it('starts only the approved purchase automation for the opted-in member after signed settlement', async () => {
+    process.env.LOCAL_E2E_TEST_MODE = 'true'
+    const payload = await getPayload({ config })
+    const demo = await ensureRenegadePartyDemo(payload)
+    const siteId = demo.siteId
+    await enableCheckout(payload, siteId)
+    const suffix = randomUUID().slice(0, 8)
+    const { merchant, capability } = await createMerchantAndCapability(payload, siteId, suffix)
+    const product = await createPublishedProduct(payload, demo, siteId, merchant.id, suffix)
+    const email = `purchase-${suffix}@example.test`
+    const member = await payload.create({
+      collection: 'members',
+      data: { email, displayName: 'Purchase fixture', status: 'active' },
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'member-site-roles',
+      data: { site: siteId, member: member.id, role: 'member' },
+      overrideAccess: true,
+    })
+    const proofTime = new Date(Date.now() - 60_000).toISOString()
+    const subscriber = await payload.create({
+      collection: 'subscribers',
+      data: {
+        site: siteId,
+        member: member.id,
+        email,
+        emailHash: audienceDigest(email),
+        status: 'active',
+        verifiedAt: proofTime,
+      },
+      overrideAccess: true,
+    })
+    const flow = (productId: string, approvedAt?: string, status: 'active' | 'paused' = 'active') =>
+      payload.create({
+        collection: 'automation-definitions',
+        data: {
+          site: siteId,
+          name: `Purchase ${randomUUID()}`,
+          version: '1',
+          status,
+          requiresApproval: true,
+          ...(approvedAt ? { approvedAt } : {}),
+          reentryPolicy: 'never',
+          trigger: { type: 'commerce-event', event: 'shop-order-paid', productId },
+          actions: [{ type: 'add-tag', tag: 'paid-shop-purchase' }],
+        },
+        overrideAccess: true,
+      } as never)
+    const approved = await flow(String(product.id), proofTime)
+    const wrong = await flow(randomUUID(), proofTime)
+    const unapproved = await flow(String(product.id))
+    const optOut = await flow(String(product.id), proofTime, 'paused')
+
+    const issued = await issueMagicLink(payload as never, email)
+    const session = await consumeMagicLink(payload as never, issued.token!)
+    expect(session?.memberId).toBe(member.id)
+    const csrf = randomUUID()
+    const cookie = `${memberSessionCookie(session!.sessionToken, false)}; renegade-member-csrf=${csrf}`
+    const post = (path: string, body: unknown) => {
+      const request = jsonRequest(`http://localhost${path}`, body, cookie)
+      request.headers.set('origin', 'http://localhost')
+      request.headers.set('x-member-csrf', csrf)
+      return request
+    }
+    const added = await cartRoute(
+      post('/api/commerce/cart', {
+        productId: String(product.id),
+        variantSku: `WIDGET-${suffix}-S`,
+        quantity: 1,
+      }),
+    )
+    expect(added.status, await added.clone().text()).toBe(200)
+    const quoted = await proposalRoute(
+      post(
+        '/api/commerce/proposal',
+        proposalBody({
+          termsAccepted: true,
+          privacyAccepted: true,
+          marketingAccepted: false,
+        }),
+      ),
+    )
+    expect(quoted.status, await quoted.clone().text()).toBe(200)
+    const { proposal } = await quoted.json()
+    const started = await initiateRoute(
+      post('/api/commerce/checkout/initiate', {
+        proposalId: proposal.id,
+        capabilityId: String(capability.id),
+      }),
+    )
+    expect(started.status, await started.clone().text()).toBe(200)
+    const checkout = await started.json()
+    const jobs = async () =>
+      (
+        await payload.find({
+          collection: 'payload-jobs',
+          where: { taskSlug: { equals: 'audience-automation-resume' } },
+          overrideAccess: true,
+          pagination: false,
+        })
+      ).docs.filter((job: any) => Boolean(job.input?.shopPurchaseOrderId))
+    const before = new Set((await jobs()).map((job) => job.id))
+    const pay = () =>
+      confirmRoute(
+        new Request('http://localhost/api/commerce/checkout/test/confirm', {
+          method: 'POST',
+          headers: {
+            host: 'localhost',
+            origin: 'http://localhost',
+            cookie,
+            'content-type': 'application/x-www-form-urlencoded',
+          },
+          body: new URLSearchParams({ reference: String(checkout.actionUrl).split('/').at(-1)! }),
+        }),
+      )
+    const confirmed = await pay()
+    expect(confirmed.status, await confirmed.clone().text()).toBe(303)
+    const event = (
+      await payload.find({
+        collection: 'payment-webhook-events',
+        where: { providerEventId: { equals: `local-test-paid:${checkout.attemptId}` } },
+        overrideAccess: true,
+        limit: 1,
+      })
+    ).docs[0]
+    expect(event).toBeTruthy()
+    const work = { req: { payload }, input: { webhookEventId: String(event.id) } }
+    await (processPaymentEventTask.handler as any)(work)
+    await (processPaymentEventTask.handler as any)(work)
+    const matching = (await jobs()).filter((job) => !before.has(job.id))
+    expect(matching).toHaveLength(1)
+    const [job] = matching
+    const orderId = (job.input as { shopPurchaseOrderId: string }).shopPurchaseOrderId
+    const order = await payload.findByID({
+      collection: 'orders',
+      id: orderId,
+      overrideAccess: true,
+      depth: 0,
+    })
+    expect(order.state).toBe('paid')
+    expect(String(order.checkoutSession)).toBe(String(checkout.sessionId))
+    const run = { req: { payload }, input: job.input }
+    await (automationResumeTask.handler as any)(run)
+    await (automationResumeTask.handler as any)(run)
+    const count = async (definition: string) =>
+      (
+        await payload.count({
+          collection: 'automation-runs',
+          where: { definition: { equals: definition } },
+          overrideAccess: true,
+        })
+      ).totalDocs
+    const completed = await payload.find({
+      collection: 'automation-runs',
+      where: { definition: { equals: approved.id } },
+      overrideAccess: true,
+      limit: 2,
+    })
+    expect(completed.docs).toMatchObject([
+      { status: 'completed', outcome: { steps: [{ type: 'add-tag' }] } },
+    ])
+    expect(await count(String(wrong.id))).toBe(0)
+    expect(await count(String(unapproved.id))).toBe(0)
+
+    await payload.update({
+      collection: 'subscribers',
+      id: subscriber.id,
+      data: { status: 'unsubscribed', globalUnsubscribedAt: new Date().toISOString() },
+      overrideAccess: true,
+    })
+    await payload.update({
+      collection: 'automation-definitions',
+      id: optOut.id,
+      data: { status: 'active' },
+      overrideAccess: true,
+    })
+    await (automationResumeTask.handler as any)(run)
+    expect(await count(String(optOut.id))).toBe(0)
   })
 
   it('guest discovers, buys once, and reads the confirmation with the possession token', async () => {

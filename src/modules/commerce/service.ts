@@ -998,5 +998,5 @@ export async function finalizeVerifiedOrder(
       data: { state: 'converted' },
       overrideAccess: true,
     })
-  return { order, replay: alreadySettled }
+  return { order, replay: alreadySettled, purchaserMemberId: memberId }
 }
