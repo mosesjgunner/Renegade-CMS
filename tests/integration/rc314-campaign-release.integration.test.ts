@@ -6,6 +6,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../src/payload.config'
+import { confirmDoubleOptIn, requestDoubleOptIn } from '../../src/modules/audience/service'
+import { loadConfig } from '../../src/modules/core/config'
+import {
+  localMailSinkReceipts,
+  resetLocalMailSink,
+  selectEmailAdapterForBoundary,
+} from '../../src/modules/email/delivery'
+import { runJobByIdOnce } from '../../src/modules/operations/job-runner'
 import { createEditorialArticle } from '../../src/modules/editorial/persistence'
 import { executeWorkflowAction } from '../../src/modules/editorial/cmos-persistence'
 import {
@@ -66,6 +74,30 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
   let emailId: string
   let variantId: string
   let contentId: string
+  let confirmedId: string
+  const confirmedEmail = `rc314-confirmed-${suffix}@example.test`
+  const pendingEmail = `rc314-pending-${suffix}@example.test`
+  const newsletterSubject = `Campaign Newsletter ${suffix}`
+
+  async function newsletterDeliveries() {
+    return (
+      await payload.find({
+        collection: 'email-deliveries',
+        where: { message: { equals: emailId } },
+        depth: 0,
+        overrideAccess: true,
+      })
+    ).docs
+  }
+
+  async function socialSubmissions() {
+    const state = (await (await fetch(`${FIXTURE}/state`)).json()) as {
+      requests: Record<string, number>
+      creates: Record<string, number>
+    }
+    const key = `did:plc:campaign-${suffix}`
+    return { requests: state.requests[key] ?? 0, creates: state.creates[key] ?? 0 }
+  }
 
   async function releaseQueueItems() {
     const result = await (payload as any).db.pool.query(
@@ -85,6 +117,8 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
   beforeAll(async () => {
     process.env.SOCIAL_LOCAL_ADAPTER_ORIGINS = FIXTURE
     assertFixtureSafeDatabase(process.env.DATABASE_URL)
+    expect(selectEmailAdapterForBoundary('audience', loadConfig()).id).toBe('development-capture')
+    resetLocalMailSink()
     if (await fixtureUp()) throw new Error('RC314 fixture port is already occupied')
     fixtureProc = spawn('node', ['tests/rc03/provider-fixture.mjs'], {
       cwd: process.cwd(),
@@ -181,13 +215,34 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
     } as never)) as any
     variantId = String(variant.id)
 
+    const list = await payload.create({
+      collection: 'audience-lists',
+      data: { site: siteId, name: `RC314 list ${suffix}`, status: 'active', doubleOptIn: true },
+      overrideAccess: true,
+    })
+    const subscribe = (email: string) =>
+      requestDoubleOptIn(payload, {
+        siteId,
+        listId: list.id,
+        email,
+        locale: 'en',
+        consentWording: 'Send me the fixture newsletter.',
+        source: 'rc314-local-campaign',
+      })
+    const confirmed = await subscribe(confirmedEmail)
+    const pending = await subscribe(pendingEmail)
+    if (!confirmed.token || !pending.token) throw new Error('Missing local consent token.')
+    confirmedId = String((await confirmDoubleOptIn(payload, confirmed.token)).id)
+
     // 3. The newsletter — deliberately left in draft (not release-ready):
     //    this is the single injected channel failure.
     const email = (await payload.create({
       collection: 'email-messages' as never,
       data: {
         site: siteId,
-        subject: `Campaign Newsletter ${suffix}`,
+        subject: newsletterSubject,
+        purpose: 'newsletter',
+        audience: { lists: [list.id] },
         blocks: [{ type: 'text', text: 'The campaign story, in your inbox.' }],
         kind: 'bulk',
       },
@@ -270,6 +325,7 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
   afterAll(async () => {
     if (payload && world) await teardownRc2World(payload, world)
     fixtureProc?.kill()
+    resetLocalMailSink()
     if (originalAllowedOrigins === undefined) delete process.env.SOCIAL_LOCAL_ADAPTER_ORIGINS
     else process.env.SOCIAL_LOCAL_ADAPTER_ORIGINS = originalAllowedOrigins
   })
@@ -304,6 +360,9 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
     expect(queueItems[0].status).toBe('published')
     expect(queueItems[0].idempotency_key.startsWith(`release:${releaseId}:`)).toBe(true)
     expect(queueItems[0].idempotency_key.endsWith(`:${variantId}`)).toBe(true)
+    expect(await socialSubmissions()).toEqual({ requests: 1, creates: 1 })
+    expect(await newsletterDeliveries()).toHaveLength(0)
+    expect(localMailSinkReceipts()).toHaveLength(0)
   })
 
   it('retry after fixing the channel completes the release without repeating acknowledged work', async () => {
@@ -344,7 +403,74 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
       depth: 0,
       overrideAccess: true,
     } as never)) as any
-    expect(['scheduled', 'queued', 'sending', 'sent']).toContain(email.status)
+    expect(email.status).toBe('queued')
+    expect(await socialSubmissions()).toEqual({ requests: 1, creates: 1 })
+    expect(localMailSinkReceipts()).toHaveLength(0)
+
+    // Only the consented list member queues. Run exactly that persisted job
+    // through the normal worker, not an invented provider receipt.
+    const deliveries = await newsletterDeliveries()
+    expect(deliveries).toHaveLength(1)
+    const [delivery] = deliveries
+    expect(delivery).toMatchObject({
+      status: 'queued',
+      subscriber: confirmedId,
+      recipientEmail: confirmedEmail,
+    })
+    const jobs = await payload.find({
+      collection: 'payload-jobs',
+      where: {
+        and: [
+          { taskSlug: { equals: 'audience-email-delivery' } },
+          { queue: { equals: 'operations' } },
+        ],
+      },
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+    })
+    const matchingJobs = jobs.docs.filter(
+      ({ input }) =>
+        input &&
+        typeof input === 'object' &&
+        'deliveryId' in input &&
+        input.deliveryId === delivery.id,
+    )
+    expect(matchingJobs).toHaveLength(1)
+    const [job] = matchingJobs
+    expect(await runJobByIdOnce(payload, job.id)).toMatchObject({ ran: true })
+    const receipts = localMailSinkReceipts().filter(({ subject }) => subject === newsletterSubject)
+    expect(receipts).toHaveLength(1)
+    const [receipt] = receipts
+    expect(receipt).toMatchObject({
+      to: confirmedEmail,
+      category: 'marketing',
+      idempotencyKey: delivery.idempotencyKey,
+      text: expect.stringContaining('The campaign story, in your inbox.'),
+      headers: { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+    })
+    expect((await newsletterDeliveries())[0]).toMatchObject({
+      status: 'accepted',
+      attempts: 1,
+      providerMessageId: receipt.providerMessageId,
+    })
+    expect(await runJobByIdOnce(payload, job.id)).toEqual({
+      ran: false,
+      reason: 'already-completed',
+    })
+    expect(
+      (
+        await retryRelease(payload, {
+          releaseId,
+          actorId: String(world.siteA.editor.userId),
+        })
+      ).status,
+    ).toBe('completed')
+    expect(await newsletterDeliveries()).toHaveLength(1)
+    expect(
+      localMailSinkReceipts().filter(({ subject }) => subject === newsletterSubject),
+    ).toHaveLength(1)
+    expect(await socialSubmissions()).toEqual({ requests: 1, creates: 1 })
   })
 
   it('a scheduled release can be cancelled before execution and then executes nothing', async () => {
