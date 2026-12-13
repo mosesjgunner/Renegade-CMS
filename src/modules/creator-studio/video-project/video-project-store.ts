@@ -19,7 +19,12 @@ import type { SubmissionActor } from '../submission-targets'
 import { prepareVideoCheckpoint, type VideoCheckpoint } from './video-checkpoint'
 import { inspectVideoTimeline } from './timeline-invariants'
 import { readVideoProjectDocument } from './project-document'
-import { mapStillRecipe, stillConverterVersion, unsupportedRecipe } from './recipe-conversion'
+import {
+  mapStillRecipe,
+  stillChapterConverterVersion,
+  stillConverterVersion,
+  unsupportedRecipe,
+} from './recipe-conversion'
 import { verifySlipSource } from './slip-source-proof'
 import { applyVideoClipSlip } from './timeline-clip-slip'
 import { applyVideoStillCut } from './timeline-still-split'
@@ -196,7 +201,9 @@ export async function convertStillRecipeProject(
         mapStillRecipe(version, source.id, index + 1),
       )
       const conversionKey = editHash([
-        stillConverterVersion,
+        documents.some(({ origin }) => origin.converterVersion === stillChapterConverterVersion)
+          ? stillChapterConverterVersion
+          : stillConverterVersion,
         actor.siteId,
         actor.memberId,
         source.id,

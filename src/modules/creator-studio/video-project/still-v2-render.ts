@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -39,7 +40,7 @@ function plan(document: SavedDocument) {
   const width = 'width' in sequence ? Number(sequence.width) : 0
   const height = 'height' in sequence ? Number(sequence.height) : 0
   if (
-    !plainKeys(sequence, 'id name rate width height durationFrames tracks') ||
+    !plainKeys(sequence, 'id name rate width height durationFrames tracks markers') ||
     tracks.length !== 1 ||
     !preset ||
     (presets.length !== 1 &&
@@ -103,7 +104,33 @@ function plan(document: SavedDocument) {
   const frames = sequence.durationFrames ?? cursor
   if (frames < cursor || frames > 240) throw refuse()
   if (frames > cursor) segments.push({ frames: frames - cursor })
-  return { segments, width, height, rate, frames }
+  const markers = sequence.markers ?? []
+  if (markers.length > 24 || (markers.length && (rate.num !== 30 || rate.den !== 1))) throw refuse()
+  const milliseconds = (frame: number) => Math.round((frame * 1000) / 30)
+  const chapters = markers.map((marker, index) => {
+    if (
+      !plainKeys(marker, 'id kind startFrame title') ||
+      !('kind' in marker) ||
+      marker.kind !== 'chapter' ||
+      !('title' in marker) ||
+      typeof marker.title !== 'string' ||
+      !marker.title.trim() ||
+      marker.title.length > 120 ||
+      /[\r\n]/u.test(marker.title) ||
+      marker.title.includes(String.fromCodePoint(0)) ||
+      (index === 0
+        ? marker.startFrame !== 0
+        : marker.startFrame <= markers[index - 1].startFrame) ||
+      marker.startFrame >= frames
+    )
+      throw refuse()
+    return {
+      title: marker.title,
+      start: milliseconds(marker.startFrame),
+      end: milliseconds(markers[index + 1]?.startFrame ?? frames),
+    }
+  })
+  return { segments, width, height, rate, frames, chapters }
 }
 
 export const nativeStillProfile = 'native-still-v2' as const
@@ -186,7 +213,7 @@ export async function renderNativeStillSnapshot(
   signal?: AbortSignal,
 ) {
   const deadline = AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])])
-  const { segments, width, height, rate, frames } = plan(document)
+  const { segments, width, height, rate, frames, chapters } = plan(document)
   const assets = new Set(segments.flatMap(({ assetId }) => (assetId ? [assetId] : [])))
   const pinned = dependencies.filter(({ id }) => assets.has(id))
   if (pinned.length !== assets.size) throw refuse()
@@ -224,6 +251,19 @@ export async function renderNativeStillSnapshot(
 
   const output = path.join(directory, 'native-still.mp4')
   const fps = `${rate.num}/${rate.den}`
+  const chapterFile = path.join(directory, 'native-chapters.txt')
+  if (chapters.length)
+    await writeFile(
+      chapterFile,
+      ';FFMETADATA1\n' +
+        chapters
+          .map(
+            ({ start, end, title }) =>
+              `[CHAPTER]\nTIMEBASE=1/1000\nSTART=${start}\nEND=${end}\ntitle=${title.replace(/[\\;#=]/g, '\\$&')}\n`,
+          )
+          .join(''),
+      { flag: 'wx' },
+    )
   const encoder = spawn(
     resolveFfmpegBinary(),
     [
@@ -242,6 +282,15 @@ export async function renderNativeStillSnapshot(
       fps,
       '-i',
       'pipe:0',
+      ...(chapters.length
+        ? ['-protocol_whitelist', 'file', '-f', 'ffmetadata', '-i', chapterFile]
+        : []),
+      '-map',
+      '0:v:0',
+      '-map_metadata',
+      chapters.length ? '1' : '-1',
+      '-map_chapters',
+      chapters.length ? '1' : '-1',
       '-an',
       '-c:v',
       'libx264',
@@ -281,21 +330,33 @@ export async function renderNativeStillSnapshot(
       '-select_streams',
       'v:0',
       '-count_frames',
+      '-show_chapters',
       '-show_entries',
-      'stream=nb_read_frames,width,height,avg_frame_rate,codec_name',
+      'stream=nb_read_frames,width,height,avg_frame_rate,codec_name:chapter=start_time,end_time:chapter_tags=title',
       '-of',
       'json',
       output,
     ],
     { signal: deadline, maxBuffer: 256 * 1024 },
   )
-  const stream = JSON.parse(stdout).streams?.[0]
+  const evidence = JSON.parse(stdout)
+  const stream = evidence.streams?.[0]
+  const chapterEvidence = evidence.chapters ?? []
   if (
     stream?.codec_name !== 'h264' ||
     Number(stream.nb_read_frames) !== frames ||
     stream.avg_frame_rate !== fps ||
     stream.width !== width ||
-    stream.height !== height
+    stream.height !== height ||
+    chapterEvidence.length !== chapters.length ||
+    chapters.some(({ title, start, end }, index) => {
+      const marker = chapterEvidence[index]
+      return (
+        marker?.tags?.title !== title ||
+        Math.round(Number(marker.start_time) * 1000) !== start ||
+        Math.round(Number(marker.end_time) * 1000) !== end
+      )
+    })
   )
     throw editConflict('The native render did not verify against the saved timeline.')
   return { output, frames, width, height, fps }

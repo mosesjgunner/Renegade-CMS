@@ -2,6 +2,7 @@ import { editConflict, editHash, type EditSnapshot } from '../media-edit-project
 import { newClip, recipeSchema } from '../media-edit-recipe'
 
 export const stillConverterVersion = 'still-recipe-v1.1'
+export const stillChapterConverterVersion = 'still-recipe-v1.2'
 const rate = { num: 30, den: 1 }
 const landscape = { width: 1280, height: 720 }
 const portrait = { width: 720, height: 1280 }
@@ -24,8 +25,8 @@ export function mapStillRecipe(input: EditSnapshot, sourceProjectId: string, ver
   )
     return fail('The saved recipe could not be verified.')
   const recipe = parsed.data
-  if (recipe.layers.length || recipe.captions.length || recipe.voiceover || recipe.chapters.length)
-    return fail('Layers, captions, chapters and voiceover are not supported by this converter yet.')
+  if (recipe.layers.length || recipe.captions.length || recipe.voiceover)
+    return fail('Layers, captions and voiceover are not supported by this converter yet.')
   if (recipe.thumbnailAsset || recipe.thumbnailAt !== 0)
     return fail('A custom poster is not supported by this converter yet.')
   if (recipe.clips.length > 12) return fail('This converter supports at most 12 still clips.')
@@ -58,6 +59,20 @@ export function mapStillRecipe(input: EditSnapshot, sourceProjectId: string, ver
   })
   if (mediaByAsset.size !== input.dependencies.length)
     return fail('The saved recipe has unexpected source pins.')
+  const markers = recipe.chapters.map(({ at, title }, index) => {
+    const startFrame = Math.round(at * rate.num)
+    // v1 writes millisecond chapters. Only accept a frame mapping when it
+    // preserves that exact millisecond, not simply the nearest frame.
+    if (
+      (index === 0 && startFrame !== 0) ||
+      startFrame >= boundary ||
+      Math.round((startFrame * 1000) / rate.num) !== Math.round(at * 1000) ||
+      /[\r\n]/u.test(title) ||
+      title.includes(String.fromCodePoint(0))
+    )
+      return fail(`Chapter ${index + 1} cannot be preserved on this 30 fps timeline.`)
+    return { id: `chapter-${input.hash.slice(0, 24)}-${index}`, kind: 'chapter', startFrame, title }
+  })
   const report = {
     scope: 'plain-still-images',
     frames: boundary,
@@ -69,6 +84,7 @@ export function mapStillRecipe(input: EditSnapshot, sourceProjectId: string, ver
       'title',
       'default poster setting',
       'export presets',
+      ...(markers.length ? ['chapter titles and millisecond timing'] : []),
     ],
     availableExport: 'landscape-720p',
     unavailableExports: ['vertical-720p'],
@@ -82,7 +98,7 @@ export function mapStillRecipe(input: EditSnapshot, sourceProjectId: string, ver
       kind: 'recipe-v1-converted',
       sourceProjectId,
       sourceRecipeHash: input.hash,
-      converterVersion: stillConverterVersion,
+      converterVersion: markers.length ? stillChapterConverterVersion : stillConverterVersion,
     },
     metadata: { thumbnailAtFrame: 0, mappingReport: report },
     media: [...mediaByAsset].map(([assetId, mediaId]) => ({
@@ -99,6 +115,7 @@ export function mapStillRecipe(input: EditSnapshot, sourceProjectId: string, ver
         rate,
         ...landscape,
         tracks: [{ id: 'video', kind: 'video', clips }],
+        ...(markers.length ? { markers } : {}),
       },
     ],
     renderPresets: presets,

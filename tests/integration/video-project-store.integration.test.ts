@@ -704,12 +704,20 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       // The first absolute boundary rounds to 5; the second to 9.
       // Rounding each 0.15s duration independently would incorrectly give 10.
       clips: [newClip(uploaded.id, 0.15), newClip(red.id, 0.15)],
+      chapters: [
+        { at: 0, title: 'Blue = start' },
+        { at: 0.167, title: 'Red #2; finish' },
+      ],
     }
     const v1 = await createEditProject(payload, actor, recipe)
     const savedLegacy = await saveEditProject(payload, actor, v1.id, {
       action: 'save',
       revision: v1.revision,
-      recipe: { ...recipe, title: 'Alternate still recipe' },
+      recipe: {
+        ...recipe,
+        title: 'Alternate still recipe',
+        chapters: [recipe.chapters[0], { at: 0.2, title: 'Alternate red' }],
+      },
     })
     const current = await saveEditProject(payload, actor, v1.id, {
       action: 'undo',
@@ -729,6 +737,22 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     )
     expect(blocked.status).toBe(409)
     expect(await blocked.json()).toMatchObject({ error: expect.stringContaining('effects') })
+    const betweenFrames = await createEditProject(payload, actor, {
+      ...recipe,
+      chapters: [recipe.chapters[0], { at: 0.15, title: 'Not on grid' }],
+    })
+    const refusedChapter = await postMediaEdit(
+      request(query + '&id=' + betweenFrames.id, {
+        body: { ...cloneBody, revision: betweenFrames.revision },
+      }),
+    )
+    expect(refusedChapter.status).toBe(409)
+    expect(await refusedChapter.json()).toMatchObject({
+      error: expect.stringContaining('Chapter 2 cannot be preserved'),
+    })
+    expect(await (await getMediaEdit(request('?id=' + betweenFrames.id))).json()).toEqual(
+      betweenFrames,
+    )
     expect(
       (await postMediaEdit(request(convertUrl, { body: { ...cloneBody, revision: v1.revision } })))
         .status,
@@ -758,9 +782,19 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
         cursor: 0,
         versions: [{ dependencies: current.dependencies }, { dependencies: current.dependencies }],
       },
-      metadata: { mappingReport: { frames: 9, availableExport: 'landscape-720p' } },
+      metadata: {
+        mappingReport: {
+          frames: 9,
+          availableExport: 'landscape-720p',
+          preserved: expect.arrayContaining(['chapter titles and millisecond timing']),
+        },
+      },
       sequences: [
         {
+          markers: [
+            { kind: 'chapter', startFrame: 0, title: 'Blue = start' },
+            { kind: 'chapter', startFrame: 5, title: 'Red #2; finish' },
+          ],
           tracks: [
             {
               clips: [
@@ -778,13 +812,25 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     )
     expect(redoConverted.status, await redoConverted.clone().text()).toBe(200)
     const redone = await redoConverted.json()
-    expect(redone).toMatchObject({ title: savedLegacy.recipe.title, history: { cursor: 1 } })
+    expect(redone).toMatchObject({
+      title: savedLegacy.recipe.title,
+      history: { cursor: 1 },
+      sequences: [
+        {
+          markers: [
+            { kind: 'chapter', startFrame: 0, title: 'Blue = start' },
+            { kind: 'chapter', startFrame: 6, title: 'Alternate red' },
+          ],
+        },
+      ],
+    })
     const undoConverted = await postMediaEdit(
       request(newUrl, { body: { action: 'undo', revision: redone.revision } }),
     )
     expect(undoConverted.status, await undoConverted.clone().text()).toBe(200)
     const restoredCopy = await undoConverted.json()
     expect(restoredCopy).toMatchObject({ title: recipe.title, history: { cursor: 0 } })
+    expect(restoredCopy.sequences[0].markers).toEqual(converted.sequences[0].markers)
     expect(await (await getMediaEdit(request(oldUrl))).json()).toEqual(current)
     expect(await (await getMediaEdit(request(newUrl))).json()).toEqual(restoredCopy)
 
@@ -829,8 +875,9 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
           '-select_streams',
           'v:0',
           '-count_frames',
+          '-show_chapters',
           '-show_entries',
-          'stream=nb_read_frames,width,height,avg_frame_rate',
+          'stream=nb_read_frames,width,height,avg_frame_rate:chapter=start_time,end_time:chapter_tags=title',
           '-of',
           'json',
           filename,
@@ -852,7 +899,8 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
           ],
           { encoding: 'buffer' },
         )
-        return { stream: JSON.parse(stdout).streams[0], pixels: pixels.stdout }
+        const result = JSON.parse(stdout)
+        return { stream: result.streams[0], chapters: result.chapters, pixels: pixels.stdout }
       }
       const oldOutput = await inspect('legacy.mp4', oldMp4)
       const newOutput = await inspect('converted.mp4', newMp4)
@@ -863,6 +911,11 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
         nb_read_frames: '9',
       })
       expect(newOutput.stream).toEqual(oldOutput.stream)
+      expect(oldOutput.chapters).toEqual([
+        { start_time: '0.000000', end_time: '0.167000', tags: { title: 'Blue = start' } },
+        { start_time: '0.167000', end_time: '0.300000', tags: { title: 'Red #2; finish' } },
+      ])
+      expect(newOutput.chapters).toEqual(oldOutput.chapters)
       for (const output of [oldOutput, newOutput]) {
         const frame = (index: number) => output.pixels.subarray(index * 12, index * 12 + 3)
         expect(frame(0)).toEqual(frame(4))
