@@ -14,6 +14,7 @@ const timing = {
   mediaId: 'camera',
   rate,
   basis: 'cfr-silent-unit-speed',
+  frameCount: 30,
 } as const
 function project(clip: Partial<Clip> = {}, track: Partial<Track> = {}): VideoTimelineView {
   return {
@@ -96,6 +97,17 @@ describe('ordinary Video Studio clip slip', () => {
     if (!noOp.ok) throw new Error(noOp.reason)
     expect(noOp.document).toBe(before)
     expect(noOp.inverse.payload.deltaFrames).toBe(0)
+  })
+
+  it('rejects unverified durations and retiming', () => {
+    expect(slip(project({ speed: { kind: 'constant' } }), 2)).toEqual({
+      ok: false,
+      reason: 'unsupported-source',
+    })
+    expect(slip({ ...project(), media: [{ mediaId: 'camera', durationFrames: 31 }] }, 2)).toEqual({
+      ok: false,
+      reason: 'unsupported-source',
+    })
   })
 
   it('refuses locked tracks, groups, linked clips and transitions', () => {

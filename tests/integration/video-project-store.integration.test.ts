@@ -30,6 +30,8 @@ import {
   applyVideoClipMove,
   type VideoClipMove,
 } from '../../src/modules/creator-studio/video-project/timeline-clip-move'
+import { applyVideoClipSlip } from '../../src/modules/creator-studio/video-project/timeline-clip-slip'
+import type { VideoSlipReceipt } from '../../src/modules/creator-studio/video-project/video-checkpoint'
 import { renderSavedStillTimeline } from '../../src/modules/creator-studio/video-project/still-v2-render'
 import { loadConfig } from '../../src/modules/core/config'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../src/modules/media/ffmpeg'
@@ -863,6 +865,216 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       }
     } finally {
       await rm(renderCheckDir, { recursive: true, force: true })
+    }
+    const footage = await mkdtemp(join(tmpdir(), 'video-slip-fixture-'))
+    const uploadFootage = async (label: string, variable: boolean) => {
+      const filename = join(footage, variable ? 'variable.mp4' : 'camera.mp4')
+      await promisify(execFile)(resolveFfmpegBinary(), [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc2=s=64x64:r=30',
+        ...(variable
+          ? [
+              '-vf',
+              "settb=1/3000,setpts='PTS+if(eq(N,23),100,if(eq(mod(N,5),2),20,0))'",
+              '-fps_mode',
+              'vfr',
+              '-enc_time_base',
+              '1:3000',
+              '-bf',
+              '0',
+            ]
+          : []),
+        '-frames:v',
+        '24',
+        '-an',
+        '-c:v',
+        'libx264',
+        '-threads',
+        '1',
+        filename,
+      ])
+      // Both containers claim 30 fps on average. Only the decoded timestamps
+      // distinguish the fixture with unequal frame intervals.
+      const rate = await promisify(execFile)(resolveFfprobeBinary(), [
+        '-v',
+        'error',
+        '-select_streams',
+        'v:0',
+        '-show_entries',
+        'stream=avg_frame_rate',
+        '-of',
+        'default=noprint_wrappers=1:nokey=1',
+        filename,
+      ])
+      expect(rate.stdout.trim()).toBe('30/1')
+      const body = await readFile(filename)
+      return uploadPrivateStudioFile(
+        payload,
+        actor,
+        new Request(origin + '/upload?' + new URLSearchParams({ title: label, alt: label }), {
+          method: 'POST',
+          headers: { 'content-type': 'video/mp4' },
+          body: new Uint8Array(body),
+        }),
+      )
+    }
+    try {
+      const camera = await uploadFootage('Slip camera', false)
+      const variable = await uploadFootage('Variable rate clip', true)
+      const footageProject = (
+        assetId: string,
+        { locked = false, durationFrames = 24 }: { locked?: boolean; durationFrames?: number } = {},
+      ) =>
+        createVideoProject(payload, actor, {
+          ...input,
+          title: 'Camera edit',
+          renderPresets: [{ ...input.renderPresets[0], rate: { num: 30, den: 1 } }],
+          media: [{ mediaId: 'camera', assetId, kind: 'video', durationFrames }],
+          sequences: [
+            {
+              id: 'main',
+              name: 'Main',
+              width: 64,
+              height: 64,
+              rate: { num: 30, den: 1 },
+              tracks: [
+                {
+                  id: 'picture',
+                  kind: 'video',
+                  locked,
+                  clips: [
+                    {
+                      id: 'camera-clip',
+                      timelineStartFrame: 10,
+                      durationFrames: 8,
+                      mediaRef: { mediaId: 'camera', sourceInFrame: 2, sourceOutFrame: 10 },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        })
+      const before = await footageProject(camera.id)
+      const operation = { sequenceId: 'main', clipId: 'camera-clip', deltaFrames: 5 }
+      const slipAt = (
+        id: string,
+        revision: number,
+        change: Record<string, unknown> = operation,
+        options: { auth?: Record<string, string>; host?: string } = {},
+      ) =>
+        postMediaEdit(
+          request(query + '&id=' + id, {
+            ...options,
+            body: { action: 'clip.slip', revision, operation: change },
+          }),
+        )
+      expect(
+        (await slipAt(before.id, before.revision, { ...operation, clipId: 'missing' })).status,
+      ).toBe(409)
+      expect(
+        (await slipAt(before.id, before.revision, { ...operation, deltaFrames: -3 })).status,
+      ).toBe(409)
+      expect(
+        (await slipAt(before.id, before.revision, { ...operation, deltaFrames: 15 })).status,
+      ).toBe(409)
+      expect(
+        (
+          await slipAt(before.id, before.revision, {
+            ...operation,
+            sourceEvidence: { frameCount: 900 },
+          })
+        ).status,
+      ).toBe(400)
+      expect(
+        (await slipAt(before.id, before.revision, operation, { auth: signedOutsider })).status,
+      ).toBe(404)
+      expect(
+        (await slipAt(before.id, before.revision, operation, { host: otherOrigin })).status,
+      ).toBe(404)
+      const locked = await footageProject(camera.id, { locked: true })
+      expect((await slipAt(locked.id, locked.revision)).status).toBe(409)
+      const overstated = await footageProject(camera.id, { durationFrames: 25 })
+      expect((await slipAt(overstated.id, overstated.revision)).status).toBe(409)
+      const vfr = await footageProject(variable.id)
+      expect((await slipAt(vfr.id, vfr.revision)).status).toBe(409)
+      expect(await reopenVideoProject(payload, actor, before.id)).toEqual(before)
+      expect(await reopenVideoProject(payload, actor, overstated.id)).toEqual(overstated)
+      const response = await slipAt(before.id, before.revision)
+      expect(response.status, await response.clone().text()).toBe(200)
+      const after = await response.json()
+      expect(after).toMatchObject({
+        revision: 2,
+        sequences: [
+          {
+            tracks: [
+              {
+                clips: [
+                  {
+                    timelineStartFrame: 10,
+                    durationFrames: 8,
+                    mediaRef: { sourceInFrame: 7, sourceOutFrame: 15 },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      })
+      expect(await reopenVideoProject(payload, actor, before.id)).toEqual(after)
+      const receipt = after.history.versions[1].ops[0] as VideoSlipReceipt
+      expect(receipt).toMatchObject({
+        type: 'clip.slip',
+        baseRevision: 1,
+        payload: {
+          sourceEvidence: {
+            frameCount: 24,
+            rate: { num: 30, den: 1 },
+            checksum: expect.stringMatching(/^sha256:/),
+          },
+        },
+        inverse: {
+          type: 'clip.slip',
+          payload: { sequenceId: 'main', clipId: 'camera-clip', deltaFrames: -5 },
+        },
+      })
+      const retest = applyVideoClipSlip(before, 'main', receipt, receipt.payload.sourceEvidence)
+      expect(retest).toMatchObject({ ok: true, document: { sequences: after.sequences } })
+      if (!retest.ok) throw new Error(retest.reason)
+      expect(
+        applyVideoClipSlip(
+          retest.document,
+          'main',
+          receipt.inverse,
+          receipt.payload.sourceEvidence,
+        ),
+      ).toMatchObject({ ok: true, document: before })
+      expect((await slipAt(before.id, before.revision)).status).toBe(409)
+      const undo = await postMediaEdit(
+        request(query + '&id=' + before.id, { body: { action: 'undo', revision: 2 } }),
+      )
+      expect(undo.status, await undo.clone().text()).toBe(200)
+      expect(await undo.json()).toMatchObject({ revision: 3, sequences: before.sequences })
+      const redo = await postMediaEdit(
+        request(query + '&id=' + before.id, { body: { action: 'redo', revision: 3 } }),
+      )
+      expect(redo.status, await redo.clone().text()).toBe(200)
+      expect(await redo.json()).toMatchObject({ revision: 4, sequences: after.sequences })
+      const unchanged = await reopenVideoProject(payload, actor, before.id)
+      await payload.update({
+        collection: 'media-assets',
+        ...access,
+        id: camera.id,
+        data: { rightsExpiresAt: '2020-01-01T00:00:00.000Z' },
+      })
+      expect((await slipAt(before.id, 4)).status).toBe(404)
+      expect(await reopenVideoProject(payload, actor, before.id)).toEqual(unchanged)
+    } finally {
+      await rm(footage, { recursive: true, force: true })
     }
   } finally {
     await payload.updateGlobal({

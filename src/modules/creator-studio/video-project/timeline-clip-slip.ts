@@ -7,11 +7,12 @@ export type VideoClipSlip = Readonly<{
 
 // Verified by the caller from the source probe and clip settings, not inferred
 // from clip length or treated as persisted project fields.
-type PictureTiming = Readonly<{
+export type PictureTiming = Readonly<{
   clipId: string
   mediaId: string
   rate: Readonly<{ num: number; den: number }>
   basis: 'cfr-silent-unit-speed'
+  frameCount: number
 }>
 
 type SlipResult =
@@ -62,6 +63,7 @@ export function applyVideoClipSlip(
     !source ||
     clip.sequenceRef ||
     clip.audio ||
+    clip.speed !== undefined ||
     track.kind !== 'video' ||
     timing?.basis !== 'cfr-silent-unit-speed' ||
     timing.clipId !== clipId ||
@@ -72,7 +74,12 @@ export function applyVideoClipSlip(
   )
     return { ok: false, reason: 'unsupported-source' }
   const limit = project.media.find(({ mediaId }) => mediaId === source.mediaId)?.durationFrames
-  if (limit === undefined) return { ok: false, reason: 'unsupported-source' }
+  if (
+    !Number.isSafeInteger(timing.frameCount) ||
+    timing.frameCount <= 0 ||
+    limit !== timing.frameCount
+  )
+    return { ok: false, reason: 'unsupported-source' }
 
   const sourceInFrame = source.sourceInFrame + deltaFrames
   const sourceOutFrame = source.sourceOutFrame + deltaFrames

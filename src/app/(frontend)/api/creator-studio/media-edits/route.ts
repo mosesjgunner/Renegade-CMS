@@ -180,7 +180,7 @@ export async function POST(request: Request) {
         return json(await queueEditExport(payload, actor, id, input, true), 202)
       if (
         (!id && action !== 'create') ||
-        (id && action !== 'save' && action !== 'clip.move' && !restore)
+        (id && action !== 'save' && action !== 'clip.move' && action !== 'clip.slip' && !restore)
       )
         throw new MediaWorkflowError('Select a supported action for a v2 video project.')
       const {
@@ -188,7 +188,10 @@ export async function POST(request: Request) {
         saveVideoProject,
         restoreVideoProjectCheckpoint,
         moveSavedVideoClip,
+        slipSavedVideoClip,
       } = await import('@/modules/creator-studio/video-project-server')
+      if (id && action === 'clip.slip')
+        return json(await slipSavedVideoClip(payload, actor, id, input.revision, input.operation))
       if (id && action === 'clip.move')
         return json(await moveSavedVideoClip(payload, actor, id, input.revision, input.operation))
       if (id && restore)

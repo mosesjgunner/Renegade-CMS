@@ -1,5 +1,6 @@
 import { MediaWorkflowError } from '../../media/workflow'
 import { editConflict, editHash, maxSourceBytes, type Dependency } from '../media-edit-projects'
+import type { PictureTiming } from './timeline-clip-slip'
 import { readVideoProjectDocument } from './project-document'
 
 type JsonRecord = Record<string, unknown>
@@ -22,6 +23,24 @@ export type VideoMoveReceipt = Readonly<{
   inverse: Readonly<{ type: 'clip.move'; payload: VideoMoveReceipt['payload'] }>
 }>
 
+export type VideoSlipReceipt = Readonly<{
+  opId: string
+  type: 'clip.slip'
+  actorId: string
+  at: string
+  baseRevision: number
+  payload: Readonly<{
+    sequenceId: string
+    clipId: string
+    deltaFrames: number
+    sourceEvidence: PictureTiming & { checksum: string }
+  }>
+  inverse: Readonly<{
+    type: 'clip.slip'
+    payload: Readonly<{ sequenceId: string; clipId: string; deltaFrames: number }>
+  }>
+}>
+
 export type VideoCheckpoint = Readonly<{
   revision: number
   createdAt: string
@@ -29,7 +48,7 @@ export type VideoCheckpoint = Readonly<{
   snapshot: JsonRecord
   dependencies: readonly Dependency[]
   hash: string
-  ops: readonly VideoMoveReceipt[]
+  ops: readonly (VideoMoveReceipt | VideoSlipReceipt)[]
 }>
 
 const record = (value: unknown): JsonRecord => {

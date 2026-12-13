@@ -9,6 +9,7 @@ type VideoTimelineClip = Readonly<{
   durationFrames: number
   linkedGroupId?: string
   groupId?: string
+  speed?: unknown
   mediaRef?: FrameRange & { mediaId: string }
   sequenceRef?: FrameRange & { sequenceId: string }
   audio?: Readonly<{
