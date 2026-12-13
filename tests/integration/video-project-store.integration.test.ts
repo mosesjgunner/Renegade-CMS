@@ -22,6 +22,7 @@ import {
 import { consumeMagicLink, issueMagicLink } from '../../src/modules/identity/member-identity'
 import {
   createEditProject,
+  editHash,
   listEditProjects,
   ownEditProject,
   saveEditProject,
@@ -34,7 +35,10 @@ import { readOwnedVfrConform } from '../../src/modules/creator-studio/video-proj
 import { applyVideoStillCut } from '../../src/modules/creator-studio/video-project/timeline-still-split'
 import { applyVideoClipSlip } from '../../src/modules/creator-studio/video-project/timeline-clip-slip'
 import { applyVideoClipTrim } from '../../src/modules/creator-studio/video-project/timeline-clip-trim'
+import { applyVideoPointMarkerMove } from '../../src/modules/creator-studio/video-project/timeline-point-marker'
 import type {
+  VideoCheckpoint,
+  VideoMarkerMoveReceipt,
   VideoSlipReceipt,
   VideoTrimReceipt,
 } from '../../src/modules/creator-studio/video-project/video-checkpoint'
@@ -545,6 +549,95 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       where: { usageKey: { equals: `creator-edit:${doc.id}:source:${uploaded.id}` } },
     })
     expect(movePins.docs).toMatchObject([{ targetRevision: '5' }])
+    const marked = await createVideoProject(payload, actor, {
+      ...input,
+      sequences: [
+        {
+          ...input.sequences[0],
+          markers: [
+            { id: 'review', startFrame: 7, title: 'Review here', colorHex: '#22cc88' },
+            { id: 'chapter', startFrame: 0, kind: 'chapter', title: 'Intro' },
+            { id: 'range', startFrame: 12, durationFrames: 3, kind: 'marker' },
+          ],
+        },
+      ],
+    })
+    const markerTarget = query + '&id=' + marked.id
+    const changeMarker = (
+      markerId: string,
+      toFrame: number,
+      revision = marked.revision,
+      auth = signed,
+    ) =>
+      postMediaEdit(
+        request(markerTarget, {
+          auth,
+          body: {
+            action: 'marker.move',
+            revision,
+            operation: { sequenceId: 'main', markerId, toFrame },
+          },
+        }),
+      )
+    expect((await changeMarker('review', 15, marked.revision, signedOutsider)).status).toBe(404)
+    expect((await changeMarker('review', 0.5)).status).toBe(400)
+    expect((await changeMarker('review', 30)).status).toBe(409)
+    expect((await changeMarker('range', 2)).status).toBe(409)
+    expect((await changeMarker('chapter', 2)).status).toBe(409)
+    expect(await (await changeMarker('review', 7)).json()).toEqual(marked)
+
+    const movedResponse = await changeMarker('review', 15)
+    expect(movedResponse.status, await movedResponse.clone().text()).toBe(200)
+    const moved = await reopenVideoProject(payload, actor, marked.id)
+    expect(await movedResponse.json()).toEqual(moved)
+    expect(moved.sequences[0].markers).toEqual([
+      { id: 'review', startFrame: 15, title: 'Review here', colorHex: '#22cc88' },
+      ...marked.sequences[0].markers!.slice(1),
+    ])
+    expect(moved.sequences[0].tracks).toEqual(marked.sequences[0].tracks)
+    expect(moved.media).toEqual(marked.media)
+    const [earlier, later] = moved.history.versions as readonly VideoCheckpoint[]
+    expect(later.dependencies).toEqual(earlier.dependencies)
+    const [markerReceipt] = later.ops as readonly VideoMarkerMoveReceipt[]
+    expect(markerReceipt).toMatchObject({
+      type: 'marker.move',
+      actorId: actor.memberId,
+      baseRevision: marked.revision,
+      inverse: {
+        type: 'marker.move',
+        payload: { sequenceId: 'main', markerId: 'review', toFrame: 7 },
+      },
+    })
+    const replayedMarker = applyVideoPointMarkerMove(marked, markerReceipt)
+    const invertedMarker = applyVideoPointMarkerMove(moved, markerReceipt.inverse)
+    if (!replayedMarker.ok || !invertedMarker.ok) throw new Error('Marker receipt did not replay')
+    const projectHash = (sequences: typeof marked.sequences, checkpoint: VideoCheckpoint) =>
+      editHash({
+        snapshot: { ...checkpoint.snapshot, sequences },
+        dependencies: checkpoint.dependencies,
+      })
+    expect(projectHash(replayedMarker.document.sequences, later)).toBe(later.hash)
+    expect(projectHash(invertedMarker.document.sequences, earlier)).toBe(earlier.hash)
+    expect((await changeMarker('review', 10)).status).toBe(409)
+    expect(await reopenVideoProject(payload, actor, marked.id)).toEqual(moved)
+
+    const markerHistory = async (action: 'undo' | 'redo', revision: number) => {
+      const response = await postMediaEdit(request(markerTarget, { body: { action, revision } }))
+      expect(response.status, await response.clone().text()).toBe(200)
+      return response.json()
+    }
+    const markerUndone = await markerHistory('undo', moved.revision)
+    expect(markerUndone.sequences).toEqual(marked.sequences)
+    const markerRedone = await markerHistory('redo', markerUndone.revision)
+    expect(markerRedone.sequences).toEqual(moved.sequences)
+    expect(await (await getMediaEdit(request(markerTarget))).json()).toEqual(markerRedone)
+    const markerPins = await payload.find({
+      collection: 'media-usages',
+      ...access,
+      where: { usageKey: { equals: `creator-edit:${marked.id}:source:${uploaded.id}` } },
+    })
+    expect(markerPins.docs).toMatchObject([{ targetRevision: String(markerRedone.revision) }])
+
     const afterPixels = await renderPixels(5, 75)
     expect(afterPixels(0).every((value) => value < 10)).toBe(true)
     expect(afterPixels(44).every((value) => value < 10)).toBe(true)

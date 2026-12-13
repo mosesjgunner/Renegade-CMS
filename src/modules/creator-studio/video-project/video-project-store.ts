@@ -31,6 +31,7 @@ import { applyVideoClipSlip } from './timeline-clip-slip'
 import { applyVideoStillCut } from './timeline-still-split'
 import { applyVideoClipTrim } from './timeline-clip-trim'
 import { applyVideoClipMove } from './timeline-clip-move'
+import { applyVideoPointMarkerMove } from './timeline-point-marker'
 
 const format = 'video-project-v2'
 const historyLimit = 24
@@ -380,6 +381,67 @@ export async function moveSavedVideoClip(
             baseRevision: row.revision,
             payload: parsed.data,
             inverse: { type: 'clip.move', payload: { sequenceId, ...applied.inverse.payload } },
+          },
+        ],
+      }
+      return commitCheckpoint(tx, actor, id, checkpoint, appendCheckpoint(prior, checkpoint))
+    })
+  })
+}
+
+const markerMove = z.strictObject({
+  sequenceId: z.string().min(1).max(128),
+  markerId: z.string().min(1).max(128),
+  toFrame: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+})
+
+export async function moveSavedVideoPointMarker(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  expectedRevision: unknown,
+  input: unknown,
+) {
+  await requireEdit(payload, actor)
+  const parsed = markerMove.safeParse(input)
+  if (!parsed.success) throw new MediaWorkflowError('Select a point marker and a whole frame.')
+  return withUploadLock(payload, `creator-edit:${id}`, async () => {
+    const row = await ownEditProject(payload, actor, id, format)
+    if (expectedRevision !== row.revision)
+      throw editConflict('This project was changed elsewhere. Reload before saving.')
+    const current = reopen(row, actor)
+    const prior = historyOf(row)
+    const operation = { type: 'marker.move', payload: parsed.data } as const
+    const applied = applyVideoPointMarkerMove(current, operation)
+    if (!applied.ok)
+      throw editConflict('Choose an ordinary point marker and a frame inside its sequence.')
+    if (applied.document === current) return current
+
+    return releaseTransaction(payload, async (tx) => {
+      const updatedAt = new Date().toISOString()
+      const checked = await prepareVideoCheckpoint(
+        applied.document,
+        {
+          id,
+          siteId: actor.siteId,
+          ownerId: actor.memberId,
+          revision: row.revision + 1,
+          createdAt: current.createdAt,
+          updatedAt,
+        },
+        lookup(tx, actor),
+        prior.versions[prior.cursor]?.dependencies,
+      )
+      const checkpoint: VideoCheckpoint = {
+        ...checked,
+        ops: [
+          {
+            ...operation,
+            opId: randomUUID(),
+            actorId: actor.memberId,
+            at: updatedAt,
+            baseRevision: row.revision,
+            inverse: applied.inverse,
           },
         ],
       }

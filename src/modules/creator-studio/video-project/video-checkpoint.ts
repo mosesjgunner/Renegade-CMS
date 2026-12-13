@@ -1,5 +1,6 @@
 import { MediaWorkflowError } from '../../media/workflow'
 import { editConflict, editHash, maxSourceBytes, type Dependency } from '../media-edit-projects'
+import type { VideoPointMarkerMove } from './timeline-point-marker'
 import type { PictureTiming } from './timeline-clip-slip'
 import { readVideoProjectDocument } from './project-document'
 
@@ -83,6 +84,15 @@ export type VideoSplitReceipt = Readonly<{
   }>
 }>
 
+export type VideoMarkerMoveReceipt = VideoPointMarkerMove &
+  Readonly<{
+    opId: string
+    actorId: string
+    at: string
+    baseRevision: number
+    inverse: VideoPointMarkerMove
+  }>
+
 export type VideoCheckpoint = Readonly<{
   revision: number
   createdAt: string
@@ -90,7 +100,13 @@ export type VideoCheckpoint = Readonly<{
   snapshot: JsonRecord
   dependencies: readonly Dependency[]
   hash: string
-  ops: readonly (VideoMoveReceipt | VideoSlipReceipt | VideoTrimReceipt | VideoSplitReceipt)[]
+  ops: readonly (
+    | VideoMoveReceipt
+    | VideoSlipReceipt
+    | VideoTrimReceipt
+    | VideoSplitReceipt
+    | VideoMarkerMoveReceipt
+  )[]
 }>
 
 const record = (value: unknown): JsonRecord => {
