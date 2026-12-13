@@ -13,6 +13,9 @@ import { GET as statusRoute } from '../../src/app/(frontend)/api/commerce/checko
 import { GET as ordersRoute } from '../../src/app/(frontend)/api/commerce/orders/route'
 import { POST as confirmRoute } from '../../src/app/(frontend)/api/commerce/checkout/test/confirm/route'
 import { POST as cryptoVerifyRoute } from '../../src/app/(frontend)/api/commerce/crypto/verify/route'
+import { POST as analyticsConsent } from '../../src/app/(frontend)/api/analytics/consent/route'
+import { POST as analyticsCollect } from '../../src/app/(frontend)/api/analytics/collect/route'
+import { loadOperatorReport, reportWindow } from '../../src/modules/analytics/operator-report'
 import { processPaymentEventTask } from '../../src/modules/commerce/tasks'
 import {
   listStorefrontCategories,
@@ -877,7 +880,7 @@ describe('RC3-20 SHOP-UX slice 3', () => {
     expect(settled[0].state).toBe('paid')
   })
 
-  it('Pass 05 — switching payment methods supersedes the earlier intent', async () => {
+  it('settles only the replacement payment and attributes its receipt once to a consented campaign', async () => {
     process.env.LOCAL_E2E_TEST_MODE = 'true'
     const payload: any = await getPayload({ config })
     const demo = await ensureRenegadePartyDemo(payload)
@@ -981,39 +984,123 @@ describe('RC3-20 SHOP-UX slice 3', () => {
     )
     expect(staleVerify.status).toBe(409)
 
-    // The card payment completes exactly one order.
-    const reference = String(cardCheckout.actionUrl).split('/').at(-1)!
-    const checkoutCookie = cardInit.headers.get('set-cookie')!.split(';')[0]
-    const confirmRes = await confirmRoute(
-      new Request('http://localhost/api/commerce/checkout/test/confirm', {
-        method: 'POST',
-        headers: {
-          host: 'localhost',
-          origin: 'http://localhost',
-          cookie: `${cookie}; ${checkoutCookie}`,
-          'content-type': 'application/x-www-form-urlencoded',
-        },
-        body: `reference=${encodeURIComponent(reference)}`,
-      }),
-    )
-    expect(confirmRes.status).toBe(303)
-    const inbox = await payload.find({
-      collection: 'payment-webhook-events',
-      where: { providerEventId: { equals: `local-test-paid:${cardCheckout.attemptId}` } },
-      limit: 1,
+    const settings = await payload.findGlobal({ slug: 'site-settings', overrideAccess: true })
+    const previousPrivacy = settings.privacy
+    const campaign = `v124-checkout-${suffix}`
+    const ua = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko)'
+    const analyticsRequest = (path: string, body: unknown, cookie?: string) => {
+      const request = jsonRequest(`http://localhost${path}`, body, cookie)
+      request.headers.set('user-agent', ua)
+      return request
+    }
+    await payload.updateGlobal({
+      slug: 'site-settings',
+      data: { privacy: { ...previousPrivacy, analyticsEnabled: true } },
       overrideAccess: true,
     })
-    expect(inbox.docs).toHaveLength(1)
-    await (processPaymentEventTask.handler as any)({
-      input: { webhookEventId: String(inbox.docs[0].id) },
-      req: { payload },
-    })
-    const orders = await payload.find({
-      collection: 'orders',
-      where: { checkoutSession: { equals: cardCheckout.sessionId } },
-      overrideAccess: true,
-    })
-    expect(orders.docs).toHaveLength(1)
-    expect(orders.docs[0].state).toBe('paid')
+    try {
+      const grant = await analyticsConsent(
+        analyticsRequest('/api/analytics/consent', { siteId, choices: { analytics: true } }),
+      )
+      expect(grant.status, await grant.clone().text()).toBe(200)
+      const consentCookie = grant.headers.get('set-cookie')!.split(';')[0]
+      const view = await analyticsCollect(
+        analyticsRequest(
+          '/api/analytics/collect',
+          {
+            id: randomUUID(),
+            siteId,
+            eventType: 'page_view',
+            path: `/store/ux-switch-${suffix}?utm_campaign=${campaign}&utm_medium=email`,
+            occurredAt: new Date().toISOString(),
+          },
+          consentCookie,
+        ),
+      )
+      expect(view.status, await view.clone().text()).toBe(201)
+
+      // The card payment completes exactly one order.
+      const reference = String(cardCheckout.actionUrl).split('/').at(-1)!
+      const checkoutCookie = cardInit.headers.get('set-cookie')!.split(';')[0]
+      const confirmRes = await confirmRoute(
+        new Request('http://localhost/api/commerce/checkout/test/confirm', {
+          method: 'POST',
+          headers: {
+            host: 'localhost',
+            origin: 'http://localhost',
+            cookie: `${cookie}; ${checkoutCookie}`,
+            'content-type': 'application/x-www-form-urlencoded',
+          },
+          body: `reference=${encodeURIComponent(reference)}`,
+        }),
+      )
+      expect(confirmRes.status).toBe(303)
+      const inbox = await payload.find({
+        collection: 'payment-webhook-events',
+        where: { providerEventId: { equals: `local-test-paid:${cardCheckout.attemptId}` } },
+        limit: 1,
+        overrideAccess: true,
+      })
+      expect(inbox.docs).toHaveLength(1)
+      await (processPaymentEventTask.handler as any)({
+        input: { webhookEventId: String(inbox.docs[0].id) },
+        req: { payload },
+      })
+      const orders = await payload.find({
+        collection: 'orders',
+        where: { checkoutSession: { equals: cardCheckout.sessionId } },
+        overrideAccess: true,
+      })
+      expect(orders.docs).toHaveLength(1)
+      expect(orders.docs[0].state).toBe('paid')
+
+      const status = (analyticsCookie?: string, includeCheckoutCookie = true) => {
+        const request = getRequest(
+          `http://localhost/api/commerce/checkout/status?session=${cardCheckout.sessionId}`,
+          [includeCheckoutCookie ? checkoutCookie : '', analyticsCookie].filter(Boolean).join('; '),
+        )
+        request.headers.set('user-agent', ua)
+        return statusRoute(request)
+      }
+      const report = async () =>
+        (
+          await loadOperatorReport(payload, siteId, reportWindow(new URLSearchParams()))
+        ).campaignFunnels.find((row) => row.campaign === campaign)
+
+      // The receipt is private. Authorized readback without analytics consent
+      // still works, but neither that nor a consent-only request may count it.
+      expect((await status(consentCookie, false)).status).toBe(403)
+      expect((await status()).status).toBe(200)
+      expect(await report()).toMatchObject({ landings: 1, conversions: 0, conversionAmounts: {} })
+      for (let i = 0; i < 2; i++) {
+        const response = await status(consentCookie)
+        expect(response.status).toBe(200)
+        expect((await response.json()).order).toMatchObject({
+          id: orders.docs[0].id,
+          state: 'paid',
+        })
+      }
+      expect(await report()).toMatchObject({
+        landings: 1,
+        uniqueVisitors: 1,
+        conversions: 1,
+        convertedSubjects: 1,
+        conversionAmounts: { USD: orders.docs[0].amountMinor },
+      })
+
+      const withdrawal = await analyticsConsent(
+        analyticsRequest('/api/analytics/consent', { siteId, choices: {} }, consentCookie),
+      )
+      expect(withdrawal.status, await withdrawal.clone().text()).toBe(200)
+      // The old signed consent cookie cannot recreate attribution after withdrawal.
+      expect((await status(consentCookie)).status).toBe(200)
+      expect(await report()).toBeUndefined()
+    } finally {
+      await payload.updateGlobal({
+        slug: 'site-settings',
+        data: { privacy: previousPrivacy },
+        overrideAccess: true,
+      })
+    }
   })
 })
