@@ -6,6 +6,7 @@ import {
   COMMERCE_EVENT_TRIGGER,
   FIRST_PAID_MEMBERSHIP_EVENT,
   FORM_ACTION_TRIGGER,
+  PAID_SHOP_ORDER_EVENT,
 } from '../../src/modules/audience/automation-sources'
 
 const confirmed = {
@@ -73,6 +74,24 @@ describe('V1-23 automation source status', () => {
         ...confirmed,
         trigger: { ...trigger, planRevisionId: '' },
         approvedAt: '2026-12-11T00:00:00Z',
+      }),
+    ).toBe('not-connected')
+  })
+
+  it('only connects a shop purchase with one selected product and dated approval', () => {
+    const trigger = {
+      type: COMMERCE_EVENT_TRIGGER,
+      event: PAID_SHOP_ORDER_EVENT,
+      productId: 'product-a',
+    }
+    const approvedAt = '2026-12-11T00:00:00Z'
+    expect(automationSourceStatus({ ...confirmed, trigger })).toBe('approval-required')
+    expect(automationSourceStatus({ ...confirmed, trigger, approvedAt })).toBe('purchase-connected')
+    expect(
+      automationSourceStatus({
+        ...confirmed,
+        trigger: { ...trigger, productId: '' },
+        approvedAt,
       }),
     ).toBe('not-connected')
   })

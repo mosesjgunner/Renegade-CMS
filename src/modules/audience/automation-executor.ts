@@ -35,6 +35,7 @@ import { AUTOMATION_ACTIONS, validateAutomation } from './engine'
 import {
   COMMERCE_EVENT_TRIGGER,
   FIRST_PAID_MEMBERSHIP_EVENT,
+  PAID_SHOP_ORDER_EVENT,
   FORM_ACTION_TRIGGER,
 } from './automation-sources'
 
@@ -49,12 +50,34 @@ const relationId = (value: unknown): string | undefined => {
   return str.length > 0 ? str : undefined
 }
 
-type AutomationSubject = { subscriberId: string; email?: string; siteId: string }
+type AutomationSubject = {
+  subscriberId: string
+  email?: string
+  siteId: string
+  definitionFingerprint?: string
+}
 type StepOutcome = Record<string, unknown>
 
 const deterministicUuid = (seed: string) => {
   const hash = createHash('sha256').update(seed).digest('hex')
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
+}
+
+// PostgreSQL JSON does not preserve object key order; arrays keep action order.
+function definitionFingerprint(definition: Doc) {
+  const canonical = JSON.stringify(
+    {
+      approvedAt: definition.approvedAt ?? null,
+      requiresApproval: definition.requiresApproval !== false,
+      trigger: definition.trigger,
+      actions: definition.actions,
+    },
+    (_key, value: unknown) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+        : value,
+  )
+  return createHash('sha256').update(canonical).digest('hex')
 }
 
 async function loadSubscriber(payload: Store, siteId: string, subscriberId: string) {
@@ -441,15 +464,42 @@ export async function executeAutomationRun(payload: Store, runId: string) {
     if (!definition) throw new Error('Automation definition not found.')
     const subject = run.subject as AutomationSubject
     const siteId = subject.siteId
-    const subscriber = await loadSubscriber(payload, siteId, subject.subscriberId)
-    const actions = Array.isArray(definition.actions) ? (definition.actions as Doc[]) : []
     const steps: StepOutcome[] = Array.isArray(run.outcome?.steps) ? run.outcome.steps : []
-    await payload.update({
-      collection: 'automation-runs',
-      id: runId,
-      data: { status: 'running' },
-      overrideAccess: true,
-    })
+    const updateRun = (data: { status: 'running' | 'failed'; nextRunAt?: null; outcome?: Doc }) =>
+      payload.update({
+        collection: 'automation-runs',
+        id: runId,
+        data,
+        overrideAccess: true,
+      })
+    const stop = async (reason: string) => {
+      const outcome = { steps, stoppedAt: now(), stopReason: reason }
+      await updateRun({ status: 'failed', nextRunAt: null, outcome })
+      return { ...run, status: 'failed', nextRunAt: null, outcome }
+    }
+    if (relationId(definition.site) !== siteId) return stop('definition-site-changed')
+    if (definition.status !== 'active') return stop('definition-not-active')
+    if (
+      definition.requiresApproval !== false &&
+      !Number.isFinite(Date.parse(String(definition.approvedAt ?? '')))
+    )
+      return stop('definition-not-approved')
+    if (
+      String(definition.version ?? '') !== String(run.definitionVersion ?? '') ||
+      (subject.definitionFingerprint &&
+        subject.definitionFingerprint !== definitionFingerprint(definition))
+    )
+      return stop('definition-changed')
+    const subscriber = await loadSubscriber(payload, siteId, subject.subscriberId)
+    if (
+      subscriber.status !== 'active' ||
+      subscriber.globalUnsubscribedAt ||
+      subscriber.erasedAt ||
+      (await isSuppressed(payload, siteId, String(subscriber.emailHash)))
+    )
+      return stop('subscriber-not-eligible')
+    const actions = Array.isArray(definition.actions) ? (definition.actions as Doc[]) : []
+    await updateRun({ status: 'running' })
     let index = Number(run.step ?? 0)
     try {
       for (; index < actions.length; index++) {
@@ -587,22 +637,27 @@ export async function triggerAutomations(
     sourceEventRef?: string
     formSource?: Readonly<{ id: string; submittedAt: string }>
     membershipPurchase?: Readonly<{ planRevisionId: string; paidAt: string }>
+    shopPurchase?: Readonly<{ productIds: readonly string[]; paidAt: string }>
   },
 ) {
   const form = input.triggerType === FORM_ACTION_TRIGGER
   const membership = input.triggerType === COMMERCE_EVENT_TRIGGER && !!input.membershipPurchase
+  const purchase = input.triggerType === COMMERCE_EVENT_TRIGGER && !!input.shopPurchase
   const submittedAt = Date.parse(input.formSource?.submittedAt ?? '')
   const paidAt = Date.parse(input.membershipPurchase?.paidAt ?? '')
   if (membership && (!input.membershipPurchase?.planRevisionId || !Number.isFinite(paidAt)))
     return []
-  const subjectConsentCutoff = membership ? paidAt : submittedAt
+  const purchasedAt = Date.parse(input.shopPurchase?.paidAt ?? '')
+  if (purchase && (!input.shopPurchase?.productIds.length || !Number.isFinite(purchasedAt)))
+    return []
+  const subjectConsentCutoff = membership ? paidAt : purchase ? purchasedAt : submittedAt
   if (form && (!input.formSource?.id || !Number.isFinite(submittedAt))) return []
   const subscriber = await loadSubscriber(payload, input.siteId, input.subscriberId)
   const verifiedAt = Date.parse(String(subscriber.verifiedAt ?? ''))
   // Contact consent on a form does not grant newsletter consent. Only a
   // pre-existing, verified same-site subscriber can enter the form journey.
   if (
-    (form || membership) &&
+    (form || membership || purchase) &&
     (subscriber.status !== 'active' ||
       !Number.isFinite(verifiedAt) ||
       verifiedAt > subjectConsentCutoff ||
@@ -635,14 +690,14 @@ export async function triggerAutomations(
     }
     if (input.triggerType === COMMERCE_EVENT_TRIGGER) {
       const approval = Date.parse(String(definition.approvedAt ?? ''))
-      if (
-        !membership ||
-        trigger.event !== FIRST_PAID_MEMBERSHIP_EVENT ||
-        trigger.planRevisionId !== input.membershipPurchase?.planRevisionId ||
-        !Number.isFinite(approval) ||
-        approval > paidAt
-      )
-        continue
+      const matches = membership
+        ? trigger.event === FIRST_PAID_MEMBERSHIP_EVENT &&
+          trigger.planRevisionId === input.membershipPurchase?.planRevisionId
+        : purchase &&
+          trigger.event === PAID_SHOP_ORDER_EVENT &&
+          typeof trigger.productId === 'string' &&
+          input.shopPurchase?.productIds.includes(trigger.productId)
+      if (!matches || !Number.isFinite(approval) || approval > subjectConsentCutoff) continue
     }
     const actions = Array.isArray(definition.actions) ? definition.actions : []
     if (validateAutomation({ trigger: input.triggerType, actions }).length) continue
@@ -659,7 +714,7 @@ export async function triggerAutomations(
       // The form worker can die after journaling a run but before invoking it.
       // Execution uses its own process-safe lock; don't bypass a paused delay.
       const result =
-        (form || membership) && ['queued', 'running'].includes(String(prior.status))
+        (form || membership || purchase) && ['queued', 'running'].includes(String(prior.status))
           ? await executeAutomationRun(payload, String(prior.id))
           : prior
       started.push({
@@ -694,6 +749,7 @@ export async function triggerAutomations(
           subscriberId: input.subscriberId,
           email: subscriber.email,
           siteId: input.siteId,
+          definitionFingerprint: definitionFingerprint(definition),
         },
         definitionVersion: String(definition.version ?? ''),
         step: 0,

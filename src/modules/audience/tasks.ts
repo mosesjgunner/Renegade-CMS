@@ -2,6 +2,7 @@
 import type { TaskConfig } from 'payload'
 import { communityEmailTask } from '../community/external-notifications'
 import { resumeDueAutomationRuns } from './automation-executor'
+import { dispatchPaidShopOrder } from './shop-purchase-source'
 import { dispatchFirstPaidMembership } from './membership-purchase-source'
 import { formIntakeTask } from './form-tasks'
 import { createHash } from 'node:crypto'
@@ -565,17 +566,28 @@ export const newsletterDispatchTask = {
 export const automationResumeTask = {
   slug: 'audience-automation-resume',
   label: 'Audience automation resume',
-  inputSchema: [{ name: 'membershipPurchaseOrderId', type: 'text' }],
+  inputSchema: [
+    { name: 'membershipPurchaseOrderId', type: 'text' },
+    { name: 'shopPurchaseOrderId', type: 'text' },
+  ],
   outputSchema: [],
   retries: { attempts: 3, backoff: { delay: 1000, type: 'exponential' } },
   concurrency: () => 'audience.automation-resume',
   schedule: [{ cron: '*/30 * * * * *', queue: 'operations' }],
-  handler: async ({ req, input }: { req: any; input?: { membershipPurchaseOrderId?: string } }) => {
+  handler: async ({
+    req,
+    input,
+  }: {
+    req: any
+    input?: { membershipPurchaseOrderId?: string; shopPurchaseOrderId?: string }
+  }) => {
     const orderId = input?.membershipPurchaseOrderId
     if (orderId)
       await withExecutionLock(req.payload, `audience.membership-purchase:${orderId}`, () =>
         dispatchFirstPaidMembership(req.payload, orderId),
       )
+    else if (input?.shopPurchaseOrderId)
+      await dispatchPaidShopOrder(req.payload, input.shopPurchaseOrderId)
     else await resumeDueAutomationRuns(req.payload)
     return { output: {} }
   },

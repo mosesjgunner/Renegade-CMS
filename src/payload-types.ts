@@ -19960,6 +19960,7 @@ export interface TaskCommunityEmailDispatch {
 export interface TaskAudienceAutomationResume {
   input: {
     membershipPurchaseOrderId?: string | null;
+    shopPurchaseOrderId?: string | null;
   };
   output?: unknown;
 }

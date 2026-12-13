@@ -2040,9 +2040,12 @@ export default function AudienceCommandCenter() {
                         fontSize: '11px',
                         fontWeight: 600,
                         textTransform: 'uppercase',
-                        color: ['connected', 'form-connected', 'membership-connected'].includes(
-                          a.sourceStatus ?? '',
-                        )
+                        color: [
+                          'connected',
+                          'form-connected',
+                          'membership-connected',
+                          'purchase-connected',
+                        ].includes(a.sourceStatus ?? '')
                           ? '#6ee7b7'
                           : '#94a3b8',
                       }}
