@@ -185,6 +185,7 @@ export async function POST(request: Request) {
           action !== 'clip.move' &&
           action !== 'clip.slip' &&
           action !== 'clip.trim' &&
+          action !== 'clip.split' &&
           !restore)
       )
         throw new MediaWorkflowError('Select a supported action for a v2 video project.')
@@ -194,11 +195,14 @@ export async function POST(request: Request) {
         restoreVideoProjectCheckpoint,
         moveSavedVideoClip,
         editSavedCfrVideoClip,
+        splitSavedVideoStill,
       } = await import('@/modules/creator-studio/video-project-server')
       if (id && (action === 'clip.slip' || action === 'clip.trim'))
         return json(
           await editSavedCfrVideoClip(payload, actor, id, input.revision, action, input.operation),
         )
+      if (id && action === 'clip.split')
+        return json(await splitSavedVideoStill(payload, actor, id, input.revision, input.operation))
       if (id && action === 'clip.move')
         return json(await moveSavedVideoClip(payload, actor, id, input.revision, input.operation))
       if (id && restore)

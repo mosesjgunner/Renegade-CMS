@@ -21,6 +21,7 @@ import { readVideoProjectDocument } from './project-document'
 import { mapStillRecipe, stillConverterVersion, unsupportedRecipe } from './recipe-conversion'
 import { verifySlipSource } from './slip-source-proof'
 import { applyVideoClipSlip } from './timeline-clip-slip'
+import { applyVideoStillCut } from './timeline-still-split'
 import { applyVideoClipTrim } from './timeline-clip-trim'
 import { applyVideoClipMove } from './timeline-clip-move'
 
@@ -368,6 +369,75 @@ export async function moveSavedVideoClip(
             baseRevision: row.revision,
             payload: parsed.data,
             inverse: { type: 'clip.move', payload: { sequenceId, ...applied.inverse.payload } },
+          },
+        ],
+      }
+      return commitCheckpoint(tx, actor, id, checkpoint, appendCheckpoint(prior, checkpoint))
+    })
+  })
+}
+
+const split = z.strictObject({
+  sequenceId: z.string().min(1).max(128),
+  clipId: z.string().min(1).max(128),
+  atFrame: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+})
+
+export async function splitSavedVideoStill(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  expectedRevision: unknown,
+  input: unknown,
+) {
+  await requireEdit(payload, actor)
+  const parsed = split.safeParse(input)
+  if (!parsed.success) throw new MediaWorkflowError('Select a still clip and a whole split frame.')
+  const { sequenceId, ...cut } = parsed.data
+  return withUploadLock(payload, `creator-edit:${id}`, async () => {
+    const row = await ownEditProject(payload, actor, id, format)
+    if (expectedRevision !== row.revision)
+      throw editConflict('This project was changed elsewhere. Reload before saving.')
+    const current = reopen(row, actor)
+    const prior = historyOf(row)
+    const source = verifiedCheckpoint(row, actor)
+    const placement = { ...cut, rightClipId: randomUUID() }
+    const applied = applyVideoStillCut(current, sequenceId, {
+      type: 'clip.split',
+      payload: placement,
+    })
+    if (!applied.ok || applied.inverse.type !== 'clip.join')
+      throw new MediaWorkflowError('Choose an unlocked plain still and a frame inside it.')
+    const inverse = {
+      type: applied.inverse.type,
+      payload: { sequenceId, ...applied.inverse.payload },
+    } as const
+    return releaseTransaction(payload, async (tx) => {
+      const updatedAt = new Date().toISOString()
+      const checked = await prepareVideoCheckpoint(
+        applied.document,
+        {
+          id,
+          siteId: actor.siteId,
+          ownerId: actor.memberId,
+          revision: row.revision + 1,
+          createdAt: current.createdAt,
+          updatedAt,
+        },
+        lookup(tx, actor),
+        source.dependencies,
+      )
+      const checkpoint: VideoCheckpoint = {
+        ...checked,
+        ops: [
+          {
+            opId: randomUUID(),
+            type: 'clip.split',
+            actorId: actor.memberId,
+            at: updatedAt,
+            baseRevision: row.revision,
+            payload: { sequenceId, ...placement },
+            inverse,
           },
         ],
       }

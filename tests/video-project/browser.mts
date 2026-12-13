@@ -1,9 +1,12 @@
 import { readFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { chromium, expect } from '@playwright/test'
 import { getPayload } from 'payload'
 import sharp from 'sharp'
 import config from '../../src/payload.config'
+import { resolveFfprobeBinary } from '../../src/modules/media/ffmpeg'
 import { uploadPrivateStudioFile } from '../../src/modules/creator-studio/studio-upload'
 import { runQueueOnce } from '../../src/modules/operations/job-runner'
 import { createEditProject } from '../../src/modules/creator-studio/media-edit-projects'
@@ -206,6 +209,52 @@ try {
   await reopened.goto(saved.href)
   await expect(reopened.getByLabel('Sequence name')).toHaveValue('Saved from first tab')
   await expect(reopened.getByText('Second still · Frame 37 · 30 frames')).toBeVisible()
+  const blueBeforeSplit = reopened
+    .getByRole('listitem')
+    .filter({ hasText: 'Blue still · Frame 75 · 30 frames' })
+  await blueBeforeSplit.getByLabel('Split frame').fill('86')
+  await blueBeforeSplit.getByLabel('Split frame').press('Enter')
+  await expect(reopened.getByText('Blue still · Frame 75 · 11 frames')).toBeVisible()
+  await expect(reopened.getByText('Blue still · Frame 86 · 19 frames')).toBeVisible()
+  expect(await (await reopened.request.get(projectAPI)).json()).toMatchObject({ revision: 6 })
+  const pendingSplit = reopened.waitForResponse(
+    (response) => response.url() === projectAPI && response.request().method() === 'POST',
+  )
+  await reopened.getByRole('button', { name: 'Save timeline' }).press('Enter')
+  const savedSplit = await pendingSplit
+  expect(savedSplit.status(), await savedSplit.text()).toBe(200)
+  expect(savedSplit.request().postDataJSON()).toMatchObject({
+    action: 'clip.split',
+    revision: 6,
+    operation: { atFrame: 86 },
+  })
+  const splitDoc = await savedSplit.json()
+  const cut = splitDoc.history.versions.at(-1).ops[0]
+  expect(cut).toMatchObject({
+    type: 'clip.split',
+    baseRevision: 6,
+    payload: { atFrame: 86 },
+    inverse: {
+      type: 'clip.join',
+      payload: { leftClipId: cut.payload.clipId, rightClipId: cut.payload.rightClipId },
+    },
+  })
+  expect(splitDoc.sequences[0].tracks[0].clips.slice(-2)).toMatchObject([
+    { durationFrames: 11, mediaRef: { sourceInFrame: 0, sourceOutFrame: 11 } },
+    {
+      id: cut.payload.rightClipId,
+      durationFrames: 19,
+      mediaRef: { sourceInFrame: 11, sourceOutFrame: 30 },
+    },
+  ])
+  await expect(reopened.getByText('Saved revision 7.', { exact: true })).toBeVisible()
+  await reopened.getByRole('button', { name: 'Undo last save' }).press('Enter')
+  await expect(reopened.getByText('Saved revision 8.', { exact: true })).toBeVisible()
+  await expect(blueBeforeSplit).toBeVisible()
+  await reopened.getByRole('button', { name: 'Redo last save' }).press('Enter')
+  await expect(reopened.getByText('Saved revision 9.', { exact: true })).toBeVisible()
+  await reopened.reload()
+  await expect(reopened.getByText('Blue still · Frame 86 · 19 frames')).toBeVisible()
   const exports = reopened.getByRole('region', { name: 'Private still exports' })
   const exportButton = exports.getByRole('button', { name: 'Export saved still MP4' })
   await reopened.getByLabel('Sequence name').fill('Temporary unsaved title')
@@ -218,7 +267,7 @@ try {
   const queued = await queueResponse
   expect(queued.status()).toBe(202)
   const queuedExport = await queued.json()
-  await expect(exports.getByText('Revision 6: Queued')).toBeVisible()
+  await expect(exports.getByText('Revision 9: Queued')).toBeVisible()
   await expect(exports.getByRole('link', { name: /Download/ })).toHaveCount(0)
   const exportRow = await payload.findByID({
     collection: 'media-edit-exports',
@@ -231,7 +280,7 @@ try {
     schedules: false,
     where: { id: { equals: exportRow.jobId } },
   })
-  const downloadLink = exports.getByRole('link', { name: 'Download revision 6 MP4' })
+  const downloadLink = exports.getByRole('link', { name: 'Download revision 9 MP4' })
   await expect(downloadLink).toBeVisible({ timeout: 20_000 })
   const downloaded = reopened.waitForEvent('download')
   await downloadLink.click()
@@ -239,6 +288,22 @@ try {
   expect(download.suggestedFilename()).toMatch(/\.mp4$/)
   const downloadedBytes = await readFile(await download.path())
   expect(downloadedBytes.subarray(4, 8).toString()).toBe('ftyp')
+  const { stdout: rendered } = await promisify(execFile)(resolveFfprobeBinary(), [
+    '-v',
+    'error',
+    '-count_frames',
+    '-select_streams',
+    'v:0',
+    '-show_entries',
+    'stream=nb_read_frames,avg_frame_rate',
+    '-of',
+    'json',
+    (await download.path())!,
+  ])
+  expect(JSON.parse(rendered).streams[0]).toMatchObject({
+    nb_read_frames: '105',
+    avg_frame_rate: '30/1',
+  })
   const legacy = await context.newPage()
   await legacy.goto(editorURL + '?project=' + recipe.id)
   await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
@@ -264,7 +329,7 @@ try {
     (await anonymous.request.get(projectAPI + '&exportDownload=' + queuedExport.id)).status(),
   ).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private MP4 export/download, opt-in recipe copy, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private MP4 export/download, opt-in recipe copy, and signed-out denial',
   )
 } finally {
   await browser?.close()

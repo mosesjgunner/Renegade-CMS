@@ -6,5 +6,6 @@ export {
   reopenVideoProject,
   restoreVideoProjectCheckpoint,
   saveVideoProject,
+  splitSavedVideoStill,
   editSavedCfrVideoClip,
 } from './video-project/video-project-store'

@@ -5,6 +5,7 @@ import { VideoStillExports } from './VideoStillExports'
 import { captureRequest, CreatorRequestError } from './capture-sync'
 import type { EditSource } from './media-edit-projects'
 import { applyVideoClipMove } from './video-project/timeline-clip-move'
+import { applyVideoStillCut } from './video-project/timeline-still-split'
 import { appendTimelineStill, sequenceName } from './video-project/timeline-still'
 
 const query = '?format=video-project-v2'
@@ -20,7 +21,10 @@ type Document = Parameters<typeof appendTimelineStill>[0] &
     title: string
     history: { cursor: number; versions: readonly unknown[] }
   }
-type MoveIntent = { sequenceId: string; clipId: string; toFrame: number }
+type ClipTarget = { sequenceId: string; clipId: string }
+type EditIntent =
+  | { action: 'clip.move'; operation: ClipTarget & { toFrame: number } }
+  | { action: 'clip.split'; operation: ClipTarget & { atFrame: number } }
 
 function blankProject(title: string, name: string) {
   const rate = { num: 30, den: 1 }
@@ -54,7 +58,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [draft, setDraft] = useState<Parameters<typeof appendTimelineStill>[0]>()
-  const [moveIntent, setMoveIntent] = useState<MoveIntent>()
+  const [editIntent, setEditIntent] = useState<EditIntent>()
   const [sources, setSources] = useState<EditSource[]>()
   const [sourceError, setSourceError] = useState('')
   const [assetId, setAssetId] = useState('')
@@ -111,7 +115,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   function changeClips(
     next: ReturnType<typeof appendTimelineStill>,
     notice: string,
-    intent?: MoveIntent,
+    intent?: EditIntent,
   ) {
     if (!next) {
       setClipNotice('')
@@ -119,7 +123,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
       return
     }
     setDraft(next)
-    setMoveIntent(draft ? undefined : intent)
+    setEditIntent(draft ? undefined : intent)
     setClipError('')
     setClipNotice(notice)
   }
@@ -162,18 +166,18 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     setError('')
     setNotice('')
     try {
-      // A lone move is replayable from the saved revision. For a mixed
+      // A lone edit is replayable from the saved revision. For a mixed
       // draft, preserve every edit by saving the complete checkpoint instead.
       const operation =
         project && title === project.title && sequence === sequenceName(project)
-          ? moveIntent
+          ? editIntent
           : undefined
       const next = await (project
         ? captureRequest<Document>(
             projectURL(project.id),
             'POST',
             operation
-              ? { action: 'clip.move', revision: project.revision, operation }
+              ? { ...operation, revision: project.revision }
               : {
                   action: 'save',
                   revision: project.revision,
@@ -196,7 +200,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           }))
       setProject(next)
       setDraft(undefined)
-      setMoveIntent(undefined)
+      setEditIntent(undefined)
       setClipNotice('')
       setClipError('')
       setTitle(next.title)
@@ -221,7 +225,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   return (
     <section className="max-w-xl space-y-4">
       <p>
-        Create a private v2 timeline, then add still images and move them by frame. This preview
+        Create a private v2 timeline, then add, move, and split still images by frame. This preview
         exports short still timelines only. Playback is not available. Existing projects stay in the
         media editor.
       </p>
@@ -357,9 +361,12 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                             )
                           } else if (moved.document !== timeline) {
                             changeClips(moved.document, 'Clip moved. Save to keep this change.', {
-                              sequenceId: active.id,
-                              clipId: clip.id,
-                              toFrame: Number(value),
+                              action: 'clip.move',
+                              operation: {
+                                sequenceId: active.id,
+                                clipId: clip.id,
+                                toFrame: Number(value),
+                              },
                             })
                           }
                         }}
@@ -380,6 +387,53 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                         </label>
                         <button className={button} disabled={saving || track.locked}>
                           Move clip
+                        </button>
+                      </form>
+                    )}
+                    {asset && clip.durationFrames > 1 && (
+                      <form
+                        className="flex flex-wrap items-end gap-2"
+                        onSubmit={(event) => {
+                          event.preventDefault()
+                          const value = new FormData(event.currentTarget).get('splitFrame')
+                          if (typeof value !== 'string' || !value.trim()) return
+                          const atFrame = Number(value)
+                          const next = applyVideoStillCut(timeline, active.id, {
+                            type: 'clip.split',
+                            payload: { clipId: clip.id, atFrame, rightClipId: crypto.randomUUID() },
+                          })
+                          if (!next.ok) {
+                            setClipNotice('')
+                            setClipError(
+                              'Choose a whole frame inside an unlocked plain still clip.',
+                            )
+                            return
+                          }
+                          changeClips(next.document, 'Still split. Save to keep both halves.', {
+                            action: 'clip.split',
+                            operation: { sequenceId: active.id, clipId: clip.id, atFrame },
+                          })
+                        }}
+                      >
+                        <label className="flex flex-col gap-1">
+                          Split frame
+                          <input
+                            key={clip.timelineStartFrame + ':' + clip.durationFrames}
+                            className={field}
+                            name="splitFrame"
+                            type="number"
+                            min={clip.timelineStartFrame + 1}
+                            max={clip.timelineStartFrame + clip.durationFrames - 1}
+                            step={1}
+                            defaultValue={
+                              clip.timelineStartFrame + Math.floor(clip.durationFrames / 2)
+                            }
+                            required
+                            disabled={saving || track.locked}
+                          />
+                        </label>
+                        <button className={button} disabled={saving || track.locked}>
+                          Split still
                         </button>
                       </form>
                     )}

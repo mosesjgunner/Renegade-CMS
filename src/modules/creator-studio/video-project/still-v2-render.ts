@@ -82,8 +82,7 @@ function plan(document: SavedDocument) {
     if (
       !plainKeys(clip, 'id timelineStartFrame durationFrames mediaRef') ||
       !clip.mediaRef ||
-      clip.mediaRef.sourceInFrame !== 0 ||
-      clip.mediaRef.sourceOutFrame !== clip.durationFrames
+      clip.mediaRef.sourceOutFrame - clip.mediaRef.sourceInFrame !== clip.durationFrames
     )
       throw refuse()
     const media = document.media.find((item) => item.mediaId === clip.mediaRef?.mediaId)
