@@ -4,6 +4,7 @@ import { expect, it } from 'vitest'
 
 import { POST as confirm } from '../../src/app/(frontend)/api/subscribers/confirm/route'
 import { audienceDigest } from '../../src/modules/audience/contracts'
+import { triggerAutomations } from '../../src/modules/audience/automation-executor'
 import config from '../../src/payload.config'
 
 it('runs only an approved same-site automation after confirmation, once', async () => {
@@ -116,4 +117,93 @@ it('runs only an approved same-site automation after confirmation, once', async 
     overrideAccess: true,
   })
   expect(messages.docs).toHaveLength(0)
+})
+
+it('serializes competing dispatches without duplicate effects or cross-subject replay', async () => {
+  const payload = await getPayload({ config })
+  const suffix = randomUUID()
+  const site = await payload.create({
+    collection: 'sites',
+    data: {
+      name: 'Automation race',
+      slug: 'automation-race-' + suffix,
+      lifecycle: 'draft',
+      communityRegistrationPolicy: 'disabled',
+      commentReactionCodes: ['thumbs_up'],
+    },
+    overrideAccess: true,
+  })
+  const subscriber = (prefix: string) => {
+    const email = prefix + '-' + suffix + '@example.test'
+    return payload.create({
+      collection: 'subscribers',
+      data: {
+        site: site.id,
+        email,
+        emailHash: audienceDigest(email),
+        status: 'active',
+        verifiedAt: new Date().toISOString(),
+      },
+      overrideAccess: true,
+    })
+  }
+  const [first, second] = await Promise.all([subscriber('one'), subscriber('two')])
+  const definition = (name: string, trigger: string, reentryPolicy?: 'never') =>
+    payload.create({
+      collection: 'automation-definitions',
+      data: {
+        site: site.id,
+        name: name + '-' + suffix,
+        version: '1',
+        status: 'active',
+        trigger: { type: trigger },
+        actions: [{ type: 'create-task', title: name + '-' + suffix }],
+        requiresApproval: true,
+        approvedAt: new Date().toISOString(),
+        ...(reentryPolicy ? { reentryPolicy } : {}),
+      },
+      overrideAccess: true,
+    })
+  const connected = await definition('one-task', 'confirmed-subscription', 'never')
+  const missingSource = await definition('disconnected', 'published-content')
+  const event = 'subscriber:' + first.id
+  const fire = (
+    sourceEventId: string,
+    subscriberId = first.id,
+    triggerType = 'confirmed-subscription',
+  ) => triggerAutomations(payload, { siteId: site.id, subscriberId, triggerType, sourceEventId })
+
+  const events = [event, event, event + ':other', event + ':third']
+  const race = await Promise.all(events.map((id) => fire(id)))
+  const runIds = new Set(race.flat().map(({ runId }) => runId))
+  expect(runIds.size).toBe(1)
+  const runs = await payload.find({
+    collection: 'automation-runs',
+    where: { definition: { in: [connected.id, missingSource.id] } },
+    depth: 0,
+    overrideAccess: true,
+  })
+  expect(runs.docs).toEqual([
+    expect.objectContaining({ definition: connected.id, status: 'completed' }),
+  ])
+  const storedRun = runs.docs[0]
+  const winningEvent = events[race.findIndex((results) => results.length)]
+  expect(winningEvent).toBeTruthy()
+  expect(await fire(winningEvent!, second.id)).toEqual([])
+  expect(await fire('publication-' + suffix, first.id, 'published-content')).toEqual([])
+  expect((await fire(winningEvent!))[0]).toMatchObject({ runId: storedRun.id, status: 'completed' })
+  const tasks = await payload.find({
+    collection: 'workflow-items',
+    where: { site: { equals: site.id }, title: { contains: suffix } },
+    depth: 0,
+    overrideAccess: true,
+  })
+  expect(tasks.docs).toEqual([expect.objectContaining({ title: 'one-task-' + suffix })])
+  const deliveries = await payload.find({
+    collection: 'email-deliveries',
+    where: { subscriber: { in: [first.id, second.id] } },
+    limit: 1,
+    overrideAccess: true,
+  })
+  expect(deliveries.docs).toHaveLength(0)
 })

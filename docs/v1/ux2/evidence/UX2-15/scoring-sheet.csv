@@ -1,0 +1,11 @@
+task_id,task_name,role,journey_refs,participant_id,session_date,candidate_pin,fixture_state,environment,completion,time_minutes,errors,wrong_turns,recoveries,assistance_given,accessibility_blockers,findings_severity,participant_feedback,notes
+T-CRE-01,"Create, publish, and find the public page (V1-05 leg)",creator,"J-06; JX-01; CT-02",,,,,,,,,,,,,,,
+T-CRE-02,"Publish an article and find it again later",creator,"J-07; J-08; CT-03",,,,,,,,,,,,,,,
+T-CRE-03,Podcast / catalog journey,creator,"J-11; JX-03; CT-06",,,,,,,,,,,,,,,
+T-CRE-04,Subscribe / campaign leg,"creator / audience manager","J-12; J-13; JX-04; CT-07; CT-08",,,,,,,,,,,,,,,
+T-MER-01,Purchase and refund,"merchant + customer","J-14; J-15; J-16; JX-06; CT-09; CT-10; CT-22",,,,,,,,,,,,,,,
+T-MER-02,Booking leg,"merchant + customer",JX-06,,,,,,,,,,,,,,,
+T-VIS-01,"Discover, join, interact",visitor / member,"J-18; J-25; JX-05; CT-11",,,,,,,,,,,,,,,
+T-VIS-02,Visitor purchase as a guest journey,visitor,"J-16; JX-06",,,,,,,,,,,,,,,
+T-MOD-01,Join and moderate,"member + moderator","J-18; J-19; JX-05; CT-11; CT-12",,,,,,,,,,,,,,,
+T-OPS-01,Operator recovery leg,operator,"J-04; JX-08; CT-17",,,,,,,,,,,,,,,

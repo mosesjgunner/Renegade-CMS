@@ -507,9 +507,9 @@ export default function GuidedOperationsPanel() {
         </p>
         <label className="block text-sm">
           Target version from the release notes
-          <span className="flex gap-2 mt-1">
+          <span className="flex flex-wrap gap-2 mt-1">
             <input
-              className="border rounded px-2 py-1"
+              className="min-w-0 flex-1 border rounded px-2 py-1"
               value={targetVersion}
               onChange={(event) => {
                 setTargetVersion(event.target.value)

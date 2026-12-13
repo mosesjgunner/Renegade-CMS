@@ -186,7 +186,11 @@ test('PRE-05: Legacy Site Migration & Presentation Reconstruction review UI, sid
     await expect(activateBtn).toBeVisible()
     await activateBtn.press('Enter')
     const activateReview = page.getByRole('alertdialog', { name: /Browser Review Site/ })
-    await expect(activateReview).toContainText('public redirect(s)')
+    // UX2-11 (UXF-012) replaced the hard-coded "public redirect(s)"
+    // copy with the run's real counts and the plain statement that
+    // the run's redirects go public at activation; assert that
+    // intended wording (CI-FIX-319 updated this stale expectation).
+    await expect(activateReview).toContainText('created by this run go public')
     await expect(activateReview.getByRole('button', { name: 'Cancel' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(activateReview).toHaveCount(0)

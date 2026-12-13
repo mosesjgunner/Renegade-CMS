@@ -25,11 +25,13 @@ export function VideoStillExports({
   revision,
   disabled,
   buttonClass,
+  moving = false,
 }: {
   url: string
   revision: number
   disabled: boolean
   buttonClass: string
+  moving?: boolean
 }) {
   const [rows, setRows] = useState<ExportRow[]>()
   const [refresh, setRefresh] = useState(0)
@@ -80,11 +82,14 @@ export function VideoStillExports({
   }
 
   const current = rows?.find((row) => row.revision === revision)
+  const regionLabel = moving ? 'Private video export' : 'Private still exports'
   return (
-    <section aria-label="Private still exports" className="space-y-2">
-      <h2 className="font-semibold">Private still exports</h2>
+    <section aria-label={regionLabel} className="space-y-2">
+      <h2 className="font-semibold">{regionLabel}</h2>
       <p className="text-sm">
-        Export a saved timeline of up to 12 still images and 240 frames as a private MP4.
+        {moving
+          ? 'Export one short silent MP4 clip at the timeline frame rate, up to 240 output frames.'
+          : 'Export a saved timeline of up to 12 still images and 240 frames as a private MP4.'}
       </p>
       <div className="flex flex-wrap gap-2">
         <button
@@ -100,8 +105,12 @@ export function VideoStillExports({
           {submitting
             ? 'Queuing…'
             : current?.state === 'failed'
-              ? 'Retry still MP4'
-              : 'Export saved still MP4'}
+              ? moving
+                ? 'Retry video MP4'
+                : 'Retry still MP4'
+              : moving
+                ? 'Export saved video MP4'
+                : 'Export saved still MP4'}
         </button>
         <button
           type="button"

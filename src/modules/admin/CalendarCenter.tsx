@@ -4,6 +4,8 @@ import { useState, useMemo } from 'react'
 import Link from 'next/link'
 import type { CalendarProjection } from '@/modules/calendar/contracts'
 import { buildDayBuckets, scheduleLocalInput } from '@/modules/calendar/day-keys'
+import { SaveStateIndicator, saveHttpError } from './forms'
+import { useSaveState } from './forms/useSaveState'
 
 export type CalendarFilterState = {
   siteId: string
@@ -56,6 +58,16 @@ export function CalendarCenter({
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // UX2-02 (UXF-011): reschedule is a save — it runs through the shared
+  // useSaveState kit so a 409 lands in the distinct conflict state, an
+  // offline attempt in offline, and "saved" renders only after the
+  // server acknowledges. The last attempt is kept for the kit's retry.
+  const { state: saveState, save: runSave } = useSaveState()
+  const [lastReschedule, setLastReschedule] = useState<{
+    item: CalendarProjection
+    localDateTime: string
+    timeZone: string
+  } | null>(null)
 
   // Filter entries
   const filteredEntries = useMemo(() => {
@@ -125,33 +137,36 @@ export function CalendarCenter({
     setStatusMessage(null)
     setErrorMessage(null)
 
-    try {
+    setLastReschedule({ item, localDateTime, timeZone })
+    const outcome = await runSave(async () => {
       const res = await fetch('/api/admin/calendar/schedule', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'reschedule',
-          sourceId: item.articleSchedule.articleId,
+          sourceId: item.articleSchedule!.articleId,
           sourceType: 'article',
           scheduleId: item.sourceId,
           expectedStartsAt: item.startsAt,
           startsAt: localDateTime,
           timeZone,
-          expectedSequence: item.articleSchedule.revisionSequence,
+          expectedSequence: item.articleSchedule!.revisionSequence,
         }),
       })
 
       const json = await res.json()
       if (!res.ok) {
-        if (res.status === 409) {
-          throw new Error(
-            `Optimistic Concurrency Conflict: ${json.error || json.message || 'Item was updated by another user.'}`,
-          )
-        }
-        throw new Error(json.error || json.message || 'Reschedule failed')
+        // 409 keeps its status so the kit classifies it as a conflict,
+        // not a generic error (previously a hand-rolled string prefix).
+        throw saveHttpError(
+          res.status,
+          res.status === 409
+            ? json.error || json.message || 'Item was updated by another user.'
+            : json.error || json.message || 'Reschedule failed',
+        )
       }
 
-      // Update local state optimistic view
+      // Update local state optimistic view — only after the ack above.
       setEntries((prev) =>
         prev.map((e) =>
           e.id === item.id ? { ...e, startsAt: json.scheduledForUtc, timeZone: json.timeZone } : e,
@@ -159,13 +174,14 @@ export function CalendarCenter({
       )
 
       setStatusMessage(`Rescheduled "${item.title}" to ${json.localFormatted}.`)
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : String(err))
-    } finally {
-      setIsSubmitting(false)
-      setDragConfirm(null)
-      setRescheduleModal(null)
+      return {}
+    })
+    if (!outcome.ok && 'message' in outcome.state) {
+      setErrorMessage(outcome.state.message)
     }
+    setIsSubmitting(false)
+    setDragConfirm(null)
+    setRescheduleModal(null)
   }
 
   // Handle Drag Start & Drop
@@ -224,6 +240,25 @@ export function CalendarCenter({
       </header>
 
       {/* Status & Error Banners */}
+      <SaveStateIndicator
+        state={saveState}
+        onRetry={
+          lastReschedule
+            ? () =>
+                void executeReschedule(
+                  lastReschedule.item,
+                  lastReschedule.localDateTime,
+                  lastReschedule.timeZone,
+                )
+            : undefined
+        }
+        onResolveConflict={() => {
+          setErrorMessage(null)
+          setStatusMessage(
+            'Reload the calendar (refresh this page) to see the latest schedule before rescheduling.',
+          )
+        }}
+      />
       {statusMessage && (
         <div className="p-3 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md">
           {statusMessage}
@@ -246,7 +281,7 @@ export function CalendarCenter({
               className={`px-3 py-1.5 font-semibold ${
                 view === v
                   ? 'bg-stone-800 text-white'
-                  : 'bg-white dark:bg-stone-900 text-stone-600 hover:bg-stone-100'
+                  : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
               }`}
             >
               {v} View
@@ -398,7 +433,7 @@ export function CalendarCenter({
             )}
           </div>
 
-          <div className="grid grid-cols-7 border-b text-center font-bold text-xs p-2 bg-stone-100 dark:bg-stone-800 text-stone-600">
+          <div className="grid grid-cols-7 border-b text-center font-bold text-xs p-2 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
             <div>Sun</div>
             <div>Mon</div>
             <div>Tue</div>
@@ -462,7 +497,7 @@ export function CalendarCenter({
                           <Link href={item.editHref}>{item.title}</Link>
                         )}
                       </div>
-                      <div className="text-[10px] text-stone-600 truncate">
+                      <div className="text-[10px] text-stone-600 dark:text-stone-400 truncate">
                         {item.sourceType} • {item.status}
                       </div>
                     </div>

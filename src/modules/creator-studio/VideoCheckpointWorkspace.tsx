@@ -270,9 +270,9 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   return (
     <section className="max-w-xl space-y-4">
       <p>
-        Create a private v2 timeline and edit clips by frame. This preview exports short still
-        timelines only. Moving footage has no playback or export yet. Existing projects stay in the
-        media editor.
+        Create a private v2 timeline and edit clips by frame. Export short still timelines or one
+        supported silent MP4 clip. Moving footage still has no in-editor playback. Existing projects
+        stay in the media editor.
       </p>
       {loading && <p role="status">Opening timeline…</p>}
       {(!projectId || project) && (
@@ -682,18 +682,23 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           {clipNotice && <p role="status">{clipNotice}</p>}
         </section>
       )}
-      {hasMovingFootage && <p>Export is not available for timelines containing moving footage.</p>}
-      {project && !hasMovingFootage && (
-        <VideoStillExports
-          key={project.id}
-          url={projectURL(project.id)}
-          revision={project.revision}
-          disabled={
-            dirty || saving || conflict || !active?.tracks.some((track) => track.clips.length)
-          }
-          buttonClass={button}
-        />
+      {hasMovingFootage && (active?.tracks.length !== 1 || active.tracks[0].clips.length !== 1) && (
+        <p>Moving video export is limited to one clip on one track.</p>
       )}
+      {project &&
+        (!hasMovingFootage ||
+          (active?.tracks.length === 1 && active.tracks[0].clips.length === 1)) && (
+          <VideoStillExports
+            moving={hasMovingFootage}
+            key={project.id}
+            url={projectURL(project.id)}
+            revision={project.revision}
+            disabled={
+              dirty || saving || conflict || !active?.tracks.some((track) => track.clips.length)
+            }
+            buttonClass={button}
+          />
+        )}
       {error && <p role="alert">{error}</p>}
       {conflict && project && (
         <a

@@ -1521,6 +1521,42 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       expect(pixels.subarray(361 * stride).equals(frame(174))).toBe(true)
       expect(frame(174).equals(frame(0))).toBe(false)
       const before = await footageProject(camera.id)
+      const movingOutput = await mkdtemp(join(footage, 'moving-output-'))
+      const renderedClip = await renderSavedStillTimeline(
+        payload,
+        loadConfig(),
+        actor,
+        before.id,
+        before.revision,
+        movingOutput,
+      )
+      expect(renderedClip).toMatchObject({ frames: 18, width: 64, height: 64, fps: '30/1' })
+      const originalPicture = await decode(join(footage, 'camera.mp4'))
+      const renderedPicture = await decode(renderedClip.output)
+      expect(renderedPicture.length).toBe(18 * stride)
+      const luma = (bytes: Buffer, index: number) =>
+        bytes.subarray(index * stride, index * stride + 64 * 64)
+      const difference = (a: Buffer, b: Buffer) =>
+        a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length
+      for (let gap = 0; gap < 10; gap++)
+        expect(luma(renderedPicture, gap).every((value) => value === 16)).toBe(true)
+      expect(difference(luma(renderedPicture, 10), luma(originalPicture, 2))).toBeLessThan(3)
+      expect(difference(luma(renderedPicture, 17), luma(originalPicture, 9))).toBeLessThan(3)
+      expect(difference(luma(renderedPicture, 10), luma(originalPicture, 23))).toBeGreaterThan(3)
+      expect(await reopenVideoProject(payload, actor, before.id)).toEqual(before)
+
+      const vfrExport = await footageProject(variable.id)
+      const vfrDir = await mkdtemp(join(footage, 'moving-vfr-denial-'))
+      await expect(
+        renderSavedStillTimeline(
+          payload,
+          loadConfig(),
+          actor,
+          vfrExport.id,
+          vfrExport.revision,
+          vfrDir,
+        ),
+      ).rejects.toMatchObject({ status: 409 })
       const operation = { sequenceId: 'main', clipId: 'camera-clip', deltaFrames: 5 }
       const slipAt = (
         id: string,

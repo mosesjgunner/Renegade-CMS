@@ -398,6 +398,8 @@ export default function AudienceCommandCenter() {
       <header
         style={{
           display: 'flex',
+          flexWrap: 'wrap',
+          gap: '16px',
           justifyContent: 'space-between',
           alignItems: 'flex-start',
           borderBottom: '1px solid #1e293b',
@@ -406,7 +408,7 @@ export default function AudienceCommandCenter() {
         }}
       >
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
             <h1 style={{ fontSize: '24px', fontWeight: 700, margin: 0, color: '#f8fafc' }}>
               Audience Command Center
             </h1>
@@ -538,7 +540,7 @@ export default function AudienceCommandCenter() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(5, 1fr)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))',
             gap: '12px',
             marginBottom: '20px',
           }}
@@ -789,7 +791,7 @@ export default function AudienceCommandCenter() {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(4, 1fr)',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))',
                   gap: '12px',
                   marginBottom: '14px',
                 }}
@@ -813,6 +815,7 @@ export default function AudienceCommandCenter() {
                     placeholder="e.g. Jane Doe"
                     style={{
                       width: '100%',
+                      boxSizing: 'border-box',
                       backgroundColor: '#1e293b',
                       border: '1px solid #334155',
                       color: '#f8fafc',
@@ -840,6 +843,7 @@ export default function AudienceCommandCenter() {
                     placeholder="e.g. jane@example.com"
                     style={{
                       width: '100%',
+                      boxSizing: 'border-box',
                       backgroundColor: '#1e293b',
                       border: '1px solid #334155',
                       color: '#f8fafc',
@@ -867,6 +871,7 @@ export default function AudienceCommandCenter() {
                     placeholder="e.g. +15555550199"
                     style={{
                       width: '100%',
+                      boxSizing: 'border-box',
                       backgroundColor: '#1e293b',
                       border: '1px solid #334155',
                       color: '#f8fafc',
@@ -892,6 +897,7 @@ export default function AudienceCommandCenter() {
                     onChange={(e) => setNewContactStatus(e.target.value)}
                     style={{
                       width: '100%',
+                      boxSizing: 'border-box',
                       backgroundColor: '#1e293b',
                       border: '1px solid #334155',
                       color: '#f8fafc',
@@ -936,6 +942,7 @@ export default function AudienceCommandCenter() {
           <div
             style={{
               display: 'flex',
+              flexWrap: 'wrap',
               gap: '12px',
               alignItems: 'center',
               backgroundColor: '#0f172a',
@@ -955,6 +962,7 @@ export default function AudienceCommandCenter() {
               placeholder="Search contacts by name, email, or phone..."
               style={{
                 flex: 1,
+                minWidth: 0,
                 backgroundColor: '#1e293b',
                 border: '1px solid #334155',
                 color: '#f8fafc',
@@ -963,7 +971,7 @@ export default function AudienceCommandCenter() {
                 fontSize: '13px',
               }}
             />
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
               {['all', 'lead', 'active', 'inactive', 'blocked', 'archived'].map((status) => (
                 <button
                   key={status}
@@ -1075,7 +1083,7 @@ export default function AudienceCommandCenter() {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(4, 1fr)',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))',
                   gap: '12px',
                   marginTop: '16px',
                   backgroundColor: '#131d31',
@@ -1235,90 +1243,92 @@ export default function AudienceCommandCenter() {
                 </p>
               </div>
             ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-                <thead>
-                  <tr
-                    style={{
-                      borderBottom: '1px solid #334155',
-                      color: '#94a3b8',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <th style={{ padding: '8px 12px' }}>Name</th>
-                    <th style={{ padding: '8px 12px' }}>Email</th>
-                    <th style={{ padding: '8px 12px' }}>Phone</th>
-                    <th style={{ padding: '8px 12px' }}>Status</th>
-                    <th style={{ padding: '8px 12px' }}>Created</th>
-                    <th style={{ padding: '8px 12px', textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {contacts.map((c) => (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                  <thead>
                     <tr
-                      key={c.id}
                       style={{
-                        borderBottom: '1px solid #1e293b',
-                        backgroundColor:
-                          selectedContact?.contact.id === c.id ? '#1e293b' : 'transparent',
+                        borderBottom: '1px solid #334155',
+                        color: '#94a3b8',
+                        textAlign: 'left',
                       }}
                     >
-                      <td style={{ padding: '10px 12px', fontWeight: 600, color: '#f8fafc' }}>
-                        {c.displayName}
-                      </td>
-                      <td style={{ padding: '10px 12px', color: '#cbd5e1' }}>{c.email || '—'}</td>
-                      <td style={{ padding: '10px 12px', color: '#cbd5e1' }}>
-                        {c.phoneE164 || '—'}
-                      </td>
-                      <td style={{ padding: '10px 12px' }}>
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            textTransform: 'uppercase',
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                            backgroundColor:
-                              c.status === 'active'
-                                ? '#064e3b'
-                                : c.status === 'lead'
-                                  ? '#1e293b'
-                                  : '#334155',
-                            color:
-                              c.status === 'active'
-                                ? '#6ee7b7'
-                                : c.status === 'lead'
-                                  ? '#38bdf8'
-                                  : '#94a3b8',
-                          }}
-                        >
-                          {c.status}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 12px', color: '#94a3b8' }}>
-                        {new Date(c.createdAt).toLocaleDateString()}
-                      </td>
-                      <td style={{ padding: '10px 12px', textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          onClick={() => void inspectContact(c.id)}
-                          style={{
-                            backgroundColor: '#1e293b',
-                            color: '#38bdf8',
-                            border: '1px solid #334155',
-                            borderRadius: '4px',
-                            padding: '4px 10px',
-                            fontSize: '12px',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Details
-                        </button>
-                      </td>
+                      <th style={{ padding: '8px 12px' }}>Name</th>
+                      <th style={{ padding: '8px 12px' }}>Email</th>
+                      <th style={{ padding: '8px 12px' }}>Phone</th>
+                      <th style={{ padding: '8px 12px' }}>Status</th>
+                      <th style={{ padding: '8px 12px' }}>Created</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right' }}>Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {contacts.map((c) => (
+                      <tr
+                        key={c.id}
+                        style={{
+                          borderBottom: '1px solid #1e293b',
+                          backgroundColor:
+                            selectedContact?.contact.id === c.id ? '#1e293b' : 'transparent',
+                        }}
+                      >
+                        <td style={{ padding: '10px 12px', fontWeight: 600, color: '#f8fafc' }}>
+                          {c.displayName}
+                        </td>
+                        <td style={{ padding: '10px 12px', color: '#cbd5e1' }}>{c.email || '—'}</td>
+                        <td style={{ padding: '10px 12px', color: '#cbd5e1' }}>
+                          {c.phoneE164 || '—'}
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <span
+                            style={{
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              textTransform: 'uppercase',
+                              padding: '2px 8px',
+                              borderRadius: '4px',
+                              backgroundColor:
+                                c.status === 'active'
+                                  ? '#064e3b'
+                                  : c.status === 'lead'
+                                    ? '#1e293b'
+                                    : '#334155',
+                              color:
+                                c.status === 'active'
+                                  ? '#6ee7b7'
+                                  : c.status === 'lead'
+                                    ? '#38bdf8'
+                                    : '#94a3b8',
+                            }}
+                          >
+                            {c.status}
+                          </span>
+                        </td>
+                        <td style={{ padding: '10px 12px', color: '#94a3b8' }}>
+                          {new Date(c.createdAt).toLocaleDateString()}
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            onClick={() => void inspectContact(c.id)}
+                            style={{
+                              backgroundColor: '#1e293b',
+                              color: '#38bdf8',
+                              border: '1px solid #334155',
+                              borderRadius: '4px',
+                              padding: '4px 10px',
+                              fontSize: '12px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Details
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
           <nav aria-label="Contact pages" style={{ display: 'flex', gap: 12, marginTop: 12 }}>
@@ -1391,7 +1401,13 @@ export default function AudienceCommandCenter() {
               Email Outbox Status Summary
             </h4>
             {data?.emailOutcomes && data.emailOutcomes.length ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '10px' }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))',
+                  gap: '10px',
+                }}
+              >
                 {data.emailOutcomes.map((o) => (
                   <div
                     key={o.status}
@@ -1458,78 +1474,80 @@ export default function AudienceCommandCenter() {
               Saved Email Campaigns ({data?.messages.length || 0})
             </h4>
             {data?.messages && data.messages.length ? (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-                <thead>
-                  <tr
-                    style={{
-                      borderBottom: '1px solid #334155',
-                      color: '#94a3b8',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <th style={{ padding: '8px 12px' }}>Subject</th>
-                    <th style={{ padding: '8px 12px' }}>Status</th>
-                    <th style={{ padding: '8px 12px' }}>Scheduled For</th>
-                    <th style={{ padding: '8px 12px' }}>Recipient Snapshot</th>
-                    <th style={{ padding: '8px 12px', textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.messages.map((m) => (
-                    <tr key={m.id} style={{ borderBottom: '1px solid #1e293b' }}>
-                      <td style={{ padding: '10px 12px', fontWeight: 600, color: '#f8fafc' }}>
-                        {m.subject}
-                      </td>
-                      <td style={{ padding: '10px 12px' }}>
-                        <span
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                  <thead>
+                    <tr
+                      style={{
+                        borderBottom: '1px solid #334155',
+                        color: '#94a3b8',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <th style={{ padding: '8px 12px' }}>Subject</th>
+                      <th style={{ padding: '8px 12px' }}>Status</th>
+                      <th style={{ padding: '8px 12px' }}>Scheduled For</th>
+                      <th style={{ padding: '8px 12px' }}>Recipient Snapshot</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.messages.map((m) => (
+                      <tr key={m.id} style={{ borderBottom: '1px solid #1e293b' }}>
+                        <td style={{ padding: '10px 12px', fontWeight: 600, color: '#f8fafc' }}>
+                          {m.subject}
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <span
+                            style={{
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              textTransform: 'uppercase',
+                              padding: '2px 8px',
+                              borderRadius: '4px',
+                              backgroundColor:
+                                m.status === 'scheduled' || m.status === 'sent'
+                                  ? '#064e3b'
+                                  : m.status === 'review'
+                                    ? '#78350f'
+                                    : '#1e293b',
+                              color:
+                                m.status === 'scheduled' || m.status === 'sent'
+                                  ? '#6ee7b7'
+                                  : m.status === 'review'
+                                    ? '#fcd34d'
+                                    : '#94a3b8',
+                            }}
+                          >
+                            {m.status}
+                          </span>
+                        </td>
+                        <td style={{ padding: '10px 12px', color: '#cbd5e1' }}>
+                          {m.scheduledFor ? new Date(m.scheduledFor).toLocaleString() : '—'}
+                        </td>
+                        <td
                           style={{
+                            padding: '10px 12px',
+                            fontFamily: 'monospace',
                             fontSize: '11px',
-                            fontWeight: 600,
-                            textTransform: 'uppercase',
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                            backgroundColor:
-                              m.status === 'scheduled' || m.status === 'sent'
-                                ? '#064e3b'
-                                : m.status === 'review'
-                                  ? '#78350f'
-                                  : '#1e293b',
-                            color:
-                              m.status === 'scheduled' || m.status === 'sent'
-                                ? '#6ee7b7'
-                                : m.status === 'review'
-                                  ? '#fcd34d'
-                                  : '#94a3b8',
+                            color: '#38bdf8',
                           }}
                         >
-                          {m.status}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 12px', color: '#cbd5e1' }}>
-                        {m.scheduledFor ? new Date(m.scheduledFor).toLocaleString() : '—'}
-                      </td>
-                      <td
-                        style={{
-                          padding: '10px 12px',
-                          fontFamily: 'monospace',
-                          fontSize: '11px',
-                          color: '#38bdf8',
-                        }}
-                      >
-                        {m.recipientSnapshot ? 'SHA-256 Pinned' : 'None'}
-                      </td>
-                      <td style={{ padding: '10px 12px', textAlign: 'right' }}>
-                        <Link
-                          href={`/admin/collections/email-messages/${m.id}`}
-                          style={{ color: '#38bdf8', textDecoration: 'none', fontWeight: 600 }}
-                        >
-                          Edit
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                          {m.recipientSnapshot ? 'SHA-256 Pinned' : 'None'}
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                          <Link
+                            href={`/admin/collections/email-messages/${m.id}`}
+                            style={{ color: '#38bdf8', textDecoration: 'none', fontWeight: 600 }}
+                          >
+                            Edit
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>No saved campaigns.</p>
             )}
@@ -1669,7 +1687,7 @@ export default function AudienceCommandCenter() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))',
               gap: '16px',
               marginBottom: '20px',
             }}
@@ -1857,54 +1875,60 @@ export default function AudienceCommandCenter() {
             }}
           >
             {data?.suppressionLedger && data.suppressionLedger.length ? (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-                <thead>
-                  <tr
-                    style={{
-                      borderBottom: '1px solid #334155',
-                      color: '#94a3b8',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <th style={{ padding: '8px 12px' }}>Email Hash</th>
-                    <th style={{ padding: '8px 12px' }}>Reason</th>
-                    <th style={{ padding: '8px 12px' }}>Occurred At</th>
-                    <th style={{ padding: '8px 12px' }}>Source</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.suppressionLedger.map((s) => (
-                    <tr key={s.id} style={{ borderBottom: '1px solid #1e293b' }}>
-                      <td
-                        style={{ padding: '10px 12px', fontFamily: 'monospace', color: '#38bdf8' }}
-                      >
-                        {s.emailHash.slice(0, 16)}...
-                      </td>
-                      <td style={{ padding: '10px 12px' }}>
-                        <span
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                  <thead>
+                    <tr
+                      style={{
+                        borderBottom: '1px solid #334155',
+                        color: '#94a3b8',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <th style={{ padding: '8px 12px' }}>Email Hash</th>
+                      <th style={{ padding: '8px 12px' }}>Reason</th>
+                      <th style={{ padding: '8px 12px' }}>Occurred At</th>
+                      <th style={{ padding: '8px 12px' }}>Source</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.suppressionLedger.map((s) => (
+                      <tr key={s.id} style={{ borderBottom: '1px solid #1e293b' }}>
+                        <td
                           style={{
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            textTransform: 'uppercase',
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                            backgroundColor: '#450a0a',
-                            color: '#fca5a5',
+                            padding: '10px 12px',
+                            fontFamily: 'monospace',
+                            color: '#38bdf8',
                           }}
                         >
-                          {s.reason}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 12px', color: '#cbd5e1' }}>
-                        {new Date(s.occurredAt).toLocaleString()}
-                      </td>
-                      <td style={{ padding: '10px 12px', color: '#94a3b8' }}>
-                        {s.source || 'system'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                          {s.emailHash.slice(0, 16)}...
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <span
+                            style={{
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              textTransform: 'uppercase',
+                              padding: '2px 8px',
+                              borderRadius: '4px',
+                              backgroundColor: '#450a0a',
+                              color: '#fca5a5',
+                            }}
+                          >
+                            {s.reason}
+                          </span>
+                        </td>
+                        <td style={{ padding: '10px 12px', color: '#cbd5e1' }}>
+                          {new Date(s.occurredAt).toLocaleString()}
+                        </td>
+                        <td style={{ padding: '10px 12px', color: '#94a3b8' }}>
+                          {s.source || 'system'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>
                 No active suppressions recorded on this site.
@@ -1935,7 +1959,13 @@ export default function AudienceCommandCenter() {
               marginBottom: '20px',
             }}
           >
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))',
+                gap: '12px',
+              }}
+            >
               <div style={{ backgroundColor: '#1e293b', padding: '12px', borderRadius: '6px' }}>
                 <div style={{ fontSize: '11px', color: '#94a3b8', textTransform: 'uppercase' }}>
                   Total Submissions
@@ -2281,42 +2311,44 @@ export default function AudienceCommandCenter() {
             }}
           >
             {data?.recentConsentEvents && data.recentConsentEvents.length ? (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-                <thead>
-                  <tr
-                    style={{
-                      borderBottom: '1px solid #334155',
-                      color: '#94a3b8',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <th style={{ padding: '8px 12px' }}>Event</th>
-                    <th style={{ padding: '8px 12px' }}>Basis</th>
-                    <th style={{ padding: '8px 12px' }}>Channel</th>
-                    <th style={{ padding: '8px 12px' }}>Purpose</th>
-                    <th style={{ padding: '8px 12px' }}>Occurred At</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.recentConsentEvents.map((c) => (
-                    <tr key={c.id} style={{ borderBottom: '1px solid #1e293b' }}>
-                      <td style={{ padding: '10px 12px', fontWeight: 600, color: '#38bdf8' }}>
-                        {c.event}
-                      </td>
-                      <td style={{ padding: '10px 12px', color: '#f8fafc' }}>{c.basis}</td>
-                      <td style={{ padding: '10px 12px', color: '#cbd5e1' }}>
-                        {c.channel || 'all'}
-                      </td>
-                      <td style={{ padding: '10px 12px', color: '#cbd5e1' }}>
-                        {c.purpose || 'marketing'}
-                      </td>
-                      <td style={{ padding: '10px 12px', color: '#94a3b8' }}>
-                        {new Date(c.occurredAt).toLocaleString()}
-                      </td>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                  <thead>
+                    <tr
+                      style={{
+                        borderBottom: '1px solid #334155',
+                        color: '#94a3b8',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <th style={{ padding: '8px 12px' }}>Event</th>
+                      <th style={{ padding: '8px 12px' }}>Basis</th>
+                      <th style={{ padding: '8px 12px' }}>Channel</th>
+                      <th style={{ padding: '8px 12px' }}>Purpose</th>
+                      <th style={{ padding: '8px 12px' }}>Occurred At</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {data.recentConsentEvents.map((c) => (
+                      <tr key={c.id} style={{ borderBottom: '1px solid #1e293b' }}>
+                        <td style={{ padding: '10px 12px', fontWeight: 600, color: '#38bdf8' }}>
+                          {c.event}
+                        </td>
+                        <td style={{ padding: '10px 12px', color: '#f8fafc' }}>{c.basis}</td>
+                        <td style={{ padding: '10px 12px', color: '#cbd5e1' }}>
+                          {c.channel || 'all'}
+                        </td>
+                        <td style={{ padding: '10px 12px', color: '#cbd5e1' }}>
+                          {c.purpose || 'marketing'}
+                        </td>
+                        <td style={{ padding: '10px 12px', color: '#94a3b8' }}>
+                          {new Date(c.occurredAt).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>
                 No recent consent events recorded on this site.
@@ -2424,6 +2456,7 @@ export default function AudienceCommandCenter() {
           <div
             style={{
               display: 'flex',
+              flexWrap: 'wrap',
               gap: '12px',
               alignItems: 'center',
               backgroundColor: '#0f172a',
@@ -2440,6 +2473,7 @@ export default function AudienceCommandCenter() {
               placeholder="Search metrics, definitions, or formulas..."
               style={{
                 flex: 1,
+                minWidth: 0,
                 backgroundColor: '#1e293b',
                 border: '1px solid #334155',
                 color: '#f8fafc',
@@ -2477,98 +2511,106 @@ export default function AudienceCommandCenter() {
               padding: '16px',
             }}
           >
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-              <thead>
-                <tr
-                  style={{ borderBottom: '1px solid #334155', color: '#94a3b8', textAlign: 'left' }}
-                >
-                  <th style={{ padding: '8px 12px', width: '220px' }}>Metric Key & Label</th>
-                  <th style={{ padding: '8px 12px', width: '120px' }}>Category</th>
-                  <th style={{ padding: '8px 12px', width: '220px' }}>Formula</th>
-                  <th style={{ padding: '8px 12px' }}>Operational Definition & Caveats</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredDictionary.map((entry) => (
-                  <tr key={entry.key} style={{ borderBottom: '1px solid #1e293b' }}>
-                    <td style={{ padding: '12px', verticalAlign: 'top' }}>
-                      <div style={{ fontWeight: 600, color: '#f8fafc' }}>{entry.label}</div>
-                      <div
-                        style={{
-                          fontFamily: 'monospace',
-                          fontSize: '11px',
-                          color: '#38bdf8',
-                          marginTop: '2px',
-                        }}
-                      >
-                        {entry.key}
-                      </div>
-                      <span
-                        style={{
-                          fontSize: '10px',
-                          textTransform: 'uppercase',
-                          fontWeight: 700,
-                          backgroundColor: '#1e293b',
-                          color: '#94a3b8',
-                          padding: '1px 6px',
-                          borderRadius: '3px',
-                          display: 'inline-block',
-                          marginTop: '4px',
-                        }}
-                      >
-                        {entry.channel}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: '12px',
-                        verticalAlign: 'top',
-                        textTransform: 'capitalize',
-                        color: '#cbd5e1',
-                      }}
-                    >
-                      {entry.category}
-                    </td>
-                    <td style={{ padding: '12px', verticalAlign: 'top' }}>
-                      <div style={{ fontFamily: 'monospace', fontSize: '12px', color: '#f1f5f9' }}>
-                        {entry.formula}
-                      </div>
-                      {entry.uncertaintyLabel && (
-                        <div style={{ fontSize: '11px', color: '#f59e0b', marginTop: '4px' }}>
-                          ⚠️ {entry.uncertaintyLabel}
-                        </div>
-                      )}
-                    </td>
-                    <td style={{ padding: '12px', verticalAlign: 'top' }}>
-                      <div style={{ color: '#e2e8f0', marginBottom: '6px' }}>
-                        {entry.definition}
-                      </div>
-                      <ul
-                        style={{
-                          margin: 0,
-                          paddingLeft: '16px',
-                          fontSize: '11px',
-                          color: '#94a3b8',
-                        }}
-                      >
-                        {entry.caveats.map((c, cIdx) => (
-                          <li key={cIdx}>{c}</li>
-                        ))}
-                      </ul>
-                      <div
-                        style={{
-                          fontSize: '10px',
-                          color: operatorPalette.dark.muted,
-                          marginTop: '4px',
-                        }}
-                      >
-                        Source: {entry.source}
-                      </div>
-                    </td>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                <thead>
+                  <tr
+                    style={{
+                      borderBottom: '1px solid #334155',
+                      color: '#94a3b8',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <th style={{ padding: '8px 12px', width: '220px' }}>Metric Key & Label</th>
+                    <th style={{ padding: '8px 12px', width: '120px' }}>Category</th>
+                    <th style={{ padding: '8px 12px', width: '220px' }}>Formula</th>
+                    <th style={{ padding: '8px 12px' }}>Operational Definition & Caveats</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {filteredDictionary.map((entry) => (
+                    <tr key={entry.key} style={{ borderBottom: '1px solid #1e293b' }}>
+                      <td style={{ padding: '12px', verticalAlign: 'top' }}>
+                        <div style={{ fontWeight: 600, color: '#f8fafc' }}>{entry.label}</div>
+                        <div
+                          style={{
+                            fontFamily: 'monospace',
+                            fontSize: '11px',
+                            color: '#38bdf8',
+                            marginTop: '2px',
+                          }}
+                        >
+                          {entry.key}
+                        </div>
+                        <span
+                          style={{
+                            fontSize: '10px',
+                            textTransform: 'uppercase',
+                            fontWeight: 700,
+                            backgroundColor: '#1e293b',
+                            color: '#94a3b8',
+                            padding: '1px 6px',
+                            borderRadius: '3px',
+                            display: 'inline-block',
+                            marginTop: '4px',
+                          }}
+                        >
+                          {entry.channel}
+                        </span>
+                      </td>
+                      <td
+                        style={{
+                          padding: '12px',
+                          verticalAlign: 'top',
+                          textTransform: 'capitalize',
+                          color: '#cbd5e1',
+                        }}
+                      >
+                        {entry.category}
+                      </td>
+                      <td style={{ padding: '12px', verticalAlign: 'top' }}>
+                        <div
+                          style={{ fontFamily: 'monospace', fontSize: '12px', color: '#f1f5f9' }}
+                        >
+                          {entry.formula}
+                        </div>
+                        {entry.uncertaintyLabel && (
+                          <div style={{ fontSize: '11px', color: '#f59e0b', marginTop: '4px' }}>
+                            ⚠️ {entry.uncertaintyLabel}
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ padding: '12px', verticalAlign: 'top' }}>
+                        <div style={{ color: '#e2e8f0', marginBottom: '6px' }}>
+                          {entry.definition}
+                        </div>
+                        <ul
+                          style={{
+                            margin: 0,
+                            paddingLeft: '16px',
+                            fontSize: '11px',
+                            color: '#94a3b8',
+                          }}
+                        >
+                          {entry.caveats.map((c, cIdx) => (
+                            <li key={cIdx}>{c}</li>
+                          ))}
+                        </ul>
+                        <div
+                          style={{
+                            fontSize: '10px',
+                            color: operatorPalette.dark.muted,
+                            marginTop: '4px',
+                          }}
+                        >
+                          Source: {entry.source}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
       )}

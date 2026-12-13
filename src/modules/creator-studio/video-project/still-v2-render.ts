@@ -8,18 +8,21 @@ import type { Payload } from 'payload'
 import sharp from 'sharp'
 import type { AppConfig } from '../../core/config'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
-import { editConflict, editHash, type Dependency } from '../media-edit-projects'
+import { editConflict, editHash, ownedEditSource, type Dependency } from '../media-edit-projects'
 import { readVideoProjectDocument } from './project-document'
 import { materializeEditSources } from '../media-edit-sources'
 import type { SubmissionActor } from '../submission-targets'
 import { readSavedVideoRenderInput } from './video-project-store'
+import { verifySlipSource } from './slip-source-proof'
 
 type SavedDocument = Awaited<ReturnType<typeof readSavedVideoRenderInput>>['document']
 type Segment = { frames: number; assetId?: string }
+type MovingClip = { assetId: string; from: number; to: number; leading: number }
 const exec = promisify(execFile)
 const plainKeys = (object: object, keys: string) =>
   Object.keys(object).every((key) => keys.split(' ').includes(key))
-const refuse = () => editConflict('This renderer supports one short track of still images only.')
+const refuse = () =>
+  editConflict('Export one short still track or one verified short silent MP4 clip.')
 
 function plan(document: SavedDocument) {
   if (
@@ -87,6 +90,7 @@ function plan(document: SavedDocument) {
   )
     throw refuse()
   const segments: Segment[] = []
+  let moving: MovingClip | undefined
   let cursor = 0
   for (const clip of track.clips) {
     if (
@@ -99,13 +103,24 @@ function plan(document: SavedDocument) {
     if (
       !media ||
       !('kind' in media) ||
-      media.kind !== 'image' ||
+      (media.kind !== 'image' && media.kind !== 'video') ||
       !('assetId' in media) ||
       typeof media.assetId !== 'string'
     )
       throw refuse()
     const gap = clip.timelineStartFrame - cursor
     if (gap < 0) throw refuse()
+    if (media.kind === 'video') {
+      // The existing still graph is unchanged. A separate bounded path may
+      // render only one ordinary moving clip, never drop other tracks/edits.
+      if (track.clips.length !== 1 || sequence.markers?.length) throw refuse()
+      moving = {
+        assetId: media.assetId,
+        from: clip.mediaRef.sourceInFrame,
+        to: clip.mediaRef.sourceOutFrame,
+        leading: clip.timelineStartFrame,
+      }
+    }
     if (gap) segments.push({ frames: gap })
     segments.push({ frames: clip.durationFrames, assetId: media.assetId })
     cursor = clip.timelineStartFrame + clip.durationFrames
@@ -139,9 +154,10 @@ function plan(document: SavedDocument) {
       end: milliseconds(markers[index + 1]?.startFrame ?? frames),
     }
   })
-  return { segments, width, height, rate, frames, chapters }
+  return { segments, width, height, rate, frames, chapters, moving }
 }
 
+// Preserve the original private queue/profile identifier for saved still exports.
 export const nativeStillProfile = 'native-still-v2' as const
 export type NativeStillSnapshot = {
   format: typeof nativeStillProfile
@@ -222,11 +238,21 @@ export async function renderNativeStillSnapshot(
   signal?: AbortSignal,
 ) {
   const deadline = AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])])
-  const { segments, width, height, rate, frames, chapters } = plan(document)
+  const { segments, width, height, rate, frames, chapters, moving } = plan(document)
   const assets = new Set(segments.flatMap(({ assetId }) => (assetId ? [assetId] : [])))
   const pinned = dependencies.filter(({ id }) => assets.has(id))
   if (pinned.length !== assets.size) throw refuse()
+  if (moving) {
+    const source = await ownedEditSource(payload, actor, moving.assetId)
+    const pin = pinned.find(({ id }) => id === moving.assetId)
+    if (!pin || source.asset.publicPolicy !== 'private') throw refuse()
+    deadline.throwIfAborted()
+    const proof = await verifySlipSource(payload, actor, pin, rate)
+    if (moving.to > proof.frameCount) throw editConflict('The saved clip exceeds its source.')
+  }
   const files = await materializeEditSources(payload, config, actor, pinned, directory, deadline)
+  const movingSource = moving ? files.get(moving.assetId) : undefined
+  if (moving && (!movingSource || movingSource.mimeType !== 'video/mp4')) throw refuse()
   const black = Buffer.alloc(width * height * 3)
   async function* rgbFrames() {
     for (const { assetId, frames } of segments) {
@@ -258,7 +284,7 @@ export async function renderNativeStillSnapshot(
     }
   }
 
-  const output = path.join(directory, 'native-still.mp4')
+  const output = path.join(directory, moving ? 'native-clip.mp4' : 'native-still.mp4')
   const fps = `${rate.num}/${rate.den}`
   const chapterFile = path.join(directory, 'native-chapters.txt')
   if (chapters.length)
@@ -281,16 +307,54 @@ export async function renderNativeStillSnapshot(
       '-loglevel',
       'error',
       '-n',
-      '-f',
-      'rawvideo',
-      '-pix_fmt',
-      'rgb24',
-      '-video_size',
-      `${width}x${height}`,
-      '-framerate',
-      fps,
-      '-i',
-      'pipe:0',
+      ...(moving && movingSource
+        ? [
+            '-protocol_whitelist',
+            'file',
+            '-enable_drefs',
+            '0',
+            '-use_absolute_path',
+            '0',
+            '-f',
+            'mov',
+            '-threads',
+            '1',
+            '-max_pixels',
+            '2073600',
+            '-i',
+            path.join(directory, movingSource.filename),
+            '-filter_threads',
+            '1',
+            '-vf',
+            [
+              `trim=start_frame=${moving.from}:end_frame=${moving.to}`,
+              'setpts=PTS-STARTPTS',
+              `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
+              `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:black`,
+              'setsar=1',
+              `tpad=start=${moving.leading}:start_mode=add:color=black`,
+              // The decoded source is verified CFR. Assign every output frame
+              // its exact timeline tick, including generated gap frames.
+              `settb=expr=${rate.den}/${rate.num}`,
+              'setpts=N',
+            ].join(','),
+            '-r',
+            fps,
+            '-fps_mode',
+            'cfr',
+          ]
+        : [
+            '-f',
+            'rawvideo',
+            '-pix_fmt',
+            'rgb24',
+            '-video_size',
+            `${width}x${height}`,
+            '-framerate',
+            fps,
+            '-i',
+            'pipe:0',
+          ]),
       ...(chapters.length
         ? ['-protocol_whitelist', 'file', '-f', 'ffmetadata', '-i', chapterFile]
         : []),
@@ -311,20 +375,24 @@ export async function renderNativeStillSnapshot(
       '+faststart',
       output,
     ],
-    { stdio: ['pipe', 'ignore', 'pipe'], signal: deadline },
+    { stdio: [moving ? 'ignore' : 'pipe', 'ignore', 'pipe'], signal: deadline },
   )
-  encoder.stderr.resume()
+  encoder.stderr?.resume()
   const exited = new Promise<void>((resolve, reject) => {
     encoder.once('error', reject)
     encoder.once('close', (code) =>
-      code === 0 ? resolve() : reject(new Error('The native still encoder did not finish.')),
+      code === 0 ? resolve() : reject(new Error('The native video encoder did not finish.')),
     )
   })
   try {
-    await Promise.all([
-      pipeline(Readable.from(rgbFrames()), encoder.stdin, { signal: deadline }),
-      exited,
-    ])
+    if (moving) await exited
+    else {
+      if (!encoder.stdin) throw refuse()
+      await Promise.all([
+        pipeline(Readable.from(rgbFrames()), encoder.stdin, { signal: deadline }),
+        exited,
+      ])
+    }
   } finally {
     if (encoder.exitCode === null && encoder.signalCode === null) encoder.kill()
     await exited.catch(() => undefined)

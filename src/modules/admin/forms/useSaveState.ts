@@ -123,10 +123,20 @@ export function useSaveState(options?: { isOnline?: () => boolean }) {
 
   const reset = useCallback(() => dispatch({ type: 'RESET' }), [])
 
+  /**
+   * UX2-02 (UXF-011): mark local edits the server has not acknowledged.
+   * Surfaces call this when their local value diverges from the last
+   * loaded/saved value, so "unsaved changes" comes from the shared
+   * machine instead of a hand-rolled status string per center.
+   */
+  const markDirty = useCallback(() => dispatch({ type: 'EDIT_DIRTY' }), [])
+
   return {
     state,
     save,
     reset,
+    markDirty,
+    isDirty: state.status === 'dirty',
     isSaving: state.status === 'saving',
     /** Server-acknowledged save time; null until the first ack — never a guess. */
     lastAcknowledgedAt: state.status === 'saved' ? state.acknowledgedAt : null,

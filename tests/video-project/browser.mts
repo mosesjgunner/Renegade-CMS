@@ -348,7 +348,7 @@ try {
   const camera = reopened.getByText('Private camera · Frame 105 · 24 frames')
   await expect(camera).toBeVisible()
   await expect(
-    reopened.getByText('Export is not available for timelines containing moving footage.'),
+    reopened.getByText('Moving video export is limited to one clip on one track.'),
   ).toBeVisible()
   await expect(reopened.getByRole('button', { name: 'Export saved still MP4' })).toHaveCount(0)
   await reopened.getByRole('button', { name: 'Undo last save' }).press('Enter')
@@ -504,6 +504,62 @@ try {
   await expect(sourceRange(3, 9)).toBeVisible()
   await reopened.reload()
   await expect(sourceRange(3, 9)).toBeVisible()
+  const movingPage = await context.newPage()
+  await movingPage.goto(editorURL + '?format=video-project-v2')
+  await movingPage.getByLabel('Project title').fill('Private moving export')
+  await movingPage.getByRole('button', { name: 'Create timeline' }).click()
+  await expect(movingPage.getByText('Saved revision 1.', { exact: true })).toBeVisible()
+  await movingPage.getByLabel('Your MP4 videos').selectOption({ label: 'Private camera' })
+  await movingPage.getByRole('button', { name: 'Check and add video' }).click()
+  await expect(movingPage.getByText('Private camera · Frame 0 · 24 frames')).toBeVisible()
+  const trimMoving = movingPage.getByRole('form', { name: 'Trim video' })
+  await trimMoving.getByLabel('Trim from').selectOption('tail')
+  await trimMoving.getByLabel('Frames to remove').fill('5')
+  await trimMoving.getByRole('button', { name: 'Check, trim and save video' }).click()
+  await expect(movingPage.getByText('Saved revision 3.', { exact: true })).toBeVisible()
+  await movingPage.reload()
+  await expect(movingPage.getByText('Private camera · Frame 0 · 19 frames')).toBeVisible()
+
+  const movingExports = movingPage.getByRole('region', { name: 'Private video export' })
+  const movingQueued = movingPage.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'export',
+  )
+  await movingExports.getByRole('button', { name: 'Export saved video MP4' }).click()
+  const queuedMovingResponse = await movingQueued
+  expect(queuedMovingResponse.status(), await queuedMovingResponse.text()).toBe(202)
+  const movingRow = await payload.findByID({
+    collection: 'media-edit-exports',
+    ...access,
+    id: (await queuedMovingResponse.json()).id,
+  })
+  await runQueueOnce(payload, {
+    queue: mediaEditQueue,
+    schedules: false,
+    limit: 1,
+    where: { id: { equals: movingRow.jobId } },
+  })
+  await movingExports.getByRole('button', { name: 'Refresh exports' }).click()
+  const movingLink = movingExports.getByRole('link', { name: 'Download revision 3 MP4' })
+  await expect(movingLink).toBeVisible({ timeout: 20_000 })
+  const movingDownloadPromise = movingPage.waitForEvent('download')
+  await movingLink.click()
+  const movingDownload = await movingDownloadPromise
+  const { stdout: movingProbe } = await promisify(execFile)(resolveFfprobeBinary(), [
+    '-v',
+    'error',
+    '-count_frames',
+    '-show_entries',
+    'stream=codec_type,nb_read_frames,avg_frame_rate',
+    '-of',
+    'json',
+    (await movingDownload.path())!,
+  ])
+  expect(JSON.parse(movingProbe).streams).toEqual([
+    { codec_type: 'video', avg_frame_rate: '30/1', nb_read_frames: '19' },
+  ])
+
   const legacy = await context.newPage()
   await legacy.goto(editorURL + '?project=' + recipe.id)
   await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
@@ -528,8 +584,11 @@ try {
   expect(
     (await anonymous.request.get(projectAPI + '&exportDownload=' + queuedExport.id)).status(),
   ).toBe(401)
+  const movingHref = await movingLink.getAttribute('href')
+  expect(movingHref).toBeTruthy()
+  expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim and slip, opt-in recipe copy, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip and single-clip export, opt-in recipe copy, and signed-out denial',
   )
 } finally {
   await browser?.close()

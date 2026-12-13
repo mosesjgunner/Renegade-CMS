@@ -15,6 +15,7 @@ import {
   type PortfolioKind,
 } from './portfolio-contract'
 import { portfolioFromTemplate } from './studio-templates'
+import { StudioSignInLink } from './StudioSignInLink'
 import styles from './PortfolioWorkspace.module.css'
 
 type Entry = {
@@ -271,6 +272,7 @@ export function PortfolioWorkspace({ template }: { template?: string } = {}) {
     template ? portfolioFromTemplate(template) : emptyPortfolio(),
   )
   const [message, setMessage] = useState('Loading portfolios…')
+  const [loadFailed, setLoadFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const drag = useRef<Target | null>(null)
 
@@ -280,7 +282,10 @@ export function PortfolioWorkspace({ template }: { template?: string } = {}) {
         setLibrary(data)
         setMessage('')
       })
-      .catch((error: Error) => setMessage(error.message))
+      .catch((error: Error) => {
+        setLoadFailed(true)
+        setMessage(error.message)
+      })
   }, [])
   function loadEntry(data: Entry & { draft: Portfolio }) {
     setEntry(data)
@@ -381,6 +386,11 @@ export function PortfolioWorkspace({ template }: { template?: string } = {}) {
       <p role="status" aria-live="polite">
         {message}
       </p>
+      {loadFailed && !library && (
+        <p>
+          <StudioSignInLink /> to open your portfolio.
+        </p>
+      )}
       {library && (
         <>
           <section className={styles.panel} aria-label="Your portfolios">

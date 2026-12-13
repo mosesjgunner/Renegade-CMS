@@ -2,6 +2,16 @@
 
 import { useEffect, useState } from 'react'
 
+import {
+  classifySurfaceFailure,
+  SaveStateIndicator,
+  SurfaceHttpError,
+  SurfaceStatePanel,
+  saveHttpError,
+  type SurfaceFailure,
+} from './forms'
+import { useSaveState } from './forms/useSaveState'
+
 type MenuItem = {
   label: string
   href: string
@@ -37,22 +47,35 @@ export default function NavigationCenter() {
   const [targets, setTargets] = useState<Target[]>([])
   const [publicationId, setPublicationId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<{
     text: string
     type: 'success' | 'error' | 'info'
   } | null>(null)
 
+  // UX2-02: load failures are a shared surface state with a real retry,
+  // and saves run through the shared useSaveState kit (UXF-011) instead
+  // of hand-rolled status strings — dirty/offline/conflict are distinct.
+  const [loadFailure, setLoadFailure] = useState<SurfaceFailure | null>(null)
+  const [hasLoaded, setHasLoaded] = useState(false)
+  const {
+    state: saveState,
+    save: runSave,
+    isSaving: saving,
+    markDirty,
+    reset: resetSaveState,
+  } = useSaveState()
+
   const loadNavigation = async (siteId?: string) => {
     setLoading(true)
     setMessage(null)
+    setLoadFailure(null)
     try {
       const url = siteId
         ? `/api/admin/navigation?siteId=${encodeURIComponent(siteId)}`
         : '/api/admin/navigation'
       const res = await fetch(url)
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Could not load menus.')
+      if (!res.ok) throw new SurfaceHttpError(res.status, data.error || 'Could not load menus.')
       if (data.navigation) {
         setNavigation(data.navigation)
         setSavedNavigation(JSON.parse(JSON.stringify(data.navigation)))
@@ -60,7 +83,13 @@ export default function NavigationCenter() {
       if (data.targets) setTargets(data.targets)
       if (data.publicationId) setPublicationId(data.publicationId)
       if (data.siteId && !siteId) setSelectedSiteId(data.siteId)
+      setHasLoaded(true)
     } catch (err) {
+      setLoadFailure(
+        classifySurfaceFailure(err, {
+          online: typeof navigator === 'undefined' ? true : navigator.onLine,
+        }),
+      )
       setMessage({
         text: err instanceof Error ? err.message : 'Could not load menus.',
         type: 'error',
@@ -121,27 +150,29 @@ export default function NavigationCenter() {
 
   const isDirty = JSON.stringify(navigation) !== JSON.stringify(savedNavigation)
 
+  // Keep the shared save-state machine in step with local divergence:
+  // edits mark dirty; returning to the saved value clears back to idle
+  // (a saved/error/conflict state is never overwritten by this effect
+  // except the dirty it created).
+  useEffect(() => {
+    if (isDirty) markDirty()
+    else if (saveState.status === 'dirty') resetSaveState()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDirty])
+
   const handleSave = async () => {
-    setSaving(true)
     setMessage(null)
-    try {
+    await runSave(async () => {
       const res = await fetch('/api/admin/navigation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ publicationId, siteId: selectedSiteId, navigation }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Failed to save navigation.')
+      if (!res.ok) throw saveHttpError(res.status, data.error || 'Failed to save navigation.')
       setSavedNavigation(JSON.parse(JSON.stringify(navigation)))
-      setMessage({ text: 'Navigation saved and revalidated immediately.', type: 'success' })
-    } catch (err) {
-      setMessage({
-        text: err instanceof Error ? err.message : 'Save failed.',
-        type: 'error',
-      })
-    } finally {
-      setSaving(false)
-    }
+      return {}
+    })
   }
 
   const addItem = (section: keyof NavigationData) => {
@@ -228,7 +259,23 @@ export default function NavigationCenter() {
   if (loading) {
     return (
       <div style={{ padding: '2rem' }}>
-        <p>Loading navigation menus…</p>
+        <SurfaceStatePanel kind="loading" message="Loading navigation menus…" />
+      </div>
+    )
+  }
+
+  if (!hasLoaded && loadFailure) {
+    return (
+      <div style={{ padding: '2rem', maxWidth: '900px', margin: '0 auto' }}>
+        <h1 style={{ fontSize: '1.75rem', fontWeight: 700 }}>Site Navigation</h1>
+        <SurfaceStatePanel
+          kind={loadFailure.kind}
+          message={`${loadFailure.message} No menus were loaded, so nothing here can be edited yet.`}
+          requiresSignIn={loadFailure.requiresSignIn}
+          onRetry={() => void loadNavigation(selectedSiteId || undefined)}
+          retryLabel="Retry loading menus"
+          testId="navigation-load-error"
+        />
       </div>
     )
   }
@@ -355,6 +402,16 @@ export default function NavigationCenter() {
         </div>
       )}
 
+      <SaveStateIndicator state={saveState} onRetry={() => void handleSave()} />
+      {loadFailure && hasLoaded ? (
+        <SurfaceStatePanel
+          kind={loadFailure.kind}
+          message={`${loadFailure.message} The menus shown are the last ones that loaded.`}
+          requiresSignIn={loadFailure.requiresSignIn}
+          onRetry={() => void loadNavigation(selectedSiteId || undefined)}
+          retryLabel="Retry loading menus"
+        />
+      ) : null}
       {message ? (
         <div
           style={{

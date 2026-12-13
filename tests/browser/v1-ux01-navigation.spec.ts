@@ -798,4 +798,117 @@ test.describe('V1-UX-01 navigation matrix', () => {
     await ordersPage.close()
     await member.close()
   })
+
+  test('(e) UX2-01 TP-A02: grouped operator nav, role × Interviews matrix, small viewports', async ({
+    browser,
+  }) => {
+    test.setTimeout(1_200_000)
+
+    // Mint a passkey session for an arbitrary operator user (the
+    // beforeAll staff pattern), creating the user when needed.
+    // CI-FIX-319: EVERY role gets its own dedicated user — the staff
+    // leg previously reused the shared seeded operator session, but
+    // an earlier gate spec (ai-proposal-workflows) promotes that
+    // seeded user to owner, so in full-gate order the "staff" leg
+    // was silently an owner and saw Interviews. The nav was correct;
+    // the fixture was not role-stable.
+    const contextForRole = async (role: 'owner' | 'administrator' | 'staff') => {
+      const email = `ux2-01-${role}-${runTag}@example.test`
+      const existing = (
+        await payload.find({
+          collection: 'users',
+          where: { email: { equals: email } },
+          limit: 1,
+          overrideAccess: true,
+        } as never)
+      ).docs[0] as unknown as { id: string } | undefined
+      const user =
+        existing ??
+        ((await payload.create({
+          collection: 'users',
+          data: { email, role },
+          overrideAccess: true,
+        } as never)) as unknown as { id: string })
+      const session = await createPasskeySession(
+        { id: String(user.id), email },
+        loadConfig().payloadSecret,
+        async (sessionId, expiresAt) => {
+          await payload.db.pool.query(
+            'INSERT INTO admin_sessions (id,user_id,expires_at) VALUES ($1,$2,$3)',
+            [sessionId, user.id, expiresAt],
+          )
+        },
+      )
+      const context = await browser.newContext()
+      await context.addCookies([
+        { name: 'renegade-passkey', value: session.token, url: 'http://localhost:3110' },
+      ])
+      return context
+    }
+
+    const GROUP_LABELS = [
+      'Publishing',
+      'Setup',
+      'Media & Creator',
+      'Audience & Distribution',
+      'Commerce',
+      'Operations',
+    ]
+
+    // Role × Interviews matrix on a real frontend admin surface.
+    // Interviews is owner/administrator-only (layout condition,
+    // unchanged by UX2-01); staff must never see it.
+    for (const role of ['owner', 'administrator', 'staff'] as const) {
+      const context = await contextForRole(role)
+      const { page } = await visit(context, '/admin/operations')
+      const nav = page.locator('nav[aria-label="Operator"]')
+      await expect(nav).toHaveCount(1)
+      // Grouped structure: one labelled group per task area.
+      for (const label of GROUP_LABELS) {
+        await expect(nav.locator(`[role="group"][aria-label="${label}"]`)).toHaveCount(1)
+      }
+      const interviews = nav.locator('a[href="/admin/interviews"]')
+      if (role === 'staff') {
+        await expect(interviews).toHaveCount(0)
+        await expect(nav.locator('a')).toHaveCount(20)
+      } else {
+        await expect(interviews).toHaveCount(1)
+        await expect(nav.locator('a')).toHaveCount(21)
+      }
+      // Truthful current marker: Operations is current here and
+      // Dashboard must NOT claim current on a non-dashboard route
+      // (the pre-fix fallback marked Dashboard on every route).
+      await expect(nav.locator('a[href="/admin/operations"]')).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+      await expect(nav.locator('a[href="/admin"]')).not.toHaveAttribute('aria-current', 'page')
+      await expect(nav.locator('a[aria-current="page"]')).toHaveCount(1)
+      await page.close()
+      await context.close()
+    }
+
+    // Small viewports: grouped nav stays reachable with no
+    // page-level horizontal overflow at 320px and 375px.
+    const staff = await staffContext(browser)
+    for (const width of [320, 375]) {
+      const page = await staff.newPage()
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/admin/operations', { waitUntil: 'domcontentloaded', timeout: 180_000 })
+      await page.waitForTimeout(750)
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }))
+      expect(
+        overflow.scrollWidth,
+        `no page-level horizontal overflow at ${width}px`,
+      ).toBeLessThanOrEqual(overflow.innerWidth + 1)
+      const operationsLink = page.locator('nav[aria-label="Operator"] a[href="/admin/operations"]')
+      await operationsLink.scrollIntoViewIfNeeded()
+      await expect(operationsLink).toBeVisible()
+      await page.close()
+    }
+    await staff.close()
+  })
 })

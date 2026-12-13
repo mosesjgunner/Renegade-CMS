@@ -890,7 +890,7 @@ export function ConnectionsCenter({
                           }
                           className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline"
                         >
-                          Disconnect
+                          {conn.collection === 'api-clients' ? 'Revoke' : 'Disconnect'}
                         </button>
                       )}
                     </div>

@@ -663,6 +663,8 @@ export default function EmailComposer() {
       <div
         style={{
           display: 'flex',
+          flexWrap: 'wrap',
+          gap: 12,
           justifyContent: 'space-between',
           alignItems: 'center',
           borderBottom: '1px solid #e2e8f0',
@@ -679,7 +681,7 @@ export default function EmailComposer() {
             deterministic MIME projection
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
           <span
             data-testid="campaign-status-badge"
             style={{
@@ -770,10 +772,15 @@ export default function EmailComposer() {
 
       {/* Main Grid: Form on Left, Preview on Right */}
       <div
-        style={{ display: 'grid', gridTemplateColumns: '1.1fr 1fr', gap: 28, alignItems: 'start' }}
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr)',
+          gap: 28,
+          alignItems: 'start',
+        }}
       >
         {/* Left Column: Form Controls */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 24, minWidth: 0 }}>
           {/* Section 1: Article Source Derivation */}
           <section
             style={{
@@ -791,7 +798,7 @@ export default function EmailComposer() {
               Select a published canonical article to populate newsletter title, summary, and pinned
               content card.
             </p>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
               <select
                 data-testid="article-select"
                 aria-label="Select Published Article"
@@ -799,6 +806,8 @@ export default function EmailComposer() {
                 onChange={(e) => setSelectedArticleId(e.target.value)}
                 style={{
                   flex: 1,
+                  minWidth: 0,
+                  boxSizing: 'border-box',
                   padding: '9px 12px',
                   borderRadius: 6,
                   border: '1px solid #cbd5e1',
@@ -979,7 +988,13 @@ export default function EmailComposer() {
                 </div>
               )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr', gap: 10 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.5fr)',
+                  gap: 10,
+                }}
+              >
                 <div>
                   <label
                     style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}
@@ -1028,7 +1043,7 @@ export default function EmailComposer() {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
                   gap: 10,
                   borderTop: '1px solid #f1f5f9',
                   paddingTop: 12,
@@ -1175,7 +1190,12 @@ export default function EmailComposer() {
                   ) : null}
                 </div>
                 <div
-                  style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 6 }}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+                    gap: 8,
+                    marginTop: 6,
+                  }}
                 >
                   <div>
                     <label
@@ -1263,7 +1283,7 @@ export default function EmailComposer() {
               suppressions, and deduplicates recipients.
             </p>
 
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
               <select
                 {...fieldAriaProps('campaign-segment', {
                   error: problemFor('campaign-segment'),
@@ -1277,6 +1297,8 @@ export default function EmailComposer() {
                 }}
                 style={{
                   flex: 1,
+                  minWidth: 0,
+                  boxSizing: 'border-box',
                   padding: '9px 12px',
                   borderRadius: 6,
                   border: '1px solid #cbd5e1',
@@ -1360,7 +1382,7 @@ export default function EmailComposer() {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(5, 1fr)',
+                    gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
                     gap: 8,
                     textAlign: 'center',
                     fontSize: 12,
@@ -1634,6 +1656,8 @@ export default function EmailComposer() {
           <div
             data-testid="preview-pane"
             style={{
+              minWidth: 0,
+              overflowWrap: 'anywhere',
               background: '#ffffff',
               border: '1px solid #e2e8f0',
               borderRadius: 10,
@@ -1644,6 +1668,8 @@ export default function EmailComposer() {
             <div
               style={{
                 display: 'flex',
+                flexWrap: 'wrap',
+                gap: 8,
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 borderBottom: '1px solid #f1f5f9',
@@ -1689,7 +1715,7 @@ export default function EmailComposer() {
               </div>
 
               {previewTab === 'html' && (
-                <div style={{ display: 'flex', gap: 4 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                   <button
                     type="button"
                     data-testid="preview-toggle-desktop"
@@ -1819,7 +1845,7 @@ export default function EmailComposer() {
               {audienceTransportLabel(transport)}. Only the test address is queued; normal consent
               checks still apply.
             </p>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               <input
                 {...fieldAriaProps('test-send-email', { error: problemFor('test-send-email') })}
                 type="email"
@@ -1833,6 +1859,8 @@ export default function EmailComposer() {
                 placeholder="operator@example.test"
                 style={{
                   flex: 1,
+                  minWidth: 0,
+                  boxSizing: 'border-box',
                   padding: '7px 10px',
                   borderRadius: 6,
                   border: '1px solid #cbd5e1',
@@ -1953,69 +1981,71 @@ export default function EmailComposer() {
             No campaigns found for this site yet.
           </p>
         ) : (
-          <table
-            data-testid="recent-campaigns-table"
-            style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}
-          >
-            <thead>
-              <tr
-                style={{
-                  borderBottom: '2px solid #f1f5f9',
-                  textAlign: 'left',
-                  color: operatorPalette.light.muted,
-                }}
-              >
-                <th style={{ padding: '8px 10px' }}>Subject</th>
-                <th style={{ padding: '8px 10px' }}>Status</th>
-                <th style={{ padding: '8px 10px' }}>Kind</th>
-                <th style={{ padding: '8px 10px' }}>Scheduled For</th>
-                <th style={{ padding: '8px 10px' }}>Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {campaigns.map((c) => (
-                <tr key={c.id} style={{ borderBottom: '1px solid #f8fafc' }}>
-                  <td style={{ padding: '10px 10px', fontWeight: 600, color: '#0f172a' }}>
-                    {c.subject}
-                  </td>
-                  <td style={{ padding: '10px 10px' }}>
-                    <span
-                      style={{
-                        padding: '3px 8px',
-                        borderRadius: 12,
-                        fontSize: 11,
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        background:
-                          c.status === 'scheduled'
-                            ? '#dcfce7'
-                            : c.status === 'review'
-                              ? '#fef3c7'
-                              : '#f1f5f9',
-                        color:
-                          c.status === 'scheduled'
-                            ? '#166534'
-                            : c.status === 'review'
-                              ? '#92400e'
-                              : '#475569',
-                      }}
-                    >
-                      {c.status}
-                    </span>
-                  </td>
-                  <td style={{ padding: '10px 10px', color: operatorPalette.light.muted }}>
-                    {c.kind}
-                  </td>
-                  <td style={{ padding: '10px 10px', color: operatorPalette.light.muted }}>
-                    {c.scheduledFor ? formatUtcSchedule(c.scheduledFor) : '—'}
-                  </td>
-                  <td style={{ padding: '10px 10px', color: operatorPalette.light.muted }}>
-                    {new Date(c.createdAt).toLocaleDateString()}
-                  </td>
+          <div style={{ overflowX: 'auto' }}>
+            <table
+              data-testid="recent-campaigns-table"
+              style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}
+            >
+              <thead>
+                <tr
+                  style={{
+                    borderBottom: '2px solid #f1f5f9',
+                    textAlign: 'left',
+                    color: operatorPalette.light.muted,
+                  }}
+                >
+                  <th style={{ padding: '8px 10px' }}>Subject</th>
+                  <th style={{ padding: '8px 10px' }}>Status</th>
+                  <th style={{ padding: '8px 10px' }}>Kind</th>
+                  <th style={{ padding: '8px 10px' }}>Scheduled For</th>
+                  <th style={{ padding: '8px 10px' }}>Created</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {campaigns.map((c) => (
+                  <tr key={c.id} style={{ borderBottom: '1px solid #f8fafc' }}>
+                    <td style={{ padding: '10px 10px', fontWeight: 600, color: '#0f172a' }}>
+                      {c.subject}
+                    </td>
+                    <td style={{ padding: '10px 10px' }}>
+                      <span
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: 12,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          background:
+                            c.status === 'scheduled'
+                              ? '#dcfce7'
+                              : c.status === 'review'
+                                ? '#fef3c7'
+                                : '#f1f5f9',
+                          color:
+                            c.status === 'scheduled'
+                              ? '#166534'
+                              : c.status === 'review'
+                                ? '#92400e'
+                                : '#475569',
+                        }}
+                      >
+                        {c.status}
+                      </span>
+                    </td>
+                    <td style={{ padding: '10px 10px', color: operatorPalette.light.muted }}>
+                      {c.kind}
+                    </td>
+                    <td style={{ padding: '10px 10px', color: operatorPalette.light.muted }}>
+                      {c.scheduledFor ? formatUtcSchedule(c.scheduledFor) : '—'}
+                    </td>
+                    <td style={{ padding: '10px 10px', color: operatorPalette.light.muted }}>
+                      {new Date(c.createdAt).toLocaleDateString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
 
         <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid #f1f5f9' }}>
@@ -2038,6 +2068,8 @@ export default function EmailComposer() {
               onChange={(e) => setRetryDeliveryId(e.target.value)}
               style={{
                 flex: 1,
+                minWidth: 0,
+                boxSizing: 'border-box',
                 padding: '7px 10px',
                 borderRadius: 6,
                 border: '1px solid #cbd5e1',

@@ -1,0 +1,137 @@
+[
+  {
+    "route": "/admin/calendar",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false,
+        "offenders": []
+      },
+      "375": {
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflow": false,
+        "offenders": []
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": []
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [],
+    "targetSize": [],
+    "allViolations": [],
+    "focusMissing": 0,
+    "tabStops": 15
+  },
+  {
+    "route": "/moderation",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false,
+        "offenders": []
+      },
+      "375": {
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflow": false,
+        "offenders": []
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": []
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [],
+    "targetSize": [],
+    "allViolations": [],
+    "focusMissing": 1,
+    "tabStops": 9
+  },
+  {
+    "route": "/admin/audience",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false,
+        "offenders": [
+          "BUTTON \"Deliverability\" [321,435] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Suppression\" [439,547] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Intake\" [551,623] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Automations\" [627,739] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Telecom\" [743,827] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Experiments\" [831,941] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Policies\" [945,1024] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Audit\" [1028,1093] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Reports\" [1097,1177] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Dictionary\" [1181,1277] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "INPUT \"\" [49,361] << INPUT(ovx:clip,disp:block) < LABEL(ovx:visible,disp:block) < DETAILS(ovx:visible,disp:block) < SECTION(ovx:visible,disp:block)"
+        ]
+      },
+      "375": {
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflow": false,
+        "offenders": [
+          "BUTTON \"Deliverability\" [321,435] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Suppression\" [439,547] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Intake\" [551,623] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Automations\" [627,739] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Telecom\" [743,827] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Experiments\" [831,941] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Policies\" [945,1024] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Audit\" [1028,1093] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Reports\" [1097,1177] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Dictionary\" [1181,1277] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)"
+        ]
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": [
+          "BUTTON \"Telecom\" [743,827] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Experiments\" [831,941] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Policies\" [945,1024] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Audit\" [1028,1093] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Reports\" [1097,1177] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)",
+          "BUTTON \"Dictionary\" [1181,1277] << BUTTON(ovx:visible,disp:block) < NAV(ovx:auto,disp:flex) < DIV(ovx:visible,disp:block) < DIV(ovx:visible,disp:block)"
+        ]
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [],
+    "targetSize": [],
+    "allViolations": [],
+    "focusMissing": 0,
+    "tabStops": 15
+  }
+]

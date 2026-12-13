@@ -11,7 +11,12 @@ import {
   type ReactNode,
 } from 'react'
 
+import Link from 'next/link'
+
 import type { SaveState } from './save-state'
+
+export { SaveConflictError, saveHttpError } from './save-state'
+import { SURFACE_STATE_HEADINGS, type SurfaceStateKind } from './surface-state'
 
 /**
  * UXI-08 — shared forms / errors / save-state kit for operator surfaces.
@@ -220,6 +225,7 @@ export function FormStatusSummary({
 
 const SAVE_STATE_TEXT: Record<SaveState['status'], string> = {
   idle: 'Not saved yet',
+  dirty: 'Unsaved changes — not saved yet',
   saving: 'Saving… — not saved until the server confirms',
   saved: 'Saved',
   offline: 'Offline — not saved',
@@ -240,15 +246,15 @@ export function SaveStateIndicator({
   onResolveConflict?: () => void
   resolveConflictLabel?: string
 }) {
-  if (state.status === 'idle') {
+  if (state.status === 'idle' || state.status === 'dirty') {
     return (
       <p
         role="status"
         aria-live="polite"
-        data-save-state="idle"
+        data-save-state={state.status}
         style={{ fontSize: 12, color: 'var(--admin-text-muted, #475569)' }}
       >
-        {SAVE_STATE_TEXT.idle}
+        {SAVE_STATE_TEXT[state.status]}
       </p>
     )
   }
@@ -302,6 +308,139 @@ export function SaveStateIndicator({
           Retry save
         </button>
       ) : null}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Surface states (UX2-02, UX2F-005 shared half)
+
+export {
+  classifySurfaceFailure,
+  SurfaceHttpError,
+  SURFACE_STATE_HEADINGS,
+  type SurfaceFailure,
+  type SurfaceStateKind,
+} from './surface-state'
+
+const SURFACE_STATE_TONES: Record<
+  SurfaceStateKind,
+  { background: string; border: string; color: string }
+> = {
+  loading: { background: '#f8fafc', border: '#cbd5e1', color: '#334155' },
+  empty: { background: '#f8fafc', border: '#cbd5e1', color: '#334155' },
+  'not-configured': { background: '#f8fafc', border: '#cbd5e1', color: '#334155' },
+  'access-denied': { background: '#fef2f2', border: '#f87171', color: '#7f1d1d' },
+  unavailable: { background: '#fffbeb', border: '#f59e0b', color: '#78350f' },
+  stale: { background: '#fffbeb', border: '#f59e0b', color: '#78350f' },
+  'partial-success': { background: '#fffbeb', border: '#f59e0b', color: '#78350f' },
+  error: { background: '#fef2f2', border: '#f87171', color: '#7f1d1d' },
+}
+
+const NO_ACTION_EXPLANATIONS: Partial<Record<SurfaceStateKind, string>> = {
+  'access-denied':
+    'Signing in again will not change this — access is decided by the site owner or an administrator.',
+  error: 'There is no retry for this here. Reload the page to load the latest state.',
+  unavailable:
+    'There is nothing to fix here — this usually clears on its own. Reload the page to check again.',
+}
+
+/**
+ * UX2-02 — the shared actionable state panel for a whole surface or
+ * panel region (loading / empty / not-configured / access-denied /
+ * unavailable / stale / partial-success / error).
+ *
+ * Every state carries a real next action when one exists:
+ * - `onRetry` renders a button wired to the surface's actual
+ *   refetch/action (never a fake reload of this panel alone),
+ * - an access-denied state whose failure was authentication
+ *   (`requiresSignIn`) renders a sign-in link instead of a retry,
+ * - `actionHref`/`actionLabel` link to the place that fixes the
+ *   problem (setup, settings, create…),
+ * - and when no action exists, the panel says so truthfully
+ *   (`noActionReason`, or the shared default explanation) instead of
+ *   ending at the error text.
+ *
+ * Loading keeps a stable region (`aria-busy`, min-height via the
+ * caller's layout) and never renders empty/success content.
+ */
+export function SurfaceStatePanel({
+  kind,
+  heading,
+  message,
+  onRetry,
+  retryLabel = 'Retry',
+  requiresSignIn = false,
+  signInHref = '/login',
+  signInLabel = 'Sign in',
+  actionHref,
+  actionLabel,
+  noActionReason,
+  testId,
+}: {
+  kind: SurfaceStateKind
+  /** Defaults to the shared plain-language heading for the kind. */
+  heading?: string
+  message: string
+  onRetry?: () => void
+  retryLabel?: string
+  /** Access-denied because the session is gone (HTTP 401): sign-in is the fix. */
+  requiresSignIn?: boolean
+  signInHref?: string
+  signInLabel?: string
+  actionHref?: string
+  actionLabel?: string
+  /** Truthful explanation rendered when no retry/sign-in/action exists. */
+  noActionReason?: string
+  testId?: string
+}) {
+  const tone = SURFACE_STATE_TONES[kind]
+  const isAlert = kind === 'error' || kind === 'access-denied'
+  const showSignIn = kind === 'access-denied' && requiresSignIn
+  const showRetry = Boolean(onRetry) && !showSignIn
+  const showAction = Boolean(actionHref && actionLabel) && !showSignIn
+  const explanation =
+    !showSignIn && !showRetry && !showAction
+      ? (noActionReason ?? NO_ACTION_EXPLANATIONS[kind])
+      : undefined
+  return (
+    <div
+      role={isAlert ? 'alert' : 'status'}
+      aria-live="polite"
+      aria-busy={kind === 'loading' ? true : undefined}
+      data-surface-state={kind}
+      data-testid={testId}
+      style={{
+        background: tone.background,
+        border: `1px solid ${tone.border}`,
+        color: tone.color,
+        padding: '12px 16px',
+        borderRadius: 8,
+        fontSize: 14,
+      }}
+    >
+      <p style={{ margin: '0 0 6px', fontWeight: 700 }}>
+        {heading ?? SURFACE_STATE_HEADINGS[kind]}
+      </p>
+      <p style={{ margin: 0 }}>{message}</p>
+      {showSignIn ? (
+        <p style={{ margin: '8px 0 0' }}>
+          <Link href={signInHref}>{signInLabel}</Link>
+        </p>
+      ) : null}
+      {showRetry ? (
+        <p style={{ margin: '8px 0 0' }}>
+          <button type="button" onClick={onRetry}>
+            {retryLabel}
+          </button>
+        </p>
+      ) : null}
+      {showAction ? (
+        <p style={{ margin: '8px 0 0' }}>
+          <Link href={actionHref!}>{actionLabel}</Link>
+        </p>
+      ) : null}
+      {explanation ? <p style={{ margin: '8px 0 0' }}>{explanation}</p> : null}
     </div>
   )
 }

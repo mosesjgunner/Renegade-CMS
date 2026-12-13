@@ -139,8 +139,11 @@ export const isAcknowledged = (finding: Pick<LaunchFindingView, 'severity' | 'st
 /**
  * The launch gate. `blocked` while any blocking finding is active;
  * `attention` while advisories are open or a derived check needs the
- * owner; otherwise `ready`. There is deliberately no input by which a
- * caller can force `ready` past an active blocking finding.
+ * owner — including a check whose state is `unknown`: a check that
+ * could not run (a failed read) is not a pass, so it can never leave
+ * the report claiming `ready`. Otherwise `ready`. There is
+ * deliberately no input by which a caller can force `ready` past an
+ * active blocking finding.
  */
 export function computeLaunchState(input: {
   findings: readonly Pick<LaunchFindingView, 'severity' | 'status'>[]
@@ -148,7 +151,9 @@ export function computeLaunchState(input: {
 }): { state: LaunchReport['state']; blocking: number; advisoriesOpen: number } {
   const blocking = input.findings.filter(isBlockingFinding).length
   const advisoriesOpen = input.findings.filter(isOpenAdvisory).length
-  const checkNeedsAttention = input.checks.some((check) => check.state === 'attention')
+  const checkNeedsAttention = input.checks.some(
+    (check) => check.state === 'attention' || check.state === 'unknown',
+  )
   return {
     blocking,
     advisoriesOpen,
