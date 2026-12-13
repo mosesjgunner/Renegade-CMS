@@ -7,7 +7,8 @@ import type { Payload } from 'payload'
 import sharp from 'sharp'
 import type { AppConfig } from '../../core/config'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
-import { editConflict } from '../media-edit-projects'
+import { editConflict, editHash, type Dependency } from '../media-edit-projects'
+import { readVideoProjectDocument } from './project-document'
 import { materializeEditSources } from '../media-edit-sources'
 import type { SubmissionActor } from '../submission-targets'
 import { readSavedVideoRenderInput } from './video-project-store'
@@ -96,8 +97,64 @@ function plan(document: SavedDocument) {
   return { segments, width, height, rate, frames }
 }
 
-/** Internal proof slice. The caller supplies its own isolated temporary directory.
- * No browser download, render job, or v1 fallback is registered here. */
+export const nativeStillProfile = 'native-still-v2' as const
+export type NativeStillSnapshot = {
+  format: typeof nativeStillProfile
+  document: SavedDocument
+  dependencies: Dependency[]
+  hash: string
+}
+
+export function nativeStillDuration({ document }: NativeStillSnapshot) {
+  const { frames, rate } = plan(document)
+  return (frames * rate.den) / rate.num
+}
+
+export async function captureNativeStillSnapshot(
+  payload: Payload,
+  actor: SubmissionActor,
+  projectId: string,
+  revision: number,
+): Promise<NativeStillSnapshot> {
+  const saved = await readSavedVideoRenderInput(payload, actor, projectId, revision)
+  const { history } = saved.document
+  const document = {
+    ...saved.document,
+    history: { cursor: 0, versions: [history.versions[history.cursor]] },
+  }
+  const assets = new Set(
+    plan(document).segments.flatMap(({ assetId }) => (assetId ? [assetId] : [])),
+  )
+  const dependencies = saved.dependencies.filter(({ id }) => assets.has(id))
+  if (dependencies.length !== assets.size) throw refuse()
+  const data = { format: nativeStillProfile, document, dependencies }
+  return { ...data, hash: editHash(data) }
+}
+
+export function verifyNativeStillSnapshot(
+  snapshot: NativeStillSnapshot,
+  actor: SubmissionActor,
+  id: string,
+  revision: number,
+) {
+  const { format, document, dependencies, hash } = snapshot
+  const parsed = readVideoProjectDocument(document)
+  if (
+    format !== nativeStillProfile ||
+    !parsed.ok ||
+    document.id !== id ||
+    document.revision !== revision ||
+    !('siteId' in document) ||
+    document.siteId !== actor.siteId ||
+    !('ownerId' in document) ||
+    document.ownerId !== actor.memberId ||
+    !Array.isArray(dependencies) ||
+    hash !== editHash({ format, document, dependencies })
+  )
+    throw editConflict('The queued video snapshot could not be verified.')
+  return snapshot
+}
+
 export async function renderSavedStillTimeline(
   payload: Payload,
   config: AppConfig,
@@ -107,13 +164,19 @@ export async function renderSavedStillTimeline(
   directory: string,
   signal?: AbortSignal,
 ) {
+  const snapshot = await captureNativeStillSnapshot(payload, actor, projectId, revision)
+  return renderNativeStillSnapshot(payload, config, actor, snapshot, directory, signal)
+}
+
+export async function renderNativeStillSnapshot(
+  payload: Payload,
+  config: AppConfig,
+  actor: SubmissionActor,
+  { document, dependencies }: NativeStillSnapshot,
+  directory: string,
+  signal?: AbortSignal,
+) {
   const deadline = AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])])
-  const { document, dependencies } = await readSavedVideoRenderInput(
-    payload,
-    actor,
-    projectId,
-    revision,
-  )
   const { segments, width, height, rate, frames } = plan(document)
   const assets = new Set(segments.flatMap(({ assetId }) => (assetId ? [assetId] : [])))
   const pinned = dependencies.filter(({ id }) => assets.has(id))

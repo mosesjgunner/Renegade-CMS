@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { Payload, TaskConfig, Where } from 'payload'
@@ -14,6 +14,7 @@ import {
   editAccessOptions,
   editConflict,
   editHash,
+  editNotFound,
   editSnapshot,
   editUsage,
   ownEditProject,
@@ -28,7 +29,20 @@ import {
   timelineDuration,
   type ExportProfile,
 } from './media-edit-recipe'
-import { renderDeadlineMs, renderMediaEdit, renderRecipeVersion } from './media-edit-render'
+import {
+  fileDigest,
+  renderDeadlineMs,
+  renderMediaEdit,
+  renderRecipeVersion,
+} from './media-edit-render'
+import {
+  captureNativeStillSnapshot,
+  nativeStillDuration,
+  nativeStillProfile,
+  renderNativeStillSnapshot,
+  verifyNativeStillSnapshot,
+  type NativeStillSnapshot,
+} from './video-project/still-v2-render'
 
 const collection = 'media-edit-exports' as const
 const workerLock = 'creator-media-export:engine'
@@ -37,11 +51,28 @@ const byOwner = (actor: SubmissionActor): Where[] => [
   { owner: { equals: actor.memberId } },
 ]
 
+type ExportSnapshot = EditSnapshot | NativeStillSnapshot
+const isNative = (snapshot: ExportSnapshot): snapshot is NativeStillSnapshot =>
+  'format' in snapshot && snapshot.format === nativeStillProfile
+
+function snapshotOf(row: MediaEditExport): ExportSnapshot {
+  const snapshot = row.snapshot as unknown as ExportSnapshot
+  if (
+    !snapshot ||
+    (row.profile === nativeStillProfile ? !isNative(snapshot) : 'format' in snapshot)
+  )
+    throw editConflict('The queued export format could not be verified.')
+  return snapshot
+}
+
+const durationOf = (snapshot: ExportSnapshot) =>
+  isNative(snapshot) ? nativeStillDuration(snapshot) : timelineDuration(snapshot.recipe)
+
 function exportView(row: MediaEditExport) {
   return {
     id: row.id,
     revision: row.projectRevision,
-    profile: row.profile as ExportProfile,
+    profile: row.profile as ExportProfile | typeof nativeStillProfile,
     state: row.state,
     video: relationId(row.video),
     thumbnail: relationId(row.thumbnail),
@@ -51,16 +82,43 @@ function exportView(row: MediaEditExport) {
 }
 export type EditExportView = ReturnType<typeof exportView>
 
-export async function listEditExports(payload: Payload, actor: SubmissionActor, id: string) {
-  await ownEditProject(payload, actor, id)
+export async function listEditExports(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  native = false,
+) {
+  await ownEditProject(payload, actor, id, native ? 'video-project-v2' : 'recipe-v1')
   const { docs } = await payload.find({
     collection,
     ...editAccessOptions,
     limit: 50,
     sort: '-createdAt',
-    where: { project: { equals: id } },
+    where: { and: [...byOwner(actor), { project: { equals: id } }] },
   })
   return docs.map(exportView)
+}
+
+export async function readyNativeStillAsset(
+  payload: Payload,
+  actor: SubmissionActor,
+  project: string,
+  id: string,
+) {
+  await ownEditProject(payload, actor, project, 'video-project-v2')
+  if (!uuid.test(id)) throw editNotFound()
+  const row = await payload.findByID({ collection, id, ...editAccessOptions, disableErrors: true })
+  if (
+    !row ||
+    row.profile !== nativeStillProfile ||
+    row.state !== 'ready' ||
+    relationId(row.project) !== project ||
+    relationId(row.site) !== actor.siteId ||
+    relationId(row.owner) !== actor.memberId ||
+    !relationId(row.video)
+  )
+    throw editNotFound()
+  return relationId(row.video)
 }
 
 async function enqueue(payload: Payload, row: MediaEditExport) {
@@ -82,8 +140,13 @@ export async function queueEditExport(
   actor: SubmissionActor,
   id: string,
   data: Record<string, unknown>,
+  native = false,
 ) {
-  const profile = exportProfiles.find((item) => item === data.profile)
+  const profile = native
+    ? data.profile === nativeStillProfile
+      ? nativeStillProfile
+      : undefined
+    : exportProfiles.find((item) => item === data.profile)
   if (
     !profile ||
     (data.requestKey !== undefined &&
@@ -92,11 +155,19 @@ export async function queueEditExport(
     throw editConflict('Select a valid export profile.')
   return withUploadLock(payload, `creator-edits:${actor.siteId}:${actor.memberId}`, async () => {
     const { quota } = await requireEdit(payload, actor)
-    const project = await ownEditProject(payload, actor, id)
+    const project = await ownEditProject(
+      payload,
+      actor,
+      id,
+      native ? 'video-project-v2' : 'recipe-v1',
+    )
     if (data.revision !== project.revision)
       throw editConflict('Save or reload the current version first.')
-    const snapshot = editSnapshot(project)
-    if (!snapshot.recipe.clips.length) throw editConflict('Add at least one clip before exporting.')
+    const snapshot = native
+      ? await captureNativeStillSnapshot(payload, actor, id, project.revision)
+      : editSnapshot(project)
+    if (!isNative(snapshot) && !snapshot.recipe.clips.length)
+      throw editConflict('Add at least one clip before exporting.')
     const key = editHash([
       id,
       project.revision,
@@ -129,12 +200,9 @@ export async function queueEditExport(
       existing?.state !== 'pending'
     )
       throw editConflict('Wait for an active export to finish before starting another.')
-    const duration = timelineDuration(snapshot.recipe)
+    const duration = durationOf(snapshot)
     const minutes = usage.docs.reduce(
-      (sum, row) =>
-        row.id === existing?.id
-          ? sum
-          : sum + timelineDuration((row.snapshot as unknown as EditSnapshot).recipe) / 60,
+      (sum, row) => (row.id === existing?.id ? sum : sum + durationOf(snapshotOf(row)) / 60),
       0,
     )
     if (!quota.processingMinutes || minutes + duration / 60 > quota.processingMinutes + 0.0001)
@@ -166,7 +234,8 @@ async function registerOutput(
   row: MediaEditExport,
   type: 'video' | 'thumbnail',
   file: { filename: string; size: number; checksum: string },
-  report: Awaited<ReturnType<typeof renderMediaEdit>>['report'],
+  title: string,
+  dimensions: { width: number; height: number; duration?: number },
 ) {
   const video = type === 'video'
   const extension = video ? 'mp4' : 'jpg'
@@ -187,7 +256,7 @@ async function registerOutput(
       {
         user: { member: actor.memberId },
         scope: { kind: 'site', siteId: actor.siteId },
-        title: `${(row.snapshot as unknown as EditSnapshot).recipe.title} · ${row.profile} ${type}`,
+        title: `${title} · ${row.profile} ${type}`,
         originalFilename: `${row.profile}-${type}.${extension}`,
       },
       file,
@@ -197,9 +266,9 @@ async function registerOutput(
         extension,
         source,
         private: true,
-        width: video ? report.width : report.thumbnailWidth,
-        height: video ? report.height : report.thumbnailHeight,
-        durationSeconds: video ? report.duration : undefined,
+        width: dimensions.width,
+        height: dimensions.height,
+        durationSeconds: dimensions.duration,
       },
     ))
   if (asset.rightsStatus !== 'pending')
@@ -243,35 +312,65 @@ async function renderExport(payload: Payload, config: AppConfig, id: string, job
     if (!row) return false
     const actor = { siteId: relationId(row.site), memberId: relationId(row.owner) }
     const project = relationId(row.project)
-    const snapshot = row.snapshot as unknown as EditSnapshot
     const signal = AbortSignal.timeout(renderDeadlineMs)
     let directory: string | undefined
     try {
+      const snapshot = snapshotOf(row)
+      const native = isNative(snapshot)
+      const format = native ? 'video-project-v2' : 'recipe-v1'
       await requireEdit(payload, actor)
-      await ownEditProject(payload, actor, project)
+      await ownEditProject(payload, actor, project, format)
       directory = await mkdtemp(path.join(os.tmpdir(), 'renegade-creator-edit-'))
-      const sources = await materializeEditSources(
-        payload,
-        config,
-        actor,
-        snapshot.dependencies,
-        directory,
-        signal,
-      )
-      const result = await renderMediaEdit({
-        directory,
-        recipe: snapshot.recipe,
-        sources,
-        profile: row.profile as ExportProfile,
-        signal,
-      })
+      const result = native
+        ? await (async () => {
+            verifyNativeStillSnapshot(snapshot, actor, project, row.projectRevision)
+            const {
+              output: filename,
+              frames,
+              width,
+              height,
+              fps,
+            } = await renderNativeStillSnapshot(payload, config, actor, snapshot, directory, signal)
+            return {
+              video: {
+                filename,
+                size: (await stat(filename)).size,
+                checksum: await fileDigest(filename),
+              },
+              thumbnail: null,
+              report: {
+                frames,
+                width,
+                height,
+                fps,
+                duration: nativeStillDuration(snapshot),
+                format: nativeStillProfile,
+              },
+            }
+          })()
+        : await renderMediaEdit({
+            directory,
+            recipe: snapshot.recipe,
+            sources: await materializeEditSources(
+              payload,
+              config,
+              actor,
+              snapshot.dependencies,
+              directory,
+              signal,
+            ),
+            profile: row.profile as ExportProfile,
+            signal,
+          })
       signal.throwIfAborted()
       await requireEdit(payload, actor)
+      if (native) await ownEditProject(payload, actor, project, format)
       for (const expected of snapshot.dependencies) {
         const source = await ownedEditSource(payload, actor, expected.id)
         if (editHash(source.dependency) !== editHash(expected))
           throw editConflict('A source changed during rendering.')
       }
+      const title = native ? snapshot.document.title : snapshot.recipe.title
       const video = await registerOutput(
         payload,
         config,
@@ -279,19 +378,28 @@ async function renderExport(payload: Payload, config: AppConfig, id: string, job
         row,
         'video',
         result.video,
+        title,
         result.report,
       )
-      const thumbnail = await registerOutput(
-        payload,
-        config,
-        actor,
-        row,
-        'thumbnail',
-        result.thumbnail,
-        result.report,
-      )
+      const thumbnail =
+        result.thumbnail && 'thumbnailWidth' in result.report
+          ? await registerOutput(
+              payload,
+              config,
+              actor,
+              row,
+              'thumbnail',
+              result.thumbnail,
+              title,
+              {
+                width: result.report.thumbnailWidth,
+                height: result.report.thumbnailHeight,
+              },
+            )
+          : null
       await editUsage(payload, actor, project, video, 'video', row.projectRevision)
-      await editUsage(payload, actor, project, thumbnail, 'thumbnail', row.projectRevision)
+      if (thumbnail)
+        await editUsage(payload, actor, project, thumbnail, 'thumbnail', row.projectRevision)
       await payload.update({
         collection,
         id,
@@ -304,7 +412,7 @@ async function renderExport(payload: Payload, config: AppConfig, id: string, job
           report: {
             ...result.report,
             videoChecksum: result.video.checksum,
-            thumbnailChecksum: result.thumbnail.checksum,
+            ...(result.thumbnail ? { thumbnailChecksum: result.thumbnail.checksum } : {}),
             dependencyHash: snapshot.hash,
           },
         },

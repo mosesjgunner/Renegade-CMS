@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 import sharp from 'sharp'
 import { expect, it, vi } from 'vitest'
@@ -13,6 +13,8 @@ import {
   GET as getMediaEdit,
   POST as postMediaEdit,
 } from '../../src/app/(frontend)/api/creator-studio/media-edits/route'
+import { runQueueOnce } from '../../src/modules/operations/job-runner'
+import { mediaEditQueue } from '../../src/modules/creator-studio/media-edit-recipe'
 import { consumeMagicLink, issueMagicLink } from '../../src/modules/identity/member-identity'
 import {
   createEditProject,
@@ -353,6 +355,7 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
         auth?: Record<string, string>
         body?: unknown
         origin?: string
+        headers?: Record<string, string>
       } = {},
     ) => {
       const host = options.host ?? origin
@@ -362,6 +365,7 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
           host: new URL(host).host,
           origin: options.origin ?? host,
           ...(options.auth ?? signed),
+          ...options.headers,
         },
       })
     }
@@ -404,7 +408,7 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     expect(written.status, await written.clone().text()).toBe(200)
     expect(await written.json()).toMatchObject({ title: 'Saved by API', revision: 2 })
     expect((await postMediaEdit(request(target, { body: saveBody }))).status).toBe(409)
-    expect((await postMediaEdit(request(target, { body: { action: 'export' } }))).status).toBe(400)
+    expect((await postMediaEdit(request(target, { body: { action: 'export' } }))).status).toBe(409)
     expect(await (await getMediaEdit(request(target))).json()).toMatchObject({
       title: 'Saved by API',
       revision: 2,
@@ -562,6 +566,33 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     } finally {
       await rm(deniedDir, { recursive: true, force: true })
     }
+    const profile = 'native-still-v2'
+    const exportBody = { action: 'export', revision: 5, profile }
+    const submitExport = (body: object) => postMediaEdit(request(target, { body }))
+    const res = await submitExport(exportBody)
+    expect(res.status, await res.clone().text()).toBe(202)
+    const queued = await res.json()
+    expect(queued).toMatchObject({ state: 'queued', revision: 5, profile, video: '' })
+    const download = target + '&exportDownload=' + queued.id
+    expect((await getMediaEdit(request(download))).status).toBe(404)
+    expect(await (await submitExport(exportBody)).json()).toEqual(queued)
+    expect((await submitExport({ ...exportBody, profile: 'vertical' })).status).toBe(409)
+    expect((await submitExport({ ...exportBody, revision: 4 })).status).toBe(409)
+    const tamperedResponse = await submitExport({ ...exportBody, requestKey: randomUUID() })
+    expect(tamperedResponse.status, await tamperedResponse.clone().text()).toBe(202)
+    const tampered = await tamperedResponse.json()
+    expect((await submitExport({ ...exportBody, requestKey: randomUUID() })).status).toBe(409)
+    const forged = await payload.findByID({
+      collection: 'media-edit-exports',
+      id: tampered.id,
+      ...access,
+    })
+    await payload.update({
+      collection: 'media-edit-exports',
+      id: forged.id,
+      ...access,
+      data: { snapshot: { ...(forged.snapshot as object), hash: 'changed' } },
+    })
     for (let revision = 5; revision < 29; revision++) {
       const response = await postMediaEdit(
         request(target, {
@@ -575,6 +606,59 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     expect(bounded.history.versions).toHaveLength(24)
     expect(bounded.history.versions[0]).toMatchObject({ ops: [] })
     expect(bounded.history.versions.at(-1)).toMatchObject({ ops: [{ type: 'clip.move' }] })
+    // The queued renderer must use revision 5 even after its checkpoint has
+    // rotated out of the current project. A digest mismatch produces no output.
+    for (const id of [queued.id, tampered.id]) {
+      const row = await payload.findByID({ collection: 'media-edit-exports', id, ...access })
+      expect(row.jobId).toBeTruthy()
+      await runQueueOnce(payload, {
+        queue: mediaEditQueue,
+        limit: 1,
+        schedules: false,
+        where: { id: { equals: row.jobId } },
+      })
+    }
+    const list = await getMediaEdit(request(target + '&exports=1'))
+    expect(list.status).toBe(200)
+    const results = await list.json()
+    expect(results).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: queued.id,
+          state: 'ready',
+          revision: 5,
+          report: expect.objectContaining({ frames: 75, fps: '30000/1001' }),
+        }),
+        expect.objectContaining({ id: tampered.id, state: 'failed', video: '' }),
+      ]),
+    )
+    expect((await getMediaEdit(request(target + '&exportDownload=' + tampered.id))).status).toBe(
+      404,
+    )
+    expect((await getMediaEdit(request(download, { auth: {} }))).status).toBe(401)
+    expect((await getMediaEdit(request(download, { auth: signedOutsider }))).status).toBe(404)
+    expect((await getMediaEdit(request(download, { host: otherOrigin }))).status).toBe(404)
+    const mp4 = await getMediaEdit(request(download))
+    expect(
+      mp4.status,
+      await mp4
+        .clone()
+        .text()
+        .then((text) => text.slice(0, 120)),
+    ).toBe(200)
+    expect(mp4.headers.get('content-type')).toBe('video/mp4')
+    expect(mp4.headers.get('cache-control')).toBe('private, no-store')
+    expect(mp4.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(mp4.headers.get('content-disposition')).toMatch(/^attachment;/)
+    const bytes = Buffer.from(await mp4.arrayBuffer())
+    expect(bytes.subarray(4, 8).toString()).toBe('ftyp')
+    expect(results.find((item: { id: string }) => item.id === queued.id).report.videoChecksum).toBe(
+      'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+    )
+    const range = await getMediaEdit(request(download, { headers: { range: 'bytes=0-15' } }))
+    expect(range.status).toBe(206)
+    expect(range.headers.get('content-range')).toBe('bytes 0-15/' + bytes.length)
+    expect(Buffer.from(await range.arrayBuffer())).toEqual(bytes.subarray(0, 16))
   } finally {
     await payload.updateGlobal({
       slug: 'site-settings',

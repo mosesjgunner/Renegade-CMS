@@ -22,7 +22,11 @@ import {
   requireEdit,
   saveEditProject,
 } from '@/modules/creator-studio/media-edit-projects'
-import { listEditExports, queueEditExport } from '@/modules/creator-studio/media-edit-exports'
+import {
+  listEditExports,
+  queueEditExport,
+  readyNativeStillAsset,
+} from '@/modules/creator-studio/media-edit-exports'
 import { captionSource, captionAction } from '@/modules/creator-studio/media-edit-captions'
 import { dubAudio } from '@/modules/creator-studio/synthetic-dub'
 import { saveEditedStill } from '@/modules/creator-studio/media-edit-stills'
@@ -51,15 +55,31 @@ export async function GET(request: Request) {
     await requireEdit(payload, actor)
     const params = new URL(request.url).searchParams
     const id = params.get('id')
-    if (projectFormat(params) === v2Format) {
-      if (!id || [...params.keys()].some((key) => key !== 'id' && key !== 'format'))
+    const native = projectFormat(params) === v2Format
+    let nativeOutput: string | undefined
+    if (native) {
+      if (
+        !id ||
+        [...params.keys()].some(
+          (key) => !['id', 'format', 'exports', 'exportDownload'].includes(key),
+        )
+      )
         throw editNotFound()
-      const { reopenVideoProject } = await import('@/modules/creator-studio/video-project-server')
-      return json(await reopenVideoProject(payload, actor, id))
+      const exportId = params.get('exportDownload')
+      if (exportId !== null && !params.has('exports')) {
+        nativeOutput = await readyNativeStillAsset(payload, actor, id, exportId)
+      } else if (params.has('exports') && exportId === null) {
+        return json(await listEditExports(payload, actor, id, true))
+      } else if (exportId === null) {
+        const { reopenVideoProject } = await import('@/modules/creator-studio/video-project-server')
+        return json(await reopenVideoProject(payload, actor, id))
+      } else {
+        throw editNotFound()
+      }
     }
     const dub = params.get('dub')
     if (dub) return await dubAudio(payload, actor, dub, params.has('download'))
-    const asset = params.get('asset')
+    const asset = nativeOutput ?? params.get('asset')
     if (asset && params.has('transcript')) return json(await captionSource(payload, actor, asset))
     if (asset) {
       const { dependency, key } = await (params.has('portable') ? portableAsset : ownedEditSource)(
@@ -82,7 +102,7 @@ export async function GET(request: Request) {
       }
       const { from, to } = range ?? { from: 0, to: size - 1 }
       if (range) headers.set('content-range', `bytes ${from}-${to}/${size}`)
-      if (params.has('download')) {
+      if (nativeOutput || params.has('download')) {
         const extension =
           mimeType === 'image/jpeg'
             ? 'jpg'
@@ -149,6 +169,8 @@ export async function POST(request: Request) {
     if (v2) {
       const action = input.action
       const restore = action === 'undo' || action === 'redo'
+      if (id && action === 'export')
+        return json(await queueEditExport(payload, actor, id, input, true), 202)
       if (
         (!id && action !== 'create') ||
         (id && action !== 'save' && action !== 'clip.move' && !restore)
