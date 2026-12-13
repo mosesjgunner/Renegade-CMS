@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import config from '../../src/payload.config'
 import { getPayload } from 'payload'
@@ -10,6 +10,7 @@ import { GET as methodsRoute } from '../../src/app/(frontend)/api/commerce/check
 import { POST as initiateRoute } from '../../src/app/(frontend)/api/commerce/checkout/initiate/route'
 import { POST as confirmRoute } from '../../src/app/(frontend)/api/commerce/checkout/test/confirm/route'
 import { GET as statusRoute } from '../../src/app/(frontend)/api/commerce/checkout/status/route'
+import { POST as ingestCheckoutWebhook } from '../../src/app/(frontend)/api/commerce/webhooks/[provider]/route'
 import { createSlot } from '../../src/modules/monetization/booking-service'
 import { abandonCheckoutTask, processPaymentEventTask } from '../../src/modules/commerce/tasks'
 import { automationResumeTask } from '../../src/modules/audience/tasks'
@@ -445,6 +446,142 @@ describe('RC3-20 shop journey (definition of done)', () => {
     })
     await (automationResumeTask.handler as any)(run)
     expect(await count(String(optOut.id))).toBe(0)
+  })
+
+  it('records an unpaid expiry witness only for the bound Stripe test checkout', async () => {
+    process.env.LOCAL_E2E_TEST_MODE = 'true'
+    const payload = await getPayload({ config })
+    const demo = await ensureRenegadePartyDemo(payload)
+    const siteId = demo.siteId
+    const suffix = randomUUID().slice(0, 8)
+    await enableCheckout(payload, siteId)
+    const { merchant, capability } = await createMerchantAndCapability(payload, siteId, suffix)
+    const product = await createPublishedProduct(payload, demo, siteId, merchant.id, suffix)
+    const cookie = await guestCartWithItem(String(product.id), `WIDGET-${suffix}-S`)
+    const quote = await proposalRoute(
+      jsonRequest(
+        'http://localhost/api/commerce/proposal',
+        proposalBody({ termsAccepted: true, privacyAccepted: true }),
+        cookie,
+      ),
+    )
+    expect(quote.status, await quote.clone().text()).toBe(200)
+    const { proposal } = await quote.json()
+    const started = await initiateRoute(
+      jsonRequest(
+        'http://localhost/api/commerce/checkout/initiate',
+        { proposalId: proposal.id, capabilityId: capability.id },
+        cookie,
+      ),
+    )
+    expect(started.status, await started.clone().text()).toBe(200)
+    const checkout = await started.json()
+    const reference = 'cs_test_fixture_' + suffix
+    const access = { depth: 0, overrideAccess: true } as const
+    // Exercise real webhook ingress with a locally bound hosted-attempt fixture.
+    // No network call to Stripe is required for signature/receipt persistence.
+    const attempt = await payload.update({
+      collection: 'payment-attempts',
+      id: checkout.attemptId,
+      data: { providerKey: 'stripe-test', providerReference: reference },
+      ...access,
+    })
+    const webhookSecret = 'whsec_fixture_' + suffix
+    vi.stubEnv('COMMERCE_STRIPE_TEST_ENABLED', 'true')
+    vi.stubEnv('COMMERCE_STRIPE_TEST_SECRET_KEY', 'sk_test_local_fixture')
+    vi.stubEnv('COMMERCE_STRIPE_TEST_WEBHOOK_SECRET', webhookSecret)
+    try {
+      const timestamp = Math.floor(Date.now() / 1000)
+      const post = (id: string, object: Record<string, unknown> = {}) => {
+        const raw = JSON.stringify({
+          id,
+          type: 'checkout.session.expired',
+          created: timestamp,
+          livemode: false,
+          data: {
+            object: {
+              id: reference,
+              object: 'checkout.session',
+              mode: 'payment',
+              status: 'expired',
+              payment_status: 'unpaid',
+              amount_total: Number(attempt.amountMinor),
+              currency: attempt.currency.toLowerCase(),
+              metadata: { renegade_attempt_id: attempt.id },
+              ...object,
+            },
+          },
+        })
+        const signature = createHmac('sha256', webhookSecret)
+          .update(`${timestamp}.${raw}`)
+          .digest('hex')
+        return ingestCheckoutWebhook(
+          new Request('http://localhost/api/commerce/webhooks/stripe-test', {
+            method: 'POST',
+            headers: { 'stripe-signature': `t=${timestamp},v1=${signature}` },
+            body: raw,
+          }),
+          { params: Promise.resolve({ provider: 'stripe-test' }) },
+        )
+      }
+      const eventId = (kind: string) => `evt_expiry_${suffix}_${kind}`
+      const inbox = (id: string) =>
+        payload.find({
+          collection: 'payment-webhook-events',
+          where: { providerEventId: { equals: id } },
+          ...access,
+        })
+      const valid = eventId('bound')
+      const accepted = await post(valid)
+      expect(accepted.status, await accepted.clone().text()).toBe(202)
+      const replay = await post(valid)
+      expect(replay.status).toBe(200)
+      expect(await replay.json()).toMatchObject({ replay: true })
+      expect((await inbox(valid)).docs).toMatchObject([
+        {
+          normalizedKind: 'cancelled',
+          providerKey: 'stripe-test',
+          processingState: 'received',
+          sanitizedEvidence: {
+            attemptId: attempt.id,
+            objectId: reference,
+            verifiedUnpaidHostedExpiry: true,
+          },
+        },
+      ])
+      for (const [kind, object] of [
+        ['no-confirmation', { payment_status: null }],
+        ['paid', { payment_status: 'paid' }],
+      ] as const) {
+        const id = eventId(kind)
+        const response = await post(id, object)
+        expect(response.status, await response.clone().text()).toBe(202)
+        const { docs } = await inbox(id)
+        expect(docs).toHaveLength(1)
+        expect(docs[0].sanitizedEvidence).not.toHaveProperty('verifiedUnpaidHostedExpiry')
+        expect(docs[0].sanitizedEvidence).not.toHaveProperty('unpaidHostedExpiry')
+      }
+      for (const [kind, object] of [
+        ['different-quote', { amount_total: Number(attempt.amountMinor) + 1 }],
+        ['different-session', { id: 'cs_test_other_fixture' }],
+      ] as const) {
+        const id = eventId(kind)
+        const response = await post(id, object)
+        expect(response.status).toBe(409)
+        expect((await inbox(id)).docs).toHaveLength(0)
+      }
+      expect(
+        (
+          await payload.find({
+            collection: 'orders',
+            where: { checkoutSession: { equals: checkout.sessionId } },
+            ...access,
+          })
+        ).docs,
+      ).toHaveLength(0)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('commits stale checkout and reservation expiry together without replacing a completed checkout', async () => {
