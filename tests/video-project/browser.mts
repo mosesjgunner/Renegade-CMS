@@ -1,4 +1,6 @@
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
@@ -6,7 +8,7 @@ import { chromium, expect } from '@playwright/test'
 import { getPayload } from 'payload'
 import sharp from 'sharp'
 import config from '../../src/payload.config'
-import { resolveFfprobeBinary } from '../../src/modules/media/ffmpeg'
+import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../src/modules/media/ffmpeg'
 import { uploadPrivateStudioFile } from '../../src/modules/creator-studio/studio-upload'
 import { runQueueOnce } from '../../src/modules/operations/job-runner'
 import { createEditProject } from '../../src/modules/creator-studio/media-edit-projects'
@@ -90,6 +92,38 @@ try {
     )
     assets.push(uploaded.id)
   }
+  const videoDir = await mkdtemp(join(tmpdir(), 'video-browser-source-'))
+  try {
+    const filename = join(videoDir, 'camera.mp4')
+    await promisify(execFile)(resolveFfmpegBinary(), [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=s=64x64:r=30',
+      '-frames:v',
+      '24',
+      '-an',
+      '-c:v',
+      'libx264',
+      '-threads',
+      '1',
+      filename,
+    ])
+    const content = await readFile(filename)
+    await uploadPrivateStudioFile(
+      payload,
+      { siteId: site.id, memberId: member.id },
+      new Request(origin.origin + '/upload?title=Private+camera&alt=Private+camera', {
+        method: 'POST',
+        headers: { 'content-type': 'video/mp4' },
+        body: new Uint8Array(content),
+      }),
+    )
+  } finally {
+    await rm(videoDir, { recursive: true, force: true })
+  }
   const recipe = await createEditProject(
     payload,
     { siteId: site.id, memberId: member.id },
@@ -133,7 +167,7 @@ try {
     await first.getByRole('button', { name: 'Add image to timeline' }).click()
   }
   const blue = first
-    .getByRole('region', { name: 'Still clips' })
+    .getByRole('region', { name: 'Timeline clips' })
     .getByRole('listitem')
     .filter({ hasText: 'Blue still' })
   await expect(blue).toContainText('Frame 0')
@@ -153,7 +187,7 @@ try {
   await expect(first.getByText('Saved revision 4.', { exact: true })).toBeVisible()
   await expect(blue).toContainText('Frame 75')
   const secondStill = first
-    .getByRole('region', { name: 'Still clips' })
+    .getByRole('region', { name: 'Timeline clips' })
     .getByRole('listitem')
     .filter({ hasText: 'Second still' })
   await secondStill.getByLabel('Start frame').fill('35')
@@ -304,6 +338,27 @@ try {
     nb_read_frames: '105',
     avg_frame_rate: '30/1',
   })
+  await reopened.getByLabel('Your MP4 videos').selectOption({ label: 'Private camera' })
+  const addVideo = reopened.getByRole('button', { name: 'Check and add video' })
+  await reopened.getByLabel('Sequence name').fill('Keep this draft')
+  await expect(addVideo).toBeDisabled()
+  await reopened.getByLabel('Sequence name').fill('Saved from first tab')
+  await addVideo.press('Enter')
+  await expect(reopened.getByText('Saved revision 10.', { exact: true })).toBeVisible()
+  const camera = reopened.getByText('Private camera · Frame 105 · 24 frames')
+  await expect(camera).toBeVisible()
+  await expect(
+    reopened.getByText('Export is not available for timelines containing moving footage.'),
+  ).toBeVisible()
+  await expect(reopened.getByRole('button', { name: 'Export saved still MP4' })).toHaveCount(0)
+  await reopened.getByRole('button', { name: 'Undo last save' }).press('Enter')
+  await expect(reopened.getByText('Saved revision 11.', { exact: true })).toBeVisible()
+  await expect(camera).toHaveCount(0)
+  await expect(reopened.getByRole('button', { name: 'Export saved still MP4' })).toBeVisible()
+  await reopened.getByRole('button', { name: 'Redo last save' }).press('Enter')
+  await expect(reopened.getByText('Saved revision 12.', { exact: true })).toBeVisible()
+  await reopened.reload()
+  await expect(camera).toBeVisible()
   const legacy = await context.newPage()
   await legacy.goto(editorURL + '?project=' + recipe.id)
   await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
@@ -329,7 +384,7 @@ try {
     (await anonymous.request.get(projectAPI + '&exportDownload=' + queuedExport.id)).status(),
   ).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private MP4 export/download, opt-in recipe copy, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, opt-in recipe copy, and signed-out denial',
   )
 } finally {
   await browser?.close()

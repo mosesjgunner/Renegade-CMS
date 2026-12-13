@@ -17,6 +17,7 @@ import {
 } from '../media-edit-projects'
 import type { SubmissionActor } from '../submission-targets'
 import { prepareVideoCheckpoint, type VideoCheckpoint } from './video-checkpoint'
+import { inspectVideoTimeline } from './timeline-invariants'
 import { readVideoProjectDocument } from './project-document'
 import { mapStillRecipe, stillConverterVersion, unsupportedRecipe } from './recipe-conversion'
 import { verifySlipSource } from './slip-source-proof'
@@ -553,6 +554,101 @@ export async function editSavedCfrVideoClip(
             } as const)
       const saved: VideoCheckpoint = { ...next, ops: [edit] }
       return commitCheckpoint(tx, actor, id, saved, appendCheckpoint(history, saved))
+    })
+  })
+}
+
+const verifiedVideo = z.strictObject({ assetId: z.string().uuid() })
+
+/** Append one private moving source. Only the source ID and saved revision
+ * come from the client; frame count, frame rate, and source pins do not. */
+export async function appendSavedCfrVideo(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  expectedRevision: unknown,
+  input: unknown,
+) {
+  await requireEdit(payload, actor)
+  const parsed = verifiedVideo.safeParse(input)
+  if (!parsed.success) throw new MediaWorkflowError('Select a private MP4 source.')
+  const { assetId } = parsed.data
+  return withUploadLock(payload, `creator-edit:${id}`, async () => {
+    const row = await ownEditProject(payload, actor, id, format)
+    if (expectedRevision !== row.revision)
+      throw editConflict('This project was changed elsewhere. Reload before saving.')
+    const current = reopen(row, actor)
+    const sequence = current.sequences.find((item) => item.id === current.activeSequenceId)
+    const track = sequence?.tracks.find((lane) => lane.kind === 'video' && !lane.locked)
+    if (!sequence || !track || sequence.markers?.length)
+      throw editConflict('Choose an unlocked picture timeline without markers.')
+    const { asset, dependency } = await ownedEditSource(payload, actor, assetId)
+    if (asset.kind !== 'video' || asset.publicPolicy !== 'private')
+      throw editConflict('Select a private MP4 source.')
+    const proven = await verifySlipSource(payload, actor, dependency, sequence.rate)
+    const start = inspectVideoTimeline(current).durations.get(sequence.id) ?? 0
+    const { frameCount, rate } = proven
+    const mediaId = randomUUID()
+    const clip = {
+      id: randomUUID(),
+      timelineStartFrame: start,
+      durationFrames: frameCount,
+      mediaRef: { mediaId, sourceInFrame: 0, sourceOutFrame: frameCount },
+    }
+    const checkpoint = verifiedCheckpoint(row, actor)
+    return releaseTransaction(payload, async (tx) => {
+      const lookupSource = lookup(tx, actor)
+      const next = await prepareVideoCheckpoint(
+        {
+          ...current,
+          media: [
+            ...current.media,
+            {
+              mediaId,
+              assetId,
+              kind: 'video',
+              durationFrames: frameCount,
+              sourceRate: rate,
+              sourceTimebase: { kind: 'cfr', nominalRate: rate },
+              blobId: dependency.blob,
+              checksum: proven.checksum,
+            },
+          ],
+          sequences: current.sequences.map((item) =>
+            item !== sequence
+              ? item
+              : {
+                  ...item,
+                  ...(item.durationFrames === undefined
+                    ? {}
+                    : { durationFrames: start + frameCount }),
+                  tracks: item.tracks.map((lane) =>
+                    lane === track ? { ...lane, clips: [...lane.clips, clip] } : lane,
+                  ),
+                },
+          ),
+        },
+        {
+          id,
+          siteId: actor.siteId,
+          ownerId: actor.memberId,
+          revision: row.revision + 1,
+          createdAt: current.createdAt,
+          updatedAt: new Date().toISOString(),
+        },
+        async (sourceId) => {
+          if (sourceId !== assetId) return lookupSource(sourceId)
+          const fresh = await ownedEditSource(tx, actor, sourceId)
+          if (
+            fresh.asset.publicPolicy !== 'private' ||
+            editHash(fresh.dependency) !== editHash(dependency)
+          )
+            throw editConflict('That source changed while it was checked. Select it again.')
+          return { kind: fresh.asset.kind, dependency: fresh.dependency }
+        },
+        checkpoint.dependencies,
+      )
+      return commitCheckpoint(tx, actor, id, next, appendCheckpoint(historyOf(row), next))
     })
   })
 }

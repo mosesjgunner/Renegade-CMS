@@ -971,6 +971,73 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
             },
           ],
         })
+      const empty = await createVideoProject(payload, actor, {
+        ...input,
+        media: [],
+        sequences: [
+          {
+            id: 'main',
+            name: 'Main',
+            width: 64,
+            height: 64,
+            rate: { num: 30, den: 1 },
+            tracks: [{ id: 'picture', kind: 'video', clips: [] }],
+          },
+        ],
+      })
+      const add = (
+        selected: string,
+        revision = empty.revision,
+        options: { auth?: Record<string, string>; host?: string; forged?: boolean } = {},
+      ) =>
+        postMediaEdit(
+          request(query + '&id=' + empty.id, {
+            ...options,
+            body: {
+              action: 'source.append-cfr',
+              revision,
+              operation: { assetId: selected, ...(options.forged ? { frameCount: 3 } : {}) },
+            },
+          }),
+        )
+      expect((await add(camera.id, 0)).status).toBe(409)
+      expect((await add(camera.id, 1, { forged: true })).status).toBe(400)
+      expect((await add(camera.id, 1, { auth: signedOutsider })).status).toBe(404)
+      expect((await add(camera.id, 1, { host: otherOrigin })).status).toBe(404)
+      expect((await add(variable.id)).status).toBe(409)
+      expect(await reopenVideoProject(payload, actor, empty.id)).toEqual(empty)
+      const appended = await add(camera.id)
+      expect(appended.status, await appended.clone().text()).toBe(200)
+      const placed = await appended.json()
+      expect(placed).toMatchObject({
+        revision: 2,
+        media: [
+          {
+            assetId: camera.id,
+            durationFrames: 24,
+            sourceRate: { num: 30, den: 1 },
+            sourceTimebase: { kind: 'cfr' },
+            checksum: expect.stringMatching(/^sha256:/),
+          },
+        ],
+        sequences: [
+          {
+            tracks: [
+              {
+                clips: [
+                  {
+                    timelineStartFrame: 0,
+                    durationFrames: 24,
+                    mediaRef: { sourceInFrame: 0, sourceOutFrame: 24 },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      })
+      expect(await reopenVideoProject(payload, actor, empty.id)).toEqual(placed)
+      expect((await add(camera.id)).status).toBe(409)
       // Separate synthetic witness; not the original 17-S7 fixture.
       const longVariable = await uploadFootage('Conform end-boundary witness', 'long-vfr')
       const saved = await footageProject(longVariable.id, { durationFrames: 362 })

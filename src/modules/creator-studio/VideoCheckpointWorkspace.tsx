@@ -62,22 +62,35 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const [sources, setSources] = useState<EditSource[]>()
   const [sourceError, setSourceError] = useState('')
   const [assetId, setAssetId] = useState('')
+  const [videoId, setVideoId] = useState('')
   const [clipError, setClipError] = useState('')
   const [clipNotice, setClipNotice] = useState('')
   const timeline = draft ?? project
   const active = timeline?.sequences.find((item) => item.id === timeline.activeSequenceId)
   const dirty =
     Boolean(draft) || title !== (project?.title ?? '') || sequence !== sequenceName(project)
+  const images = sources?.filter(({ kind }) => kind === 'image')
+  const videos = sources?.filter(
+    ({ kind, mimeType }) => kind === 'video' && mimeType === 'video/mp4',
+  )
+  const hasMovingFootage = active?.tracks.some((track) =>
+    track.clips.some((clip) =>
+      timeline?.media.some(
+        (item) =>
+          item.mediaId === clip.mediaRef?.mediaId && 'kind' in item && item.kind === 'video',
+      ),
+    ),
+  )
   const ready = Boolean(project)
   useEffect(() => {
     if (!ready) return
     let current = true
     captureRequest<{ sources: EditSource[] }>(mediaEndpoint)
       .then(({ sources }) => {
-        if (current) setSources(sources.filter(({ kind }) => kind === 'image'))
+        if (current) setSources(sources)
       })
       .catch(() => {
-        if (current) setSourceError('Could not load your images. Reload to retry.')
+        if (current) setSourceError('Could not load your media. Reload to retry.')
       })
     return () => {
       current = false
@@ -146,6 +159,30 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
       setNotice(`Saved revision ${next.revision}.`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not restore that version.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function addVideo() {
+    if (!project || dirty || saving || conflict || !videos?.some(({ id }) => id === videoId)) return
+    setSaving(true)
+    setClipError('')
+    setClipNotice('')
+    setNotice('')
+    try {
+      const next = await captureRequest<Document>(projectURL(project.id), 'POST', {
+        action: 'source.append-cfr',
+        revision: project.revision,
+        operation: { assetId: videoId },
+      })
+      setProject(next)
+      setTitle(next.title)
+      setSequence(sequenceName(next))
+      setVideoId('')
+      setNotice(`Saved revision ${next.revision}.`)
+    } catch (cause) {
+      setClipError(cause instanceof Error ? cause.message : 'Could not add that video.')
     } finally {
       setSaving(false)
     }
@@ -225,8 +262,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   return (
     <section className="max-w-xl space-y-4">
       <p>
-        Create a private v2 timeline, then add, move, and split still images by frame. This preview
-        exports short still timelines only. Playback is not available. Existing projects stay in the
+        Create a private v2 timeline and edit clips by frame. This preview exports short still
+        timelines only. Moving footage has no playback or export yet. Existing projects stay in the
         media editor.
       </p>
       {loading && <p role="status">Opening timeline…</p>}
@@ -291,24 +328,24 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
         </div>
       )}
       {timeline && active && (
-        <section aria-label="Still clips" className="space-y-3">
-          <h2 className="font-semibold">Still clips</h2>
+        <section aria-label="Timeline clips" className="space-y-3">
+          <h2 className="font-semibold">Timeline clips</h2>
           <label className="flex flex-col gap-1">
             Your images
             <select
               className={field}
               value={assetId}
-              disabled={saving || !sources?.length}
+              disabled={saving || !images?.length}
               onChange={(event) => setAssetId(event.target.value)}
             >
               <option value="">
-                {!sources
+                {!images
                   ? 'Loading images…'
-                  : sources.length
+                  : images.length
                     ? 'Select an image'
                     : 'No images available'}
               </option>
-              {sources?.map((asset) => (
+              {images?.map((asset) => (
                 <option key={asset.id} value={asset.id}>
                   {asset.title}
                 </option>
@@ -320,7 +357,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             type="button"
             disabled={saving || !assetId}
             onClick={() => {
-              if (!sources?.some(({ id }) => id === assetId)) return
+              if (!images?.some(({ id }) => id === assetId)) return
               changeClips(
                 appendTimelineStill(timeline, assetId, crypto.randomUUID()),
                 'Image added. Save to keep this change.',
@@ -329,6 +366,38 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           >
             Add image to timeline
           </button>
+          {Boolean(videos?.length) && (
+            <div className="space-y-2">
+              <label className="flex flex-col gap-1">
+                Your MP4 videos
+                <select
+                  className={field}
+                  value={videoId}
+                  disabled={saving || dirty || conflict}
+                  onChange={(event) => setVideoId(event.target.value)}
+                >
+                  <option value="">Select a video</option>
+                  {videos?.map((asset) => (
+                    <option key={asset.id} value={asset.id}>
+                      {asset.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="text-sm">
+                A short, private, silent MP4 at this timeline’s frame rate can be added and saved.
+                {dirty && ' Save your other changes first.'}
+              </p>
+              <button
+                className={button}
+                type="button"
+                disabled={!videoId || saving || dirty || conflict}
+                onClick={() => void addVideo()}
+              >
+                Check and add video
+              </button>
+            </div>
+          )}
           <ol className="space-y-2">
             {active.tracks.flatMap((track) =>
               track.clips.map((clip) => {
@@ -390,7 +459,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                         </button>
                       </form>
                     )}
-                    {asset && clip.durationFrames > 1 && (
+                    {asset?.kind === 'image' && clip.durationFrames > 1 && (
                       <form
                         className="flex flex-wrap items-end gap-2"
                         onSubmit={(event) => {
@@ -446,7 +515,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           {clipNotice && <p role="status">{clipNotice}</p>}
         </section>
       )}
-      {project && (
+      {hasMovingFootage && <p>Export is not available for timelines containing moving footage.</p>}
+      {project && !hasMovingFootage && (
         <VideoStillExports
           key={project.id}
           url={projectURL(project.id)}
