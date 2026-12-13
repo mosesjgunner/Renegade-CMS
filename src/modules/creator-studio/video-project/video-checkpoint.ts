@@ -1,0 +1,114 @@
+import { MediaWorkflowError } from '../../media/workflow'
+import { editConflict, editHash, maxSourceBytes, type Dependency } from '../media-edit-projects'
+import { readVideoProjectDocument } from './project-document'
+
+type JsonRecord = Record<string, unknown>
+type ProjectIdentity = Readonly<{
+  id: string
+  siteId: string
+  ownerId: string
+  revision: number
+  createdAt: string
+  updatedAt: string
+}>
+type Source = Readonly<{ kind: string; dependency: Dependency }>
+export type VideoCheckpoint = Readonly<{
+  revision: number
+  createdAt: string
+  authorId: string
+  snapshot: JsonRecord
+  dependencies: readonly Dependency[]
+  hash: string
+  ops: readonly []
+}>
+
+const record = (value: unknown): JsonRecord => {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new MediaWorkflowError('Invalid Video Studio v2 document.')
+  return value as JsonRecord
+}
+
+/** Prepare an explicit native save. Input history, identities and job state are not persisted. */
+export async function prepareVideoCheckpoint(
+  raw: unknown,
+  identity: ProjectIdentity,
+  lookup: (id: string) => Promise<Source>,
+  previous: readonly Dependency[] = [],
+): Promise<VideoCheckpoint> {
+  const input = record(raw)
+  const snapshot: JsonRecord = { ...input, ...identity }
+  delete snapshot.history
+  delete snapshot.renderJobs
+
+  const provisional = {
+    ...snapshot,
+    history: {
+      cursor: 0,
+      versions: [{ revision: identity.revision, createdAt: identity.updatedAt, hash: 'pending' }],
+    },
+  }
+  if (!readVideoProjectDocument(provisional).ok)
+    throw new MediaWorkflowError('Invalid Video Studio v2 document.')
+
+  // This native checkpoint path owns its pins. Proxies, external caption
+  // attachments and transcript links require their own authorized resolver.
+  for (const value of (snapshot.captionTracks as unknown[] | undefined) ?? []) {
+    const track = record(value)
+    if (track.assetId !== undefined || track.transcriptDocId !== undefined)
+      throw new MediaWorkflowError('External caption sources are not supported in v2 saves yet.')
+  }
+  const prior = new Map(previous.map((dep) => [dep.id, dep]))
+  const resolved = new Map<string, Source>()
+  let bytes = 0
+  const media: JsonRecord[] = []
+  for (const value of snapshot.media as unknown[]) {
+    const item = record(value)
+    const id = String(item.assetId)
+    if (item.proxyAssetId !== undefined || item.offline === true)
+      throw new MediaWorkflowError('Only online, original sources are supported in v2 saves yet.')
+    let source = resolved.get(id)
+    if (!source) {
+      source = await lookup(id)
+      resolved.set(id, source)
+      const before = prior.get(id)
+      if (before && editHash(before) !== editHash(source.dependency))
+        throw editConflict('A source changed. Remove it and explicitly select it again.')
+      bytes += source.dependency.size
+      if (bytes > maxSourceBytes)
+        throw new MediaWorkflowError('Combined sources exceed 256 MiB.', 413)
+    }
+    if (source.dependency.id !== id || source.kind !== item.kind)
+      throw new MediaWorkflowError('Incorrect source type.')
+    if (
+      (item.blobId !== undefined && item.blobId !== source.dependency.blob) ||
+      (item.checksum !== undefined && item.checksum !== source.dependency.checksum)
+    )
+      throw editConflict('A source changed. Remove it and explicitly select it again.')
+    const pinned = { ...item }
+    delete pinned.rights
+    media.push({
+      ...pinned,
+      blobId: source.dependency.blob,
+      checksum: source.dependency.checksum,
+      mimeType: source.dependency.mimeType,
+      sizeBytes: source.dependency.size,
+    })
+  }
+  snapshot.media = media
+
+  // The resolver's output also has to satisfy the canonical contract.
+  if (!readVideoProjectDocument({ ...provisional, media }).ok)
+    throw new MediaWorkflowError('Invalid Video Studio v2 source evidence.')
+  const dependencies = [...resolved.values()]
+    .map(({ dependency }) => dependency)
+    .sort((a, b) => a.id.localeCompare(b.id))
+  return {
+    revision: identity.revision,
+    authorId: identity.ownerId,
+    createdAt: identity.updatedAt,
+    snapshot,
+    dependencies,
+    hash: editHash({ snapshot, dependencies }),
+    ops: [],
+  }
+}

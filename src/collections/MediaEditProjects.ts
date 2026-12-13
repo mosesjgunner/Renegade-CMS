@@ -17,6 +17,14 @@ export const MediaEditProjects: CollectionConfig = {
   fields: [
     { name: 'site', type: 'relationship', relationTo: 'sites', required: true, index: true },
     { name: 'owner', type: 'relationship', relationTo: 'members', required: true, index: true },
+    {
+      name: 'format',
+      type: 'text',
+      required: true,
+      defaultValue: 'recipe-v1',
+      validate: (value: unknown) =>
+        value === 'recipe-v1' || value === 'video-project-v2' || 'Unknown edit project format.',
+    },
     { name: 'title', type: 'text', required: true },
     { name: 'revision', type: 'number', required: true },
     { name: 'history', type: 'json', required: true },
