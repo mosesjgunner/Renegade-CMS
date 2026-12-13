@@ -1,8 +1,9 @@
-﻿import { spawn } from 'node:child_process'
+﻿import { execFile, spawn } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { promisify } from 'node:util'
 import { getPayload } from 'payload'
 import sharp from 'sharp'
 import { expect, it, vi } from 'vitest'
@@ -22,7 +23,11 @@ import {
   ownEditProject,
   saveEditProject,
 } from '../../src/modules/creator-studio/media-edit-projects'
-import { editStart, newClip } from '../../src/modules/creator-studio/media-edit-recipe'
+import {
+  editStart,
+  mediaEditQueue,
+  newClip,
+} from '../../src/modules/creator-studio/media-edit-recipe'
 import {
   exportEditBundle,
   importEditBundle,
@@ -36,6 +41,12 @@ import {
   roomQuery,
 } from '../../src/modules/community/rooms'
 import { mediaStorage } from '../../src/modules/media/storage'
+import { resolveFfprobeBinary } from '../../src/modules/media/ffmpeg'
+import { runQueueOnce } from '../../src/modules/operations/job-runner'
+import {
+  GET as readEdit,
+  POST as requestEdit,
+} from '../../src/app/(frontend)/api/creator-studio/media-edits/route'
 import { consumeMagicLink, issueMagicLink } from '../../src/modules/identity/member-identity'
 import {
   GET as readCapture,
@@ -59,7 +70,7 @@ it('onboards member creators, restores matching project files, and enforces expo
         creatorPolicy: {
           enabled: true,
           selfServiceSpaces: true,
-          quotas: { bytes: 10_000_000, uploadCount: 4 },
+          quotas: { bytes: 10_000_000, uploadCount: 4, exportJobs: 2, processingMinutes: 1 },
         },
       },
     })
@@ -367,6 +378,121 @@ it('onboards member creators, restores matching project files, and enforces expo
         recipe: { ...redone.recipe, title: 'Do not duplicate the lost response' },
       }),
     ).rejects.toMatchObject({ status: 409 })
+
+    await payload.updateGlobal({
+      slug: 'site-settings',
+      ...access,
+      data: { canonicalOriginsBySite: { ...canonicalOrigins, [site.id]: origin } },
+    })
+    try {
+      // Exercise the same route and worker as Video Studio: reopen the saved
+      // recipe, request a portrait export and read the verified stored asset.
+      const editUrl = new URL('/api/creator-studio/media-edits', origin)
+      const editorHeaders = async (name: string) => {
+        const issued = await issueMagicLink(payload as never, name + key + '@example.test')
+        const session = await consumeMagicLink(payload as never, issued.token!)
+        expect(session?.sessionToken).toBeTruthy()
+        const csrf = randomUUID()
+        return {
+          host: editUrl.host,
+          origin,
+          cookie: `renegade-member=${session!.sessionToken}; renegade-member-csrf=${csrf}`,
+          'x-member-csrf': csrf,
+        }
+      }
+      const ownerHeaders = await editorHeaders('author')
+      const readerHeaders = await editorHeaders('recipient')
+      editUrl.searchParams.set('id', project.id)
+      const reopened = await readEdit(new Request(editUrl, { headers: ownerHeaders }))
+      expect(reopened.status, await reopened.clone().text()).toBe(200)
+      const stored = await reopened.json()
+      expect(stored).toMatchObject({
+        revision: redone.revision + 1,
+        recipe: { title: 'Committed before connection loss' },
+      })
+      const submit = (revision: number) =>
+        requestEdit(
+          new Request(editUrl, {
+            method: 'POST',
+            headers: { ...ownerHeaders, 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'export', revision, profile: 'vertical' }),
+          }),
+        )
+      expect((await submit(stored.revision - 1)).status).toBe(409)
+      const requested = await submit(stored.revision)
+      expect(requested.status, await requested.clone().text()).toBe(202)
+      const queued = await requested.json()
+      expect(queued).toMatchObject({
+        profile: 'vertical',
+        revision: stored.revision,
+        state: 'queued',
+      })
+      const same = await submit(stored.revision)
+      expect(same.status).toBe(202)
+      expect(await same.json()).toEqual(queued)
+      const job = await payload.findByID({
+        collection: 'media-edit-exports',
+        id: queued.id,
+        ...access,
+      })
+      expect(job.jobId).toBeTruthy()
+      await runQueueOnce(payload, {
+        queue: mediaEditQueue,
+        limit: 1,
+        schedules: false,
+        where: { id: { equals: job.jobId } },
+      })
+      editUrl.searchParams.set('exports', '')
+      const exportsResponse = await readEdit(new Request(editUrl, { headers: ownerHeaders }))
+      expect(exportsResponse.status).toBe(200)
+      const exports = await exportsResponse.json()
+      expect(exports).toMatchObject([
+        { id: queued.id, state: 'ready', profile: 'vertical', revision: stored.revision },
+      ])
+      const [rendered] = exports
+      const assetUrl = new URL('/api/creator-studio/media-edits', origin)
+      assetUrl.searchParams.set('asset', rendered.video)
+      expect((await readEdit(new Request(assetUrl, { headers: readerHeaders }))).status).toBe(404)
+      const response = await readEdit(new Request(assetUrl, { headers: ownerHeaders }))
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toBe('video/mp4')
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      const portraitBytes = Buffer.from(await response.arrayBuffer())
+      expect(rendered.report.videoChecksum).toBe(
+        'sha256:' + createHash('sha256').update(portraitBytes).digest('hex'),
+      )
+      const directory = await mkdtemp(path.join(tmpdir(), 'studio-vertical-'))
+      try {
+        const filename = path.join(directory, 'vertical.mp4')
+        await writeFile(filename, portraitBytes)
+        const inspected = await promisify(execFile)(resolveFfprobeBinary(), [
+          '-v',
+          'error',
+          '-show_entries',
+          'stream=codec_name,width,height:format=duration',
+          '-of',
+          'json',
+          filename,
+        ])
+        const proof = JSON.parse(inspected.stdout)
+        expect(proof.streams).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ codec_name: 'h264', width: 720, height: 1280 }),
+            expect.objectContaining({ codec_name: 'aac' }),
+            expect.objectContaining({ codec_name: 'mov_text' }),
+          ]),
+        )
+        expect(Number(proof.format.duration)).toBeCloseTo(3, 1)
+      } finally {
+        await rm(directory, { recursive: true, force: true })
+      }
+    } finally {
+      await payload.updateGlobal({
+        slug: 'site-settings',
+        ...access,
+        data: { canonicalOriginsBySite: canonicalOrigins },
+      })
+    }
 
     const exportData = await exportEditBundle(payload, author, project.id)
     expect(exportData.captions.vtt).toContain('Blue square')

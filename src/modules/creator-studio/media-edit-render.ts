@@ -250,8 +250,11 @@ export async function renderMediaEdit(input: {
       `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
       'setsar=1',
       looks[clip.look],
-      'setpts=PTS-STARTPTS',
-      `tpad=stop_mode=clone:stop_duration=${seconds(still ? length : 0.12)}`,
+      // A piped still has no reliable end timestamp for tpad. Repeat
+      // its one scaled frame on the timeline clock, bounded by trim below.
+      ...(still
+        ? ['loop=loop=-1:size=1:start=0', 'settb=1/30', 'setpts=N']
+        : ['setpts=PTS-STARTPTS', 'tpad=stop_mode=clone:stop_duration=0.12']),
       'fps=30',
       `trim=end_frame=${frameCount}`,
       ...fades('fade', length, clip.fadeIn, clip.fadeOut),
