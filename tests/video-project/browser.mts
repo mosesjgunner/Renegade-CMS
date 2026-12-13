@@ -130,6 +130,36 @@ try {
   await first.getByRole('button', { name: 'Redo last save' }).click()
   await expect(first.getByText('Saved revision 4.', { exact: true })).toBeVisible()
   await expect(blue).toContainText('Frame 75')
+  const secondStill = first
+    .getByRole('region', { name: 'Still clips' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Second still' })
+  await secondStill.getByLabel('Start frame').fill('35')
+  await secondStill.getByLabel('Start frame').press('Enter')
+  await expect(secondStill).toContainText('Frame 35')
+  const projectAPI =
+    origin.origin +
+    '/api/creator-studio/media-edits?format=video-project-v2&id=' +
+    saved.searchParams.get('project')
+  const notSaved = await first.request.get(projectAPI)
+  expect(await notSaved.json()).toMatchObject({ revision: 4 })
+  const write = first.waitForResponse(
+    (response) => response.url() === projectAPI && response.request().method() === 'POST',
+  )
+  await first.getByRole('button', { name: 'Save timeline' }).press('Enter')
+  const savedMove = await write
+  expect(savedMove.request().postDataJSON()).toMatchObject({ action: 'clip.move', revision: 4 })
+  expect(await savedMove.json()).toMatchObject({
+    history: {
+      versions: expect.arrayContaining([
+        expect.objectContaining({
+          revision: 5,
+          ops: [expect.objectContaining({ type: 'clip.move', baseRevision: 4 })],
+        }),
+      ]),
+    },
+  })
+  await expect(first.getByText('Saved revision 5.', { exact: true })).toBeVisible()
   const second = await context.newPage()
   await second.goto(saved.href)
   await expect(second.getByLabel('Project title')).toHaveValue('Browser private timeline')
@@ -138,8 +168,14 @@ try {
     timeout: 30_000,
   })
   await first.getByLabel('Sequence name').fill('Saved from first tab')
+  await secondStill.getByLabel('Start frame').fill('37')
+  await secondStill.getByLabel('Start frame').press('Enter')
+  const mixedWrite = first.waitForResponse(
+    (response) => response.url() === projectAPI && response.request().method() === 'POST',
+  )
   await first.getByRole('button', { name: 'Save timeline' }).click()
-  await expect(first.getByText('Saved revision 5.', { exact: true })).toBeVisible()
+  expect((await mixedWrite).request().postDataJSON()).toMatchObject({ action: 'save', revision: 5 })
+  await expect(first.getByText('Saved revision 6.', { exact: true })).toBeVisible()
   await second.getByLabel('Sequence name').fill('Unsaved second tab')
   await second.getByRole('button', { name: 'Save timeline' }).click()
   await expect(second.getByRole('main').getByRole('alert')).toContainText(
@@ -150,6 +186,7 @@ try {
   const reopened = await context.newPage()
   await reopened.goto(saved.href)
   await expect(reopened.getByLabel('Sequence name')).toHaveValue('Saved from first tab')
+  await expect(reopened.getByText('Second still · Frame 37 · 30 frames')).toBeVisible()
   const anonymous = await browser.newPage()
   await anonymous.route(/^https?:/, (route) =>
     new URL(route.request().url()).origin === origin.origin ? route.continue() : route.abort(),
@@ -158,7 +195,7 @@ try {
   await expect(anonymous.getByText('Sign in with an account', { exact: false })).toBeVisible()
   await expect(anonymous.getByLabel('Sequence name')).toHaveCount(0)
   console.log(
-    'PASS opt-in v2 create, still placement/move, overlap rejection, undo/redo, reopen, stale conflict, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, and signed-out denial',
   )
 } finally {
   await browser?.close()

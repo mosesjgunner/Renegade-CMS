@@ -19,6 +19,7 @@ type Document = Parameters<typeof appendTimelineStill>[0] &
     title: string
     history: { cursor: number; versions: readonly unknown[] }
   }
+type MoveIntent = { sequenceId: string; clipId: string; toFrame: number }
 
 function blankProject(title: string, name: string) {
   const rate = { num: 30, den: 1 }
@@ -52,6 +53,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [draft, setDraft] = useState<Parameters<typeof appendTimelineStill>[0]>()
+  const [moveIntent, setMoveIntent] = useState<MoveIntent>()
   const [sources, setSources] = useState<EditSource[]>()
   const [sourceError, setSourceError] = useState('')
   const [assetId, setAssetId] = useState('')
@@ -105,13 +107,18 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     return () => window.removeEventListener('beforeunload', protectDraft)
   }, [dirty])
 
-  function changeClips(next: ReturnType<typeof appendTimelineStill>, notice: string) {
+  function changeClips(
+    next: ReturnType<typeof appendTimelineStill>,
+    notice: string,
+    intent?: MoveIntent,
+  ) {
     if (!next) {
       setClipNotice('')
       setClipError('That change is not available for this timeline.')
       return
     }
     setDraft(next)
+    setMoveIntent(draft ? undefined : intent)
     setClipError('')
     setClipNotice(notice)
   }
@@ -154,26 +161,41 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     setError('')
     setNotice('')
     try {
+      // A lone move is replayable from the saved revision. For a mixed
+      // draft, preserve every edit by saving the complete checkpoint instead.
+      const operation =
+        project && title === project.title && sequence === sequenceName(project)
+          ? moveIntent
+          : undefined
       const next = await (project
-        ? captureRequest<Document>(projectURL(project.id), 'POST', {
-            action: 'save',
-            revision: project.revision,
-            document: {
-              ...project,
-              ...draft,
-              history: undefined,
-              title: title.trim(),
-              sequences: timeline!.sequences.map((item) =>
-                item.id === project.activeSequenceId ? { ...item, name: sequence.trim() } : item,
-              ),
-            },
-          })
+        ? captureRequest<Document>(
+            projectURL(project.id),
+            'POST',
+            operation
+              ? { action: 'clip.move', revision: project.revision, operation }
+              : {
+                  action: 'save',
+                  revision: project.revision,
+                  document: {
+                    ...project,
+                    ...draft,
+                    history: undefined,
+                    title: title.trim(),
+                    sequences: timeline!.sequences.map((item) =>
+                      item.id === project.activeSequenceId
+                        ? { ...item, name: sequence.trim() }
+                        : item,
+                    ),
+                  },
+                },
+          )
         : captureRequest<Document>(endpoint, 'POST', {
             action: 'create',
             document: blankProject(title.trim(), sequence.trim()),
           }))
       setProject(next)
       setDraft(undefined)
+      setMoveIntent(undefined)
       setClipNotice('')
       setClipError('')
       setTitle(next.title)
@@ -332,7 +354,11 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                               'That position is not available. Choose a free whole frame on the track.',
                             )
                           } else if (moved.document !== timeline) {
-                            changeClips(moved.document, 'Clip moved. Save to keep this change.')
+                            changeClips(moved.document, 'Clip moved. Save to keep this change.', {
+                              sequenceId: active.id,
+                              clipId: clip.id,
+                              toFrame: Number(value),
+                            })
                           }
                         }}
                       >
