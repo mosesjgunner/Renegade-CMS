@@ -3,6 +3,7 @@ import { newClip, recipeSchema } from '../media-edit-recipe'
 
 export const stillConverterVersion = 'still-recipe-v1.1'
 export const stillChapterConverterVersion = 'still-recipe-v1.2'
+export const stillCaptionConverterVersion = 'still-recipe-v1.3'
 const rate = { num: 30, den: 1 }
 const landscape = { width: 1280, height: 720 }
 const portrait = { width: 720, height: 1280 }
@@ -25,8 +26,8 @@ export function mapStillRecipe(input: EditSnapshot, sourceProjectId: string, ver
   )
     return fail('The saved recipe could not be verified.')
   const recipe = parsed.data
-  if (recipe.layers.length || recipe.captions.length || recipe.voiceover)
-    return fail('Layers, captions and voiceover are not supported by this converter yet.')
+  if (recipe.layers.length || recipe.voiceover)
+    return fail('Layers and voiceover are not supported by this converter yet.')
   if (recipe.thumbnailAsset || recipe.thumbnailAt !== 0)
     return fail('A custom poster is not supported by this converter yet.')
   if (recipe.clips.length > 12) return fail('This converter supports at most 12 still clips.')
@@ -73,6 +74,22 @@ export function mapStillRecipe(input: EditSnapshot, sourceProjectId: string, ver
       return fail(`Chapter ${index + 1} cannot be preserved on this 30 fps timeline.`)
     return { id: `chapter-${input.hash.slice(0, 24)}-${index}`, kind: 'chapter', startFrame, title }
   })
+  const captionTrackId = 'legacy-captions'
+  const cues = recipe.captions.map(({ start, end, text }, index) => {
+    const startFrame = Math.round(start * rate.num)
+    const endFrame = Math.round(end * rate.num)
+    // The v1 SRT boundary is in milliseconds. Reject any cue that would
+    // change that boundary or relies on markup outside this plain-text slice.
+    if (
+      endFrame <= startFrame ||
+      endFrame > boundary ||
+      Math.round((startFrame * 1000) / rate.num) !== Math.round(start * 1000) ||
+      Math.round((endFrame * 1000) / rate.num) !== Math.round(end * 1000) ||
+      /[<>{}&\\]/u.test(text)
+    )
+      return fail(`Caption ${index + 1} cannot be preserved as plain text on this 30 fps timeline.`)
+    return { id: `cue-${input.hash.slice(0, 24)}-${index}`, startFrame, endFrame, text }
+  })
   const report = {
     scope: 'plain-still-images',
     frames: boundary,
@@ -85,9 +102,13 @@ export function mapStillRecipe(input: EditSnapshot, sourceProjectId: string, ver
       'default poster setting',
       'export presets',
       ...(markers.length ? ['chapter titles and millisecond timing'] : []),
+      ...(cues.length ? ['caption text and millisecond timing'] : []),
     ],
-    availableExport: 'landscape-720p',
-    unavailableExports: ['vertical-720p'],
+    availableExport: cues.length ? null : 'landscape-720p',
+    unavailableExports: cues.length ? ['landscape-720p', 'vertical-720p'] : ['vertical-720p'],
+    ...(cues.length
+      ? { captionLanguageAssumption: 'en (legacy recipe has no language field)' }
+      : {}),
   }
   return {
     schema: 'renegade.videoProject',
@@ -98,9 +119,16 @@ export function mapStillRecipe(input: EditSnapshot, sourceProjectId: string, ver
       kind: 'recipe-v1-converted',
       sourceProjectId,
       sourceRecipeHash: input.hash,
-      converterVersion: markers.length ? stillChapterConverterVersion : stillConverterVersion,
+      converterVersion: cues.length
+        ? stillCaptionConverterVersion
+        : markers.length
+          ? stillChapterConverterVersion
+          : stillConverterVersion,
     },
     metadata: { thumbnailAtFrame: 0, mappingReport: report },
+    ...(cues.length
+      ? { captionTracks: [{ id: captionTrackId, language: 'en', source: 'manual', cues }] }
+      : {}),
     media: [...mediaByAsset].map(([assetId, mediaId]) => ({
       assetId,
       mediaId,
@@ -114,7 +142,25 @@ export function mapStillRecipe(input: EditSnapshot, sourceProjectId: string, ver
         name: recipe.title,
         rate,
         ...landscape,
-        tracks: [{ id: 'video', kind: 'video', clips }],
+        tracks: [
+          { id: 'video', kind: 'video', clips },
+          ...(cues.length
+            ? [
+                {
+                  id: 'caption',
+                  kind: 'caption',
+                  clips: [
+                    {
+                      id: 'legacy-caption-span',
+                      timelineStartFrame: 0,
+                      durationFrames: boundary,
+                      captionRef: { captionTrackId },
+                    },
+                  ],
+                },
+              ]
+            : []),
+        ],
         ...(markers.length ? { markers } : {}),
       },
     ],

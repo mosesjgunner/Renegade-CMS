@@ -21,6 +21,7 @@ import { inspectVideoTimeline } from './timeline-invariants'
 import { readVideoProjectDocument } from './project-document'
 import {
   mapStillRecipe,
+  stillCaptionConverterVersion,
   stillChapterConverterVersion,
   stillConverterVersion,
   unsupportedRecipe,
@@ -201,9 +202,11 @@ export async function convertStillRecipeProject(
         mapStillRecipe(version, source.id, index + 1),
       )
       const conversionKey = editHash([
-        documents.some(({ origin }) => origin.converterVersion === stillChapterConverterVersion)
-          ? stillChapterConverterVersion
-          : stillConverterVersion,
+        documents.some(({ origin }) => origin.converterVersion === stillCaptionConverterVersion)
+          ? stillCaptionConverterVersion
+          : documents.some(({ origin }) => origin.converterVersion === stillChapterConverterVersion)
+            ? stillChapterConverterVersion
+            : stillConverterVersion,
         actor.siteId,
         actor.memberId,
         source.id,

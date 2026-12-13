@@ -926,6 +926,167 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     } finally {
       await rm(renderCheckDir, { recursive: true, force: true })
     }
+    // Captioned v1 exports remain available. P1 projects their cues but must
+    // not publish a v2 result that silently omits the unimplemented track.
+    const captionRecipe = {
+      ...recipe,
+      title: 'Captioned still recipe',
+      captions: [
+        { start: 0, end: 0.1, text: 'First scene' },
+        { start: 0.167, end: 0.267, text: 'Second scène' },
+      ],
+    }
+    const captionsV1 = await createEditProject(payload, actor, captionRecipe)
+    const nextCaptions = await saveEditProject(payload, actor, captionsV1.id, {
+      action: 'save',
+      revision: captionsV1.revision,
+      recipe: {
+        ...captionRecipe,
+        captions: [captionRecipe.captions[0], { start: 0.2, end: 0.3, text: 'Alternate' }],
+      },
+    })
+    const legacyCaptionUrl = '?id=' + captionsV1.id
+    const legacyCaption = await saveEditProject(payload, actor, captionsV1.id, {
+      action: 'undo',
+      revision: nextCaptions.revision,
+    })
+    const convertCaptions = (id: string, revision: number) =>
+      postMediaEdit(
+        request(query + '&id=' + id, { body: { action: 'convert-still-recipe', revision } }),
+      )
+    const convertedCaptions = await convertCaptions(captionsV1.id, legacyCaption.revision)
+    expect(convertedCaptions.status, await convertedCaptions.clone().text()).toBe(201)
+    const captionCopy = await convertedCaptions.json()
+    expect(captionCopy).toMatchObject({
+      captionTracks: [
+        {
+          id: 'legacy-captions',
+          source: 'manual',
+          language: 'en',
+          cues: [
+            { startFrame: 0, endFrame: 3, text: 'First scene' },
+            { startFrame: 5, endFrame: 8, text: 'Second scène' },
+          ],
+        },
+      ],
+      sequences: [
+        {
+          tracks: [
+            { kind: 'video' },
+            {
+              kind: 'caption',
+              clips: [
+                {
+                  timelineStartFrame: 0,
+                  durationFrames: 9,
+                  captionRef: { captionTrackId: 'legacy-captions' },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      metadata: {
+        mappingReport: {
+          availableExport: null,
+          captionLanguageAssumption: expect.stringContaining('legacy recipe'),
+        },
+      },
+      history: {
+        cursor: 0,
+        versions: [
+          { dependencies: legacyCaption.dependencies },
+          { dependencies: legacyCaption.dependencies },
+        ],
+      },
+    })
+    expect(await (await convertCaptions(captionsV1.id, legacyCaption.revision)).json()).toEqual(
+      captionCopy,
+    )
+    const newCaptionUrl = query + '&id=' + captionCopy.id
+    const captionCopyRedo = await postMediaEdit(
+      request(newCaptionUrl, { body: { action: 'redo', revision: captionCopy.revision } }),
+    )
+    expect(captionCopyRedo.status).toBe(200)
+    const captionRedone = await captionCopyRedo.json()
+    expect(captionRedone.captionTracks[0].cues[1]).toMatchObject({
+      startFrame: 6,
+      endFrame: 9,
+      text: 'Alternate',
+    })
+    const captionCopyUndo = await postMediaEdit(
+      request(newCaptionUrl, { body: { action: 'undo', revision: captionRedone.revision } }),
+    )
+    expect(captionCopyUndo.status).toBe(200)
+    const captionRestored = await captionCopyUndo.json()
+    expect(captionRestored.captionTracks).toEqual(captionCopy.captionTracks)
+    expect((await (await getMediaEdit(request(newCaptionUrl))).json()).captionTracks).toEqual(
+      captionCopy.captionTracks,
+    )
+    const refusedCaptionExport = await postMediaEdit(
+      request(newCaptionUrl, {
+        body: { action: 'export', revision: captionRestored.revision, profile },
+      }),
+    )
+    expect(refusedCaptionExport.status).toBe(409)
+    expect(await refusedCaptionExport.json()).toMatchObject({
+      error: expect.stringContaining('Export the original recipe instead'),
+    })
+    const offGridCaption = await createEditProject(payload, actor, {
+      ...captionRecipe,
+      captions: [{ start: 0.05, end: 0.15, text: 'In between frames' }],
+    })
+    const refusedCaptionCopy = await convertCaptions(offGridCaption.id, offGridCaption.revision)
+    expect(refusedCaptionCopy.status).toBe(409)
+    expect(await refusedCaptionCopy.json()).toMatchObject({
+      error: expect.stringContaining('Caption 1 cannot be preserved'),
+    })
+    expect(await (await getMediaEdit(request('?id=' + offGridCaption.id))).json()).toEqual(
+      offGridCaption,
+    )
+    const captionWitnessDir = await mkdtemp(join(tmpdir(), 'recipe-caption-compare-'))
+    try {
+      const filename = join(captionWitnessDir, 'legacy-captioned.mp4')
+      await writeFile(
+        filename,
+        await runExport(legacyCaptionUrl, legacyCaption.revision, 'landscape'),
+      )
+      const { stdout } = await promisify(execFile)(resolveFfmpegBinary(), [
+        '-v',
+        'error',
+        '-protocol_whitelist',
+        'file',
+        '-i',
+        filename,
+        '-map',
+        '0:s:0',
+        '-f',
+        'srt',
+        'pipe:1',
+      ])
+      const decoded = stdout
+        .trim()
+        .split(/\n\n+/)
+        .map((entry) => entry.split('\n').slice(1))
+      const timestamp = (frame: number) =>
+        '00:00:00,' + String(Math.round((frame * 1000) / 30)).padStart(3, '0')
+      expect(decoded).toEqual(
+        captionRestored.captionTracks[0].cues.map(
+          ({
+            startFrame,
+            endFrame,
+            text,
+          }: {
+            startFrame: number
+            endFrame: number
+            text: string
+          }) => [`${timestamp(startFrame)} --> ${timestamp(endFrame)}`, text],
+        ),
+      )
+      expect(await (await getMediaEdit(request(legacyCaptionUrl))).json()).toEqual(legacyCaption)
+    } finally {
+      await rm(captionWitnessDir, { recursive: true, force: true })
+    }
     const footage = await mkdtemp(join(tmpdir(), 'video-slip-fixture-'))
     const uploadFootage = async (label: string, variable: boolean | 'long-vfr') => {
       const filename = join(

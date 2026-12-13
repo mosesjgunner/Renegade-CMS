@@ -23,6 +23,15 @@ const refuse = () => editConflict('This renderer supports one short track of sti
 
 function plan(document: SavedDocument) {
   if (
+    'captionTracks' in document &&
+    Array.isArray(document.captionTracks) &&
+    document.captionTracks.length
+  )
+    throw editConflict(
+      'Captioned timeline copies cannot be exported yet. Export the original recipe instead.',
+    )
+
+  if (
     document.sequences.length !== 1 ||
     !plainKeys(
       document,
