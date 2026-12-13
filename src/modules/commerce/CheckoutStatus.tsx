@@ -58,7 +58,12 @@ const humanizeKind = (kind: string) => kind.replace(/^(order|payment)-/, '').rep
 type Status = {
   downloads?: Array<{ path: string; label: string }>
   checkout: { state: string }
-  payment: { state: string; amountMinor: string; currency: string } | null
+  payment: {
+    state: string
+    amountMinor: string
+    currency: string
+    bookingReviewRequired?: boolean
+  } | null
   order: {
     orderNumber: string
     state: string
@@ -128,8 +133,11 @@ export function CheckoutStatus({
         setError('')
         setStatus(body)
         if (
-          ['processing', 'unknown', 'action-required', 'initiated'].includes(body.payment?.state) ||
-          (body.payment?.state === 'succeeded' && !body.order?.receiptNumber)
+          !body.payment?.bookingReviewRequired &&
+          (['processing', 'unknown', 'action-required', 'initiated'].includes(
+            body.payment?.state,
+          ) ||
+            (body.payment?.state === 'succeeded' && !body.order?.receiptNumber))
         )
           timer = setTimeout(poll, 2000)
       } catch {
@@ -146,6 +154,13 @@ export function CheckoutStatus({
   }, [sessionId])
   if (error) return <p role="alert">{error}</p>
   if (!status) return <p role="status">Checking secure payment status…</p>
+  if (status.payment?.bookingReviewRequired)
+    return (
+      <section role="status">
+        <h1>Booking under review</h1>
+        <p>Payment was reported, but your booking was not confirmed. Please don’t pay again.</p>
+      </section>
+    )
   const paid = Boolean(status.order?.receiptNumber)
   const paymentState = status.payment?.state ?? status.checkout.state
   const heading = paid

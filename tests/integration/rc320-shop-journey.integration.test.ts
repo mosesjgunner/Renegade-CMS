@@ -4,12 +4,13 @@ import config from '../../src/payload.config'
 import { getPayload } from 'payload'
 import { ensureRenegadePartyDemo } from '../helpers/renegadeparty-demo'
 import { reviewCatalogFixture } from '../helpers/review-catalog-fixture'
-import { POST as cartRoute } from '../../src/app/(frontend)/api/commerce/cart/route'
+import { GET as getCart, POST as cartRoute } from '../../src/app/(frontend)/api/commerce/cart/route'
 import { POST as proposalRoute } from '../../src/app/(frontend)/api/commerce/proposal/route'
 import { GET as methodsRoute } from '../../src/app/(frontend)/api/commerce/checkout/methods/route'
 import { POST as initiateRoute } from '../../src/app/(frontend)/api/commerce/checkout/initiate/route'
 import { POST as confirmRoute } from '../../src/app/(frontend)/api/commerce/checkout/test/confirm/route'
 import { GET as statusRoute } from '../../src/app/(frontend)/api/commerce/checkout/status/route'
+import { createSlot } from '../../src/modules/monetization/booking-service'
 import { processPaymentEventTask } from '../../src/modules/commerce/tasks'
 
 /**
@@ -391,6 +392,165 @@ describe('RC3-20 shop journey (definition of done)', () => {
       proposal.pricingSnapshot.grandTotalMinor,
     )
   })
+
+  it('links paid service checkout to its seat and sends late payment to review', async () => {
+    process.env.LOCAL_E2E_TEST_MODE = 'true'
+    const payload: any = await getPayload({ config })
+    const demo = await ensureRenegadePartyDemo(payload)
+    const siteId = demo.siteId
+    await enableCheckout(payload, siteId)
+    const suffix = randomUUID().slice(0, 8)
+    const { merchant, capability } = await createMerchantAndCapability(payload, siteId, suffix)
+    const product = await createPublishedProduct(payload, demo, siteId, merchant.id, suffix, {
+      kind: 'service',
+    })
+    for (const late of [false, true]) {
+      const slot = await createSlot(payload, siteId, {
+        product: String(product.id),
+        capacity: 1,
+        startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+      })
+      const cookie = await guestCartWithItem(String(product.id), `WIDGET-${suffix}-S`)
+      const cartView = await getCart(
+        new Request('http://localhost/api/commerce/cart', {
+          headers: { host: 'localhost', cookie },
+        }),
+      )
+      expect(cartView.status).toBe(200)
+      expect(
+        (await cartView.json()).booking.slots.some(
+          (time: { id: string }) => time.id === String(slot.id),
+        ),
+      ).toBe(true)
+      const missingTime = await proposalRoute(
+        jsonRequest(
+          'http://localhost/api/commerce/proposal',
+          proposalBody({ termsAccepted: true, privacyAccepted: true }),
+          cookie,
+        ),
+      )
+      expect(missingTime.status).toBe(400)
+      const quoted = await proposalRoute(
+        jsonRequest(
+          'http://localhost/api/commerce/proposal',
+          {
+            ...proposalBody({ termsAccepted: true, privacyAccepted: true }),
+            bookingSlotId: String(slot.id),
+          },
+          cookie,
+        ),
+      )
+      expect(quoted.status, await quoted.clone().text()).toBe(200)
+      const { proposal } = await quoted.json()
+      expect(proposal.bookingSelection).toEqual({
+        slotId: String(slot.id),
+        productId: String(product.id),
+        seats: 1,
+      })
+      const competingCookie = await guestCartWithItem(String(product.id), `WIDGET-${suffix}-S`)
+      const competingQuote = await proposalRoute(
+        jsonRequest(
+          'http://localhost/api/commerce/proposal',
+          {
+            ...proposalBody({ termsAccepted: true, privacyAccepted: true }),
+            bookingSlotId: String(slot.id),
+          },
+          competingCookie,
+        ),
+      )
+      expect(competingQuote.status).toBe(409)
+
+      const start = await initiateRoute(
+        jsonRequest(
+          'http://localhost/api/commerce/checkout/initiate',
+          {
+            proposalId: proposal.id,
+            capabilityId: String(capability.id),
+          },
+          cookie,
+        ),
+      )
+      expect(start.status, await start.clone().text()).toBe(200)
+      const checkout = await start.json()
+      const orderCookie = start.headers.get('set-cookie')!.split(';')[0]
+      const reference = String(checkout.actionUrl).split('/').at(-1)!
+      if (late)
+        await payload.db.pool.query(
+          "UPDATE service_booking_holds SET expires_at = now() - interval '1 minute' WHERE proposal_id = $1",
+          [proposal.id],
+        )
+      const confirmed = await confirmRoute(
+        new Request('http://localhost/api/commerce/checkout/test/confirm', {
+          method: 'POST',
+          headers: {
+            host: 'localhost',
+            cookie: orderCookie,
+            'content-type': 'application/x-www-form-urlencoded',
+          },
+          body: `reference=${encodeURIComponent(reference)}`,
+        }),
+      )
+      expect(confirmed.status).toBe(303)
+      const inbox = await payload.find({
+        collection: 'payment-webhook-events',
+        where: { providerEventId: { equals: `local-test-paid:${checkout.attemptId}` } },
+        limit: 1,
+        overrideAccess: true,
+      })
+      expect(inbox.docs).toHaveLength(1)
+      for (let replay = 0; replay < 2; replay++)
+        await (processPaymentEventTask.handler as any)({
+          input: { webhookEventId: String(inbox.docs[0].id) },
+          req: { payload },
+        })
+      const [order, bookings, session] = await Promise.all([
+        payload.find({
+          collection: 'orders',
+          where: { checkoutSession: { equals: checkout.sessionId } },
+          overrideAccess: true,
+        }),
+        payload.find({
+          collection: 'service-bookings',
+          where: { slot: { equals: slot.id } },
+          overrideAccess: true,
+        }),
+        payload.findByID({
+          collection: 'checkout-sessions',
+          id: checkout.sessionId,
+          depth: 0,
+          overrideAccess: true,
+        }),
+      ])
+      if (late) {
+        expect(order.docs).toHaveLength(0)
+        expect(bookings.docs).toHaveLength(0)
+        expect(session.state).not.toBe('completed')
+        const status = await statusRoute(
+          new Request(
+            `http://localhost/api/commerce/checkout/status?session=${checkout.sessionId}`,
+            { headers: { host: 'localhost', cookie: orderCookie } },
+          ),
+        )
+        expect((await status.json()).payment.bookingReviewRequired).toBe(true)
+        const receipt = await payload.findByID({
+          collection: 'payment-webhook-events',
+          id: inbox.docs[0].id,
+          overrideAccess: true,
+        })
+        expect(receipt.outcome).toMatchObject({
+          state: 'review-required',
+          reason: 'booking-hold-unavailable',
+        })
+      } else {
+        expect(order.docs).toHaveLength(1)
+        expect(order.docs[0].state).toBe('paid')
+        expect(bookings.docs).toHaveLength(1)
+        expect(bookings.docs[0].state).toBe('confirmed')
+        expect(String(bookings.docs[0].order.id)).toBe(String(order.docs[0].id))
+        expect(session.state).toBe('completed')
+      }
+    }
+  }, 60_000)
 
   it('storefront search and pagination data path scopes to published on-site products', async () => {
     const payload: any = await getPayload({ config })

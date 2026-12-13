@@ -1,3 +1,9 @@
+import {
+  BookingHoldUnavailable,
+  confirmCheckoutSeats,
+} from '../monetization/checkout-booking-holds'
+import { readBookingCheckoutSelection } from '../monetization/checkout-booking-selection'
+import { commerceTransactionDb, commerceTransactionPayload } from './transactions'
 import { executeRefund } from './refund-execution'
 import { reconcileOrderReferral, reconcileSiteReferrals } from './referral-lifecycle'
 import { revokeOrderDigitalAccess } from './digital-delivery'
@@ -123,6 +129,49 @@ async function queueReceipt(payload: any, input: { order: any; session: any; pro
   })
 }
 
+async function settleOrder(req: any, intent: any, session: any, attempt: any, inbox: any) {
+  const payload = req.payload
+  const transactionID = await payload.db.beginTransaction()
+  if (!transactionID) throw new Error('Transactional inventory storage is unavailable.')
+  const scoped = commerceTransactionPayload(payload, transactionID)
+  try {
+    await lockCommerceStock(
+      payload,
+      transactionID,
+      (intent.orderLines ?? []).map((line: any) => String(line.productId)),
+      relationId(session.cart),
+    )
+    const finalized = await finalizeVerifiedOrder(scoped, {
+      intent: {
+        ...intent,
+        providerKey: attempt.providerKey,
+        providerReference: attempt.providerReference,
+      },
+      session,
+      merchantId: relationId(attempt.merchantConnection),
+      verifiedAt: inbox.verifiedAt,
+      confirmBooking: async (selection, orderId) => {
+        await confirmCheckoutSeats(
+          commerceTransactionDb(payload, transactionID),
+          {
+            siteId: relationId(session.site),
+            proposalId: relationId(session.proposal),
+            slotId: selection.slotId,
+            productId: selection.productId,
+          },
+          orderId,
+          selection.seats,
+        )
+      },
+    })
+    await payload.db.commitTransaction(transactionID)
+    return finalized
+  } catch (error) {
+    await payload.db.rollbackTransaction(transactionID)
+    throw error
+  }
+}
+
 /** Moves only stale open sessions; payment status remains webhook-authoritative. */
 export const abandonCheckoutTask = {
   slug: 'commerce-abandon-checkouts',
@@ -145,12 +194,19 @@ export const abandonCheckoutTask = {
       overrideAccess: true,
     })
     for (const session of stale.docs) {
-      await req.payload.update({
+      const abandoned = await req.payload.update({
         collection: 'checkout-sessions',
-        id: session.id,
+        where: {
+          and: [
+            { id: { equals: session.id } },
+            { state: { in: ['open', 'pending'] } },
+            { expiresAt: { less_than_equal: new Date().toISOString() } },
+          ],
+        },
         data: { state: 'abandoned' },
         overrideAccess: true,
       })
+      if (!abandoned.docs.length) continue
       const proposalId = relationId(session.proposal)
       if (proposalId) {
         await req.payload
@@ -275,6 +331,93 @@ export const processPaymentEventTask = {
           normalized.kind === 'succeeded' &&
           ((normalized.amountMinor && normalized.amountMinor !== attempt.amountMinor) ||
             (normalized.currency && normalized.currency !== attempt.currency))
+        const intent: any = await req.payload.findByID({
+          collection: 'payment-intents',
+          id: relationId(attempt.paymentIntent),
+          depth: 1,
+          overrideAccess: true,
+        })
+        const session: any =
+          typeof intent.checkoutSession === 'object'
+            ? intent.checkoutSession
+            : await req.payload.findByID({
+                collection: 'checkout-sessions',
+                id: intent.checkoutSession,
+                depth: 1,
+                overrideAccess: true,
+              })
+        const proposal =
+          next.state === 'succeeded' && relationId(session.proposal)
+            ? await req.payload.findByID({
+                collection: 'checkout-proposals',
+                id: relationId(session.proposal),
+                depth: 0,
+                overrideAccess: true,
+              })
+            : null
+        let acceptedBooking: Awaited<ReturnType<typeof settleOrder>> | undefined
+        if (readBookingCheckoutSelection(proposal?.pricingSnapshot)) {
+          try {
+            // Booked seat and paid order are indivisible. Do not mark the
+            // checkout complete or issue a receipt before this commit.
+            acceptedBooking = await settleOrder(
+              req,
+              intent,
+              { ...session, proposal },
+              attempt,
+              inbox,
+            )
+          } catch (error) {
+            if (!(error instanceof BookingHoldUnavailable)) throw error
+            const payload = req.payload
+            const transactionID = await payload.db.beginTransaction()
+            if (!transactionID)
+              throw new Error('Transactional payment review storage is unavailable.')
+            const scoped = commerceTransactionPayload(payload, transactionID)
+            try {
+              const reason = 'booking-hold-unavailable'
+              await quarantinePaymentAttempt(scoped, attempt, reason, {
+                providerEventId: normalized.providerEventId,
+                providerReference: normalized.providerReference,
+                amountMinor: normalized.amountMinor ?? null,
+                currency: normalized.currency ?? null,
+              })
+              await scoped.update({
+                collection: 'payment-attempts',
+                id: attempt.id,
+                overrideAccess: true,
+                data: { state: 'unknown', failure: { code: reason }, nextReconcileAt: null },
+              })
+              await scoped.update({
+                collection: 'payment-intents',
+                id: intent.id,
+                overrideAccess: true,
+                data: { state: 'exception', exception: { code: reason } },
+              })
+              await scoped.update({
+                collection: 'checkout-sessions',
+                id: session.id,
+                overrideAccess: true,
+                data: { state: 'expired' },
+              })
+              await scoped.update({
+                collection: 'payment-webhook-events',
+                id: inbox.id,
+                overrideAccess: true,
+                data: {
+                  processingState: 'processed',
+                  processedAt: new Date().toISOString(),
+                  outcome: { paymentAttemptId: attempt.id, state: 'review-required', reason },
+                },
+              })
+              await payload.db.commitTransaction(transactionID)
+            } catch (reviewError) {
+              await payload.db.rollbackTransaction(transactionID)
+              throw reviewError
+            }
+            return { output: {} }
+          }
+        }
         await req.payload.update({
           collection: 'payment-attempts',
           id: attempt.id,
@@ -318,21 +461,6 @@ export const processPaymentEventTask = {
               currency: normalized.currency ?? null,
             },
           )
-        const intent: any = await req.payload.findByID({
-          collection: 'payment-intents',
-          id: relationId(attempt.paymentIntent),
-          depth: 1,
-          overrideAccess: true,
-        })
-        const session: any =
-          typeof intent.checkoutSession === 'object'
-            ? intent.checkoutSession
-            : await req.payload.findByID({
-                collection: 'checkout-sessions',
-                id: intent.checkoutSession,
-                depth: 1,
-                overrideAccess: true,
-              })
         const intentState =
           next.state === 'succeeded'
             ? 'paid'
@@ -464,53 +592,10 @@ export const processPaymentEventTask = {
             overrideAccess: true,
           })
         if (next.state === 'succeeded') {
-          const transactionID = await req.payload.db.beginTransaction()
-          const transactionReq = transactionID ? { ...req, transactionID } : req
-          const transactionalPayload = transactionID
-            ? new Proxy(req.payload, {
-                get(target, property) {
-                  const value = target[property]
-                  return ['find', 'findByID', 'create', 'update'].includes(String(property)) &&
-                    typeof value === 'function'
-                    ? (options: any) => value.call(target, { ...options, req: transactionReq })
-                    : value
-                },
-              })
-            : req.payload
-          let finalized
-          try {
-            if (!transactionID) throw new Error('Transactional inventory storage is unavailable.')
-            await lockCommerceStock(
-              req.payload,
-              transactionID,
-              (intent.orderLines ?? []).map((line: any) => String(line.productId)),
-              relationId(session.cart),
-            )
-            finalized = await finalizeVerifiedOrder(transactionalPayload, {
-              intent: {
-                ...intent,
-                providerKey: attempt.providerKey,
-                providerReference: attempt.providerReference,
-              },
-              session,
-              merchantId: relationId(attempt.merchantConnection),
-              verifiedAt: inbox.verifiedAt,
-            })
-            if (transactionID) await req.payload.db.commitTransaction(transactionID)
-          } catch (error) {
-            if (transactionID) await req.payload.db.rollbackTransaction(transactionID)
-            throw error
-          }
+          const finalized =
+            acceptedBooking ?? (await settleOrder(req, intent, session, attempt, inbox))
           const order = finalized.order
           await reconcileOrderReferral(req.payload, String(order.id))
-          const proposal = relationId(session.proposal)
-            ? await req.payload.findByID({
-                collection: 'checkout-proposals',
-                id: relationId(session.proposal),
-                depth: 0,
-                overrideAccess: true,
-              })
-            : null
           await queueReceipt(req.payload, { order, session, proposal })
         }
         if (next.state === 'disputed') {
@@ -711,6 +796,7 @@ export const reconcilePaymentsTask = {
       overrideAccess: true,
     })
     for (const attempt of pending.docs as any[]) {
+      if (attempt.failure?.code === 'booking-hold-unavailable') continue
       try {
         const provider = configuredPaymentProvider(attempt.providerKey)
         let payment
@@ -732,6 +818,19 @@ export const reconcilePaymentsTask = {
                 overrideAccess: true,
               })
             : null
+          if (readBookingCheckoutSelection(proposal?.pricingSnapshot)) {
+            // Do not recreate a hosted booking payment from a worker: the
+            // interactive checkout revalidates seat holds before provider use.
+            await quarantinePaymentAttempt(
+              req.payload,
+              attempt,
+              'booking-payment-creation-unknown',
+              {
+                source: 'provider-reconciliation',
+              },
+            )
+            continue
+          }
           const origin = process.env.APP_URL ?? 'http://localhost:3000'
           const successUrl = new URL('/checkout/return', origin)
           successUrl.searchParams.set('session', String(session.id))
@@ -776,7 +875,9 @@ export const reconcilePaymentsTask = {
           continue
         }
         if (
-          attempt.failure?.code === 'terminal-success-conflict' &&
+          ['terminal-success-conflict', 'booking-hold-unavailable'].includes(
+            attempt.failure?.code,
+          ) &&
           payment.state === 'succeeded'
         ) {
           await req.payload.update({
@@ -789,7 +890,7 @@ export const reconcilePaymentsTask = {
             },
             overrideAccess: true,
           })
-          await quarantinePaymentAttempt(req.payload, attempt, 'terminal-success-conflict', {
+          await quarantinePaymentAttempt(req.payload, attempt, attempt.failure.code, {
             providerReference: payment.providerReference,
             amountMinor: payment.amountMinor,
             currency: payment.currency,

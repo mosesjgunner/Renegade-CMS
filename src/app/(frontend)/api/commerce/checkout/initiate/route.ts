@@ -1,3 +1,13 @@
+import { bookingOptionsForCart } from '@/modules/monetization/booking-options'
+import {
+  readBookingCheckoutSelection,
+  supportsBookingPaymentProvider,
+} from '@/modules/monetization/checkout-booking-selection'
+import {
+  assertLiveCheckoutSeats,
+  BookingHoldUnavailable,
+} from '@/modules/monetization/checkout-booking-holds'
+import { commerceTransactionDb } from '@/modules/commerce/transactions'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import config from '@payload-config'
 import { freezeFulfillmentLines } from '@/modules/commerce/fulfillment-mapping'
@@ -152,6 +162,7 @@ async function initiateCheckout(
       customerEmail: String(proposal.customer?.email ?? ''),
       buyerCountry: proposal.customer?.country,
       shippingPostalCode: proposal.shippingAddress?.normalized?.postalCode,
+      bookingSelection: readBookingCheckoutSelection(proposal.pricingSnapshot),
       items: cartItems.map((item: any) => ({
         productId: String(item.productId),
         variantSku: String(item.variantSku),
@@ -330,6 +341,47 @@ async function initiateCheckout(
     })
   )
     return NextResponse.json({ error: 'Cross-site checkout scope denied.' }, { status: 403 })
+  const boundProposal =
+    proposal ??
+    (session.proposal && typeof session.proposal === 'object'
+      ? session.proposal
+      : session.proposal &&
+        (await db.findByID({
+          collection: 'checkout-proposals',
+          id: id(session.proposal),
+          depth: 0,
+          overrideAccess: true,
+        })))
+  const booking = readBookingCheckoutSelection(boundProposal?.pricingSnapshot)
+  if (!booking && (await bookingOptionsForCart(payload, scope.siteId, list(cart.items))).required)
+    return NextResponse.json({ error: 'Choose a time in a new booking quote.' }, { status: 409 })
+  if (booking) {
+    if (!supportsBookingPaymentProvider(capability.providerKey))
+      return NextResponse.json(
+        { error: 'Choose a supported payment method for this booking.' },
+        { status: 422 },
+      )
+    const transactionID = await payload.db.beginTransaction()
+    if (!transactionID) throw new Error('Booking checkout storage is unavailable.')
+    try {
+      await assertLiveCheckoutSeats(
+        commerceTransactionDb(payload, transactionID),
+        {
+          proposalId: String(boundProposal.id),
+          siteId: scope.siteId,
+          slotId: booking.slotId,
+          productId: booking.productId,
+        },
+        booking.seats,
+      )
+      await payload.db.commitTransaction(transactionID)
+    } catch (error) {
+      await payload.db.rollbackTransaction(transactionID)
+      if (error instanceof BookingHoldUnavailable)
+        return NextResponse.json({ error: error.message }, { status: 409 })
+      throw error
+    }
+  }
   const recurring = list(cart.items).some((line: any) =>
     ['subscription', 'membership'].includes(line.kind),
   )

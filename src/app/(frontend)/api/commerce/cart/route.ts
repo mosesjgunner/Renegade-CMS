@@ -1,3 +1,4 @@
+import { bookingOptionsForCart } from '@/modules/monetization/booking-options'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import config from '@payload-config'
 import { getPayload } from 'payload'
@@ -193,7 +194,11 @@ async function handleGET(request: Request) {
     }
 
     return NextResponse.json(
-      { cart: resolvedCart, pricing: pricingSnapshot },
+      {
+        cart: resolvedCart,
+        pricing: pricingSnapshot,
+        booking: await bookingOptionsForCart(payload, siteId, resolvedCart.items),
+      },
       { headers: { 'Cache-Control': 'private, no-store' } },
     )
   } catch (error) {

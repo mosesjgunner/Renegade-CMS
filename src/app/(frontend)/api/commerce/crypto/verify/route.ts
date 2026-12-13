@@ -1,3 +1,4 @@
+import { readBookingCheckoutSelection } from '@/modules/monetization/checkout-booking-selection'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import config from '@payload-config'
 import { getPayload } from 'payload'
@@ -102,6 +103,27 @@ async function settleVerification(
   intent: any,
   input: { intentId?: string; transactionId?: string },
 ) {
+  const checkout = await db.findByID({
+    collection: 'checkout-sessions',
+    id: relationId(intent.checkoutSession),
+    depth: 1,
+    overrideAccess: true,
+  })
+  const quote =
+    checkout.proposal && typeof checkout.proposal === 'object'
+      ? checkout.proposal
+      : checkout.proposal &&
+        (await db.findByID({
+          collection: 'checkout-proposals',
+          id: relationId(checkout.proposal),
+          depth: 0,
+          overrideAccess: true,
+        }))
+  if (readBookingCheckoutSelection(quote?.pricingSnapshot))
+    return NextResponse.json(
+      { error: 'Crypto is not supported for booking checkout.' },
+      { status: 422 },
+    )
   // RC3-20: BTCPay intents settle on evidence queried server-side from the
   // merchant's own BTCPay Server, bound to this intent's invoice reference.
   // There is no submitted transaction hash to replay and no fixture evidence

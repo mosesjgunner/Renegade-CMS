@@ -1,3 +1,4 @@
+import { bookingOptionsForCart } from '@/modules/monetization/booking-options'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import config from '@payload-config'
 import { getPayload } from 'payload'
@@ -6,10 +7,20 @@ import { withExecutionLock } from '@/modules/operations/execution-lock'
 import { catalogSiteForHost } from '@/modules/commerce/site-scope'
 import {
   commerceTransactionPayload,
+  commerceTransactionDb,
   lockCommerceStock,
   reservedCommerceStock,
   InventoryReservationError,
 } from '@/modules/commerce/transactions'
+import {
+  BookingHoldUnavailable,
+  holdCheckoutSeats,
+} from '@/modules/monetization/checkout-booking-holds'
+import {
+  bindBookingCheckoutSelection,
+  InvalidBookingCheckoutSelection,
+  type BookingCheckoutSelection,
+} from '@/modules/monetization/checkout-booking-selection'
 import { canAccessCommerceCart, commerceRelationId } from '@/modules/commerce/cart-access'
 import { currentMember, readMemberSession } from '@/modules/identity/member-identity'
 import {
@@ -110,11 +121,19 @@ async function createProposal(request: Request) {
             'billingAddress',
             'selectedShippingRateId',
             'consents',
+            'bookingSlotId',
           ].includes(key),
       )
     )
       return NextResponse.json({ error: 'Unsupported quote field.' }, { status: 400 })
-    const { customer, shippingAddress, billingAddress, selectedShippingRateId, consents } = body
+    const {
+      customer,
+      shippingAddress,
+      billingAddress,
+      selectedShippingRateId,
+      consents,
+      bookingSlotId,
+    } = body
 
     if (!customer?.email) {
       return NextResponse.json({ error: 'Customer email is required.' }, { status: 400 })
@@ -420,6 +439,18 @@ async function createProposal(request: Request) {
       )
     }
 
+    let bookingSelection: BookingCheckoutSelection | undefined
+    if (bookingSlotId !== undefined) {
+      const line = resolvedCart.items[0]
+      const service = products.find((product: any) => String(product.id) === line?.productId)
+      if (resolvedCart.items.length !== 1 || referralLines.length || service?.kind !== 'service')
+        return NextResponse.json(
+          { error: 'Choose a booking for a single service item.' },
+          { status: 400 },
+        )
+      bookingSelection = bindBookingCheckoutSelection(bookingSlotId, line)
+    }
+
     const proposal = createCheckoutProposal({
       cart: resolvedCart,
       pricingSnapshot,
@@ -471,6 +502,12 @@ async function createProposal(request: Request) {
       })
       if (freshCart.state !== 'active' || Number(freshCart.version) !== proposal.cartVersion)
         throw new InventoryReservationError('Your cart changed. Reload it before creating a quote.')
+      const bookingOptions = await bookingOptionsForCart(
+        transactionalPayload,
+        siteId,
+        resolvedCart.items,
+      )
+      if (bookingOptions.required && !bookingSelection) throw new InvalidBookingCheckoutSelection()
       const openCheckouts = await transactionalPayload.find({
         collection: 'checkout-sessions',
         where: {
@@ -535,7 +572,10 @@ async function createProposal(request: Request) {
           shippingAddress: proposal.shippingAddress,
           billingAddress: proposal.billingAddress,
           selectedShippingRate: proposal.selectedShippingRate,
-          pricingSnapshot: proposal.pricingSnapshot,
+          pricingSnapshot: {
+            ...proposal.pricingSnapshot,
+            ...(bookingSelection ? { bookingSelection } : {}),
+          },
           taxSnapshot: proposal.taxSnapshot,
           consents: proposal.consents,
           fulfillmentSplit: [...proposal.fulfillmentSplit],
@@ -557,6 +597,7 @@ async function createProposal(request: Request) {
         customerEmail: proposal.customer.email,
         buyerCountry: proposal.customer.country,
         shippingPostalCode: proposal.shippingAddress?.normalized.postalCode,
+        bookingSelection,
         items: resolvedCart.items.map((item) => ({
           productId: item.productId,
           variantSku: item.variantSku,
@@ -570,6 +611,19 @@ async function createProposal(request: Request) {
         data: { integrityHash, state: 'active' },
         overrideAccess: true,
       })
+
+      if (bookingSelection) {
+        await holdCheckoutSeats(
+          commerceTransactionDb(payload, transactionID),
+          {
+            proposalId: String(storedProposal.id),
+            siteId,
+            slotId: bookingSelection.slotId,
+            productId: bookingSelection.productId,
+          },
+          bookingSelection.seats,
+        )
+      }
 
       // Create bounded inventory reservations
       const now = new Date()
@@ -598,7 +652,12 @@ async function createProposal(request: Request) {
     }
 
     return NextResponse.json({
-      proposal: { ...proposal, id: String(storedProposal.id), integrityHash },
+      proposal: {
+        ...proposal,
+        id: String(storedProposal.id),
+        integrityHash,
+        ...(bookingSelection ? { bookingSelection } : {}),
+      },
       // Pass 04: every quoted shipping option per fulfillment group, so the
       // buyer can make an explicit delivery-method choice and re-quote.
       shippingOptions,
@@ -606,7 +665,16 @@ async function createProposal(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to create checkout proposal.' },
-      { status: error instanceof InventoryReservationError ? error.status : 500 },
+      {
+        status:
+          error instanceof InventoryReservationError
+            ? error.status
+            : error instanceof BookingHoldUnavailable
+              ? 409
+              : error instanceof InvalidBookingCheckoutSelection
+                ? 400
+                : 500,
+      },
     )
   }
 }

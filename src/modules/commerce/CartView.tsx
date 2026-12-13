@@ -7,6 +7,7 @@ import type { VersionedCart } from './cart'
 import type { PricingSnapshot } from './pricing'
 import type { CheckoutProposal } from './proposal'
 import type { RawAddressInput } from './shipping'
+import type { BookingOptions } from '../monetization/booking-options'
 import { formatMinorMoney } from './money'
 
 /** Recognizable country names for the address selects (Pass 04: buyers
@@ -104,6 +105,8 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
   const [shippingOptions, setShippingOptions] = useState<ShippingOptionGroup[]>([])
   const [selectedShippingRateId, setSelectedShippingRateId] = useState('')
   const [policies, setPolicies] = useState<MerchantPolicyLink[]>([])
+  const [booking, setBooking] = useState<BookingOptions | null>(null)
+  const [bookingSlotId, setBookingSlotId] = useState('')
   const [cryptoTxId, setCryptoTxId] = useState('')
   const [cryptoVerifyState, setCryptoVerifyState] = useState('')
   const [qrDataUrl, setQrDataUrl] = useState('')
@@ -177,6 +180,12 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
         throw new Error('Unrecognized cart response')
       }
       setCartUnavailable(false)
+      setBooking(data.booking ?? null)
+      setBookingSlotId((previous) =>
+        data.booking?.slots?.some((slot: BookingOptions['slots'][number]) => slot.id === previous)
+          ? previous
+          : '',
+      )
       if (data.cart) {
         setCart(data.cart)
         setPricing(data.pricing)
@@ -311,6 +320,14 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
       paymentAction
     )
       return
+    if (booking?.required && (!bookingSlotId || booking.splitCart)) {
+      setProposalError(
+        booking.splitCart
+          ? 'Book this service in a separate checkout.'
+          : 'Choose a time before reviewing your order.',
+      )
+      return
+    }
     requestingProposal.current = true
     setProposalLoading(true)
     setProposalError('')
@@ -344,6 +361,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
         }
       }
       if (shippingRateId) payload.selectedShippingRateId = shippingRateId
+      if (bookingSlotId) payload.bookingSlotId = bookingSlotId
 
       const res = await fetch('/api/commerce/proposal', {
         method: 'POST',
@@ -800,6 +818,38 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                   No account required. Fast and private guest checkout.
                 </p>
 
+                {booking?.required && (
+                  <div>
+                    {booking.splitCart ? (
+                      <p role="status">Book this service separately from your other items.</p>
+                    ) : booking.slots.length ? (
+                      <>
+                        <label htmlFor="checkout-booking-time">Choose a time</label>
+                        <select
+                          id="checkout-booking-time"
+                          value={bookingSlotId}
+                          onChange={(event) => setBookingSlotId(event.target.value)}
+                          required
+                        >
+                          <option value="">Select a time</option>
+                          {booking.slots.map((slot) => (
+                            <option key={slot.id} value={slot.id}>
+                              {new Intl.DateTimeFormat(undefined, {
+                                dateStyle: 'medium',
+                                timeStyle: 'short',
+                                timeZone: slot.timezone ?? 'UTC',
+                              }).format(new Date(slot.startsAt))}{' '}
+                              ({slot.timezone ?? 'UTC'})
+                            </option>
+                          ))}
+                        </select>
+                      </>
+                    ) : (
+                      <p role="status">There are no times available for this service.</p>
+                    )}
+                  </div>
+                )}
+
                 <div>
                   <label htmlFor="customer-email" className="block text-xs font-semibold mb-1">
                     Email Address *
@@ -995,7 +1045,12 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
 
                 <button
                   type="submit"
-                  disabled={proposalLoading || !customerEmail || !termsAccepted}
+                  disabled={
+                    proposalLoading ||
+                    !customerEmail ||
+                    !termsAccepted ||
+                    Boolean(booking?.required && (!bookingSlotId || booking.splitCart))
+                  }
                   aria-describedby={proposalBlockReason ? 'proposal-submit-reason' : undefined}
                   className="w-full py-3 bg-primary text-primary-foreground font-bold rounded hover:opacity-90 disabled:opacity-50 text-sm transition-opacity"
                 >

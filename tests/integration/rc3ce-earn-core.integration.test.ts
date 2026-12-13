@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { drizzle } from 'drizzle-orm/node-postgres'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { describe, expect, it } from 'vitest'
@@ -15,6 +16,11 @@ import {
   createSlot,
   reserveSeats,
 } from '../../src/modules/monetization/booking-service'
+import {
+  BookingHoldUnavailable,
+  confirmCheckoutSeats,
+  holdCheckoutSeats,
+} from '../../src/modules/monetization/checkout-booking-holds'
 
 /**
  * RC3-CE core journeys on an isolated site (no other suite writes to
@@ -424,6 +430,104 @@ describe('RC3-CE earn core journeys', () => {
       overrideAccess: true,
     })
     expect(Number(storedSlot.bookedCount)).toBe(0)
+
+    // Checkout storage isolation: these fixture orders are not real payments.
+    const holdsSlot = await createSlot(payload, siteId, {
+      product: String(product.id),
+      capacity: 1,
+      startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+    })
+    const pool = payload.db.pool
+    const db = drizzle(pool)
+    const bookingKeys = await Promise.all(
+      ['one', 'two'].map(async (buyer) => {
+        const cart = (
+          await pool.query(
+            "INSERT INTO carts (site_id, merchant_connection_id, currency) VALUES ($1,$2,'USD') RETURNING id",
+            [siteId, merchant.id],
+          )
+        ).rows[0]
+        const proposal = (
+          await pool.query(
+            `
+        INSERT INTO checkout_proposals
+          (site_id,cart_id,merchant_connection_id,cart_version,currency,customer,pricing_snapshot,
+           consents,fulfillment_split,integrity_hash,expires_at)
+        VALUES ($1,$2,$3,1,'USD',$4,'{}','{}','[]',$5,now()+interval '15 min') RETURNING id
+      `,
+            [siteId, cart.id, merchant.id, { email: `${buyer}@example.test` }, randomUUID()],
+          )
+        ).rows[0]
+        const session = (
+          await pool.query(
+            `
+        INSERT INTO checkout_sessions
+          (site_id, cart_id, merchant_connection_id, currency, amount_minor, proposal_id)
+        VALUES ($1,$2,$3,'USD','5000',$4) RETURNING id
+      `,
+            [siteId, cart.id, merchant.id, proposal.id],
+          )
+        ).rows[0]
+        const order = (
+          await pool.query(
+            `
+        INSERT INTO orders
+          (site_id, checkout_session_id,merchant_connection_id, order_number, state,currency,amount_minor,items)
+        VALUES ($1,$2,$3,$4,'paid','USD','5000','[]') RETURNING id
+      `,
+            [siteId, session.id, merchant.id, randomUUID()],
+          )
+        ).rows[0]
+        return {
+          key: {
+            siteId,
+            slotId: String(holdsSlot.id),
+            productId: String(product.id),
+            proposalId: String(proposal.id),
+          },
+          orderId: String(order.id),
+        }
+      }),
+    )
+    const race = await Promise.allSettled(
+      bookingKeys.map(({ key }) => db.transaction((tx) => holdCheckoutSeats(tx, key, 1))),
+    )
+    expect(race.filter(({ status }) => status === 'fulfilled')).toHaveLength(1)
+    expect(race.filter(({ status }) => status === 'rejected')).toHaveLength(1)
+    const winnerIndex = race.findIndex(({ status }) => status === 'fulfilled')
+    const winner = bookingKeys[winnerIndex]
+    const nextBuyer = bookingKeys[1 - winnerIndex]
+    await db.transaction((tx) => holdCheckoutSeats(tx, winner.key, 1))
+    await expect(reserveSeats(payload, siteId, { ...winner.key, seats: 1 })).rejects.toThrow(
+      /capacity/,
+    )
+    await pool.query(
+      "UPDATE service_booking_holds SET expires_at = now() - interval '1 min' WHERE proposal_id = $1",
+      [winner.key.proposalId],
+    )
+    await db.transaction((tx) => holdCheckoutSeats(tx, nextBuyer.key, 1))
+    await expect(
+      db.transaction((tx) => confirmCheckoutSeats(tx, winner.key, winner.orderId)),
+    ).rejects.toBeInstanceOf(BookingHoldUnavailable)
+    await expect(
+      db.transaction((tx) => confirmCheckoutSeats(tx, nextBuyer.key, winner.orderId)),
+    ).rejects.toBeInstanceOf(BookingHoldUnavailable)
+    const confirmed = await db.transaction((tx) =>
+      confirmCheckoutSeats(tx, nextBuyer.key, nextBuyer.orderId),
+    )
+    expect(
+      await db.transaction((tx) => confirmCheckoutSeats(tx, nextBuyer.key, nextBuyer.orderId)),
+    ).toBe(confirmed)
+    const booking = await payload.findByID({
+      collection: 'service-bookings',
+      id: confirmed,
+      overrideAccess: true,
+    })
+    expect(booking.state).toBe('confirmed')
+    const count = await pool.query('SELECT booked_count FROM service_slots WHERE id = $1', [
+      holdsSlot.id,
+    ])
+    expect(Number(count.rows[0]?.booked_count)).toBe(1)
 
     // The operators use the real booking route for the last-slot race.
     const book = (action: string, input: Record<string, unknown>) =>

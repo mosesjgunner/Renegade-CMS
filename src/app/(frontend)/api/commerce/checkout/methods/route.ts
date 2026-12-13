@@ -1,3 +1,7 @@
+import {
+  readBookingCheckoutSelection,
+  supportsBookingPaymentProvider,
+} from '@/modules/monetization/checkout-booking-selection'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { canAccessCommerceCart, commerceRelationId as id } from '@/modules/commerce/cart-access'
@@ -54,16 +58,24 @@ export async function GET(request: Request) {
   const address = proposal.shippingAddress as { normalized?: { country?: string } } | null
   const customer = proposal.customer as { country?: string } | null
   const items = cart.items as Array<{ kind?: string }> | null
-  const eligible = eligiblePaymentMethods(methods, {
-    merchant: { siteId: id(cart.site), spaceId: id(cart.space), merchantConnectionId: merchantId },
-    merchantCountry: merchant.merchantCountry,
-    buyerCountry: address?.normalized?.country ?? customer?.country,
-    currency: proposal.currency,
-    amountMinor: String(pricing?.grandTotalMinor ?? ''),
-    recurring: Boolean(
-      items?.some((item) => ['subscription', 'membership'].includes(String(item.kind))),
-    ),
-  })
+  const booking = readBookingCheckoutSelection(pricing)
+  const eligible = eligiblePaymentMethods(
+    methods.filter((method) => !booking || supportsBookingPaymentProvider(method.providerKey)),
+    {
+      merchant: {
+        siteId: id(cart.site),
+        spaceId: id(cart.space),
+        merchantConnectionId: merchantId,
+      },
+      merchantCountry: merchant.merchantCountry,
+      buyerCountry: address?.normalized?.country ?? customer?.country,
+      currency: proposal.currency,
+      amountMinor: String(pricing?.grandTotalMinor ?? ''),
+      recurring: Boolean(
+        items?.some((item) => ['subscription', 'membership'].includes(String(item.kind))),
+      ),
+    },
+  )
   return Response.json(
     {
       // Pass 05: buyers see recognizable methods with custody explained —
