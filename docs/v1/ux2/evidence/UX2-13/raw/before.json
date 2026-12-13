@@ -1,0 +1,808 @@
+[
+  {
+    "route": "/admin/audience",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 697,
+        "clientWidth": 320,
+        "overflow": true,
+        "offenders": [
+          "DIV. [32,356]",
+          "DIV. [32,356]",
+          "SPAN. [255,356]",
+          "P. [32,356]",
+          "DIV. [356,532]",
+          "BUTTON. [356,434]",
+          "A. [446,532]",
+          "BUTTON. [321,435]",
+          "BUTTON. [439,547]",
+          "BUTTON. [551,623]",
+          "BUTTON. [627,739]",
+          "BUTTON. [743,827]"
+        ]
+      },
+      "375": {
+        "scrollWidth": 697,
+        "clientWidth": 375,
+        "overflow": true,
+        "offenders": [
+          "DIV. [356,532]",
+          "BUTTON. [356,434]",
+          "A. [446,532]",
+          "BUTTON. [321,435]",
+          "BUTTON. [439,547]",
+          "BUTTON. [551,623]",
+          "BUTTON. [627,739]",
+          "BUTTON. [743,827]",
+          "BUTTON. [831,941]",
+          "BUTTON. [945,1024]",
+          "BUTTON. [1028,1093]",
+          "BUTTON. [1097,1177]"
+        ]
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": [
+          "BUTTON. [743,827]",
+          "BUTTON. [831,941]",
+          "BUTTON. [945,1024]",
+          "BUTTON. [1028,1093]",
+          "BUTTON. [1097,1177]",
+          "BUTTON. [1181,1277]"
+        ]
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [],
+    "targetSize": [],
+    "allViolations": [],
+    "focusMissing": 0,
+    "tabStops": 15
+  },
+  {
+    "route": "/admin/email-composer",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 813,
+        "clientWidth": 320,
+        "overflow": true,
+        "offenders": [
+          "DIV. [164,432]",
+          "A. [251,337]",
+          "A. [349,432]",
+          "DIV. [20,452]",
+          "SECTION. [20,452]",
+          "H2. [41,431]",
+          "P. [41,431]",
+          "DIV. [41,431]",
+          "SPAN. [279,431]",
+          "BUTTON. [279,431]",
+          "SPAN. [279,431]",
+          "SECTION. [20,452]"
+        ]
+      },
+      "375": {
+        "scrollWidth": 813,
+        "clientWidth": 375,
+        "overflow": true,
+        "offenders": [
+          "DIV. [164,432]",
+          "A. [349,432]",
+          "DIV. [20,452]",
+          "SECTION. [20,452]",
+          "H2. [41,431]",
+          "P. [41,431]",
+          "DIV. [41,431]",
+          "SPAN. [279,431]",
+          "BUTTON. [279,431]",
+          "SPAN. [279,431]",
+          "SECTION. [20,452]",
+          "H2. [41,431]"
+        ]
+      },
+      "768": {
+        "scrollWidth": 813,
+        "clientWidth": 768,
+        "overflow": true,
+        "offenders": [
+          "DIV. [480,813]",
+          "DIV. [480,813]",
+          "DIV. [501,792]",
+          "DIV. [661,792]",
+          "BUTTON. [730,792]",
+          "DIV. [501,792]",
+          "DIV. [501,792]",
+          "IFRAME. [517,776]",
+          "DIV. [480,813]",
+          "H3. [497,796]",
+          "P. [497,796]",
+          "DIV. [497,796]"
+        ]
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [
+      {
+        "target": "div:nth-child(1) > span:nth-child(2)",
+        "html": "<span style=\"font-size:11px;color:#16a34a;font-weight:600\">CAN-SPAM / GDPR Invariant</span>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.14 (foreground color: #16a34a, background color: #f8fafc, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#16a34a",
+              "bgColor": "#f8fafc",
+              "contrastRatio": 3.14,
+              "fontSize": "8.3pt (11px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<div style=\"background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:12px;margin-top:4px\">",
+                "target": ["div:nth-child(7)"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 3.14 (foreground color: #16a34a, background color: #f8fafc, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": "button[data-testid=\"schedule-campaign-btn\"]",
+        "html": "<button type=\"button\" data-testid=\"schedule-campaign-btn\" style=\"padding:10px 22px;background:#16a34a;color:#ffffff;border:none;border-radius:6px;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,0.1)\">Review Schedule</button>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.29 (foreground color: #ffffff, background color: #16a34a, font size: 10.5pt (14px), font weight: bold). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#ffffff",
+              "bgColor": "#16a34a",
+              "contrastRatio": 3.29,
+              "fontSize": "10.5pt (14px)",
+              "fontWeight": "bold",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<button type=\"button\" data-testid=\"schedule-campaign-btn\" style=\"padding:10px 22px;background:#16a34a;color:#ffffff;border:none;border-radius:6px;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,0.1)\">Review Schedule</button>",
+                "target": ["button[data-testid=\"schedule-campaign-btn\"]"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 3.29 (foreground color: #ffffff, background color: #16a34a, font size: 10.5pt (14px), font weight: bold). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      }
+    ],
+    "targetSize": [],
+    "allViolations": [
+      {
+        "id": "color-contrast",
+        "nodes": 2
+      },
+      {
+        "id": "link-in-text-block",
+        "nodes": 1
+      }
+    ],
+    "focusMissing": 0,
+    "tabStops": 15
+  },
+  {
+    "route": "/admin/social",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 409,
+        "clientWidth": 320,
+        "overflow": true,
+        "offenders": [
+          "DIV. [169,361]",
+          "BUTTON. [253,361]",
+          "DIV. [219,409]",
+          "DIV. [219,409]",
+          "H3. [236,392]",
+          "DIV. [236,392]",
+          "DIV. [219,409]",
+          "DIV. [236,392]",
+          "SPAN. [236,323]",
+          "SPAN. [323,392]",
+          "DIV. [236,392]",
+          "DIV. [251,377]"
+        ]
+      },
+      "375": {
+        "scrollWidth": 409,
+        "clientWidth": 375,
+        "overflow": true,
+        "offenders": [
+          "DIV. [219,409]",
+          "DIV. [219,409]",
+          "H3. [236,392]",
+          "DIV. [236,392]",
+          "DIV. [219,409]",
+          "DIV. [236,392]",
+          "SPAN. [323,392]",
+          "DIV. [236,392]"
+        ]
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": []
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [
+      {
+        "target": "div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > p",
+        "html": "<p style=\"margin:0;color:#6b7280;font-size:14px\">Persisted drafts, delivery queue, and provider recovery. This local preview is not saved; create and approve a Social Draft for coordinated release delivery.</p>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.47 (foreground color: #6b7280, background color: #f8f6f0, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#6b7280",
+              "bgColor": "#f8f6f0",
+              "contrastRatio": 4.47,
+              "fontSize": "10.5pt (14px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<body data-theme=\"neutral-starter\" data-theme-version=\"1.0.0\" style=\"--presentation-canva...\" class=\"min-h-screen flex fl...\">",
+                "target": ["body"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 4.47 (foreground color: #6b7280, background color: #f8f6f0, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": "div:nth-child(2) > button:nth-child(2)",
+        "html": "<button style=\"padding:8px 16px;background-color:#10b981;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;font-size:13px\">Create Persisted Distribution Draft</button>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.53 (foreground color: #ffffff, background color: #10b981, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#ffffff",
+              "bgColor": "#10b981",
+              "contrastRatio": 2.53,
+              "fontSize": "9.8pt (13px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<button style=\"padding:8px 16px;background-color:#10b981;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;font-size:13px\">Create Persisted Distribution Draft</button>",
+                "target": ["div:nth-child(2) > button:nth-child(2)"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 2.53 (foreground color: #ffffff, background color: #10b981, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": "div:nth-child(2) > span:nth-child(2)",
+        "html": "<span style=\"color:#9ca3af;font-weight:500\">🔗 Inheriting canonical copy</span>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.53 (foreground color: #9ca3af, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#9ca3af",
+              "bgColor": "#ffffff",
+              "contrastRatio": 2.53,
+              "fontSize": "9.0pt (12px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<div style=\"background-color:#ffffff;border-radius:12px;border:1px solid #e5e7eb;padding:20px\">",
+                "target": ["div:nth-child(7) > div:nth-child(1)"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 2.53 (foreground color: #9ca3af, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": "div[data-testid=\"validation-gate-passed\"]",
+        "html": "<div data-testid=\"validation-gate-passed\" style=\"display:flex;align-items:center;gap:8px;color:#059669;font-size:13px;font-weight:500\"><span>✓</span> Local preview checks passed. Ready for draft review.</div>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.76 (foreground color: #059669, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#059669",
+              "bgColor": "#ffffff",
+              "contrastRatio": 3.76,
+              "fontSize": "9.8pt (13px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<div data-testid=\"validation-gate-banner\" style=\"background-color:#ffffff;border-radius:12px;border:1px solid #e5e7eb;padding:16px;margin-bottom:20px\">",
+                "target": ["div[data-testid=\"validation-gate-banner\"]"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 3.76 (foreground color: #059669, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": "div:nth-child(1) > span:nth-child(2)",
+        "html": "<span style=\"font-size:11px;color:#9ca3af\">Client Rendering Fidelity</span>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.53 (foreground color: #9ca3af, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#9ca3af",
+              "bgColor": "#ffffff",
+              "contrastRatio": 2.53,
+              "fontSize": "8.3pt (11px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<div style=\"background-color:#ffffff;border-radius:12px;border:1px solid #e5e7eb;padding:16px\">",
+                "target": ["div:nth-child(7) > div:nth-child(2) > div:nth-child(2)"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 2.53 (foreground color: #9ca3af, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      }
+    ],
+    "targetSize": [],
+    "allViolations": [
+      {
+        "id": "color-contrast",
+        "nodes": 5
+      },
+      {
+        "id": "label",
+        "nodes": 1
+      }
+    ],
+    "focusMissing": 0,
+    "tabStops": 15
+  },
+  {
+    "route": "/admin/ai",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 479,
+        "clientWidth": 320,
+        "overflow": true,
+        "offenders": ["SELECT.rounded border p-2 [37,479]"]
+      },
+      "375": {
+        "scrollWidth": 479,
+        "clientWidth": 375,
+        "overflow": true,
+        "offenders": ["SELECT.rounded border p-2 [37,479]"]
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": []
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [],
+    "targetSize": [],
+    "allViolations": [],
+    "focusMissing": 0,
+    "tabStops": 15
+  },
+  {
+    "route": "/admin/catalog",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 339,
+        "clientWidth": 320,
+        "overflow": true,
+        "offenders": [
+          "A. [288,339]",
+          "TABLE.w-full [24,329]",
+          "THEAD. [24,329]",
+          "TR. [24,329]",
+          "TH. [267,329]",
+          "TBODY. [24,329]",
+          "TR. [24,329]",
+          "TD.py-8 text-center text-stone-600 dark:text-stone-300 [24,329]"
+        ]
+      },
+      "375": {
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflow": false,
+        "offenders": []
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": []
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [],
+    "targetSize": [],
+    "allViolations": [],
+    "focusMissing": 0,
+    "tabStops": 15
+  },
+  {
+    "route": "/admin/migration",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 352,
+        "clientWidth": 320,
+        "overflow": true,
+        "offenders": ["LABEL. [49,352]", "INPUT. [49,352]", "LABEL. [49,352]", "INPUT. [49,352]"]
+      },
+      "375": {
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflow": false,
+        "offenders": []
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": []
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [
+      {
+        "target": "header > div > div > p",
+        "html": "<p style=\"color:#64748b;font-size:14px;margin:4px 0 0 0\">Safe, repeatable WordPress migration with presentation reconstruction, URL redirect planning, and quarantine safety.</p>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.4 (foreground color: #64748b, background color: #f8f6f0, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#64748b",
+              "bgColor": "#f8f6f0",
+              "contrastRatio": 4.4,
+              "fontSize": "10.5pt (14px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<body data-theme=\"neutral-starter\" data-theme-version=\"1.0.0\" style=\"--presentation-canva...\" class=\"min-h-screen flex fl...\">",
+                "target": ["body"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 4.4 (foreground color: #64748b, background color: #f8f6f0, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      }
+    ],
+    "targetSize": [],
+    "allViolations": [
+      {
+        "id": "color-contrast",
+        "nodes": 1
+      }
+    ],
+    "focusMissing": 0,
+    "tabStops": 15
+  },
+  {
+    "route": "/moderation",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false,
+        "offenders": []
+      },
+      "375": {
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflow": false,
+        "offenders": []
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": []
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [],
+    "targetSize": [],
+    "allViolations": [],
+    "focusMissing": 1,
+    "tabStops": 15
+  },
+  {
+    "route": "/admin/calendar",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false,
+        "offenders": []
+      },
+      "375": {
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflow": false,
+        "offenders": []
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": []
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [
+      {
+        "target": ".mb-4",
+        "html": "<p class=\"mb-4 text-xs text-stone-500\">Renegade CMoS Workflow Pass FLOW-03</p>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.42 (foreground color: #79716b, background color: #f8f6f0, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#79716b",
+              "bgColor": "#f8f6f0",
+              "contrastRatio": 4.42,
+              "fontSize": "9.0pt (12px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<body data-theme=\"neutral-starter\" data-theme-version=\"1.0.0\" style=\"--presentation-canva...\" class=\"min-h-screen flex fl...\">",
+                "target": ["body"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 4.42 (foreground color: #79716b, background color: #f8f6f0, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      }
+    ],
+    "targetSize": [],
+    "allViolations": [
+      {
+        "id": "color-contrast",
+        "nodes": 1
+      }
+    ],
+    "focusMissing": 0,
+    "tabStops": 15
+  },
+  {
+    "route": "/admin",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false,
+        "offenders": []
+      },
+      "375": {
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflow": false,
+        "offenders": []
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": []
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": ["DIV.nav__header [20,1460]", "DIV.nav__header-content [20,1460]"]
+      }
+    },
+    "contrast": [],
+    "targetSize": [
+      {
+        "target": "#drafts > ul > li:nth-child(2) > a",
+        "html": "<a href=\"/admin/collections/content/3f236b37-7c6c-406f-9ee9-55c1ff300b6a\">Privacy</a>",
+        "failureSummary": "Fix any of the following:\n  Target has insufficient size (42.6px by 15px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px.",
+        "any": [
+          {
+            "id": "target-size",
+            "data": {
+              "minSize": 24,
+              "width": 42.6,
+              "height": 15
+            },
+            "relatedNodes": [],
+            "impact": "serious",
+            "message": "Target has insufficient size (42.6px by 15px, should be at least 24px by 24px)"
+          },
+          {
+            "id": "target-offset",
+            "data": {
+              "closestOffset": 20,
+              "minOffset": 24
+            },
+            "relatedNodes": [
+              {
+                "html": "<a href=\"/admin/collections/content/548f10c7-17e7-4b84-9c66-c0e07db82218\">Contact</a>",
+                "target": ["#drafts > ul > li:nth-child(3) > a"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px."
+          }
+        ]
+      },
+      {
+        "target": "#drafts > ul > li:nth-child(3) > a",
+        "html": "<a href=\"/admin/collections/content/548f10c7-17e7-4b84-9c66-c0e07db82218\">Contact</a>",
+        "failureSummary": "Fix any of the following:\n  Target has insufficient size (44.8px by 15px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px.",
+        "any": [
+          {
+            "id": "target-size",
+            "data": {
+              "minSize": 24,
+              "width": 44.8,
+              "height": 15
+            },
+            "relatedNodes": [],
+            "impact": "serious",
+            "message": "Target has insufficient size (44.8px by 15px, should be at least 24px by 24px)"
+          },
+          {
+            "id": "target-offset",
+            "data": {
+              "closestOffset": 20,
+              "minOffset": 24
+            },
+            "relatedNodes": [
+              {
+                "html": "<a href=\"/admin/collections/content/3f236b37-7c6c-406f-9ee9-55c1ff300b6a\">Privacy</a>",
+                "target": ["#drafts > ul > li:nth-child(2) > a"]
+              },
+              {
+                "html": "<a href=\"/admin/collections/content/d5849368-3ba5-41e7-9266-861ffcfce281\">About</a>",
+                "target": ["li:nth-child(4) > a"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px."
+          }
+        ]
+      },
+      {
+        "target": "li:nth-child(4) > a",
+        "html": "<a href=\"/admin/collections/content/d5849368-3ba5-41e7-9266-861ffcfce281\">About</a>",
+        "failureSummary": "Fix any of the following:\n  Target has insufficient size (34px by 15px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 19.6px instead of at least 24px.",
+        "any": [
+          {
+            "id": "target-size",
+            "data": {
+              "minSize": 24,
+              "width": 34,
+              "height": 15
+            },
+            "relatedNodes": [],
+            "impact": "serious",
+            "message": "Target has insufficient size (34px by 15px, should be at least 24px by 24px)"
+          },
+          {
+            "id": "target-offset",
+            "data": {
+              "closestOffset": 19.6,
+              "minOffset": 24
+            },
+            "relatedNodes": [
+              {
+                "html": "<a href=\"/admin/collections/content/548f10c7-17e7-4b84-9c66-c0e07db82218\">Contact</a>",
+                "target": ["#drafts > ul > li:nth-child(3) > a"]
+              },
+              {
+                "html": "<a href=\"/admin/posts\">Browse posts</a>",
+                "target": ["#drafts > a[href$=\"posts\"]"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 19.6px instead of at least 24px."
+          }
+        ]
+      }
+    ],
+    "allViolations": [
+      {
+        "id": "target-size",
+        "nodes": 3
+      }
+    ],
+    "focusMissing": 0,
+    "tabStops": 15
+  }
+]

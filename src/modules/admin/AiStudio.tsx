@@ -269,7 +269,7 @@ export default function AiStudio() {
     <label className="grid gap-1 text-sm" key={name}>
       <span>{name}</span>
       <input
-        className="rounded border p-2"
+        className="w-full min-w-0 max-w-full rounded border p-2"
         type={type}
         list={name === 'model' ? 'ai-advertised-models' : undefined}
         value={form[name]}
@@ -291,10 +291,10 @@ export default function AiStudio() {
           apply it.
         </p>
       </header>
-      <label className="grid gap-1">
+      <label className="grid min-w-0 gap-1">
         Site
         <select
-          className="rounded border p-2"
+          className="w-full min-w-0 max-w-full rounded border p-2"
           value={siteId}
           onChange={(e) => {
             // Selecting the current site must not invalidate its in-flight
@@ -334,7 +334,7 @@ export default function AiStudio() {
               Adapter
               <select
                 aria-label="Adapter"
-                className="rounded border p-2"
+                className="w-full min-w-0 max-w-full rounded border p-2"
                 value={form.providerKey}
                 onChange={(e) =>
                   setForm((current) => ({
@@ -461,10 +461,10 @@ export default function AiStudio() {
       </section>
       <section className="space-y-4 rounded border p-5" aria-label="Request proposal">
         <h2 className="text-xl font-semibold">Request a proposal</h2>
-        <label className="grid gap-1">
+        <label className="grid min-w-0 gap-1">
           Workflow
           <select
-            className="rounded border p-2"
+            className="w-full min-w-0 max-w-full rounded border p-2"
             aria-label="Workflow"
             value={task}
             onChange={(e) => {
@@ -485,14 +485,14 @@ export default function AiStudio() {
             ))}
           </select>
         </label>
-        <label className="grid gap-1">
+        <label className="grid min-w-0 gap-1">
           {task === 'distribution.copy-variants'
             ? 'Social network variant ID'
             : task === 'media.alt-text'
               ? 'Media asset ID'
               : 'Content ID'}
           <input
-            className="rounded border p-2"
+            className="w-full min-w-0 max-w-full rounded border p-2"
             value={targetId}
             onChange={(e) => {
               setTargetId(e.target.value)
@@ -501,10 +501,10 @@ export default function AiStudio() {
           />
         </label>
         {task === 'editor.improve-selection' && (
-          <label className="grid gap-1">
+          <label className="grid min-w-0 gap-1">
             Complete draft text node to revise
             <textarea
-              className="rounded border p-2"
+              className="w-full min-w-0 max-w-full rounded border p-2"
               value={selection}
               onChange={(e) => {
                 setSelection(e.target.value)
@@ -513,10 +513,10 @@ export default function AiStudio() {
             />
           </label>
         )}
-        <label className="grid gap-1">
+        <label className="grid min-w-0 gap-1">
           Provider
           <select
-            className="rounded border p-2"
+            className="w-full min-w-0 max-w-full rounded border p-2"
             aria-label="Provider"
             value={connectionId}
             onChange={(e) => setConnectionId(e.target.value)}

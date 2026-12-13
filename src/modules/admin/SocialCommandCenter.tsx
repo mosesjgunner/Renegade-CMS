@@ -711,6 +711,8 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
       <div
         style={{
           display: 'flex',
+          flexWrap: 'wrap',
+          gap: '12px',
           justifyContent: 'space-between',
           alignItems: 'center',
           marginBottom: '24px',
@@ -729,7 +731,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
             saved; create and approve a Social Draft for coordinated release delivery.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
           {workerResult && (
             <span
               style={{ fontSize: '12px', color: '#2563eb', fontWeight: 500, marginRight: '8px' }}
@@ -911,7 +913,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))',
             gap: '8px',
             marginTop: '8px',
           }}
@@ -1468,212 +1470,228 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                 </button>
               </div>
             </div>
-            <table
-              data-testid="queue-items-table"
-              style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                fontSize: '12px',
-                textAlign: 'left',
-              }}
-            >
-              <thead>
-                <tr style={{ backgroundColor: '#f8fafc', color: operatorPalette.light.muted }}>
-                  <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>Target</th>
-                  <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>Status</th>
-                  <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>
-                    Attempts
-                  </th>
-                  <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>
-                    Scheduled For
-                  </th>
-                  <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>
-                    Delivery Receipt / Outcome
-                  </th>
-                  <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {persistedQueueItems.map((item) => {
-                  const network =
-                    item.variant?.network ||
-                    item.account?.network ||
-                    (typeof item.variant === 'object' && item.variant?.network) ||
-                    'unknown'
-                  const extPost = queueLookups.externalPostFor(item)
-                  const isPublished = item.status === 'published'
-                  const isFailed = item.status === 'failed'
-                  const isPublishing = item.status === 'publishing'
-                  const isUnknown = item.status === 'unknown'
-                  const latestAttempt = queueLookups.latestAttemptFor(item)
-                  const providerMode =
-                    latestAttempt?.response?.providerMode ||
-                    latestAttempt?.response?.receipt?.rawResponse?.providerMode ||
-                    'unverified'
-                  const retryAllowed =
-                    isFailed &&
-                    Number(item.attemptCount || 0) < 3 &&
-                    ['transient', 'rate-limit'].includes(item.deadLetterReason?.kind) &&
-                    (!item.nextAttemptAt || Date.parse(item.nextAttemptAt) <= Date.now())
+            <div style={{ overflowX: 'auto' }}>
+              <table
+                data-testid="queue-items-table"
+                style={{
+                  width: '100%',
+                  borderCollapse: 'collapse',
+                  fontSize: '12px',
+                  textAlign: 'left',
+                }}
+              >
+                <thead>
+                  <tr style={{ backgroundColor: '#f8fafc', color: operatorPalette.light.muted }}>
+                    <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>
+                      Target
+                    </th>
+                    <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>
+                      Status
+                    </th>
+                    <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>
+                      Attempts
+                    </th>
+                    <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>
+                      Scheduled For
+                    </th>
+                    <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>
+                      Delivery Receipt / Outcome
+                    </th>
+                    <th style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0' }}>
+                      Action
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {persistedQueueItems.map((item) => {
+                    const network =
+                      item.variant?.network ||
+                      item.account?.network ||
+                      (typeof item.variant === 'object' && item.variant?.network) ||
+                      'unknown'
+                    const extPost = queueLookups.externalPostFor(item)
+                    const isPublished = item.status === 'published'
+                    const isFailed = item.status === 'failed'
+                    const isPublishing = item.status === 'publishing'
+                    const isUnknown = item.status === 'unknown'
+                    const latestAttempt = queueLookups.latestAttemptFor(item)
+                    const providerMode =
+                      latestAttempt?.response?.providerMode ||
+                      latestAttempt?.response?.receipt?.rawResponse?.providerMode ||
+                      'unverified'
+                    const retryAllowed =
+                      isFailed &&
+                      Number(item.attemptCount || 0) < 3 &&
+                      ['transient', 'rate-limit'].includes(item.deadLetterReason?.kind) &&
+                      (!item.nextAttemptAt || Date.parse(item.nextAttemptAt) <= Date.now())
 
-                  return (
-                    <tr key={item.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '6px 10px' }}>
-                        <span
-                          style={{
-                            padding: '2px 6px',
-                            borderRadius: '4px',
-                            backgroundColor: '#1e293b',
-                            color: '#ffffff',
-                            fontWeight: 700,
-                            fontSize: '11px',
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          {network}
-                        </span>
-                      </td>
-                      <td style={{ padding: '6px 10px' }}>
-                        <span
-                          data-testid={`item-status-${item.id}`}
-                          style={{
-                            padding: '2px 6px',
-                            borderRadius: '4px',
-                            backgroundColor: isPublished
-                              ? '#dcfce7'
-                              : isFailed
-                                ? '#fee2e2'
-                                : isPublishing
-                                  ? '#dbeafe'
-                                  : '#f3e8ff',
-                            color: isPublished
-                              ? '#166534'
-                              : isFailed
-                                ? '#991b1b'
-                                : isPublishing
-                                  ? '#1e40af'
-                                  : '#6b21a8',
-                            fontWeight: 700,
-                            textTransform: 'uppercase',
-                            fontSize: '11px',
-                          }}
-                        >
-                          {isUnknown ? 'Unknown - reconciliation required' : item.status}
-                        </span>
-                      </td>
-                      <td style={{ padding: '6px 10px' }}>
-                        <span
-                          data-testid={`item-attempts-${item.id}`}
-                          style={{ fontWeight: 600, color: '#475569' }}
-                        >
-                          {item.attemptCount || 0} / 3
-                        </span>
-                      </td>
-                      <td style={{ padding: '6px 10px', color: operatorPalette.light.muted }}>
-                        {item.scheduledFor ? formatUtcSchedule(item.scheduledFor) : 'Immediate'}
-                      </td>
-                      <td style={{ padding: '6px 10px' }}>
-                        {isPublished && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <a
-                              data-testid={`external-post-link-${item.id}`}
-                              href={extPost?.remoteUrl || extPost?.externalUrl || '#'}
-                              target="_blank"
-                              rel="noreferrer"
-                              style={{
-                                color: '#2563eb',
-                                textDecoration: 'underline',
-                                fontWeight: 500,
-                              }}
-                            >
-                              {extPost?.remoteId || 'Receipt Record'}
-                            </a>
-                            <span
-                              data-testid={`provider-mode-pill-${item.id}`}
-                              style={{
-                                padding: '1px 5px',
-                                borderRadius: '3px',
-                                backgroundColor: '#e0e7ff',
-                                color: '#3730a3',
-                                fontSize: '10px',
-                                fontWeight: 600,
-                              }}
-                            >
-                              {providerMode}
-                            </span>
-                          </div>
-                        )}
-                        {(isFailed || isUnknown) && (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                            <span
-                              data-testid={`item-error-${item.id}`}
-                              style={{ color: '#dc2626', fontWeight: 500 }}
-                            >
-                              Reason:{' '}
-                              {typeof item.deadLetterReason === 'object' &&
-                              item.deadLetterReason !== null
-                                ? item.deadLetterReason.message ||
-                                  item.deadLetterReason.error ||
-                                  JSON.stringify(item.deadLetterReason)
-                                : item.deadLetterReason || item.lastError || 'Delivery failed'}
-                            </span>
-                          </div>
-                        )}
-                        {isFailed && item.nextAttemptAt && (
-                          <div>Retry after {new Date(item.nextAttemptAt).toLocaleString()}</div>
-                        )}
-                        {!isPublished && !isFailed && !isUnknown && (
-                          <span style={{ color: operatorPalette.light.muted, fontStyle: 'italic' }}>
-                            Awaiting delivery dispatch
-                          </span>
-                        )}
-                      </td>
-                      <td style={{ padding: '6px 10px' }}>
-                        {isUnknown && (
-                          <button
-                            data-testid={`reconcile-item-btn-${item.id}`}
-                            disabled={isProcessingQueue}
-                            onClick={() => void handleDispatchItem(item.id, 'reconcile')}
-                          >
-                            Reconcile without sending
-                          </button>
-                        )}
-                        {(item.status === 'scheduled' || item.status === 'failed') && (
-                          <button
-                            data-testid={`dispatch-item-btn-${item.id}`}
-                            disabled={isProcessingQueue || (isFailed && !retryAllowed)}
-                            onClick={() =>
-                              void handleDispatchItem(
-                                item.id,
-                                isFailed ? 'retry-failed' : 'dispatch-item',
-                              )
-                            }
+                    return (
+                      <tr key={item.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '6px 10px' }}>
+                          <span
                             style={{
-                              padding: '4px 8px',
-                              backgroundColor: '#ffffff',
-                              border: '1px solid #cbd5e1',
+                              padding: '2px 6px',
                               borderRadius: '4px',
+                              backgroundColor: '#1e293b',
+                              color: '#ffffff',
+                              fontWeight: 700,
                               fontSize: '11px',
-                              fontWeight: 600,
-                              cursor: isProcessingQueue ? 'wait' : 'pointer',
-                              color: '#1e293b',
+                              textTransform: 'uppercase',
                             }}
                           >
-                            ⚡ Dispatch
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+                            {network}
+                          </span>
+                        </td>
+                        <td style={{ padding: '6px 10px' }}>
+                          <span
+                            data-testid={`item-status-${item.id}`}
+                            style={{
+                              padding: '2px 6px',
+                              borderRadius: '4px',
+                              backgroundColor: isPublished
+                                ? '#dcfce7'
+                                : isFailed
+                                  ? '#fee2e2'
+                                  : isPublishing
+                                    ? '#dbeafe'
+                                    : '#f3e8ff',
+                              color: isPublished
+                                ? '#166534'
+                                : isFailed
+                                  ? '#991b1b'
+                                  : isPublishing
+                                    ? '#1e40af'
+                                    : '#6b21a8',
+                              fontWeight: 700,
+                              textTransform: 'uppercase',
+                              fontSize: '11px',
+                            }}
+                          >
+                            {isUnknown ? 'Unknown - reconciliation required' : item.status}
+                          </span>
+                        </td>
+                        <td style={{ padding: '6px 10px' }}>
+                          <span
+                            data-testid={`item-attempts-${item.id}`}
+                            style={{ fontWeight: 600, color: '#475569' }}
+                          >
+                            {item.attemptCount || 0} / 3
+                          </span>
+                        </td>
+                        <td style={{ padding: '6px 10px', color: operatorPalette.light.muted }}>
+                          {item.scheduledFor ? formatUtcSchedule(item.scheduledFor) : 'Immediate'}
+                        </td>
+                        <td style={{ padding: '6px 10px' }}>
+                          {isPublished && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <a
+                                data-testid={`external-post-link-${item.id}`}
+                                href={extPost?.remoteUrl || extPost?.externalUrl || '#'}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{
+                                  color: '#2563eb',
+                                  textDecoration: 'underline',
+                                  fontWeight: 500,
+                                }}
+                              >
+                                {extPost?.remoteId || 'Receipt Record'}
+                              </a>
+                              <span
+                                data-testid={`provider-mode-pill-${item.id}`}
+                                style={{
+                                  padding: '1px 5px',
+                                  borderRadius: '3px',
+                                  backgroundColor: '#e0e7ff',
+                                  color: '#3730a3',
+                                  fontSize: '10px',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {providerMode}
+                              </span>
+                            </div>
+                          )}
+                          {(isFailed || isUnknown) && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                              <span
+                                data-testid={`item-error-${item.id}`}
+                                style={{ color: '#dc2626', fontWeight: 500 }}
+                              >
+                                Reason:{' '}
+                                {typeof item.deadLetterReason === 'object' &&
+                                item.deadLetterReason !== null
+                                  ? item.deadLetterReason.message ||
+                                    item.deadLetterReason.error ||
+                                    JSON.stringify(item.deadLetterReason)
+                                  : item.deadLetterReason || item.lastError || 'Delivery failed'}
+                              </span>
+                            </div>
+                          )}
+                          {isFailed && item.nextAttemptAt && (
+                            <div>Retry after {new Date(item.nextAttemptAt).toLocaleString()}</div>
+                          )}
+                          {!isPublished && !isFailed && !isUnknown && (
+                            <span
+                              style={{ color: operatorPalette.light.muted, fontStyle: 'italic' }}
+                            >
+                              Awaiting delivery dispatch
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ padding: '6px 10px' }}>
+                          {isUnknown && (
+                            <button
+                              data-testid={`reconcile-item-btn-${item.id}`}
+                              disabled={isProcessingQueue}
+                              onClick={() => void handleDispatchItem(item.id, 'reconcile')}
+                            >
+                              Reconcile without sending
+                            </button>
+                          )}
+                          {(item.status === 'scheduled' || item.status === 'failed') && (
+                            <button
+                              data-testid={`dispatch-item-btn-${item.id}`}
+                              disabled={isProcessingQueue || (isFailed && !retryAllowed)}
+                              onClick={() =>
+                                void handleDispatchItem(
+                                  item.id,
+                                  isFailed ? 'retry-failed' : 'dispatch-item',
+                                )
+                              }
+                              style={{
+                                padding: '4px 8px',
+                                backgroundColor: '#ffffff',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: '4px',
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                cursor: isProcessingQueue ? 'wait' : 'pointer',
+                                color: '#1e293b',
+                              }}
+                            >
+                              ⚡ Dispatch
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>
 
       {/* Main Grid: Composer (Left) & Fidelity Preview / Checklist (Right) */}
-      <div style={{ display: 'grid', gridTemplateColumns: '7fr 5fr', gap: '24px' }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 7fr) minmax(0, 5fr)',
+          gap: '24px',
+        }}
+      >
         {/* Left Column: Composer */}
         <div
           style={{
@@ -1719,7 +1737,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
+              gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
               gap: '12px',
               marginBottom: '20px',
             }}
@@ -2163,7 +2181,7 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                 >
                   R
                 </div>
-                <div>
+                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                   <div style={{ fontWeight: 'bold', fontSize: '13px' }}>Renegade CMoS</div>
                   <div
                     style={{
@@ -2229,6 +2247,8 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
               <div
                 style={{
                   display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '8px',
                   justifyContent: 'space-around',
                   paddingTop: '8px',
                   borderTop: '1px solid #f1f5f9',

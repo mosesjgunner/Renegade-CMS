@@ -6,6 +6,7 @@ import { captureAccess } from '@/modules/creator-studio/capture-service'
 import { requireEdit } from '@/modules/creator-studio/media-edit-projects'
 import { submissionActor } from '@/modules/creator-studio/submission-http'
 import { MediaEditWorkspace } from '@/modules/creator-studio/MediaEditWorkspace'
+import { StudioSignInLink } from '@/modules/creator-studio/StudioSignInLink'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,8 +42,13 @@ export default async function MediaEditPage() {
             scope={`${actor.siteId}:${actor.memberId}`}
           />
         </>
+      ) : !actor ? (
+        <p>
+          <StudioSignInLink /> with an account that has Creator Studio media editing access on this
+          site.
+        </p>
       ) : (
-        <p>Sign in with an account that has Creator Studio media editing access on this site.</p>
+        <p>Your account does not have Creator Studio media editing access on this site.</p>
       )}
     </main>
   )

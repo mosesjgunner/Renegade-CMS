@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { captureRequest } from '@/modules/creator-studio/capture-sync'
+import { StudioSignInLink } from '@/modules/creator-studio/StudioSignInLink'
 
 const endpoint = '/api/creator-studio/catalog-releases'
 type Report = {
@@ -16,6 +17,7 @@ export default function CatalogReleaseWorkspace() {
   const [release, setRelease] = useState('')
   const [releases, setReleases] = useState<{ id: string; title: string; published: boolean }[]>([])
   const [message, setMessage] = useState('')
+  const [loadFailed, setLoadFailed] = useState(false)
   useEffect(() => {
     let active = true
     void captureRequest<typeof releases>(endpoint)
@@ -23,7 +25,9 @@ export default function CatalogReleaseWorkspace() {
         if (active) setReleases(items)
       })
       .catch((error) => {
-        if (active) setMessage(error.message)
+        if (!active) return
+        setLoadFailed(true)
+        setMessage(error.message)
       })
     return () => {
       active = false
@@ -214,6 +218,11 @@ export default function CatalogReleaseWorkspace() {
           </button>
         </div>
         {message && <p role="alert">{message}</p>}
+        {loadFailed && releases.length === 0 && (
+          <p>
+            <StudioSignInLink /> with an account that has catalog release access on this site.
+          </p>
+        )}
         {report && (
           <div role="status">
             <p>Catalog {report.published ? 'published' : 'private'}</p>

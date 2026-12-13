@@ -8,6 +8,8 @@ import {
 } from '@/modules/public/archive-pagination'
 import { loadContentArchive, ContentArchiveLinks } from '@/modules/public/content-archives'
 import { publicTimelineEntries } from '@/modules/events/timeline'
+import { EventRsvpControls } from '@/modules/events/EventRsvpControls'
+import { EventRsvpRoster } from '@/modules/events/EventRsvpRoster'
 import { loadPublicHierarchy, publicContentHierarchyTrail } from '@/modules/public/hierarchy'
 import { HierarchyView, HierarchyBreadcrumbs } from '@/modules/public/HierarchyView'
 import config from '@payload-config'
@@ -801,6 +803,8 @@ export default async function CanonicalPublicPage({ params, searchParams }: Args
                   <a href={record.registrationUrl}>Register</a>
                 </p>
               ) : null}
+              <EventRsvpControls eventId={String(record.id)} />
+              <EventRsvpRoster eventId={String(record.id)} />
               <p>
                 <a href={`/events/${record.slug}/ics`}>Add to calendar (ICS)</a>
               </p>

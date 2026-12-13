@@ -1,0 +1,416 @@
+[
+  {
+    "route": "/admin/calendar",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false,
+        "offenders": []
+      },
+      "375": {
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflow": false,
+        "offenders": []
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": []
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [
+      {
+        "target": ".mb-4",
+        "html": "<p class=\"mb-4 text-xs text-stone-500\">Renegade CMoS Workflow Pass FLOW-03</p>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.06 (foreground color: #79716b, background color: #0c0d0e, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#79716b",
+              "bgColor": "#0c0d0e",
+              "contrastRatio": 4.06,
+              "fontSize": "9.0pt (12px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<body data-theme=\"neutral-starter\" data-theme-version=\"1.0.0\" style=\"--presentation-canva...\" class=\"min-h-screen flex fl...\">",
+                "target": ["body"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 4.06 (foreground color: #79716b, background color: #0c0d0e, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": ".py-1\\.5.hover\\:bg-stone-100.font-semibold:nth-child(2)",
+        "html": "<button class=\"px-3 py-1.5 font-semibold bg-white dark:bg-stone-900 text-stone-600 hover:bg-stone-100\">Week<!-- --> View</button>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.28 (foreground color: #57534d, background color: #1c1917, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#57534d",
+              "bgColor": "#1c1917",
+              "contrastRatio": 2.28,
+              "fontSize": "9.0pt (12px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<button class=\"px-3 py-1.5 font-semibold bg-white dark:bg-stone-900 text-stone-600 hover:bg-stone-100\">Week<!-- --> View</button>",
+                "target": [".py-1\\.5.hover\\:bg-stone-100.font-semibold:nth-child(2)"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 2.28 (foreground color: #57534d, background color: #1c1917, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": ".py-1\\.5.hover\\:bg-stone-100.font-semibold:nth-child(3)",
+        "html": "<button class=\"px-3 py-1.5 font-semibold bg-white dark:bg-stone-900 text-stone-600 hover:bg-stone-100\">List<!-- --> View</button>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.28 (foreground color: #57534d, background color: #1c1917, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#57534d",
+              "bgColor": "#1c1917",
+              "contrastRatio": 2.28,
+              "fontSize": "9.0pt (12px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<button class=\"px-3 py-1.5 font-semibold bg-white dark:bg-stone-900 text-stone-600 hover:bg-stone-100\">List<!-- --> View</button>",
+                "target": [".py-1\\.5.hover\\:bg-stone-100.font-semibold:nth-child(3)"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 2.28 (foreground color: #57534d, background color: #1c1917, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": ".text-center > div:nth-child(1)",
+        "html": "<div>Sun</div>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#57534d",
+              "bgColor": "#292524",
+              "contrastRatio": 1.98,
+              "fontSize": "9.0pt (12px)",
+              "fontWeight": "bold",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<div class=\"grid grid-cols-7 border-b text-center font-bold text-xs p-2 bg-stone-100 dark:bg-stone-800 text-stone-600\"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>",
+                "target": [".text-center"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": ".text-center > div:nth-child(2)",
+        "html": "<div>Mon</div>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#57534d",
+              "bgColor": "#292524",
+              "contrastRatio": 1.98,
+              "fontSize": "9.0pt (12px)",
+              "fontWeight": "bold",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<div class=\"grid grid-cols-7 border-b text-center font-bold text-xs p-2 bg-stone-100 dark:bg-stone-800 text-stone-600\"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>",
+                "target": [".text-center"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": ".text-center > div:nth-child(3)",
+        "html": "<div>Tue</div>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#57534d",
+              "bgColor": "#292524",
+              "contrastRatio": 1.98,
+              "fontSize": "9.0pt (12px)",
+              "fontWeight": "bold",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<div class=\"grid grid-cols-7 border-b text-center font-bold text-xs p-2 bg-stone-100 dark:bg-stone-800 text-stone-600\"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>",
+                "target": [".text-center"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": ".text-center > div:nth-child(4)",
+        "html": "<div>Wed</div>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#57534d",
+              "bgColor": "#292524",
+              "contrastRatio": 1.98,
+              "fontSize": "9.0pt (12px)",
+              "fontWeight": "bold",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<div class=\"grid grid-cols-7 border-b text-center font-bold text-xs p-2 bg-stone-100 dark:bg-stone-800 text-stone-600\"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>",
+                "target": [".text-center"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": ".text-center > div:nth-child(5)",
+        "html": "<div>Thu</div>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#57534d",
+              "bgColor": "#292524",
+              "contrastRatio": 1.98,
+              "fontSize": "9.0pt (12px)",
+              "fontWeight": "bold",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<div class=\"grid grid-cols-7 border-b text-center font-bold text-xs p-2 bg-stone-100 dark:bg-stone-800 text-stone-600\"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>",
+                "target": [".text-center"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": ".text-center > div:nth-child(6)",
+        "html": "<div>Fri</div>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#57534d",
+              "bgColor": "#292524",
+              "contrastRatio": 1.98,
+              "fontSize": "9.0pt (12px)",
+              "fontWeight": "bold",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<div class=\"grid grid-cols-7 border-b text-center font-bold text-xs p-2 bg-stone-100 dark:bg-stone-800 text-stone-600\"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>",
+                "target": [".text-center"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      },
+      {
+        "target": ".text-center > div:nth-child(7)",
+        "html": "<div>Sat</div>",
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1",
+        "any": [
+          {
+            "id": "color-contrast",
+            "data": {
+              "fgColor": "#57534d",
+              "bgColor": "#292524",
+              "contrastRatio": 1.98,
+              "fontSize": "9.0pt (12px)",
+              "fontWeight": "bold",
+              "messageKey": null,
+              "expectedContrastRatio": "4.5:1"
+            },
+            "relatedNodes": [
+              {
+                "html": "<div class=\"grid grid-cols-7 border-b text-center font-bold text-xs p-2 bg-stone-100 dark:bg-stone-800 text-stone-600\"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>",
+                "target": [".text-center"]
+              }
+            ],
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 1.98 (foreground color: #57534d, background color: #292524, font size: 9.0pt (12px), font weight: bold). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      }
+    ],
+    "targetSize": [],
+    "allViolations": [
+      {
+        "id": "color-contrast",
+        "nodes": 10
+      }
+    ],
+    "focusMissing": 0,
+    "tabStops": 15
+  },
+  {
+    "route": "/moderation",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 320,
+        "clientWidth": 320,
+        "overflow": false,
+        "offenders": []
+      },
+      "375": {
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflow": false,
+        "offenders": []
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": []
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [],
+    "targetSize": [],
+    "allViolations": [],
+    "focusMissing": 1,
+    "tabStops": 15
+  },
+  {
+    "route": "/admin/audience",
+    "status": 200,
+    "reflow": {
+      "320": {
+        "scrollWidth": 697,
+        "clientWidth": 320,
+        "overflow": true,
+        "offenders": [
+          "DIV. [32,356]",
+          "DIV. [32,356]",
+          "SPAN. [255,356]",
+          "P. [32,356]",
+          "DIV. [356,532]",
+          "BUTTON. [356,434]",
+          "A. [446,532]",
+          "BUTTON. [321,435]",
+          "BUTTON. [439,547]",
+          "BUTTON. [551,623]",
+          "BUTTON. [627,739]",
+          "BUTTON. [743,827]"
+        ]
+      },
+      "375": {
+        "scrollWidth": 697,
+        "clientWidth": 375,
+        "overflow": true,
+        "offenders": [
+          "DIV. [356,532]",
+          "BUTTON. [356,434]",
+          "A. [446,532]",
+          "BUTTON. [321,435]",
+          "BUTTON. [439,547]",
+          "BUTTON. [551,623]",
+          "BUTTON. [627,739]",
+          "BUTTON. [743,827]",
+          "BUTTON. [831,941]",
+          "BUTTON. [945,1024]",
+          "BUTTON. [1028,1093]",
+          "BUTTON. [1097,1177]"
+        ]
+      },
+      "768": {
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflow": false,
+        "offenders": [
+          "BUTTON. [743,827]",
+          "BUTTON. [831,941]",
+          "BUTTON. [945,1024]",
+          "BUTTON. [1028,1093]",
+          "BUTTON. [1097,1177]",
+          "BUTTON. [1181,1277]"
+        ]
+      },
+      "1440": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflow": false,
+        "offenders": []
+      }
+    },
+    "contrast": [],
+    "targetSize": [],
+    "allViolations": [],
+    "focusMissing": 0,
+    "tabStops": 15
+  }
+]

@@ -2,7 +2,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 
-import { ConfirmDestructive, DisabledWithReason, FormField } from './forms'
+import {
+  classifySurfaceFailure,
+  ConfirmDestructive,
+  DisabledWithReason,
+  FormField,
+  SurfaceHttpError,
+  SurfaceStatePanel,
+  type SurfaceFailure,
+} from './forms'
 
 type Item = {
   document: Record<string, unknown>
@@ -13,18 +21,40 @@ type Item = {
 export default function CatalogCommandCenter() {
   const [items, setItems] = useState<Item[]>([])
   const [selected, setSelected] = useState<string[]>([])
-  const [message, setMessage] = useState('Loading catalog…')
+  const [message, setMessage] = useState('')
+  // UX2-02: the initial load is a shared surface state, not a status
+  // string — loading never renders the empty table, and a failed load
+  // renders the actionable panel (retry / sign-in) instead of bare text.
+  const [loadPhase, setLoadPhase] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [loadFailure, setLoadFailure] = useState<SurfaceFailure | null>(null)
   const [importText, setImportText] = useState('[]')
   const [importError, setImportError] = useState<string | null>(null)
   const refresh = async () => {
     const response = await fetch('/api/admin/catalog')
     const body = await response.json()
-    if (!response.ok) throw new Error(body.error)
+    if (!response.ok)
+      throw new SurfaceHttpError(response.status, body.error ?? 'The catalog could not be loaded.')
     setItems(body.products)
     setMessage(`${body.products.length} products loaded.`)
   }
+  const reload = async () => {
+    setLoadPhase('loading')
+    setLoadFailure(null)
+    try {
+      await refresh()
+      setLoadPhase('ready')
+    } catch (error) {
+      setLoadFailure(
+        classifySurfaceFailure(error, {
+          online: typeof navigator === 'undefined' ? true : navigator.onLine,
+        }),
+      )
+      setLoadPhase('failed')
+    }
+  }
   useEffect(() => {
-    void refresh().catch((error) => setMessage(String(error)))
+    void reload()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const exportValue = useMemo(
     () =>
@@ -44,7 +74,7 @@ export default function CatalogCommandCenter() {
     })
     const body = await response.json()
     if (!response.ok) return setMessage(body.error)
-    await refresh()
+    await reload()
   }
   const archive = async () => {
     const response = await fetch('/api/admin/catalog', {
@@ -60,7 +90,7 @@ export default function CatalogCommandCenter() {
       `Archived ${body.archived.length} products. ${body.warnings.filter((item: { dependencies: string[] }) => item.dependencies.length).length} have retained dependencies.`,
     )
     setSelected([])
-    await refresh()
+    await reload()
   }
   const runImport = async (mode: 'dry-run' | 'apply') => {
     // A JSON syntax problem is an input error on this field (UXI-08):
@@ -82,7 +112,7 @@ export default function CatalogCommandCenter() {
         body: JSON.stringify({ products, mode, source: 'catalog-command-center' }),
       })
       const body = await response.json()
-      if (response.ok && mode === 'apply') await refresh()
+      if (response.ok && mode === 'apply') await reload()
       setMessage(
         response.ok
           ? `${mode}: ${body.plan.creates.length} create, ${body.plan.updates.length} update, ${body.plan.unchanged.length} unchanged, ${body.plan.errors.length} errors${body.replay ? ' (replay)' : ''}.`
@@ -98,11 +128,26 @@ export default function CatalogCommandCenter() {
         <h1 className="text-3xl font-black">Catalog</h1>
         <p>Readiness, previews, revisions, lifecycle, dependencies and portable import/export.</p>
       </header>
-      <p role="status" aria-live="polite">
-        {message}
-      </p>
+      {message ? (
+        <p role="status" aria-live="polite">
+          {message}
+        </p>
+      ) : null}
+      {loadPhase === 'loading' ? (
+        <SurfaceStatePanel kind="loading" message="Loading catalog…" testId="catalog-loading" />
+      ) : null}
+      {loadPhase === 'failed' && loadFailure ? (
+        <SurfaceStatePanel
+          kind={loadFailure.kind}
+          message={`${loadFailure.message} No products were changed.`}
+          requiresSignIn={loadFailure.requiresSignIn}
+          onRetry={() => void reload()}
+          retryLabel="Retry loading the catalog"
+          testId="catalog-load-error"
+        />
+      ) : null}
       <section aria-labelledby="products-heading" className="space-y-4">
-        <div className="flex gap-3 items-center">
+        <div className="flex flex-wrap gap-3 items-center">
           <h2 id="products-heading" className="text-2xl font-bold">
             Products
           </h2>
@@ -139,14 +184,14 @@ export default function CatalogCommandCenter() {
               </tr>
             </thead>
             <tbody>
-              {items.length === 0 ? (
+              {loadPhase === 'ready' && items.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-stone-600 dark:text-stone-300">
                     No catalog products found. Create a product in Collections &rarr; Products to
                     begin.
                   </td>
                 </tr>
-              ) : (
+              ) : loadPhase !== 'ready' ? null : (
                 items.map(({ document, readiness }) => {
                   const id = String(document.id)
                   const state = String(document.state)

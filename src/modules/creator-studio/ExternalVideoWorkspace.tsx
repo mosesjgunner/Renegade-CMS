@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ExternalVideoPlayer } from './ExternalVideoPlayer'
+import { StudioSignInLink } from './StudioSignInLink'
 import type { ExternalProvider, VideoSnapshot } from './video-providers'
 
 const endpoint = '/api/creator-studio/external-video'
@@ -30,6 +31,7 @@ export function ExternalVideoWorkspace({
   exports: Array<{ id: string; title: string }>
 }) {
   const [workspace, setWorkspace] = useState<Workspace>()
+  const [loadFailed, setLoadFailed] = useState(false)
   const [catalog, setCatalog] = useState<CatalogPage>()
   const [message, setMessage] = useState(
     oauthResult === 'failed' ? 'YouTube authorization could not be completed.' : '',
@@ -45,7 +47,10 @@ export function ExternalVideoWorkspace({
   }
 
   useEffect(() => {
-    void load().catch((error: Error) => setMessage(error.message))
+    void load().catch((error: Error) => {
+      setLoadFailed(true)
+      setMessage(error.message)
+    })
   }, [])
 
   async function send<T>(data: object): Promise<T> {
@@ -84,6 +89,11 @@ export function ExternalVideoWorkspace({
   return (
     <div className="space-y-8">
       {message && <p role="status">{message}</p>}
+      {loadFailed && !workspace && (
+        <p>
+          <StudioSignInLink /> to manage external videos.
+        </p>
+      )}
       {workspace && (
         <>
           <section className="space-y-3">
