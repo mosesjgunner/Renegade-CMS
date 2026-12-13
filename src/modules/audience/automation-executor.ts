@@ -28,12 +28,16 @@
  * add-list. Runs are idempotent on (definition, source event).
  */
 import { createHash } from 'node:crypto'
+import { sql } from '@payloadcms/db-postgres'
+import type { Payload } from 'payload'
+import { releaseTransaction } from '../releases/transaction'
 
 import { withExecutionLock } from '../operations/execution-lock'
 import { automationIdempotencyKey, deliveryIdempotencyKey } from './contracts'
 import { AUTOMATION_ACTIONS, validateAutomation } from './engine'
 import {
   COMMERCE_EVENT_TRIGGER,
+  CONFIRMED_SUBSCRIPTION_TRIGGER,
   FIRST_PAID_MEMBERSHIP_EVENT,
   PAID_SHOP_ORDER_EVENT,
   FORM_ACTION_TRIGGER,
@@ -622,6 +626,86 @@ export async function executeAutomationRun(payload: Store, runId: string) {
   })
 }
 
+async function reserveAutomationRun(
+  payload: Payload,
+  definition: Doc,
+  subscriber: Doc,
+  input: { siteId: string; subscriberId: string; sourceEventId: string; sourceEventRef?: string },
+): Promise<{ run: Doc; reserved: boolean } | null> {
+  const key = automationIdempotencyKey(String(definition.id), input.sourceEventId)
+  return releaseTransaction(payload, async (tx, req) => {
+    // Use the transaction's own connection for both the lock and the insert;
+    // parallel jobs cannot hold an extra pool connection while waiting.
+    if (payload.db) {
+      const adapter = payload.db as unknown as {
+        sessions: Record<string, { db: { execute(statement: unknown): Promise<unknown> } }>
+      }
+      const session = adapter.sessions[String(req?.transactionID)]
+      if (!session) throw new Error('Automation run reservation requires PostgreSQL.')
+      await session.db.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${'automation-event:' + key}, 0))`,
+      )
+      if (definition.reentryPolicy === 'never') {
+        const subjectKey = JSON.stringify([String(definition.id), input.siteId, input.subscriberId])
+        await session.db.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtextextended(${'automation-subject:' + subjectKey}, 0))`,
+        )
+      }
+    }
+    const existing = await tx.find({
+      collection: 'automation-runs',
+      where: { idempotencyKey: { equals: key } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const prior = existing.docs[0]
+    if (prior) {
+      const subject = prior.subject as AutomationSubject | null
+      if (subject?.siteId !== input.siteId || subject.subscriberId !== input.subscriberId) {
+        return null
+      }
+      return { run: prior, reserved: false }
+    }
+    if (definition.reentryPolicy === 'never') {
+      const priorRuns = await tx.find({
+        collection: 'automation-runs',
+        where: { definition: { equals: definition.id } },
+        limit: 0,
+        pagination: false,
+        depth: 0,
+        overrideAccess: true,
+      })
+      if (
+        priorRuns.docs.some(
+          (item) => (item.subject as AutomationSubject)?.subscriberId === input.subscriberId,
+        )
+      ) {
+        return null
+      }
+    }
+    const run = await tx.create({
+      collection: 'automation-runs',
+      data: {
+        definition: definition.id,
+        ...(input.sourceEventRef ? { sourceEvent: input.sourceEventRef } : {}),
+        idempotencyKey: key,
+        status: 'queued',
+        subject: {
+          subscriberId: input.subscriberId,
+          email: subscriber.email,
+          siteId: input.siteId,
+          definitionFingerprint: definitionFingerprint(definition),
+        },
+        definitionVersion: String(definition.version ?? ''),
+        step: 0,
+      },
+      overrideAccess: true,
+    })
+    return { run, reserved: true }
+  })
+}
+
 /**
  * Fire every eligible definition for a domain event. Returns one entry
  * per definition that started (or already had) a run; ineligible
@@ -641,8 +725,12 @@ export async function triggerAutomations(
   },
 ) {
   const form = input.triggerType === FORM_ACTION_TRIGGER
-  const membership = input.triggerType === COMMERCE_EVENT_TRIGGER && !!input.membershipPurchase
-  const purchase = input.triggerType === COMMERCE_EVENT_TRIGGER && !!input.shopPurchase
+  const commerce = input.triggerType === COMMERCE_EVENT_TRIGGER
+  const membership = commerce && !!input.membershipPurchase
+  const purchase = commerce && !!input.shopPurchase
+  // A trigger name in the editor's vocabulary is not a connected domain source.
+  if (input.triggerType !== CONFIRMED_SUBSCRIPTION_TRIGGER && !form && !commerce) return []
+  if (commerce && membership === purchase) return []
   const submittedAt = Date.parse(input.formSource?.submittedAt ?? '')
   const paidAt = Date.parse(input.membershipPurchase?.paidAt ?? '')
   if (membership && (!input.membershipPurchase?.planRevisionId || !Number.isFinite(paidAt)))
@@ -701,66 +789,20 @@ export async function triggerAutomations(
     }
     const actions = Array.isArray(definition.actions) ? definition.actions : []
     if (validateAutomation({ trigger: input.triggerType, actions }).length) continue
-    const key = automationIdempotencyKey(String(definition.id), input.sourceEventId)
-    const existing = await payload.find({
-      collection: 'automation-runs',
-      where: { idempotencyKey: { equals: key } },
-      limit: 1,
-      depth: 0,
-      overrideAccess: true,
-    })
-    if (existing.docs.length) {
-      const prior = existing.docs[0] as Doc
-      // The form worker can die after journaling a run but before invoking it.
-      // Execution uses its own process-safe lock; don't bypass a paused delay.
-      const result =
-        (form || membership || purchase) && ['queued', 'running'].includes(String(prior.status))
-          ? await executeAutomationRun(payload, String(prior.id))
-          : prior
-      started.push({
-        definitionId: String(definition.id),
-        runId: String(prior.id),
-        status: String(result.status),
-      })
-      continue
-    }
-    if (definition.reentryPolicy === 'never') {
-      const prior = await payload.find({
-        collection: 'automation-runs',
-        where: { definition: { equals: definition.id } },
-        limit: 0,
-        pagination: false,
-        depth: 0,
-        overrideAccess: true,
-      })
-      const alreadyRan = (prior.docs as Doc[]).some(
-        (row) => String((row.subject as Doc)?.subscriberId ?? '') === input.subscriberId,
-      )
-      if (alreadyRan) continue
-    }
-    const run = (await payload.create({
-      collection: 'automation-runs',
-      data: {
-        definition: definition.id,
-        ...(input.sourceEventRef ? { sourceEvent: input.sourceEventRef } : {}),
-        idempotencyKey: key,
-        status: 'queued',
-        subject: {
-          subscriberId: input.subscriberId,
-          email: subscriber.email,
-          siteId: input.siteId,
-          definitionFingerprint: definitionFingerprint(definition),
-        },
-        definitionVersion: String(definition.version ?? ''),
-        step: 0,
-      },
-      overrideAccess: true,
-    })) as Doc
-    const executed = await executeAutomationRun(payload, String(run.id))
+    const reservation = await reserveAutomationRun(payload, definition, subscriber, input)
+    if (!reservation) continue
+    const { run, reserved } = reservation
+    // Workers can die after reserving but before executing. Replay recovers
+    // queued or running work, while a paused or terminal run stays unchanged.
+    const result =
+      reserved ||
+      ((form || membership || purchase) && ['queued', 'running'].includes(String(run.status)))
+        ? await executeAutomationRun(payload, String(run.id))
+        : run
     started.push({
       definitionId: String(definition.id),
       runId: String(run.id),
-      status: String((executed as Doc).status),
+      status: String(result.status),
     })
   }
   return started

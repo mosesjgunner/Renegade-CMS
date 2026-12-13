@@ -20,3 +20,13 @@ A Stripe test-mode hosted expiration can produce a narrow no-payment witness at 
 Delayed automation runs re-check the current workflow's site, active state, approval and version, and the subscriber's eligibility before performing any remaining actions. New runs also record a fingerprint of the approved trigger and ordered actions, so editing a definition without changing its version does not silently change an in-flight run. An ineligible run stops and records why; replay does not restart it. Older runs lack the fingerprint and use the stored version check. This does not activate re-engagement or abandonment, and does not retract delivery already queued.
 
 The local Stripe-test fixture also runs the real payment worker. The signed expiry becomes a processed cancellation once; a subsequent signed success moves the current attempt to unknown and reopens reconciliation without an order. The earlier inbox event remains marked as verified unpaid for that historical attempt. Reading the old record alone would therefore give the wrong answer. This does not prove the absence of a payment on a replacement checkout or authorize a reminder.
+
+Run admission now reserves the persisted definition/event identity and, for a
+“never re-enter” definition, its site/subscriber identity in the same
+PostgreSQL transaction as the run row. Competing dispatches cannot both
+admit the same event or bypass the one-run-per-subscriber rule with
+different event IDs. A replay cannot adopt another subscriber's run.
+Only connected domain sources are accepted by the dispatcher; an approved
+definition with an unconnected trigger remains inactive at runtime. The
+focused test uses a local internal task and queues no email; this is not
+evidence that any new trigger or delivery provider is connected.
