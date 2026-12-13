@@ -1,7 +1,7 @@
 ﻿import { randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 import sharp from 'sharp'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import config from '../../src/payload.config'
 import { creatorWorkspace } from '../../src/modules/creator-studio/workspace'
 import { studioOverview } from '../../src/modules/creator-studio/studio-overview'
@@ -12,7 +12,12 @@ import {
   exportPortfolio,
   importPortfolio,
 } from '../../src/modules/creator-studio/portfolio-portability'
-import { createEditProject } from '../../src/modules/creator-studio/media-edit-projects'
+import {
+  createEditProject,
+  editProjectView,
+  ownEditProject,
+  saveEditProject,
+} from '../../src/modules/creator-studio/media-edit-projects'
 import { editStart, newClip } from '../../src/modules/creator-studio/media-edit-recipe'
 import {
   exportEditBundle,
@@ -228,6 +233,64 @@ it('onboards member creators, restores matching project files, and enforces expo
       clips: [newClip(uploaded.id, 3)],
       captions: [{ start: 0, end: 1, text: 'Blue square' }],
     })
+    const reopen = async () => editProjectView(await ownEditProject(payload, author, project.id))
+    const readPin = async () =>
+      (
+        await payload.find({
+          collection: 'media-usages',
+          ...access,
+          where: { usageKey: { equals: `creator-edit:${project.id}:source:${uploaded.id}` } },
+          limit: 2,
+        })
+      ).docs
+
+    const results = await Promise.allSettled(
+      ['Saved from tab A', 'Saved from tab B'].map((title) =>
+        saveEditProject(payload, author, project.id, {
+          revision: project.revision,
+          action: 'save',
+          recipe: { ...project.recipe, title },
+        }),
+      ),
+    )
+    const [committed] = results.filter((result) => result.status === 'fulfilled')
+    const rejected = results.filter((result) => result.status === 'rejected')
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(rejected).toHaveLength(1)
+    expect(rejected[0].reason).toMatchObject({ status: 409 })
+    const saved = await reopen()
+    expect(saved).toEqual(committed.value)
+    expect(saved.revision).toBe(project.revision + 1)
+    expect(await readPin()).toMatchObject([{ targetRevision: String(saved.revision) }])
+
+    const commit = vi
+      .spyOn(payload.db, 'commitTransaction')
+      .mockRejectedValueOnce(new Error('fixture disk write failed'))
+    try {
+      await expect(
+        saveEditProject(payload, author, project.id, {
+          revision: saved.revision,
+          action: 'save',
+          recipe: { ...saved.recipe, title: 'Do not acknowledge this save' },
+        }),
+      ).rejects.toThrow('fixture disk write failed')
+    } finally {
+      commit.mockRestore()
+    }
+    expect(await reopen()).toEqual(saved)
+    expect(await readPin()).toMatchObject([{ targetRevision: String(saved.revision) }])
+    const undone = await saveEditProject(payload, author, project.id, {
+      revision: saved.revision,
+      action: 'undo',
+    })
+    expect(undone.recipe).toEqual(project.recipe)
+    const redone = await saveEditProject(payload, author, project.id, {
+      revision: undone.revision,
+      action: 'redo',
+    })
+    expect(await reopen()).toEqual(redone)
+    expect(redone.recipe).toEqual(saved.recipe)
+
     const exportData = await exportEditBundle(payload, author, project.id)
     expect(exportData.captions.vtt).toContain('Blue square')
     await expect(importEditBundle(payload, recipient, exportData)).rejects.toMatchObject({
