@@ -5,6 +5,11 @@ import { expect, it, vi } from 'vitest'
 
 import config from '../../src/payload.config'
 import {
+  GET as getMediaEdit,
+  POST as postMediaEdit,
+} from '../../src/app/(frontend)/api/creator-studio/media-edits/route'
+import { consumeMagicLink, issueMagicLink } from '../../src/modules/identity/member-identity'
+import {
   createEditProject,
   listEditProjects,
   ownEditProject,
@@ -176,4 +181,108 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
   }
   expect(await reopenVideoProject(payload, actor, created.id)).toEqual(saved)
   expect(await pins()).toMatchObject([{ targetRevision: '2' }])
+
+  // Exercise the same authenticated HTTP handler an editor uses.
+  const suffix = randomUUID()
+  const origin = `https://creator-${suffix}.example.test`
+  const otherOrigin = `https://other-creator-${suffix}.example.test`
+  const settings = await payload.findGlobal({ slug: 'site-settings', ...access })
+  const oldOrigins = settings.canonicalOriginsBySite
+  await payload.updateGlobal({
+    slug: 'site-settings',
+    ...access,
+    data: {
+      canonicalOriginsBySite: {
+        ...(oldOrigins as Record<string, string> | null),
+        [site.id]: origin,
+        [otherSite.id]: otherOrigin,
+      },
+    },
+  })
+  try {
+    const auth = async (email: string | null | undefined) => {
+      if (!email) throw new Error('The creator fixture needs an email.')
+      const issued = await issueMagicLink(payload as never, email)
+      const session = await consumeMagicLink(payload as never, issued.token!)
+      expect(session?.sessionToken).toBeTruthy()
+      const csrf = randomUUID()
+      return {
+        cookie: `renegade-member=${session!.sessionToken}; renegade-member-csrf=${csrf}`,
+        'x-member-csrf': csrf,
+      }
+    }
+    const signed = await auth(author.email)
+    const signedOutsider = await auth(otherMember.email)
+    const query = '?format=video-project-v2'
+    const endpoint = '/api/creator-studio/media-edits'
+    const request = (
+      path: string,
+      options: {
+        host?: string
+        auth?: Record<string, string>
+        body?: unknown
+        origin?: string
+      } = {},
+    ) => {
+      const host = options.host ?? origin
+      return new Request(host + endpoint + path, {
+        ...(options.body ? { method: 'POST', body: JSON.stringify(options.body) } : {}),
+        headers: {
+          host: new URL(host).host,
+          origin: options.origin ?? host,
+          ...(options.auth ?? signed),
+        },
+      })
+    }
+
+    const create = await postMediaEdit(
+      request(query, { body: { action: 'create', document: input } }),
+    )
+    expect(create.status, await create.clone().text()).toBe(201)
+    expect(create.headers.get('cache-control')).toBe('private, no-store')
+    const doc = await create.json()
+    const target = query + '&id=' + doc.id
+    const response = await getMediaEdit(request(target))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual(doc)
+    expect((await getMediaEdit(request(target, { auth: {} }))).status).toBe(401)
+    expect((await getMediaEdit(request(target, { auth: signedOutsider }))).status).toBe(404)
+    expect((await getMediaEdit(request(target, { host: otherOrigin }))).status).toBe(404)
+    expect((await getMediaEdit(request('?id=' + doc.id))).status).toBe(404)
+    expect((await getMediaEdit(request(query + '&id=' + legacy.id))).status).toBe(404)
+    expect((await getMediaEdit(request('?id=' + legacy.id))).status).toBe(200)
+    expect((await getMediaEdit(request(target + '&bundle=1'))).status).toBe(404)
+
+    const saveBody = {
+      action: 'save',
+      revision: doc.revision,
+      document: { ...input, title: 'Saved by API' },
+    }
+    expect((await postMediaEdit(request(target, { body: saveBody, auth: {} }))).status).toBe(403)
+    expect(
+      (await postMediaEdit(request(target, { body: saveBody, origin: otherOrigin }))).status,
+    ).toBe(403)
+    expect(
+      (
+        await postMediaEdit(
+          request(query, { auth: signedOutsider, body: { action: 'create', document: input } }),
+        )
+      ).status,
+    ).toBe(404)
+    const written = await postMediaEdit(request(target, { body: saveBody }))
+    expect(written.status, await written.clone().text()).toBe(200)
+    expect(await written.json()).toMatchObject({ title: 'Saved by API', revision: 2 })
+    expect((await postMediaEdit(request(target, { body: saveBody }))).status).toBe(409)
+    expect((await postMediaEdit(request(target, { body: { action: 'export' } }))).status).toBe(400)
+    expect(await (await getMediaEdit(request(target))).json()).toMatchObject({
+      title: 'Saved by API',
+      revision: 2,
+    })
+  } finally {
+    await payload.updateGlobal({
+      slug: 'site-settings',
+      ...access,
+      data: { canonicalOriginsBySite: oldOrigins },
+    })
+  }
 }, 60_000)

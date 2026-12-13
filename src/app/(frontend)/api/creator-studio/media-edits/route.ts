@@ -28,6 +28,14 @@ import { dubAudio } from '@/modules/creator-studio/synthetic-dub'
 import { saveEditedStill } from '@/modules/creator-studio/media-edit-stills'
 
 export const runtime = 'nodejs'
+const v2Format = 'video-project-v2'
+function projectFormat(params: URLSearchParams) {
+  const format = params.get('format')
+  if (format !== null && format !== 'recipe-v1' && format !== v2Format)
+    throw new MediaWorkflowError('Unknown video project format.')
+  return format
+}
+
 const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: privateHeaders })
 function failure(error: unknown) {
@@ -43,6 +51,14 @@ export async function GET(request: Request) {
     await requireEdit(payload, actor)
     const params = new URL(request.url).searchParams
     const id = params.get('id')
+    if (projectFormat(params) === v2Format) {
+      if (!id || [...params.keys()].some((key) => key !== 'id' && key !== 'format'))
+        throw editNotFound()
+      const { reopenVideoProject } = await import(
+        '@/modules/creator-studio/video-project/video-project-store'
+      )
+      return json(await reopenVideoProject(payload, actor, id))
+    }
     const dub = params.get('dub')
     if (dub) return await dubAudio(payload, actor, dub, params.has('download'))
     const asset = params.get('asset')
@@ -118,6 +134,9 @@ export async function POST(request: Request) {
     await requireEdit(payload, actor)
     const params = new URL(request.url).searchParams
     const id = params.get('id')
+    const v2 = projectFormat(params) === v2Format
+    if (v2 && [...params.keys()].some((key) => key !== 'id' && key !== 'format'))
+      throw editNotFound()
     const asset = params.get('still')
     if (id && asset)
       return json(await saveEditedStill(payload, loadConfig(), actor, id, asset, request), 201)
@@ -128,6 +147,17 @@ export async function POST(request: Request) {
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error()
     } catch {
       throw new MediaWorkflowError('Invalid media edit request.')
+    }
+    if (v2) {
+      const action = input.action
+      if ((!id && action !== 'create') || (id && action !== 'save'))
+        throw new MediaWorkflowError('Select create or save for a v2 video project.')
+      const { createVideoProject, saveVideoProject } = await import(
+        '@/modules/creator-studio/video-project/video-project-store'
+      )
+      return id
+        ? json(await saveVideoProject(payload, actor, id, input.revision, input.document))
+        : json(await createVideoProject(payload, actor, input.document), 201)
     }
     const transcript = params.get('transcript')
     if (transcript) return json(await captionAction(payload, actor, transcript, input))
