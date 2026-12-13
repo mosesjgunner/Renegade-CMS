@@ -720,7 +720,14 @@ async function provisionStarter(
   for (const m of starter.media) {
     const bytes = await readFile(path.join(process.cwd(), 'public', m.localAssetPath))
     const storage = mediaStorage(loadConfig())
-    const storageKey = `starters/${siteId}/${createHash('sha256').update(bytes).digest('hex')}/${m.originalFilename}`
+    // CE05-02: the asset record carries the checksum of its actual
+    // bytes (the same digest the storage key is built from, in the
+    // media machinery's `sha256:` format) — the upload path has
+    // always recorded one; the installer's programmatic creation
+    // must too, or portable export/import byte-verification has
+    // nothing to verify a restored kit image against.
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    const storageKey = `starters/${siteId}/${digest}/${m.originalFilename}`
     if (!(await storage.get(storageKey))) {
       writtenKeys.push(storageKey)
       await storage.put(storageKey, bytes, m.mimeType)
@@ -754,6 +761,7 @@ async function provisionStarter(
         governanceEnabled: m.governanceEnabled,
         storageProvider: storage.provider,
         storageLocation: storageKey,
+        checksum: `sha256:${digest}`,
         width: m.width,
         height: m.height,
         aspectRatio: m.aspectRatio,

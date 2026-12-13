@@ -1,14 +1,35 @@
+import { createHash } from 'node:crypto'
 import type { Payload, Where } from 'payload'
-import { createPortableManifest, type PortableRecord } from './contracts'
+import {
+  createPortableManifest,
+  type PortablePersonalDataReport,
+  type PortableRecord,
+} from './contracts'
 import { PORTABLE_COLLECTIONS } from './workflow'
 import { loadConfig } from '../core/config'
 import { mediaStorage } from '../media/storage'
 import { mediaStorageKey } from '../media/workflow'
 
+/**
+ * CE05-01 (owner ruling, Dec 12, 2026): personal data travels BY
+ * DEFAULT. `form-submissions` and `contacts` are exported with the
+ * site unless the owner explicitly opts out (`includePersonalData:
+ * false` — the CLI's `--exclude-personal-data` uncheck). Form
+ * definitions and schemas always travel: they are the site's own
+ * structure. Either way the manifest states the exact counts, so
+ * nothing is silent in either direction.
+ */
+const PERSONAL_DATA_COLLECTIONS = ['form-submissions', 'contacts'] as const
+
 /** Content portability: direct site records and referenced publishing history.
  * Global identities and unrelated tenants are never exported by scanning them.
  */
-export async function exportPortableSite(payload: Payload, siteId: string) {
+export async function exportPortableSite(
+  payload: Payload,
+  siteId: string,
+  options: { includePersonalData?: boolean } = {},
+) {
+  const includePersonalData = options.includePersonalData ?? true
   const records: PortableRecord[] = []
   const add = (collection: string, docs: unknown[]) => {
     for (const doc of docs) {
@@ -31,17 +52,27 @@ export async function exportPortableSite(payload: Payload, siteId: string) {
     'article-family-content': 'content.site',
     'revision-records': 'article.content.site',
     'media-usages': 'asset.site',
+    // Form schemas carry no site field of their own; they belong to a
+    // site through their form definition.
+    'form-schemas': 'form.site',
   }
+  const findDocs = async (collection: string, where: Where) =>
+    (
+      await payload.find({
+        collection: collection as never,
+        where,
+        depth: 0,
+        pagination: false,
+        limit: 0,
+        overrideAccess: true,
+      })
+    ).docs
   const query = async (collection: string, where: Where) => {
-    const found = await payload.find({
-      collection: collection as never,
-      where,
-      depth: 0,
-      pagination: false,
-      limit: 0,
-      overrideAccess: true,
-    })
-    add(collection, found.docs)
+    add(collection, await findDocs(collection, where))
+  }
+  const excludedByChoice: Record<(typeof PERSONAL_DATA_COLLECTIONS)[number], number> = {
+    'form-submissions': 0,
+    contacts: 0,
   }
   for (const collection of PORTABLE_COLLECTIONS) {
     if (collection === 'sites') continue
@@ -54,6 +85,18 @@ export async function exportPortableSite(payload: Payload, siteId: string) {
     const sitePath = hasSite ? 'site' : related[collection]
     if (!sitePath) {
       omitted.push(collection)
+      continue
+    }
+    if (
+      !includePersonalData &&
+      (PERSONAL_DATA_COLLECTIONS as readonly string[]).includes(collection)
+    ) {
+      // The owner's uncheck: count exactly what is being left behind
+      // (through the same read the export itself would have used) and
+      // carry none of it.
+      excludedByChoice[collection as (typeof PERSONAL_DATA_COLLECTIONS)[number]] = (
+        await findDocs(collection, { [sitePath]: { equals: siteId } })
+      ).length
       continue
     }
     await query(collection, { [sitePath]: { equals: siteId } })
@@ -112,9 +155,18 @@ export async function exportPortableSite(payload: Payload, siteId: string) {
         const key = await mediaStorageKey(payload, record.data)
         const bytes = key ? await storage.get(key) : undefined
         if (!bytes) throw new Error(`Original media bytes missing: media-assets/${record.id}`)
+        // CE05-02: assets installed before the installer recorded a
+        // checksum carry none on their record; the manifest must
+        // still name the bytes' real checksum (computed here, from
+        // the bytes themselves) or import byte-verification has
+        // nothing truthful to verify against.
+        const recorded = typeof record.data.checksum === 'string' ? record.data.checksum : ''
+        const originalChecksum = /^[a-f0-9]{64}$/i.test(recorded.replace(/^sha256:/, ''))
+          ? recorded
+          : `sha256:${createHash('sha256').update(bytes).digest('hex')}`
         return {
           id: record.id,
-          originalChecksum: String(record.data.checksum),
+          originalChecksum,
           derivativeChecksums: [],
           encryptedBlobChecksum: null,
           objectData: Buffer.from(bytes).toString('base64'),
@@ -122,12 +174,32 @@ export async function exportPortableSite(payload: Payload, siteId: string) {
         }
       }),
   )
-  const manifest = createPortableManifest({ createdAt: new Date().toISOString(), records, media })
+  const countOf = (collection: string) =>
+    records.filter((record) => record.collection === collection).length
+  const personalData: PortablePersonalDataReport = {
+    included: includePersonalData,
+    exported: {
+      'form-definitions': countOf('form-definitions'),
+      'form-schemas': countOf('form-schemas'),
+      'form-submissions': countOf('form-submissions'),
+      contacts: countOf('contacts'),
+    },
+    excludedByChoice,
+  }
+  const manifest = createPortableManifest({
+    createdAt: new Date().toISOString(),
+    records,
+    media,
+    personalData,
+  })
   return {
     ...manifest,
     transferNotes: [
       ...manifest.transferNotes,
       'Content export includes original media bytes; derivative objects must be regenerated.',
+      includePersonalData
+        ? `Personal data included (owner ruling, Dec 12 2026 — travels by default): ${personalData.exported['form-submissions']} form submissions and ${personalData.exported.contacts} contacts travel with this archive; ${personalData.exported['form-definitions']} form definitions and ${personalData.exported['form-schemas']} form schemas always travel.`
+        : `Personal data excluded at export by the owner's choice: ${excludedByChoice['form-submissions']} form submissions and ${excludedByChoice.contacts} contacts were left behind and are NOT in this archive; ${personalData.exported['form-definitions']} form definitions and ${personalData.exported['form-schemas']} form schemas travel.`,
       `Global, unregistered or unsupported collections omitted: ${omitted.filter((name) => name !== 'authors' && !(name === 'members' && ownerIds.size)).join(', ')}.`,
       'This archive is content portability, not a complete installation backup.',
     ],

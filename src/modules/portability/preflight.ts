@@ -48,6 +48,12 @@ import type { PortableStore } from './workflow'
  * - calendar-entries: canonicalPath globally unique.
  * - products: (site, slug) and (site, canonicalPath) unique.
  * - creator-projects: (site, canonicalPath) unique.
+ * - form-definitions: publicPath globally unique (Audience.ts).
+ * - form-schemas: (form, version) unique index (Audience.ts).
+ *
+ * Checked and deliberately NOT in the table (no DB unique constraint):
+ * - contacts: email is a plain index, not unique (Audience.ts).
+ * - form-submissions: idempotencyKey is a plain index, not unique.
  *
  * Checked and deliberately NOT in the table (no DB unique constraint):
  * - brands: no unique field or index.
@@ -98,6 +104,8 @@ export const PORTABLE_UNIQUE_KEYS: Readonly<Record<string, readonly PortableUniq
   'calendar-entries': [key(['canonicalPath'])],
   products: [key(['site', 'slug'], true), key(['site', 'canonicalPath'])],
   'creator-projects': [key(['site', 'canonicalPath'])],
+  'form-definitions': [key(['publicPath'], true)],
+  'form-schemas': [key(['form', 'version'])],
 }
 
 export type CollisionClass =

@@ -29,7 +29,7 @@ const command = args[0],
   siteId = value(command === 'export' ? '--site-id' : '--target-site-id')
 if (!['export', 'import', 'preflight'].includes(command ?? '') || !file || !key)
   throw new Error(
-    'Usage: portability <export|import|preflight> --file <archive.json> --key <64-hex-character-key> [--apply] [--checkpoint <file>] [--on-collision <abort|skip>] [--expect-preflight <fingerprint>]',
+    'Usage: portability <export|import|preflight> --file <archive.json> --key <64-hex-character-key> [--apply] [--checkpoint <file>] [--on-collision <abort|skip>] [--expect-preflight <fingerprint>] [--exclude-personal-data]',
   )
 const onCollision = value('--on-collision')
 if (onCollision !== undefined && onCollision !== 'abort' && onCollision !== 'skip')
@@ -51,7 +51,13 @@ const portabilityPayload = payload as unknown as {
   create: (args: Record<string, unknown>) => Promise<unknown>
 }
 if (command === 'export') {
-  const manifest = await exportPortableSite(payload, siteId)
+  // CE05-01 (owner ruling, Dec 12, 2026): personal data (form
+  // submissions + contacts) travels BY DEFAULT. --exclude-personal-data
+  // is the owner's explicit uncheck; the report below states the exact
+  // counts either way.
+  const manifest = await exportPortableSite(payload, siteId, {
+    includePersonalData: !has('--exclude-personal-data'),
+  })
   await writeFile(
     path.resolve(file),
     `${JSON.stringify(createPortableArchive(manifest, encryptionKey), null, 2)}\n`,
@@ -59,7 +65,12 @@ if (command === 'export') {
   )
   console.log(
     JSON.stringify(
-      { state: 'completed', records: manifest.records.length, file: path.resolve(file) },
+      {
+        state: 'completed',
+        records: manifest.records.length,
+        file: path.resolve(file),
+        personalData: manifest.personalData ?? null,
+      },
       null,
       2,
     ),
@@ -272,10 +283,18 @@ if (command === 'export') {
         const mediaBytes = Buffer.from(media.objectData, 'base64')
         // Verify the decoded bytes against the recorded checksum
         // before anything is stored: a mismatch fails this record
-        // loudly and leaves no object behind.
-        verifyPortableMediaBytes(media, mediaBytes, data.checksum)
+        // loudly and leaves no object behind. CE05-02: the verified
+        // digest is written onto the restored record, so a restored
+        // asset carries a real checksum of its own (the digest the
+        // verifier just proved), never a missing one.
+        const verifiedChecksum = verifyPortableMediaBytes(media, mediaBytes, data.checksum)
         await storage.put(location, mediaBytes, media.mimeType ?? 'application/octet-stream')
-        data = { ...data, storageLocation: location, storageProvider: storage.provider }
+        data = {
+          ...data,
+          storageLocation: location,
+          storageProvider: storage.provider,
+          checksum: verifiedChecksum,
+        }
       }
       const remappedData = severUnresolvableReferences(
         collection,
@@ -294,6 +313,19 @@ if (command === 'export') {
         delete remappedData.portfolioDraft
         delete remappedData.portfolioPublished
         if (collection === 'albums') remappedData.visibility = 'private'
+      }
+      if (collection === 'form-definitions') {
+        // A definition and its schema point at each other
+        // (definition.activeSchema <-> schema.form) — the same
+        // circular pair the article family carries. The schema
+        // pointer is written as null and restored by
+        // repairRelationships once the schema row exists.
+        const pointers: Record<string, unknown> = {}
+        if (typeof remappedData.activeSchema === 'string') {
+          pointers.activeSchema = remappedData.activeSchema
+          remappedData.activeSchema = null
+        }
+        if (Object.keys(pointers).length) deferredPointers.set(`${collection}/${id}`, pointers)
       }
       if (collection === 'article-family-content') {
         const pointers: Record<string, unknown> = {}
@@ -446,7 +478,19 @@ if (command === 'export') {
       })
     }
     console.log(
-      JSON.stringify({ ...report, ...(has('--apply') ? { checkpointFile } : {}) }, null, 2),
+      JSON.stringify(
+        {
+          ...report,
+          // CE05-01: the archive's own personal-data statement rides
+          // into the import report — what the export carried and what
+          // it left behind by the owner's choice — next to the
+          // report's per-collection restored counts.
+          personalData: manifest.personalData ?? null,
+          ...(has('--apply') ? { checkpointFile } : {}),
+        },
+        null,
+        2,
+      ),
     )
     if (report.failedRows.length || report.validationErrors.length) process.exitCode = 1
   }

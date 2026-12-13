@@ -1,0 +1,16 @@
+diff --git a/src/scripts/verify-release.ts b/src/scripts/verify-release.ts
+index 7f708867..18834ee5 100644
+--- a/src/scripts/verify-release.ts
++++ b/src/scripts/verify-release.ts
+@@ -53,6 +53,11 @@ export function verifyRelease(): void {
+   delete integrationEnv.UPGRADE_MIGRATION_DATABASE_URL
+   runNpm('integration', 'test:integration', integrationEnv)
+   runNpm('production build', 'build')
++  // PERF-07 / SITE-04 CE-06 F1: the presentation bundle gate runs
++  // HERE, on the build this script just produced — leakage rules
++  // enforce immediately; per-route size budgets report until they
++  // are populated from the first table this step records.
++  runNpm('presentation bundle gate', 'verify:presentation-bundles')
+   runNpm('production boot, health, and persistence smoke', 'test:smoke')
+   runNpm('browser journeys', 'test:browser:gate')
+   runInformational('dependency audit report', 'report:audit')
