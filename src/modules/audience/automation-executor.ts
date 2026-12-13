@@ -50,12 +50,34 @@ const relationId = (value: unknown): string | undefined => {
   return str.length > 0 ? str : undefined
 }
 
-type AutomationSubject = { subscriberId: string; email?: string; siteId: string }
+type AutomationSubject = {
+  subscriberId: string
+  email?: string
+  siteId: string
+  definitionFingerprint?: string
+}
 type StepOutcome = Record<string, unknown>
 
 const deterministicUuid = (seed: string) => {
   const hash = createHash('sha256').update(seed).digest('hex')
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
+}
+
+// PostgreSQL JSON does not preserve object key order; arrays keep action order.
+function definitionFingerprint(definition: Doc) {
+  const canonical = JSON.stringify(
+    {
+      approvedAt: definition.approvedAt ?? null,
+      requiresApproval: definition.requiresApproval !== false,
+      trigger: definition.trigger,
+      actions: definition.actions,
+    },
+    (_key, value: unknown) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+        : value,
+  )
+  return createHash('sha256').update(canonical).digest('hex')
 }
 
 async function loadSubscriber(payload: Store, siteId: string, subscriberId: string) {
@@ -442,9 +464,39 @@ export async function executeAutomationRun(payload: Store, runId: string) {
     if (!definition) throw new Error('Automation definition not found.')
     const subject = run.subject as AutomationSubject
     const siteId = subject.siteId
-    const subscriber = await loadSubscriber(payload, siteId, subject.subscriberId)
-    const actions = Array.isArray(definition.actions) ? (definition.actions as Doc[]) : []
     const steps: StepOutcome[] = Array.isArray(run.outcome?.steps) ? run.outcome.steps : []
+    const stop = async (reason: string) => {
+      const outcome = { steps, stoppedAt: now(), stopReason: reason }
+      await payload.update({
+        collection: 'automation-runs',
+        id: runId,
+        data: { status: 'failed', nextRunAt: null, outcome },
+        overrideAccess: true,
+      })
+      return { ...run, status: 'failed', nextRunAt: null, outcome }
+    }
+    if (relationId(definition.site) !== siteId) return stop('definition-site-changed')
+    if (definition.status !== 'active') return stop('definition-not-active')
+    if (
+      definition.requiresApproval !== false &&
+      !Number.isFinite(Date.parse(String(definition.approvedAt ?? '')))
+    )
+      return stop('definition-not-approved')
+    if (
+      String(definition.version ?? '') !== String(run.definitionVersion ?? '') ||
+      (subject.definitionFingerprint &&
+        subject.definitionFingerprint !== definitionFingerprint(definition))
+    )
+      return stop('definition-changed')
+    const subscriber = await loadSubscriber(payload, siteId, subject.subscriberId)
+    if (
+      subscriber.status !== 'active' ||
+      subscriber.globalUnsubscribedAt ||
+      subscriber.erasedAt ||
+      (await isSuppressed(payload, siteId, String(subscriber.emailHash)))
+    )
+      return stop('subscriber-not-eligible')
+    const actions = Array.isArray(definition.actions) ? (definition.actions as Doc[]) : []
     await payload.update({
       collection: 'automation-runs',
       id: runId,
@@ -700,6 +752,7 @@ export async function triggerAutomations(
           subscriberId: input.subscriberId,
           email: subscriber.email,
           siteId: input.siteId,
+          definitionFingerprint: definitionFingerprint(definition),
         },
         definitionVersion: String(definition.version ?? ''),
         step: 0,
