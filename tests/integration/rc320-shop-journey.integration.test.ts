@@ -448,7 +448,7 @@ describe('RC3-20 shop journey (definition of done)', () => {
     expect(await count(String(optOut.id))).toBe(0)
   })
 
-  it('records an unpaid expiry witness only for the bound Stripe test checkout', async () => {
+  it('processes bound Stripe test expiry evidence without treating it as final payment status', async () => {
     process.env.LOCAL_E2E_TEST_MODE = 'true'
     const payload = await getPayload({ config })
     const demo = await ensureRenegadePartyDemo(payload)
@@ -492,10 +492,14 @@ describe('RC3-20 shop journey (definition of done)', () => {
     vi.stubEnv('COMMERCE_STRIPE_TEST_WEBHOOK_SECRET', webhookSecret)
     try {
       const timestamp = Math.floor(Date.now() / 1000)
-      const post = (id: string, object: Record<string, unknown> = {}) => {
+      const post = (
+        id: string,
+        object: Record<string, unknown> = {},
+        type = 'checkout.session.expired',
+      ) => {
         const raw = JSON.stringify({
           id,
-          type: 'checkout.session.expired',
+          type,
           created: timestamp,
           livemode: false,
           data: {
@@ -570,6 +574,52 @@ describe('RC3-20 shop journey (definition of done)', () => {
         expect(response.status).toBe(409)
         expect((await inbox(id)).docs).toHaveLength(0)
       }
+      const processEvent = async (id: string) => {
+        const { docs } = await inbox(id)
+        expect(docs).toHaveLength(1)
+        await (processPaymentEventTask.handler as any)({
+          input: { webhookEventId: docs[0].id },
+          req: { payload },
+        })
+        return (await inbox(id)).docs[0]
+      }
+      expect(await processEvent(valid)).toMatchObject({
+        processingState: 'processed',
+        outcome: { paymentAttemptId: attempt.id, state: 'cancelled' },
+      })
+      expect(await processEvent(valid)).toMatchObject({ attempts: 1 })
+      const readAttempt = () =>
+        payload.findByID({ collection: 'payment-attempts', id: attempt.id, ...access })
+      expect(await readAttempt()).toMatchObject({
+        state: 'cancelled',
+        processedEventIds: [valid],
+      })
+      const readSession = () =>
+        payload.findByID({ collection: 'checkout-sessions', id: checkout.sessionId, ...access })
+      expect(await readSession()).toMatchObject({ state: 'cancelled' })
+
+      // An old, processed unpaid receipt is historical evidence, not a
+      // statement about the current checkout after an inconsistent later event.
+      const late = eventId('later-success')
+      const lateResponse = await post(
+        late,
+        { status: 'complete', payment_status: 'paid' },
+        'checkout.session.completed',
+      )
+      expect(lateResponse.status, await lateResponse.clone().text()).toBe(202)
+      expect(await processEvent(late)).toMatchObject({
+        processingState: 'processed',
+        outcome: { paymentAttemptId: attempt.id, state: 'unknown' },
+      })
+      expect((await inbox(valid)).docs[0]).toMatchObject({
+        processingState: 'processed',
+        sanitizedEvidence: { verifiedUnpaidHostedExpiry: true },
+      })
+      expect(await readAttempt()).toMatchObject({
+        state: 'unknown',
+        processedEventIds: [valid, late],
+      })
+      expect(await readSession()).toMatchObject({ state: 'pending' })
       expect(
         (
           await payload.find({

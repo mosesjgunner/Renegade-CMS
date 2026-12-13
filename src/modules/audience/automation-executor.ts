@@ -465,14 +465,16 @@ export async function executeAutomationRun(payload: Store, runId: string) {
     const subject = run.subject as AutomationSubject
     const siteId = subject.siteId
     const steps: StepOutcome[] = Array.isArray(run.outcome?.steps) ? run.outcome.steps : []
-    const stop = async (reason: string) => {
-      const outcome = { steps, stoppedAt: now(), stopReason: reason }
-      await payload.update({
+    const updateRun = (data: { status: 'running' | 'failed'; nextRunAt?: null; outcome?: Doc }) =>
+      payload.update({
         collection: 'automation-runs',
         id: runId,
-        data: { status: 'failed', nextRunAt: null, outcome },
+        data,
         overrideAccess: true,
       })
+    const stop = async (reason: string) => {
+      const outcome = { steps, stoppedAt: now(), stopReason: reason }
+      await updateRun({ status: 'failed', nextRunAt: null, outcome })
       return { ...run, status: 'failed', nextRunAt: null, outcome }
     }
     if (relationId(definition.site) !== siteId) return stop('definition-site-changed')
@@ -497,12 +499,7 @@ export async function executeAutomationRun(payload: Store, runId: string) {
     )
       return stop('subscriber-not-eligible')
     const actions = Array.isArray(definition.actions) ? (definition.actions as Doc[]) : []
-    await payload.update({
-      collection: 'automation-runs',
-      id: runId,
-      data: { status: 'running' },
-      overrideAccess: true,
-    })
+    await updateRun({ status: 'running' })
     let index = Number(run.step ?? 0)
     try {
       for (; index < actions.length; index++) {
