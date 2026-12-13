@@ -1,4 +1,8 @@
-﻿import { randomUUID } from 'node:crypto'
+﻿import { spawn } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 import sharp from 'sharp'
 import { expect, it, vi } from 'vitest'
@@ -290,6 +294,79 @@ it('onboards member creators, restores matching project files, and enforces expo
     })
     expect(await reopen()).toEqual(redone)
     expect(redone.recipe).toEqual(saved.recipe)
+
+    const killDuringSave = async (pauseAt: 'before' | 'after', title: string) => {
+      const dir = await mkdtemp(path.join(tmpdir(), 'studio-save-'))
+      const inputFile = path.join(dir, 'input.json')
+      const marker = path.join(dir, 'marker')
+      await writeFile(
+        inputFile,
+        JSON.stringify({
+          actor: author,
+          projectId: project.id,
+          input: {
+            revision: redone.revision,
+            action: 'save',
+            recipe: { ...redone.recipe, title },
+          },
+        }),
+        { mode: 0o600 },
+      )
+      const child = spawn(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          'tests/helpers/cre14-pause-project-save.ts',
+          inputFile,
+          marker,
+          pauseAt,
+        ],
+        { env: process.env, stdio: ['ignore', 'ignore', 'pipe'] },
+      )
+      let stderr = ''
+      child.stderr?.on('data', (bytes) => {
+        stderr = (stderr + String(bytes)).slice(-4000)
+      })
+      const exited = new Promise<string | null>((resolve, reject) => {
+        child.once('error', reject)
+        child.once('exit', (_code, signal) => resolve(signal))
+      })
+      try {
+        for (let elapsed = 0; elapsed < 30_000; elapsed += 100) {
+          if ((await readFile(marker, 'utf8').catch(() => '')) === 'save-paused\n') break
+          if (child.exitCode !== null || child.signalCode !== null)
+            throw new Error('Save child exited before the pause: ' + stderr)
+          if (elapsed === 29_900) throw new Error('Save never reached the pause: ' + stderr)
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        }
+        expect(await reopen()).toMatchObject({
+          revision: redone.revision + (pauseAt === 'after' ? 1 : 0),
+        })
+        expect(child.kill('SIGKILL')).toBe(true)
+        expect(await exited).toBe('SIGKILL')
+      } finally {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+        await exited.catch(() => undefined)
+        await rm(dir, { recursive: true, force: true })
+      }
+    }
+    await killDuringSave('before', 'Never committed')
+    expect(await reopen()).toEqual(redone)
+    expect(await readPin()).toMatchObject([{ targetRevision: String(saved.revision) }])
+    await killDuringSave('after', 'Committed before connection loss')
+    expect(await reopen()).toMatchObject({
+      revision: redone.revision + 1,
+      recipe: { ...redone.recipe, title: 'Committed before connection loss' },
+    })
+    expect(await readPin()).toMatchObject([{ targetRevision: String(redone.revision + 1) }])
+    await expect(
+      saveEditProject(payload, author, project.id, {
+        revision: redone.revision,
+        action: 'save',
+        recipe: { ...redone.recipe, title: 'Do not duplicate the lost response' },
+      }),
+    ).rejects.toMatchObject({ status: 409 })
 
     const exportData = await exportEditBundle(payload, author, project.id)
     expect(exportData.captions.vtt).toContain('Blue square')
