@@ -54,9 +54,7 @@ export async function GET(request: Request) {
     if (projectFormat(params) === v2Format) {
       if (!id || [...params.keys()].some((key) => key !== 'id' && key !== 'format'))
         throw editNotFound()
-      const { reopenVideoProject } = await import(
-        '@/modules/creator-studio/video-project/video-project-store'
-      )
+      const { reopenVideoProject } = await import('@/modules/creator-studio/video-project-server')
       return json(await reopenVideoProject(payload, actor, id))
     }
     const dub = params.get('dub')
@@ -153,7 +151,7 @@ export async function POST(request: Request) {
       if ((!id && action !== 'create') || (id && action !== 'save'))
         throw new MediaWorkflowError('Select create or save for a v2 video project.')
       const { createVideoProject, saveVideoProject } = await import(
-        '@/modules/creator-studio/video-project/video-project-store'
+        '@/modules/creator-studio/video-project-server'
       )
       return id
         ? json(await saveVideoProject(payload, actor, id, input.revision, input.document))
