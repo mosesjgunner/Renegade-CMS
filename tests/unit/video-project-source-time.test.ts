@@ -1,3 +1,4 @@
+import { createVfrConform } from '../../src/modules/creator-studio/video-project/vfr-conform'
 import { describe, expect, it } from 'vitest'
 import { createVfrSourceClock } from '../../src/modules/creator-studio/video-project/source-time'
 
@@ -33,5 +34,29 @@ describe('VideoProject v2 variable-frame-rate source clock', () => {
     ]) {
       expect(() => source.range(start, end)).toThrow(RangeError)
     }
+  })
+})
+
+describe('VFR conform', () => {
+  const conform = (pts: bigint[], end: bigint, limit = 100) =>
+    createVfrConform(
+      pts,
+      end,
+      { numerator: 1n, denominator: 60n },
+      { numerator: 30n, denominator: 1n },
+      limit,
+    )
+
+  it('uses a relative clock, holds gaps, and resolves ties and collisions deterministically', () => {
+    const plan = conform([50n, 51n, 54n, 57n, 58n, 60n], 61n)
+    expect(plan.sourceFrameByOutput).toEqual([1, 1, 2, 3, 4, 5])
+    expect(plan.range(2, 5)).toEqual([2, 3, 4])
+    expect(() => plan.range(0, 7)).toThrow()
+  })
+
+  it('rejects duplicate timestamps, a missing final interval, and out-of-budget maps', () => {
+    expect(() => conform([0n, 0n], 2n)).toThrow()
+    expect(() => conform([0n, 3n], 3n)).toThrow()
+    expect(() => conform([0n, 3n], 1000n, 8)).toThrow()
   })
 })

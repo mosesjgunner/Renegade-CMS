@@ -10,6 +10,7 @@ import { resolveFfprobeBinary } from '../../media/ffmpeg'
 import { editConflict, type Dependency } from '../media-edit-projects'
 import { materializeEditSources } from '../media-edit-sources'
 import type { SubmissionActor } from '../submission-targets'
+import { createVfrConform } from './vfr-conform'
 
 const exec = promisify(execFile)
 const unsupported = () =>
@@ -21,30 +22,118 @@ type Stream = {
   width?: number
   height?: number
   duration?: string
+  start_pts?: number
+  duration_ts?: number
   avg_frame_rate?: string
   time_base?: string
+}
+
+type Rate = { num: number; den: number }
+type PictureTiming = {
+  video: Stream
+  ticks: bigint[]
+  num: bigint
+  den: bigint
+  lastDuration?: number
 }
 
 export async function verifySlipSource(
   payload: Payload,
   actor: SubmissionActor,
   pin: Dependency,
-  rate: { num: number; den: number },
+  rate: Rate,
 ) {
-  if (pin.mimeType !== 'video/mp4' || pin.size > 32 * 1024 * 1024 || rate.num > 60 * rate.den)
-    throw unsupported()
-  const proved = await tryWithExecutionLock(payload, 'creator-video-slip-source-probe', () =>
-    probeSlipSource(payload, actor, pin, rate),
+  return withOwnedPictureTiming(
+    payload,
+    actor,
+    pin,
+    rate,
+    unsupported,
+    ({ video, ticks, num, den }) => {
+      if (video.avg_frame_rate !== `${rate.num}/${rate.den}`) throw unsupported()
+      for (let i = 1; i < ticks.length; i++) {
+        if ((ticks[i] - ticks[i - 1]) * num * BigInt(rate.num) !== den * BigInt(rate.den))
+          throw unsupported()
+      }
+      return { rate, frameCount: ticks.length, checksum: pin.checksum }
+    },
   )
-  if (!proved.acquired) throw editConflict('Another video source is being checked. Retry shortly.')
-  return proved.value
 }
 
-async function probeSlipSource(
+const unsupportedVfr = () =>
+  editConflict('Conform needs short, silent MP4 footage with a measurable presentation timeline.')
+
+/** Internal only; the caller does not supply timestamps or a frame map. */
+export async function readOwnedVfrConform(
   payload: Payload,
   actor: SubmissionActor,
   pin: Dependency,
-  rate: { num: number; den: number },
+  rate: Rate,
+) {
+  return withOwnedPictureTiming(payload, actor, pin, rate, unsupportedVfr, (timing) => {
+    const { video, ticks, num, den, lastDuration } = timing
+    if (
+      !Number.isSafeInteger(video.start_pts) ||
+      !Number.isSafeInteger(video.duration_ts) ||
+      !Number.isSafeInteger(lastDuration) ||
+      lastDuration! <= 0 ||
+      ticks.length < 3 ||
+      !ticks.slice(2).some((tick, i) => tick - ticks[i + 1] !== ticks[1] - ticks[0])
+    )
+      throw unsupportedVfr()
+    const end = BigInt(video.start_pts!) + BigInt(video.duration_ts!)
+    if (
+      BigInt(video.start_pts!) !== ticks[0] ||
+      end !== ticks[ticks.length - 1] + BigInt(lastDuration!) ||
+      (end - ticks[0]) * num > 30n * den
+    )
+      throw unsupportedVfr()
+    return Object.freeze({
+      checksum: pin.checksum,
+      sourceEnd: Object.freeze({ ticks: end - ticks[0], numerator: num, denominator: den }),
+      sourceFrameCount: ticks.length,
+      conform: createVfrConform(
+        ticks,
+        end,
+        { numerator: num, denominator: den },
+        { numerator: BigInt(rate.num), denominator: BigInt(rate.den) },
+        1800,
+      ),
+    })
+  })
+}
+
+async function withOwnedPictureTiming<T>(
+  payload: Payload,
+  actor: SubmissionActor,
+  pin: Dependency,
+  rate: Rate,
+  unsupported: () => Error,
+  inspect: (timing: PictureTiming) => T,
+): Promise<T> {
+  if (
+    pin.mimeType !== 'video/mp4' ||
+    pin.size > 32 * 1024 * 1024 ||
+    !Number.isSafeInteger(rate.num) ||
+    !Number.isSafeInteger(rate.den) ||
+    rate.num <= 0 ||
+    rate.den <= 0 ||
+    BigInt(rate.num) > 60n * BigInt(rate.den)
+  )
+    throw unsupported()
+  const proof = await tryWithExecutionLock(payload, 'creator-video-slip-source-probe', () =>
+    probeOwnedPicture(payload, actor, pin, unsupported, inspect),
+  )
+  if (!proof.acquired) throw editConflict('Another video source is being checked. Retry shortly.')
+  return proof.value
+}
+
+async function probeOwnedPicture<T>(
+  payload: Payload,
+  actor: SubmissionActor,
+  pin: Dependency,
+  unsupported: () => Error,
+  inspect: (timing: PictureTiming) => T,
 ) {
   const signal = AbortSignal.timeout(10_000)
   const dir = await mkdtemp(path.join(tmpdir(), 'video-slip-proof-'))
@@ -88,10 +177,9 @@ async function probeSlipSource(
     const { streams } = (await probe([
       '-show_streams',
       '-show_entries',
-      'stream=codec_type,codec_name,width,height,duration,avg_frame_rate,time_base',
+      'stream=codec_type,codec_name,width,height,duration,start_pts,duration_ts,avg_frame_rate,time_base',
     ])) as { streams?: Stream[] }
     const video = streams?.[0]
-    const fps = `${rate.num}/${rate.den}`
     if (
       streams?.length !== 1 ||
       video?.codec_type !== 'video' ||
@@ -101,7 +189,6 @@ async function probeSlipSource(
       video.width > 1920 ||
       video.height > 1920 ||
       video.width * video.height > 1920 * 1080 ||
-      video.avg_frame_rate !== fps ||
       !Number.isFinite(Number(video.duration)) ||
       Number(video.duration) <= 0 ||
       Number(video.duration) > 30 ||
@@ -110,25 +197,18 @@ async function probeSlipSource(
       throw unsupported()
     const [num, den] = video.time_base!.split('/').map(BigInt)
     if (num <= 0n) throw unsupported()
-    // Average rate alone admits VFR. Every decoded presentation timestamp
-    // must lie on an evenly spaced integer clock matching the sequence.
     const { frames } = (await probe([
       '-show_frames',
       '-show_entries',
-      'frame=best_effort_timestamp',
-    ])) as { frames?: { best_effort_timestamp?: number }[] }
+      'frame=best_effort_timestamp,duration',
+    ])) as { frames?: { best_effort_timestamp?: number; duration?: number }[] }
     if (!frames?.length || frames.length > 1800) throw unsupported()
-    let prior: number | undefined
-    for (const { best_effort_timestamp: stamp } of frames) {
+    const ticks = frames.map(({ best_effort_timestamp: stamp }) => {
       if (!Number.isSafeInteger(stamp) || stamp === undefined) throw unsupported()
-      if (
-        prior !== undefined &&
-        (BigInt(stamp) - BigInt(prior)) * num * BigInt(rate.num) !== den * BigInt(rate.den)
-      )
-        throw unsupported()
-      prior = stamp
-    }
-    return { rate, frameCount: frames.length, checksum: pin.checksum }
+      return BigInt(stamp)
+    })
+    if (ticks.some((tick, i) => i > 0 && tick <= ticks[i - 1])) throw unsupported()
+    return inspect({ video, ticks, num, den, lastDuration: frames[frames.length - 1].duration })
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

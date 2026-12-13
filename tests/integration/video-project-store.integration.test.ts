@@ -30,6 +30,7 @@ import {
   applyVideoClipMove,
   type VideoClipMove,
 } from '../../src/modules/creator-studio/video-project/timeline-clip-move'
+import { readOwnedVfrConform } from '../../src/modules/creator-studio/video-project/slip-source-proof'
 import { applyVideoClipSlip } from '../../src/modules/creator-studio/video-project/timeline-clip-slip'
 import type { VideoSlipReceipt } from '../../src/modules/creator-studio/video-project/video-checkpoint'
 import { renderSavedStillTimeline } from '../../src/modules/creator-studio/video-project/still-v2-render'
@@ -38,6 +39,7 @@ import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../src/modules/med
 import { uploadPrivateStudioFile } from '../../src/modules/creator-studio/studio-upload'
 import {
   createVideoProject,
+  readSavedVideoRenderInput,
   reopenVideoProject,
   restoreVideoProjectCheckpoint,
   saveVideoProject,
@@ -674,7 +676,7 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
         creatorPolicy: {
           enabled: true,
           selfServiceSpaces: true,
-          quotas: { bytes: 20_000_000, uploadCount: 4, exportJobs: 8, processingMinutes: 1 },
+          quotas: { bytes: 20_000_000, uploadCount: 5, exportJobs: 8, processingMinutes: 1 },
         },
       },
     })
@@ -867,8 +869,11 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       await rm(renderCheckDir, { recursive: true, force: true })
     }
     const footage = await mkdtemp(join(tmpdir(), 'video-slip-fixture-'))
-    const uploadFootage = async (label: string, variable: boolean) => {
-      const filename = join(footage, variable ? 'variable.mp4' : 'camera.mp4')
+    const uploadFootage = async (label: string, variable: boolean | 'long-vfr') => {
+      const filename = join(
+        footage,
+        variable === 'long-vfr' ? 'vfr-end.mp4' : variable ? 'variable.mp4' : 'camera.mp4',
+      )
       await promisify(execFile)(resolveFfmpegBinary(), [
         '-v',
         'error',
@@ -879,7 +884,9 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
         ...(variable
           ? [
               '-vf',
-              "settb=1/3000,setpts='PTS+if(eq(N,23),100,if(eq(mod(N,5),2),20,0))'",
+              variable === 'long-vfr'
+                ? "settb=1/3000,setpts='floor(N*36100/174)+if(eq(N,174),0,mod(N,5)*7)'"
+                : "settb=1/3000,setpts='PTS+if(eq(N,23),100,if(eq(mod(N,5),2),20,0))'",
               '-fps_mode',
               'vfr',
               '-enc_time_base',
@@ -889,10 +896,11 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
             ]
           : []),
         '-frames:v',
-        '24',
+        variable === 'long-vfr' ? '175' : '24',
         '-an',
         '-c:v',
         'libx264',
+        ...(variable === 'long-vfr' ? ['-bsf:v', 'setts=duration=100'] : []),
         '-threads',
         '1',
         filename,
@@ -910,7 +918,7 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
         'default=noprint_wrappers=1:nokey=1',
         filename,
       ])
-      expect(rate.stdout.trim()).toBe('30/1')
+      if (variable !== 'long-vfr') expect(rate.stdout.trim()).toBe('30/1')
       const body = await readFile(filename)
       return uploadPrivateStudioFile(
         payload,
@@ -959,6 +967,114 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
             },
           ],
         })
+      // Separate synthetic witness; not the original 17-S7 fixture.
+      const longVariable = await uploadFootage('Conform end-boundary witness', 'long-vfr')
+      const saved = await footageProject(longVariable.id, { durationFrames: 362 })
+      const { dependencies } = await readSavedVideoRenderInput(
+        payload,
+        actor,
+        saved.id,
+        saved.revision,
+      )
+      const pin = dependencies[0]
+      const proof = await readOwnedVfrConform(payload, actor, pin, { num: 30, den: 1 })
+      expect(proof.checksum).toBe(pin.checksum)
+      expect(proof.sourceFrameCount).toBe(175)
+      expect(proof.sourceEnd.ticks * proof.sourceEnd.numerator * 30n).toBe(
+        362n * proof.sourceEnd.denominator,
+      )
+      expect(proof.conform.frameCount).toBe(362)
+      expect(proof.conform.range(359, 362).at(-1)).toBe(174)
+      expect(() => proof.conform.range(361, 363)).toThrow(RangeError)
+      await expect(
+        readOwnedVfrConform(
+          payload,
+          actor,
+          { ...pin, checksum: '0'.repeat(64) },
+          { num: 30, den: 1 },
+        ),
+      ).rejects.toThrow()
+
+      // Harness only: convert the source with FFmpeg, sampling by the production
+      // conform map. Lossless re-decode verifies the actual final source pixels.
+      const ffmpeg = promisify(execFile)
+      const decode = async (path: string) =>
+        (
+          await ffmpeg(
+            resolveFfmpegBinary(),
+            [
+              '-v',
+              'error',
+              '-i',
+              path,
+              '-fps_mode',
+              'passthrough',
+              '-pix_fmt',
+              'yuv420p',
+              '-threads',
+              '1',
+              '-f',
+              'rawvideo',
+              'pipe:1',
+            ],
+            { encoding: 'buffer', maxBuffer: 3 * 1024 * 1024 },
+          )
+        ).stdout
+      const natural = await decode(join(footage, 'vfr-end.mp4'))
+      const stride = (64 * 64 * 3) / 2
+      expect(natural.length).toBe(175 * stride)
+      const frame = (index: number) => natural.subarray(index * stride, (index + 1) * stride)
+      const mapped = Buffer.concat(proof.conform.range(0, 362).map(frame))
+      await writeFile(join(footage, 'mapped.yuv'), mapped)
+      const output = join(footage, 'true-cfr.mp4')
+      await ffmpeg(resolveFfmpegBinary(), [
+        '-v',
+        'error',
+        '-f',
+        'rawvideo',
+        '-pixel_format',
+        'yuv420p',
+        '-video_size',
+        '64x64',
+        '-framerate',
+        '30',
+        '-i',
+        join(footage, 'mapped.yuv'),
+        '-c:v',
+        'libx264',
+        '-qp',
+        '0',
+        '-threads',
+        '1',
+        '-video_track_timescale',
+        '3000',
+        output,
+      ])
+      const { stdout } = await ffmpeg(resolveFfprobeBinary(), [
+        '-v',
+        'error',
+        '-show_frames',
+        '-show_streams',
+        '-show_entries',
+        'stream=avg_frame_rate,time_base,duration_ts:frame=best_effort_timestamp',
+        '-of',
+        'json',
+        output,
+      ])
+      const inspected = JSON.parse(stdout)
+      expect(inspected.streams).toHaveLength(1)
+      expect(inspected.streams[0]).toMatchObject({
+        avg_frame_rate: '30/1',
+        time_base: '1/3000',
+        duration_ts: 36200,
+      })
+      expect(
+        inspected.frames.map((x: { best_effort_timestamp: number }) => x.best_effort_timestamp),
+      ).toEqual(Array.from({ length: 362 }, (_, i) => i * 100))
+      const pixels = await decode(output)
+      expect(pixels.equals(mapped)).toBe(true)
+      expect(pixels.subarray(361 * stride).equals(frame(174))).toBe(true)
+      expect(frame(174).equals(frame(0))).toBe(false)
       const before = await footageProject(camera.id)
       const operation = { sequenceId: 'main', clipId: 'camera-clip', deltaFrames: 5 }
       const slipAt = (
