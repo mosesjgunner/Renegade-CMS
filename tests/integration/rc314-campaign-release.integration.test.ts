@@ -2,10 +2,18 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../src/payload.config'
+import { confirmDoubleOptIn, requestDoubleOptIn } from '../../src/modules/audience/service'
+import { loadConfig } from '../../src/modules/core/config'
+import {
+  localMailSinkReceipts,
+  resetLocalMailSink,
+  selectEmailAdapterForBoundary,
+} from '../../src/modules/email/delivery'
+import { runJobByIdOnce } from '../../src/modules/operations/job-runner'
 import { createEditorialArticle } from '../../src/modules/editorial/persistence'
 import { executeWorkflowAction } from '../../src/modules/editorial/cmos-persistence'
 import {
@@ -21,6 +29,7 @@ import {
   submitReleaseForReview,
 } from '../../src/modules/releases/service'
 import { socialHash } from '../../src/modules/social/contracts'
+import { executeSocialQueueItem } from '../../src/modules/social/tasks'
 import { encryptSecret } from '../../src/modules/social/security'
 import {
   assertFixtureSafeDatabase,
@@ -65,6 +74,30 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
   let emailId: string
   let variantId: string
   let contentId: string
+  let confirmedId: string
+  const confirmedEmail = `rc314-confirmed-${suffix}@example.test`
+  const pendingEmail = `rc314-pending-${suffix}@example.test`
+  const newsletterSubject = `Campaign Newsletter ${suffix}`
+
+  async function newsletterDeliveries() {
+    return (
+      await payload.find({
+        collection: 'email-deliveries',
+        where: { message: { equals: emailId } },
+        depth: 0,
+        overrideAccess: true,
+      })
+    ).docs
+  }
+
+  async function socialSubmissions() {
+    const state = (await (await fetch(`${FIXTURE}/state`)).json()) as {
+      requests: Record<string, number>
+      creates: Record<string, number>
+    }
+    const key = `did:plc:campaign-${suffix}`
+    return { requests: state.requests[key] ?? 0, creates: state.creates[key] ?? 0 }
+  }
 
   async function releaseQueueItems() {
     const result = await (payload as any).db.pool.query(
@@ -84,6 +117,8 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
   beforeAll(async () => {
     process.env.SOCIAL_LOCAL_ADAPTER_ORIGINS = FIXTURE
     assertFixtureSafeDatabase(process.env.DATABASE_URL)
+    expect(selectEmailAdapterForBoundary('audience', loadConfig()).id).toBe('development-capture')
+    resetLocalMailSink()
     if (await fixtureUp()) throw new Error('RC314 fixture port is already occupied')
     fixtureProc = spawn('node', ['tests/rc03/provider-fixture.mjs'], {
       cwd: process.cwd(),
@@ -180,13 +215,34 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
     } as never)) as any
     variantId = String(variant.id)
 
+    const list = await payload.create({
+      collection: 'audience-lists',
+      data: { site: siteId, name: `RC314 list ${suffix}`, status: 'active', doubleOptIn: true },
+      overrideAccess: true,
+    })
+    const subscribe = (email: string) =>
+      requestDoubleOptIn(payload, {
+        siteId,
+        listId: list.id,
+        email,
+        locale: 'en',
+        consentWording: 'Send me the fixture newsletter.',
+        source: 'rc314-local-campaign',
+      })
+    const confirmed = await subscribe(confirmedEmail)
+    const pending = await subscribe(pendingEmail)
+    if (!confirmed.token || !pending.token) throw new Error('Missing local consent token.')
+    confirmedId = String((await confirmDoubleOptIn(payload, confirmed.token)).id)
+
     // 3. The newsletter — deliberately left in draft (not release-ready):
     //    this is the single injected channel failure.
     const email = (await payload.create({
       collection: 'email-messages' as never,
       data: {
         site: siteId,
-        subject: `Campaign Newsletter ${suffix}`,
+        subject: newsletterSubject,
+        purpose: 'newsletter',
+        audience: { lists: [list.id] },
         blocks: [{ type: 'text', text: 'The campaign story, in your inbox.' }],
         kind: 'bulk',
       },
@@ -269,6 +325,7 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
   afterAll(async () => {
     if (payload && world) await teardownRc2World(payload, world)
     fixtureProc?.kill()
+    resetLocalMailSink()
     if (originalAllowedOrigins === undefined) delete process.env.SOCIAL_LOCAL_ADAPTER_ORIGINS
     else process.env.SOCIAL_LOCAL_ADAPTER_ORIGINS = originalAllowedOrigins
   })
@@ -303,6 +360,9 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
     expect(queueItems[0].status).toBe('published')
     expect(queueItems[0].idempotency_key.startsWith(`release:${releaseId}:`)).toBe(true)
     expect(queueItems[0].idempotency_key.endsWith(`:${variantId}`)).toBe(true)
+    expect(await socialSubmissions()).toEqual({ requests: 1, creates: 1 })
+    expect(await newsletterDeliveries()).toHaveLength(0)
+    expect(localMailSinkReceipts()).toHaveLength(0)
   })
 
   it('retry after fixing the channel completes the release without repeating acknowledged work', async () => {
@@ -343,7 +403,74 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
       depth: 0,
       overrideAccess: true,
     } as never)) as any
-    expect(['scheduled', 'queued', 'sending', 'sent']).toContain(email.status)
+    expect(email.status).toBe('queued')
+    expect(await socialSubmissions()).toEqual({ requests: 1, creates: 1 })
+    expect(localMailSinkReceipts()).toHaveLength(0)
+
+    // Only the consented list member queues. Run exactly that persisted job
+    // through the normal worker, not an invented provider receipt.
+    const deliveries = await newsletterDeliveries()
+    expect(deliveries).toHaveLength(1)
+    const [delivery] = deliveries
+    expect(delivery).toMatchObject({
+      status: 'queued',
+      subscriber: confirmedId,
+      recipientEmail: confirmedEmail,
+    })
+    const jobs = await payload.find({
+      collection: 'payload-jobs',
+      where: {
+        and: [
+          { taskSlug: { equals: 'audience-email-delivery' } },
+          { queue: { equals: 'operations' } },
+        ],
+      },
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+    })
+    const matchingJobs = jobs.docs.filter(
+      ({ input }) =>
+        input &&
+        typeof input === 'object' &&
+        'deliveryId' in input &&
+        input.deliveryId === delivery.id,
+    )
+    expect(matchingJobs).toHaveLength(1)
+    const [job] = matchingJobs
+    expect(await runJobByIdOnce(payload, job.id)).toMatchObject({ ran: true })
+    const receipts = localMailSinkReceipts().filter(({ subject }) => subject === newsletterSubject)
+    expect(receipts).toHaveLength(1)
+    const [receipt] = receipts
+    expect(receipt).toMatchObject({
+      to: confirmedEmail,
+      category: 'marketing',
+      idempotencyKey: delivery.idempotencyKey,
+      text: expect.stringContaining('The campaign story, in your inbox.'),
+      headers: { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+    })
+    expect((await newsletterDeliveries())[0]).toMatchObject({
+      status: 'accepted',
+      attempts: 1,
+      providerMessageId: receipt.providerMessageId,
+    })
+    expect(await runJobByIdOnce(payload, job.id)).toEqual({
+      ran: false,
+      reason: 'already-completed',
+    })
+    expect(
+      (
+        await retryRelease(payload, {
+          releaseId,
+          actorId: String(world.siteA.editor.userId),
+        })
+      ).status,
+    ).toBe('completed')
+    expect(await newsletterDeliveries()).toHaveLength(1)
+    expect(
+      localMailSinkReceipts().filter(({ subject }) => subject === newsletterSubject),
+    ).toHaveLength(1)
+    expect(await socialSubmissions()).toEqual({ requests: 1, creates: 1 })
   })
 
   it('a scheduled release can be cancelled before execution and then executes nothing', async () => {
@@ -420,5 +547,178 @@ describe('RC3-14: campaign release with single-channel failure and idempotent re
       overrideAccess: true,
     } as never)) as any
     expect(content.status).not.toBe('published')
+  })
+
+  it('release retries honor social backoff and require reconciliation after an uncertain send', async () => {
+    const siteId = world.siteA.siteId
+    const actorId = String(world.siteA.owner.userId)
+    const publisher = { id: actorId, role: 'publisher' }
+    const plannedInstant = new Date().toISOString()
+    const providerState = async () =>
+      (await (await fetch(`${FIXTURE}/state`)).json()) as {
+        requests: Record<string, number>
+        creates: Record<string, number>
+      }
+    const account = await payload.create({
+      collection: 'social-accounts',
+      data: {
+        site: siteId,
+        network: 'bluesky',
+        actorType: 'site',
+        displayName: `Retry account ${suffix}`,
+        externalAccountId: `retry-${suffix}`,
+        capabilityState: 'available',
+        capabilities: {},
+        credentialHealth: 'healthy',
+        connectionReference: `enc:${encryptSecret(
+          JSON.stringify({ identifier: 'bad.test', appPassword: 'pw', service: FIXTURE }),
+        )}`,
+      },
+      overrideAccess: true,
+    })
+    const linkUrl = `https://a.rc2-a04.test/articles/campaign-story-${suffix}`
+    const text = `Prepared campaign retry ${suffix}`
+    const draft = await payload.create({
+      collection: 'social-drafts',
+      data: {
+        site: siteId,
+        title: text,
+        status: 'approved',
+        canonicalUrl: linkUrl,
+        sourceContent: contentId,
+      },
+      overrideAccess: true,
+    })
+    const variant = await payload.create({
+      collection: 'social-network-variants',
+      data: {
+        draft: draft.id,
+        account: account.id,
+        network: 'bluesky',
+        label: 'Retry Bluesky',
+        text,
+        linkUrl,
+        status: 'approved',
+        approvalHash: socialHash({ network: 'bluesky', text, linkUrl, attachments: [] }),
+        idempotencyKey: `retry-gate-variant-${suffix}`,
+      },
+      overrideAccess: true,
+    })
+    const release = await createRelease(payload, {
+      name: text,
+      purpose: 'Campaign retry proof',
+      ownerId: world.siteA.owner.memberId,
+      ownerTeam: 'Editorial & Growth',
+      siteId,
+      publicationId: world.siteA.blogPublicationId,
+      plannedInstant,
+      timeZone: 'UTC',
+      labels: ['campaign', 'retry'],
+    })
+    const releaseId = String(release.id)
+    await pinArtifact(
+      payload,
+      releaseId,
+      {
+        targetType: 'distribution',
+        targetId: draft.id,
+        distributionDraftId: draft.id,
+        title: text,
+        pinnedHash: 'sha256:v125-social-retry',
+      },
+      actorId,
+    )
+    await submitReleaseForReview(payload, releaseId, actorId)
+    expect((await evaluatePreflight(payload, releaseId, { actor: publisher })).blockerCount).toBe(0)
+    await approveRelease(payload, releaseId, publisher)
+    const scheduled = await scheduleRelease(payload, {
+      releaseId,
+      scheduledFor: plannedInstant,
+      timeZone: 'UTC',
+      actorId,
+      idempotencyKey: `retry-gate-schedule-${suffix}`,
+    })
+    const run = () =>
+      executeRelease(payload, {
+        releaseId,
+        actorId,
+        scheduleMutationId: String(scheduled.lastScheduleMutationId),
+      })
+    const retry = () => retryRelease(payload, { releaseId, actorId })
+    const before = await providerState()
+    vi.stubEnv('MESSAGING_HALT', 'true')
+    try {
+      expect((await run()).status).toBe('failed')
+      expect(await providerState()).toEqual(before)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+
+    const found = await payload.find({
+      collection: 'social-queue-items',
+      depth: 0,
+      overrideAccess: true,
+      where: {
+        and: [
+          { variant: { equals: variant.id } },
+          { idempotencyKey: { contains: `release:${releaseId}:` } },
+        ],
+      },
+    })
+    expect(found.docs).toHaveLength(1)
+    const queueId = found.docs[0].id
+    const queue = () =>
+      payload.findByID({
+        collection: 'social-queue-items',
+        id: queueId,
+        depth: 0,
+        overrideAccess: true,
+      })
+    expect(await queue()).toMatchObject({ status: 'failed', attemptCount: 1 })
+
+    // Stand in for a recorded provider backoff: an explicit campaign retry must
+    // honor it exactly as the individual social worker does.
+    const nextAttemptAt = new Date(Date.now() + 30 * 60 * 1000).toISOString()
+    await payload.update({
+      collection: 'social-queue-items',
+      id: queueId,
+      data: { nextAttemptAt },
+      overrideAccess: true,
+    })
+    expect((await retry()).status).toBe('failed')
+    expect(await queue()).toMatchObject({ status: 'failed', attemptCount: 1, nextAttemptAt })
+    expect(await providerState()).toEqual(before)
+
+    // The synthetic backoff has elapsed; a scheduler replay still isn't an
+    // operator-authorized retry.
+    await payload.update({
+      collection: 'social-queue-items',
+      id: queueId,
+      data: { nextAttemptAt: null },
+      overrideAccess: true,
+    })
+    expect((await run()).status).toBe('failed')
+    expect(await queue()).toMatchObject({ status: 'failed', attemptCount: 1 })
+    expect(await providerState()).toEqual(before)
+
+    await fetch(`${FIXTURE}/recover`)
+    expect((await retry()).status).toBe('failed')
+    expect(await queue()).toMatchObject({ status: 'unknown', attemptCount: 2 })
+    const uncertain = await providerState()
+    expect(uncertain.requests['did:plc:bad']).toBe(1)
+    expect(uncertain.creates['did:plc:bad']).toBe(1)
+    expect((await retry()).status).toBe('failed')
+    expect((await providerState()).requests).toEqual(uncertain.requests)
+
+    await executeSocialQueueItem(payload, {
+      queueItemId: queueId,
+      workerId: actorId,
+      mode: 'reconcile',
+    })
+    expect(await queue()).toMatchObject({ status: 'published', attemptCount: 2 })
+    expect((await retry()).status).toBe('completed')
+    const settled = await providerState()
+    expect(settled.requests).toEqual(uncertain.requests)
+    expect(settled.creates).toEqual(uncertain.creates)
   })
 })

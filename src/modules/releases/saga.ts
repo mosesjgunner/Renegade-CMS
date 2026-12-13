@@ -34,6 +34,7 @@ export async function executeDatabaseStep(
   release: Partial<CoordinatedRelease>,
   item: ReleaseArtifactItem & { key?: string; type?: string; revisionId?: string },
   actorId: string,
+  operatorRetry = false,
 ): Promise<{
   output: Record<string, unknown>
   lastKnownGoodState: Record<string, unknown>
@@ -259,7 +260,7 @@ export async function executeDatabaseStep(
   }
 
   if (targetType === 'distribution') {
-    return executeReleaseDistribution(payload, release, item, actorId)
+    return executeReleaseDistribution(payload, release, item, actorId, operatorRetry)
   }
 
   if (targetType === 'newsletter') {
@@ -572,7 +573,7 @@ async function executeReleaseSagaUnlocked(
       })
       if (item.pinnedStateHash && currentStateHash !== item.pinnedStateHash)
         throw new Error('Pinned artifact has changed; create a new approved release.')
-      const dbRes = await executeDatabaseStep(payload, release, item, input.actorId)
+      const dbRes = await executeDatabaseStep(payload, release, item, input.actorId, input.isRetry)
       stepOutput = dbRes.output
       lastKnownGoodState = dbRes.lastKnownGoodState
       publicUrl = dbRes.url
