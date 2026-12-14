@@ -124,3 +124,28 @@ long-form qualification.
 The existing full Studio browser journey also passed on a separate fresh
 database, including recipe conversion, still exports, standard CFR cuts,
 mixed still/video, independent soundtrack, and selectable caption exports.
+
+## Exact frame scrubbing
+
+New worker receipts include a small versioned index of closed AVC decode
+windows. PostgreSQL commits the index with readiness and caps its serialized
+size. The server checks the owner, project revision, source range, copy
+checksum and index seal before serving private metadata. Older copies and
+copies with a missing or invalid index remain available for normal playback
+when their bytes are valid, without claiming exact seeking.
+
+Studio's **Scrub by frame** fetches the bound index and verifies the MP4 digest
+once on opening. Each seek decodes only the selected closed window of at most
+six packets, keeps only the selected picture, and closes decoded frames and
+the decoder on completion, cancellation, or failure. It does not use native
+media seeking or ask FFmpeg to run on each seek.
+
+**Tested through signed-in Studio in Chromium.** The real queue worker
+produced an editing copy of a 60-frame range from a synthetic 4K original.
+Each source frame carried its own eight-bit picture barcode. The keyboard
+traversed the range backward across the keyframe boundaries; all 60 displayed
+barcodes matched their saved source-frame numbers. Unavailable index fell
+back to normal playback. The API refused unauthorized, stale, tampered and
+out-of-range inputs. The original-backed export and changed-original denial
+still passed. Mobile, other codecs, longer footage, and full timeline
+scrubbing are not verified by this fixture.

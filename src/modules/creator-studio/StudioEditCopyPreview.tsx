@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { EditProxyFrameScrubber } from './EditProxyFrameScrubber'
 import { captureRequest } from './capture-sync'
 
 type CopyState = 'missing' | 'queued' | 'failed' | 'ready'
@@ -25,6 +26,7 @@ export function StudioEditCopyPreview({
   const [status, setStatus] = useState<CopyStatus>()
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
+  const [exact, setExact] = useState(false)
   const active = useRef<AbortController>(null)
   const selection = projectUrl + '&revision=' + revision + '&clip=' + encodeURIComponent(clipId)
 
@@ -122,18 +124,38 @@ export function StudioEditCopyPreview({
             Editing copy ready. Source frames {status.sourceStartFrame} to{' '}
             {status.sourceStartFrame + status.frames - 1}.
           </p>
-          <video
-            aria-label="Lightweight saved clip"
-            className="aspect-video w-full max-w-xl rounded bg-black object-contain"
-            controls
-            muted
-            playsInline
-            preload="metadata"
-            src={selection + '&editCopy=video'}
-            onError={() =>
-              setError('The editing copy could not be played. Your original is unchanged.')
-            }
-          />
+          <button
+            type="button"
+            className={button}
+            aria-expanded={exact}
+            onClick={() => {
+              setError('')
+              setExact(!exact)
+            }}
+          >
+            {exact ? 'Close frame view' : 'Scrub by frame'}
+          </button>
+          {exact ? (
+            <EditProxyFrameScrubber
+              selection={selection}
+              revision={revision}
+              sourceStart={status.sourceStartFrame}
+              frames={status.frames}
+            />
+          ) : (
+            <video
+              aria-label="Lightweight saved clip"
+              className="aspect-video w-full max-w-xl rounded bg-black object-contain"
+              controls
+              muted
+              playsInline
+              preload="metadata"
+              src={selection + '&editCopy=video'}
+              onError={() =>
+                setError('The editing copy could not be played. Your original is unchanged.')
+              }
+            />
+          )}
         </>
       )}
     </section>

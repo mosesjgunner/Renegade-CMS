@@ -107,6 +107,23 @@ type ProxyStatus = {
   sourceStartFrame: number
   frames: number
 }
+export type SavedEditProxyIndex = Readonly<{
+  revision: number
+  sourceStartFrame: number
+  timelineStartFrame: number
+  checksum: string
+  bytes: number
+  frames: number
+  index: NonNullable<Awaited<ReturnType<typeof readReadyPrivateEditProxy>>['index']>
+}>
+export function readSavedEditProxy(
+  payload: Payload,
+  actor: SubmissionActor,
+  project: string,
+  revision: unknown,
+  clipId: unknown,
+  bytes: 'index',
+): Promise<SavedEditProxyIndex>
 export function readSavedEditProxy(
   payload: Payload,
   actor: SubmissionActor,
@@ -129,7 +146,7 @@ export async function readSavedEditProxy(
   project: string,
   revision: unknown,
   clipId: unknown,
-  bytes: boolean,
+  bytes: boolean | 'index',
 ) {
   const selected = await savedSelection(payload, actor, project, revision, clipId)
   const { pin } = selected
@@ -142,10 +159,28 @@ export async function readSavedEditProxy(
       frames: pin.window.end - pin.window.start,
     }
   if (!found.id || found.state !== 'ready') throw editNotFound()
-  const ready = await readReadyPrivateEditProxy(payload, loadConfig(), actor, found.id)
+  const ready = await readReadyPrivateEditProxy(
+    payload,
+    loadConfig(),
+    actor,
+    found.id,
+    bytes === 'index',
+  )
   // A slow object read must not serve bytes for a revision/source that changed
   // while the old editing copy was being loaded.
   const current = await savedSelection(payload, actor, project, revision, clipId)
   if (editHash(current.pin) !== editHash(pin)) throw editNotFound()
+  if (bytes === 'index') {
+    if (!ready.index) throw editNotFound()
+    return {
+      revision: selected.revision,
+      sourceStartFrame: pin.window.start,
+      timelineStartFrame: selected.timelineStartFrame,
+      checksum: ready.checksum,
+      bytes: ready.bytes.length,
+      frames: pin.window.end - pin.window.start,
+      index: ready.index,
+    }
+  }
   return ready.bytes
 }

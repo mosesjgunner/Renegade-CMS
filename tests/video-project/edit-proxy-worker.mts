@@ -26,6 +26,7 @@ import {
   recoverInterruptedEditProxies,
 } from '../../src/modules/creator-studio/edit-proxy-jobs'
 import { runQueueOnce } from '../../src/modules/operations/job-runner'
+import { readEditProxyIndex } from '../../src/modules/creator-studio/video-project/edit-proxy-index'
 import { withExecutionLock } from '../../src/modules/operations/execution-lock'
 
 const db = new URL(process.env.DATABASE_URL ?? '')
@@ -99,6 +100,10 @@ try {
   const actor = await createActor()
   const outsider = await createActor()
   const master = join(dir, 'master.mp4')
+  const bars = Array.from({ length: 8 }, (_, bit) => {
+    const box = `drawbox=x=${3000 + bit * 84}:y=1800:w=72:h=48:t=fill:c=`
+    return [box + 'black', box + `white:enable='gt(bitand(n,${2 ** bit}),0)'`]
+  }).flat()
   await exec(resolveFfmpegBinary(), [
     '-v',
     'error',
@@ -107,7 +112,13 @@ try {
     '-i',
     'color=c=red:s=3840x2160:r=30:d=9',
     '-vf',
-    "drawbox=x=0:y=0:w=iw:h=ih:c=blue:t=fill:enable='gte(n,220)',scale=in_color_matrix=bt601:out_color_matrix=bt709,setsar=1,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+    [
+      "drawbox=x=0:y=0:w=iw:h=ih:c=blue:t=fill:enable='gte(n,220)'",
+      ...bars,
+      'scale=in_color_matrix=bt601:out_color_matrix=bt709',
+      'setsar=1',
+      'setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
+    ].join(','),
     '-filter_threads',
     '1',
     '-an',
@@ -418,6 +429,7 @@ try {
   )
   assert.equal((await post(route, prepare, otherAuth)).status, 404)
   assert.equal((await get('video')).status, 404)
+  assert.equal((await get('index')).status, 404)
   if (page) {
     const pageErrors: string[] = []
     page.on('pageerror', (error) => pageErrors.push(error.message))
@@ -543,10 +555,120 @@ try {
     await page.getByRole('button', { name: 'Open editing copy' }).click()
     await expect(player).toBeVisible()
     await expect(page.getByRole('button', { name: 'Prepare editing copy' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Scrub by frame' }).click()
+    const slider = page.getByRole('slider', { name: 'Editing-copy frame' })
+    const canvas = page.getByLabel('Exact editing-copy picture')
+    await expect(page.getByText('Showing source frame 196')).toBeVisible()
+    await slider.press('End')
+    for (let offset = 59; offset >= 0; offset--) {
+      if (offset !== 59) await slider.press('ArrowLeft')
+      await expect(
+        page.getByText(`Showing source frame ${196 + offset}`, { exact: true }),
+      ).toBeVisible()
+      const number = await canvas.evaluate((node: HTMLCanvasElement) => {
+        const context = node.getContext('2d')!
+        let number = 0
+        for (let bit = 0; bit < 8; bit++) {
+          const [r, g, b] = context.getImageData(506 + bit * 14, 304, 1, 1).data
+          if (r + g + b > 420) number += 2 ** bit
+        }
+        return number
+      })
+      assert.equal(number, 196 + offset, 'verified the visual source frame, not just its label')
+    }
+    await page.getByRole('button', { name: 'Close frame view' }).click()
+    await expect(player).toBeVisible()
+    await page.route('**/*editCopy=index', (request) => request.fulfill({ status: 404 }))
+    await page.getByRole('button', { name: 'Scrub by frame' }).click()
+    await expect(page.getByText('Exact frames are unavailable.', { exact: false })).toBeVisible()
+    await page.getByRole('button', { name: 'Close frame view' }).click()
+    await expect(player).toBeVisible()
+    await page.unroute('**/*editCopy=index')
+    console.log(
+      'PASS Chromium: 60 unique source-frame barcodes while seeking backward across IDR windows; missing index fell back to native',
+    )
     console.log(
       'PASS Chromium: blank timeline, verified 4K cut authoring, reopen, keyboard preparation, and two-second playback',
     )
   }
+  const indexed = await get('index')
+  assert.equal(indexed.status, 200, await indexed.clone().text())
+  assert.equal(indexed.headers.get('cache-control'), 'private, no-store')
+  assert.equal(indexed.headers.get('cross-origin-resource-policy'), 'same-origin')
+  const sidecar = await indexed.json()
+  assert.deepEqual(
+    {
+      revision: sidecar.revision,
+      sourceStartFrame: sidecar.sourceStartFrame,
+      frames: sidecar.frames,
+      checksum: sidecar.checksum,
+      bytes: sidecar.bytes,
+    },
+    {
+      revision: saved.revision,
+      sourceStartFrame: 196,
+      frames: 60,
+      checksum: ready.checksum,
+      bytes: ready.bytes.length,
+    },
+  )
+  assert.deepEqual(sidecar.index, result.receipt.index)
+  assert.deepEqual(readEditProxyIndex(sidecar.index, ready.bytes, 60), sidecar.index)
+  const [firstPacket, secondPacket, ...otherPackets] = sidecar.index.packets
+  assert.equal(
+    readEditProxyIndex(
+      {
+        ...sidecar.index,
+        packets: [firstPacket, { ...secondPacket, offset: firstPacket.offset }, ...otherPackets],
+      },
+      ready.bytes,
+      60,
+    ),
+    undefined,
+  )
+  assert.equal(
+    readEditProxyIndex(
+      {
+        ...sidecar.index,
+        packets: [{ ...firstPacket, offset: ready.bytes.length }, secondPacket, ...otherPackets],
+      },
+      ready.bytes,
+      60,
+    ),
+    undefined,
+  )
+  assert.equal(readEditProxyIndex(sidecar.index, ready.bytes, 61), undefined)
+  assert.equal((await get('index', { Host: new URL(origin).host })).status, 401)
+  assert.equal((await get('index', otherAuth)).status, 404)
+  assert.equal((await get('index', { ...auth, 'sec-fetch-site': 'same-site' })).status, 404)
+  if (page) {
+    const live = await page.request.get(select + '&editCopy=index')
+    assert.equal(live.status(), 200, await live.text())
+    assert.deepEqual(await live.json(), sidecar)
+  }
+  const indexedRow = await payload.db.pool.query(
+    'SELECT decode_index FROM creator_edit_proxy_jobs WHERE id=$1',
+    [id],
+  )
+  // Neither legacy ready copies nor a mismatched seal may assert exact seeking.
+  await payload.db.pool.query('UPDATE creator_edit_proxy_jobs SET decode_index=NULL WHERE id=$1', [
+    id,
+  ])
+  assert.equal((await get('index')).status, 404)
+  assert.equal((await get('video')).status, 200)
+  await payload.db.pool.query(
+    "UPDATE creator_edit_proxy_jobs SET decode_index=jsonb_set($2::jsonb, '{index,codec}', to_jsonb('avc1.abcd01'::text)) WHERE id=$1",
+    [id, JSON.stringify(indexedRow.rows[0].decode_index)],
+  )
+  assert.equal((await get('index')).status, 404)
+  await payload.db.pool.query(
+    'UPDATE creator_edit_proxy_jobs SET decode_index=$2::jsonb WHERE id=$1',
+    [id, JSON.stringify(indexedRow.rows[0].decode_index)],
+  )
+  assert.equal((await get('index')).status, 200)
+  console.log(
+    'PASS indexed response bound to actual ready copy, exact trim, auth, seal, and graceful legacy fallback',
+  )
   const playable = await get('video')
   assert.equal(playable.status, 200, await playable.clone().text())
   assert.equal(playable.headers.get('content-type'), 'video/mp4')
@@ -583,6 +705,7 @@ try {
   await storage.remove(copy)
   assert.equal(await storage.exists(copy), false)
   assert.equal((await get('video')).status, 409)
+  assert.equal((await get('index')).status, 409)
   let exportId: string
   if (page) {
     const submitted = page.waitForResponse(
@@ -659,6 +782,7 @@ try {
   })
   assert.equal(newer.status, 200, await newer.clone().text())
   assert.equal((await get('video')).status, 409)
+  assert.equal((await get('index')).status, 409)
   assert.equal((await post(route, prepare)).status, 409)
   const nextSaved = await newer.json()
   const damagedJob = await post(route, { ...requestExport, revision: nextSaved.revision })

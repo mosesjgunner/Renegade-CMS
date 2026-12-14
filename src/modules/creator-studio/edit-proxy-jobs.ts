@@ -11,6 +11,7 @@ import {
   captureEditProxyMaster,
   renderPrivateEditProxyWindow,
 } from './video-project/edit-proxy-worker'
+import { readEditProxyIndex } from './video-project/edit-proxy-index'
 import { pipMaxInputBytes } from './video-project/picture-in-picture-index'
 
 const task = 'creator-edit-proxy'
@@ -23,6 +24,7 @@ type ProxyJob = {
   pin_key: string
   size: number | null
   checksum: string | null
+  decode_index: unknown
 }
 const unavailable = () => editConflict('This editing copy is not available.')
 const keyFor = (id: string) => `private-edit-proxies/${id}.mp4`
@@ -197,12 +199,28 @@ async function checkedBytes(storage: Storage, id: string, size: number, checksum
   return bytes
 }
 
+function verifiedDecodeIndex(row: ProxyJob, bytes: Uint8Array) {
+  const sealed = row.decode_index
+  if (
+    !sealed ||
+    typeof sealed !== 'object' ||
+    !('index' in sealed) ||
+    !('seal' in sealed) ||
+    !row.checksum
+  )
+    return null
+  if (editHash({ pin: row.pin_key, checksum: row.checksum, index: sealed.index }) !== sealed.seal)
+    return null
+  return readEditProxyIndex(sealed.index, bytes, row.pin.window.end - row.pin.window.start) ?? null
+}
+
 /** Internal only. Never issue a public asset ID or treat this copy as export input. */
 export async function readReadyPrivateEditProxy(
   payload: Payload,
   config: AppConfig,
   actor: SubmissionActor,
   id: string,
+  includeIndex = false,
 ) {
   const row = await activeRow(payload, id)
   if (!row || !row.size || !row.checksum) throw editNotFound()
@@ -210,7 +228,12 @@ export async function readReadyPrivateEditProxy(
   const bytes = await checkedBytes(mediaStorage(config), row.id, row.size, row.checksum)
   if (!(await activeRow(payload, id))) throw editNotFound()
   await verifyPin(payload, actor, row)
-  return { bytes, window: row.pin.window, checksum: row.checksum }
+  return {
+    bytes,
+    window: row.pin.window,
+    checksum: row.checksum,
+    index: includeIndex ? verifiedDecodeIndex(row, bytes) : null,
+  }
 }
 
 type ProxyTask = { input: { proxyId: string }; output: { ready: boolean } }
@@ -251,9 +274,14 @@ export const creatorEditProxyTask: TaskConfig<ProxyTask> = {
       await checkedBytes(storage, id, receipt.size, receipt.checksum)
       await verifyPin(payload, actor, row)
       req.signal?.throwIfAborted()
+      if (!readEditProxyIndex(receipt.index, bytes, receipt.frames)) throw unavailable()
+      const sealed = {
+        index: receipt.index,
+        seal: editHash({ pin: row.pin_key, checksum: receipt.checksum, index: receipt.index }),
+      }
       const result = await payload.db.pool.query(
-        'UPDATE creator_edit_proxy_jobs SET size=$2, checksum=$3 WHERE id=$1 AND expires_at>now() AND size IS NULL',
-        [id, receipt.size, receipt.checksum],
+        'UPDATE creator_edit_proxy_jobs SET size=$2, checksum=$3, decode_index=$4::jsonb WHERE id=$1 AND expires_at>now() AND size IS NULL',
+        [id, receipt.size, receipt.checksum, JSON.stringify(sealed)],
       )
       return result.rowCount === 1
     })

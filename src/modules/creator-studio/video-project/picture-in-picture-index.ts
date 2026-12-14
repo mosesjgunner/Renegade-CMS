@@ -59,9 +59,20 @@ export function readPipAvcDescription(input: unknown) {
     for (let i = 0; i < hex.length; i += 2)
       description.push(Number.parseInt(hex.slice(i, i + 2), 16))
   }
+  return verifyPipAvcDescription(description)
+}
+
+/** Parse the normalized avcC bytes again when reading a persisted frame index. */
+export function verifyPipAvcDescription(raw: unknown) {
   if (
-    description.length < 9 ||
-    description.length > 4096 ||
+    !Array.isArray(raw) ||
+    raw.length < 9 ||
+    raw.length > 4096 ||
+    raw.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)
+  )
+    return
+  const description: number[] = raw
+  if (
     description[0] !== 1 ||
     ![66, 77, 100].includes(description[1]) ||
     description[4] !== 255 ||

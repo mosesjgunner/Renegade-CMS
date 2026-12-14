@@ -369,7 +369,7 @@ export function renderPrivateEditProxyWindow(
         bytes.byteLength,
       )
       const windows = packets && readPipDecodeWindows(packets, bytes)
-      if (!windows) throw unavailable()
+      if (!packets || !windows) throw unavailable()
       return {
         bytes,
         receipt: {
@@ -383,6 +383,7 @@ export function renderPrivateEditProxyWindow(
           size: bytes.byteLength,
           checksum: sha(bytes),
           windows: windows.length,
+          index: { version: 1 as const, codec: avc.codec, description: avc.description, packets },
         },
       }
     },

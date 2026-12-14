@@ -66,7 +66,7 @@ export async function GET(request: Request) {
           !id ||
           keys.some((key) => params.getAll(key).length !== 1) ||
           [...params.keys()].some((key) => !keys.includes(key)) ||
-          (mode !== 'status' && mode !== 'video') ||
+          (mode !== 'status' && mode !== 'video' && mode !== 'index') ||
           (fetchSite !== null && fetchSite !== 'same-origin')
         )
           throw editNotFound()
@@ -75,6 +75,13 @@ export async function GET(request: Request) {
         const { readSavedEditProxy } = await import('@/modules/creator-studio/video-project-server')
         if (mode === 'status')
           return json(await readSavedEditProxy(payload, actor, id, revision, clip, false))
+        if (mode === 'index')
+          return Response.json(
+            await readSavedEditProxy(payload, actor, id, revision, clip, 'index'),
+            {
+              headers: { ...privateHeaders, 'cross-origin-resource-policy': 'same-origin' },
+            },
+          )
         const bytes = await readSavedEditProxy(payload, actor, id, revision, clip, true)
         const size = bytes.byteLength
         const range = parseByteRange(request.headers.get('range'), size)
