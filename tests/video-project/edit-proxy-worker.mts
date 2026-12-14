@@ -19,6 +19,7 @@ import {
   captureEditProxyMaster,
   compileOwnedLongLocalEditWindow,
   qualifyOwnedLongLocalEditSource,
+  renderOwnedLongLocalEditWindow,
   renderPrivateEditProxyWindow,
 } from '../../src/modules/creator-studio/video-project/edit-proxy-worker'
 import {
@@ -171,6 +172,53 @@ try {
     assert.equal(first.decodeFrames, 120)
     assert.equal(first.trimStart, 59)
     assert.equal(first.trimEnd, 119)
+    const render = () =>
+      renderOwnedLongLocalEditWindow(payload, app, actor, longer.id, receipt, window, signal)
+    await assert.rejects(
+      renderOwnedLongLocalEditWindow(payload, app, outsider, longer.id, receipt, window, signal),
+    )
+    const rendered = await render()
+    assert.equal(rendered.receipt.frames, 60)
+    assert.equal(rendered.receipt.windows, 10)
+    assert.equal(
+      rendered.receipt.checksum,
+      'sha256:' + createHash('sha256').update(rendered.bytes).digest('hex'),
+    )
+    assert(readEditProxyIndex(rendered.receipt.index, rendered.bytes, 60))
+    const proxyPath = join(dir, 'verified-longer-edit-copy.mp4')
+    await writeFile(proxyPath, rendered.bytes)
+    const { stdout: pixels } = await exec(
+      resolveFfmpegBinary(),
+      [
+        '-v',
+        'error',
+        '-threads',
+        '2',
+        '-i',
+        proxyPath,
+        '-an',
+        '-sn',
+        '-vf',
+        'crop=48:10:0:0,format=gray',
+        '-filter_threads',
+        '1',
+        '-threads',
+        '1',
+        '-fps_mode',
+        'passthrough',
+        '-f',
+        'rawvideo',
+        'pipe:1',
+      ],
+      { encoding: 'buffer', maxBuffer: 64 * 1024 },
+    )
+    assert.equal(pixels.length, 60 * 480)
+    for (let frame = 0; frame < 60; frame++) {
+      let marker = 0
+      for (let b = 0; b < 12; b++)
+        if (pixels[frame * 480 + 5 * 48 + b * 4 + 2] > 128) marker |= 1 << b
+      assert.equal(marker, window.start + frame)
+    }
     const stored = await ownedEditSource(payload, actor, longer.id)
     const originalStorage = mediaStorage(app)
     const storedOriginal = await originalStorage.get(stored.key)
@@ -182,11 +230,12 @@ try {
     sameSizeWrong[position + 5] ^= 1
     await originalStorage.put(stored.key, sameSizeWrong, 'video/mp4')
     await assert.rejects(compile())
+    await assert.rejects(render())
     await originalStorage.put(stored.key, storedOriginal, 'video/mp4')
     assert.deepEqual(await compile(), first)
     assert.deepEqual(await snapshotDirs(), before)
     console.log(
-      'long-owned-snapshot: non-owner denied; changed backing bytes refused; restored source reproduced exact cut',
+      'long-owned-copy: 60/60 visual IDs from production 360p worker; non-owner and changed backing bytes refused; cleanup passed',
     )
   }
   const master = join(dir, 'master.mp4')
