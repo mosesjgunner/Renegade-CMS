@@ -34,6 +34,7 @@ type VerifiedVideoChange =
   | { action: 'source.append-cfr'; operation: { assetId: string } }
   | { action: 'caption.text'; operation: { cueId: string; text: string } }
   | { action: 'caption.timing'; operation: { cueId: string; startFrame: number; endFrame: number } }
+  | { action: 'caption.add'; operation: { text: string; startFrame: number; endFrame: number } }
   | Extract<EditIntent, { action: 'clip.split' }>
   | { action: 'clip.slip'; operation: ClipTarget & { deltaFrames: number } }
   | {
@@ -841,6 +842,12 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             saveVerifiedVideoChange({
               action: 'caption.timing',
               operation: { cueId, startFrame, endFrame },
+            })
+          }
+          onAdd={(text, startFrame, endFrame) =>
+            saveVerifiedVideoChange({
+              action: 'caption.add',
+              operation: { text, startFrame, endFrame },
             })
           }
         />

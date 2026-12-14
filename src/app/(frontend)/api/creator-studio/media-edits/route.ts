@@ -191,6 +191,7 @@ export async function POST(request: Request) {
           action !== 'source.append-cfr' &&
           action !== 'caption.text' &&
           action !== 'caption.timing' &&
+          action !== 'caption.add' &&
           !restore)
       )
         throw new MediaWorkflowError('Select a supported action for a v2 video project.')
@@ -224,7 +225,10 @@ export async function POST(request: Request) {
             input.operation,
           ),
         )
-      if (id && (action === 'caption.text' || action === 'caption.timing'))
+      if (
+        id &&
+        (action === 'caption.text' || action === 'caption.timing' || action === 'caption.add')
+      )
         return json(
           await editSavedStillCaption(payload, actor, id, input.revision, action, input.operation),
         )

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   canExportPlainStillCaptionCues,
   convertedStillCaptionCues,
+  stillCaptionInsertionIndex,
 } from '@/modules/creator-studio/video-project/still-captions'
 
 describe('converted still caption export scope', () => {
@@ -93,5 +94,35 @@ describe('shared still caption binding', () => {
     const effected = fixture()
     Object.assign(effected.sequences[0].tracks[0].clips[0], { effects: [] })
     expect(convertedStillCaptionCues(effected, 10)).toBeUndefined()
+  })
+})
+
+describe('insert a caption without reflow', () => {
+  const cues = [
+    { id: 'original-1', startFrame: 2, endFrame: 6, text: 'First still' },
+    { id: 'original-2', startFrame: 7, endFrame: 11, text: 'Second still' },
+  ]
+  it('finds available slots at the start, between two cues and at the end', () => {
+    expect(stillCaptionInsertionIndex(cues, { startFrame: 0, endFrame: 2, text: 'Lead' }, 12)).toBe(
+      0,
+    )
+    expect(stillCaptionInsertionIndex(cues, { startFrame: 6, endFrame: 7, text: 'Gap' }, 12)).toBe(
+      1,
+    )
+    expect(
+      stillCaptionInsertionIndex(cues, { startFrame: 11, endFrame: 12, text: 'End' }, 12),
+    ).toBe(2)
+  })
+  it('rejects overlap on either side, zero duration and an out-of-span end', () => {
+    for (const [startFrame, endFrame] of [
+      [5, 7],
+      [6, 8],
+      [6, 6],
+      [11, 13],
+    ]) {
+      expect(
+        stillCaptionInsertionIndex(cues, { startFrame, endFrame, text: 'No' }, 12),
+      ).toBeUndefined()
+    }
   })
 })

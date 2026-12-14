@@ -22,6 +22,8 @@ import {
   canExportPlainStillCaptionCues,
   convertedStillCaptionCues,
   isPlainStillCaptionText,
+  stillCaptionInsertionIndex,
+  type StillCaptionCue,
 } from './still-captions'
 import { readVideoProjectDocument } from './project-document'
 import {
@@ -346,9 +348,16 @@ const captionTimingEdit = z.strictObject({
   endFrame: z.number().int().min(0).max(240),
 })
 
+const captionAdd = z.strictObject({
+  startFrame: z.number().int().min(0).max(240),
+  endFrame: z.number().int().min(0).max(240),
+  text: z.string().min(1).max(500),
+})
+
 type BoundCaptionEdit =
   | ({ action: 'caption.text' } & z.infer<typeof captionTextEdit>)
   | ({ action: 'caption.timing' } & z.infer<typeof captionTimingEdit>)
+  | ({ action: 'caption.add' } & z.infer<typeof captionAdd>)
 
 /** Commit a whole checkpoint so either edit can undo without pretending to be
  * a media or geometry operation. Cue order, source pins, and binding stay fixed. */
@@ -367,10 +376,15 @@ export async function editSavedStillCaption(
     if (!parsed.success || !isPlainStillCaptionText(parsed.data.text))
       throw new MediaWorkflowError('Enter plain caption text on one line, without markup.')
     edit = { action, ...parsed.data }
-  } else {
+  } else if (action === 'caption.timing') {
     const parsed = captionTimingEdit.safeParse(input)
     if (!parsed.success)
       throw new MediaWorkflowError('Enter whole start and end frames for one caption.')
+    edit = { action, ...parsed.data }
+  } else {
+    const parsed = captionAdd.safeParse(input)
+    if (!parsed.success || !isPlainStillCaptionText(parsed.data.text))
+      throw new MediaWorkflowError('Enter whole frames and plain caption text on one line.')
     edit = { action, ...parsed.data }
   }
   return withUploadLock(payload, `creator-edit:${id}`, async () => {
@@ -386,24 +400,33 @@ export async function editSavedStillCaption(
     const frames = sequence?.durationFrames ?? pictureEnd ?? 0
     const cues = convertedStillCaptionCues(current, frames)
     if (!cues) throw editConflict('This timeline does not have an editable still caption span.')
-    const target = cues.find((cue) => cue.id === edit.cueId)
-    if (!target || cues.filter((cue) => cue.id === edit.cueId).length !== 1)
-      throw new MediaWorkflowError('Choose one existing caption.')
-    const updated =
-      edit.action === 'caption.text'
-        ? { ...target, text: edit.text }
-        : { ...target, startFrame: edit.startFrame, endFrame: edit.endFrame }
-    const nextCues = cues.map((cue) => (cue === target ? updated : cue))
-    if (!canExportPlainStillCaptionCues(nextCues, frames))
-      throw new MediaWorkflowError(
-        'Caption timing must stay inside the timeline without overlapping or reordering cues.',
+    let nextCues: readonly StillCaptionCue[]
+    if (edit.action === 'caption.add') {
+      const candidate = { startFrame: edit.startFrame, endFrame: edit.endFrame, text: edit.text }
+      const slot = stillCaptionInsertionIndex(cues, candidate, frames)
+      if (slot === undefined)
+        throw new MediaWorkflowError('Choose a free caption range inside this timeline.')
+      nextCues = [...cues.slice(0, slot), { id: randomUUID(), ...candidate }, ...cues.slice(slot)]
+    } else {
+      const target = cues.find((cue) => cue.id === edit.cueId)
+      if (!target || cues.filter((cue) => cue.id === edit.cueId).length !== 1)
+        throw new MediaWorkflowError('Choose one existing caption.')
+      const updated =
+        edit.action === 'caption.text'
+          ? { ...target, text: edit.text }
+          : { ...target, startFrame: edit.startFrame, endFrame: edit.endFrame }
+      nextCues = cues.map((cue) => (cue === target ? updated : cue))
+      if (!canExportPlainStillCaptionCues(nextCues, frames))
+        throw new MediaWorkflowError(
+          'Caption timing must stay inside the timeline without overlapping or reordering cues.',
+        )
+      if (
+        target.text === updated.text &&
+        target.startFrame === updated.startFrame &&
+        target.endFrame === updated.endFrame
       )
-    if (
-      target.text === updated.text &&
-      target.startFrame === updated.startFrame &&
-      target.endFrame === updated.endFrame
-    )
-      return current
+        return current
+    }
     const prior = historyOf(row)
     const { dependencies } = verifiedCheckpoint(row, actor)
     return releaseTransaction(payload, async (tx) => {

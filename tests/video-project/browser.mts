@@ -1440,6 +1440,88 @@ try {
   await expect(visibleCue).toHaveText('Second cue')
   await captionPreview.getByRole('button', { name: 'Close timeline preview' }).click()
 
+  const addEditor = legacy.getByRole('form', { name: 'Add caption', exact: true })
+  const addCaptionText = addEditor.getByLabel('New caption text', { exact: true })
+  const addCaptionStart = addEditor.getByLabel('New caption start frame', { exact: true })
+  const addCaptionEnd = addEditor.getByLabel('New caption end frame (exclusive)', { exact: true })
+  const addCaptionButton = addEditor.getByRole('button', { name: 'Add caption', exact: true })
+  const beforeAdd = await (await context.request.get(captionApi)).json()
+  await expect(addCaptionStart).toHaveValue('0')
+  await expect(addCaptionEnd).toHaveValue('2')
+  await addCaptionText.fill('Bridge cue')
+  await addCaptionStart.fill('5')
+  await addCaptionEnd.fill('7')
+  await addCaptionButton.click()
+  await expect(addEditor.getByRole('alert')).toContainText('free caption range')
+  expect((await (await context.request.get(captionApi)).json()).revision).toBe(7)
+
+  const newCue = { startFrame: 6, endFrame: 7, text: 'Bridge cue' }
+  for (const operation of [
+    { ...newCue, startFrame: 5 },
+    { ...newCue, startFrame: 11, endFrame: 13 },
+    { ...newCue, cueId: beforeAdd.captionTracks[0].cues[0].id },
+    { ...newCue, text: '<i>unsupported markup</i>' },
+  ]) {
+    const invalidAdd = await context.request.post(captionApi, {
+      data: { action: 'caption.add', revision: 7, operation },
+      headers: { Origin: origin.origin, 'x-member-csrf': auth },
+    })
+    expect(invalidAdd.status(), await invalidAdd.text()).toBe(400)
+  }
+  const staleAdd = await context.request.post(captionApi, {
+    data: { action: 'caption.add', revision: 6, operation: newCue },
+    headers: { Origin: origin.origin, 'x-member-csrf': auth },
+  })
+  expect(staleAdd.status()).toBe(409)
+
+  await addCaptionStart.fill('6')
+  const captionAdded = legacy.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'caption.add',
+  )
+  await addCaptionButton.click()
+  const addResponse = await captionAdded
+  expect(addResponse.status(), await addResponse.text()).toBe(200)
+  const withNewCaption = await addResponse.json()
+  const added = withNewCaption.captionTracks[0].cues[1]
+  expect(withNewCaption.revision).toBe(8)
+  expect(withNewCaption.media).toEqual(beforeAdd.media)
+  expect(withNewCaption.sequences).toEqual(beforeAdd.sequences)
+  expect(added).toMatchObject(newCue)
+  expect(added.id).toMatch(/^[0-9a-f-]{36}$/)
+  expect(withNewCaption.captionTracks[0].cues).toEqual([
+    beforeAdd.captionTracks[0].cues[0],
+    added,
+    beforeAdd.captionTracks[0].cues[1],
+  ])
+  const duplicateAdd = await context.request.post(captionApi, {
+    data: { action: 'caption.add', revision: 8, operation: newCue },
+    headers: { Origin: origin.origin, 'x-member-csrf': auth },
+  })
+  expect(duplicateAdd.status()).toBe(400)
+  await legacy.reload()
+  const cueOptions = captionEditor.getByLabel('Select caption').locator('option')
+  await expect(cueOptions).toHaveCount(3)
+  await legacy.getByRole('button', { name: 'Undo last save' }).click()
+  await expect(legacy.getByText('Saved revision 9.', { exact: true })).toBeVisible()
+  await expect(cueOptions).toHaveCount(2)
+  await legacy.getByRole('button', { name: 'Redo last save' }).click()
+  await expect(legacy.getByText('Saved revision 10.', { exact: true })).toBeVisible()
+  await expect(cueOptions).toHaveCount(3)
+  await captionEditor.getByLabel('Select caption').selectOption({ index: 1 })
+  await expect(captionField).toHaveValue('Bridge cue')
+  await legacy.getByRole('button', { name: 'Open timeline preview' }).click()
+  await expect(captionSlider).toBeEnabled()
+  for (let i = 0; i < 5; i++) await captionSlider.press('ArrowRight')
+  await expect(visibleCue).toHaveText('Revised café intro')
+  await captionSlider.press('ArrowRight')
+  await expect(captionSlider).toHaveValue('6')
+  await expect(visibleCue).toHaveText('Bridge cue')
+  await captionSlider.press('ArrowRight')
+  await expect(visibleCue).toHaveText('Second cue')
+  await captionPreview.getByRole('button', { name: 'Close timeline preview' }).click()
+
   const captionExport = legacy.getByRole('region', { name: 'Private still exports' })
   const captionQueued = legacy.waitForResponse(
     (response) =>
@@ -1461,7 +1543,7 @@ try {
     where: { id: { equals: captionRow.jobId } },
   })
   await captionExport.getByRole('button', { name: 'Refresh exports' }).click()
-  const captionLink = captionExport.getByRole('link', { name: 'Download revision 7 MP4' })
+  const captionLink = captionExport.getByRole('link', { name: 'Download revision 10 MP4' })
   await expect(captionLink).toBeVisible({ timeout: 20_000 })
   const captionDownload = legacy.waitForEvent('download')
   await captionLink.click()
@@ -1480,7 +1562,7 @@ try {
     'pipe:1',
   ])
   expect(captionSrt.trim()).toBe(
-    '1\n00:00:00,067 --> 00:00:00,200\nRevised café intro\n\n2\n00:00:00,233 --> 00:00:00,367\nSecond cue',
+    '1\n00:00:00,067 --> 00:00:00,200\nRevised café intro\n\n2\n00:00:00,200 --> 00:00:00,233\nBridge cue\n\n3\n00:00:00,233 --> 00:00:00,367\nSecond cue',
   )
   const { stdout: captionEvidence } = await promisify(execFile)(resolveFfprobeBinary(), [
     '-v',
@@ -1578,7 +1660,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked text and timing edits, undo/redo and selectable export with chapters, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing and creation, undo/redo and selectable export with chapters, and signed-out denial',
   )
 } finally {
   await browser?.close()

@@ -65,6 +65,25 @@ export type StillCaptionCue = Readonly<{
   text: string
 }>
 
+/**
+ * Return the slot for a new cue without reordering or rewriting any of the
+ * saved cues. Run the same half-open bounds/overlap checks as export.
+ */
+export function stillCaptionInsertionIndex(
+  cues: readonly StillCaptionCue[],
+  candidate: Omit<StillCaptionCue, 'id'>,
+  frames: number,
+): number | undefined {
+  const later = cues.findIndex((cue) => cue.startFrame > candidate.startFrame)
+  const index = later === -1 ? cues.length : later
+  return canExportPlainStillCaptionCues(
+    [...cues.slice(0, index), candidate, ...cues.slice(index)],
+    frames,
+  )
+    ? index
+    : undefined
+}
+
 /** Shared by the renderer and editor: never detach cues from their original span,
  * accept style metadata we won't reproduce, or silently skip another track. */
 export function convertedStillCaptionCues(
