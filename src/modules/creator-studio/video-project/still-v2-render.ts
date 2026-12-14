@@ -10,6 +10,7 @@ import type { AppConfig } from '../../core/config'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
 import { segmentsToSrt } from '../media-edit-render'
 import { editConflict, editHash, ownedEditSource, type Dependency } from '../media-edit-projects'
+import { nativeCaptionLayout } from './native-captions'
 import { convertedStillCaptionCues } from './still-captions'
 import { readVideoProjectDocument } from './project-document'
 import { materializeEditSources } from '../media-edit-sources'
@@ -190,10 +191,14 @@ function plan(document: SavedDocument) {
   })
   let subtitleText = ''
   if (hasCaptions) {
-    const cues = convertedStillCaptionCues(document, frames)
-    if (movingClips.length || !cues)
+    const cues = movingClips.length
+      ? nativeCaptionLayout(document)?.cues
+      : convertedStillCaptionCues(document, frames)
+    if (!cues?.length)
       throw editConflict(
-        'Only the original plain-text caption span can be exported from this copy.',
+        movingClips.length
+          ? 'This footage does not have a supported manual caption span.'
+          : 'Only the original plain-text caption span can be exported from this copy.',
       )
     subtitleText = segmentsToSrt(
       cues.map((cue) => ({
@@ -386,11 +391,11 @@ export async function renderNativeStillSnapshot(
   const timestamps = `settb=expr=${rate.den}/${rate.num},setpts=N`
   const graph: string[] = []
   const composedInputs: string[] = []
+  let composedInputCount = 0
   if (composed) {
     const layout = audioChannels === 2 ? 'stereo' : 'mono'
     const labels: string[] = []
     let start = 0
-    let input = 0
     let movingIndex = 0
     for (const { assetId, kind, frames: length } of segments) {
       const index = labels.length
@@ -398,13 +403,13 @@ export async function renderNativeStillSnapshot(
       let video: string
       if (clip) {
         composedInputs.push(...mp4Input(clip.assetId))
-        video = `[${input}:v:0]trim=start_frame=${clip.from}:end_frame=${clip.to},${fit}`
+        video = `[${composedInputCount}:v:0]trim=start_frame=${clip.from}:end_frame=${clip.to},${fit}`
       } else if (kind === 'image' && assetId) {
         // Decode and normalize through the same bounded still path used for
         // all-image exports. FFmpeg receives only one generated raw frame.
         const source = await ownedEditSource(payload, actor, assetId)
         if (source.asset.publicPolicy !== 'private') throw refuse()
-        const still = path.join(directory, `native-still-${input}.rgb`)
+        const still = path.join(directory, `native-still-${composedInputCount}.rgb`)
         await writeFile(still, await stillRgb(assetId), {
           flag: 'wx',
           mode: 0o600,
@@ -424,7 +429,7 @@ export async function renderNativeStillSnapshot(
           '-i',
           still,
         )
-        video = `[${input}:v:0]loop=loop=-1:size=1:start=0,trim=end_frame=${length},setsar=1`
+        video = `[${composedInputCount}:v:0]loop=loop=-1:size=1:start=0,trim=end_frame=${length},setsar=1`
       } else {
         video = `color=c=black:s=${width}x${height}:r=${fps},trim=end_frame=${length}`
       }
@@ -433,14 +438,14 @@ export async function renderNativeStillSnapshot(
         const lengthSamples = samples(start + length) - samples(start)
         const inputAudio =
           clip && channelCounts.get(clip.assetId)
-            ? `[${input}:a:0]aresample=48000:first_pts=0,atrim=start_sample=${samples(clip.from)}:end_sample=${samples(clip.to)},asetpts=N/SR/TB,apad=whole_len=${lengthSamples}`
+            ? `[${composedInputCount}:a:0]aresample=48000:first_pts=0,atrim=start_sample=${samples(clip.from)}:end_sample=${samples(clip.to)},asetpts=N/SR/TB,apad=whole_len=${lengthSamples}`
             : `anullsrc=r=48000:cl=${layout}`
         graph.push(
           `${inputAudio},atrim=end_sample=${lengthSamples},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=${layout},asetpts=N/SR/TB[a${index}]`,
         )
       }
       labels.push(`[v${index}]${pictureAudioChannels ? `[a${index}]` : ''}`)
-      if (assetId) input++
+      if (assetId) composedInputCount++
       start += length
     }
     graph.push(
@@ -470,8 +475,9 @@ export async function renderNativeStillSnapshot(
         raw,
       )
       graph.push(
-        `[${input}:a:0]atrim=start_sample=${samples(soundtrack.from)}:end_sample=${samples(soundtrack.to)},asetpts=N/SR/TB,adelay=${samples(soundtrack.start)}S:all=1,apad=whole_len=${outputSamples},atrim=end_sample=${outputSamples},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=${layout},asetpts=N/SR/TB${pictureAudioChannels ? '[soundtrack]' : '[sound]'}`,
+        `[${composedInputCount}:a:0]atrim=start_sample=${samples(soundtrack.from)}:end_sample=${samples(soundtrack.to)},asetpts=N/SR/TB,adelay=${samples(soundtrack.start)}S:all=1,apad=whole_len=${outputSamples},atrim=end_sample=${outputSamples},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=${layout},asetpts=N/SR/TB${pictureAudioChannels ? '[soundtrack]' : '[sound]'}`,
       )
+      composedInputCount++
       if (pictureAudioChannels)
         graph.push(
           // Fixed equal headroom avoids clipping with two full-scale inputs.
@@ -492,11 +498,59 @@ export async function renderNativeStillSnapshot(
           .join(''),
       { flag: 'wx' },
     )
-  // Caption support is restricted above to the one rawvideo input, with
-  // the optional chapter input preceding subtitles.
+  const mediaInputCount = composed ? composedInputCount : 1
+  const subtitleInputIndex = mediaInputCount + (chapters.length ? 1 : 0)
   const subtitleFile = path.join(directory, 'native-captions.srt')
   if (subtitleText)
     await writeFile(subtitleFile, subtitleText, { flag: 'wx', mode: 0o600, signal: deadline })
+  const pictureInputs = composed
+    ? composedInputs
+    : moving
+      ? mp4Input(moving.assetId)
+      : [
+          '-f',
+          'rawvideo',
+          '-pix_fmt',
+          'rgb24',
+          '-video_size',
+          `${width}x${height}`,
+          '-framerate',
+          fps,
+          '-i',
+          'pipe:0',
+        ]
+  // FFmpeg applies output options to the next output. All chapter and
+  // subtitle inputs must be declared before filtering and frame-rate options.
+  const pictureFilters = composed
+    ? [
+        '-filter_complex_threads',
+        '1',
+        '-filter_complex',
+        graph.join(';'),
+        '-r',
+        fps,
+        '-fps_mode',
+        'cfr',
+      ]
+    : moving
+      ? [
+          '-filter_threads',
+          '1',
+          '-vf',
+          [
+            `trim=start_frame=${moving.from}:end_frame=${moving.to}`,
+            'setpts=PTS-STARTPTS',
+            fit,
+            `tpad=start=${moving.leading}:stop=${frames - moving.leading - (moving.to - moving.from)}:color=black`,
+            // Assign every decoded frame and gap the exact timeline tick.
+            timestamps,
+          ].join(','),
+          '-r',
+          fps,
+          '-fps_mode',
+          'cfr',
+        ]
+      : []
   const encoder = spawn(
     resolveFfmpegBinary(),
     [
@@ -505,60 +559,18 @@ export async function renderNativeStillSnapshot(
       '-loglevel',
       'error',
       '-n',
-      ...(composed
-        ? [
-            ...composedInputs,
-            '-filter_complex_threads',
-            '1',
-            '-filter_complex',
-            graph.join(';'),
-            '-r',
-            fps,
-            '-fps_mode',
-            'cfr',
-          ]
-        : moving
-          ? [
-              ...mp4Input(moving.assetId),
-              '-filter_threads',
-              '1',
-              '-vf',
-              [
-                `trim=start_frame=${moving.from}:end_frame=${moving.to}`,
-                'setpts=PTS-STARTPTS',
-                fit,
-                `tpad=start=${moving.leading}:stop=${frames - moving.leading - (moving.to - moving.from)}:color=black`,
-                // The decoded source is verified CFR. Assign every output frame
-                // its exact timeline tick, including generated gap frames.
-                timestamps,
-              ].join(','),
-              '-r',
-              fps,
-              '-fps_mode',
-              'cfr',
-            ]
-          : [
-              '-f',
-              'rawvideo',
-              '-pix_fmt',
-              'rgb24',
-              '-video_size',
-              `${width}x${height}`,
-              '-framerate',
-              fps,
-              '-i',
-              'pipe:0',
-            ]),
+      ...pictureInputs,
       ...(chapters.length
         ? ['-protocol_whitelist', 'file', '-f', 'ffmetadata', '-i', chapterFile]
         : []),
       ...(subtitleText ? ['-protocol_whitelist', 'file', '-f', 'srt', '-i', subtitleFile] : []),
+      ...pictureFilters,
       '-map',
       composed ? '[picture]' : '0:v:0',
       ...(subtitleText
         ? [
             '-map',
-            chapters.length ? '2:s:0' : '1:s:0',
+            `${subtitleInputIndex}:s:0`,
             '-c:s',
             'mov_text',
             '-metadata:s:s:0',

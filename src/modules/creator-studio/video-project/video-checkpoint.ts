@@ -3,6 +3,7 @@ import { editConflict, editHash, maxSourceBytes, type Dependency } from '../medi
 import type { VideoPointMarkerMove, VideoPointMarkerUpdate } from './timeline-point-marker'
 import type { PictureTiming } from './timeline-clip-slip'
 import { readVideoProjectDocument } from './project-document'
+import { hasNativeCaptionBinding, nativeCaptionLayout } from './native-captions'
 
 type JsonRecord = Record<string, unknown>
 type ProjectIdentity = Readonly<{
@@ -129,6 +130,7 @@ export async function prepareVideoCheckpoint(
   const snapshot: JsonRecord = { ...input, ...identity }
   delete snapshot.history
   delete snapshot.renderJobs
+  if (snapshot.captionTracks === undefined) delete snapshot.captionTracks
 
   const provisional = {
     ...snapshot,
@@ -137,8 +139,13 @@ export async function prepareVideoCheckpoint(
       versions: [{ revision: identity.revision, createdAt: identity.updatedAt, hash: 'pending' }],
     },
   }
-  if (!readVideoProjectDocument(provisional).ok)
-    throw new MediaWorkflowError('Invalid Video Studio v2 document.')
+  const parsed = readVideoProjectDocument(provisional)
+  if (!parsed.ok) throw new MediaWorkflowError('Invalid Video Studio v2 document.')
+  if (
+    hasNativeCaptionBinding(parsed.document) &&
+    !nativeCaptionLayout(parsed.document)?.cues.length
+  )
+    throw editConflict('Remove manual captions before changing to an unsupported picture layout.')
 
   // This native checkpoint path owns its pins. Proxies, external caption
   // attachments and transcript links require their own authorized resolver.

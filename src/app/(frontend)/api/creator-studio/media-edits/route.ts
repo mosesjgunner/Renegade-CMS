@@ -204,7 +204,7 @@ export async function POST(request: Request) {
         saveVideoProject,
         restoreVideoProjectCheckpoint,
         moveSavedVideoClip,
-        editSavedStillCaption,
+        editSavedVideoCaption,
         editSavedVideoPointMarker,
         editSavedCfrVideoClip,
         splitSavedVideoClip,
@@ -238,7 +238,7 @@ export async function POST(request: Request) {
           action === 'caption.remove')
       )
         return json(
-          await editSavedStillCaption(payload, actor, id, input.revision, action, input.operation),
+          await editSavedVideoCaption(payload, actor, id, input.revision, action, input.operation),
         )
       if (id && action === 'clip.move')
         return json(await moveSavedVideoClip(payload, actor, id, input.revision, input.operation))

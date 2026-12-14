@@ -26,6 +26,7 @@ import {
   type StillCaptionCue,
 } from './still-captions'
 import { readVideoProjectDocument } from './project-document'
+import { nativeCaptionBinding, nativeCaptionLayout } from './native-captions'
 import { verifySoundtrackSource, unsupportedSoundtrack } from './soundtrack-proof'
 import { soundtrackSamplesPerFrame } from './soundtrack-wav'
 import {
@@ -366,7 +367,7 @@ type BoundCaptionEdit =
 
 /** Commit a whole checkpoint so caption edits can undo without pretending to be
  * media or geometry operations. Source pins and the caption binding stay fixed. */
-export async function editSavedStillCaption(
+export async function editSavedVideoCaption(
   payload: Payload,
   actor: SubmissionActor,
   id: string,
@@ -407,8 +408,9 @@ export async function editSavedStillCaption(
       0,
     )
     const frames = sequence?.durationFrames ?? pictureEnd ?? 0
-    const cues = convertedStillCaptionCues(current, frames)
-    if (!cues) throw editConflict('This timeline does not have an editable still caption span.')
+    const native = nativeCaptionLayout(current)
+    const cues = native?.cues ?? convertedStillCaptionCues(current, frames)
+    if (!cues) throw editConflict('This timeline does not support manual captions.')
     let nextCues: readonly StillCaptionCue[]
     if (edit.action === 'caption.add') {
       const candidate = { startFrame: edit.startFrame, endFrame: edit.endFrame, text: edit.text }
@@ -421,7 +423,7 @@ export async function editSavedStillCaption(
       if (!target || cues.filter((cue) => cue.id === edit.cueId).length !== 1)
         throw new MediaWorkflowError('Choose one existing caption.')
       if (edit.action === 'caption.remove') {
-        if (cues.length < 2)
+        if (cues.length < 2 && !native)
           throw new MediaWorkflowError('The caption track must keep at least one caption.')
         nextCues = cues.filter((cue) => cue !== target)
       } else {
@@ -448,14 +450,13 @@ export async function editSavedStillCaption(
       const checkpoint = await prepareVideoCheckpoint(
         {
           ...current,
-          captionTracks: [
-            {
-              id: 'legacy-captions',
-              language: 'en',
-              source: 'manual',
-              cues: nextCues,
-            },
-          ],
+          ...(native
+            ? nativeCaptionBinding(current, native.frames, nextCues)
+            : {
+                captionTracks: [
+                  { id: 'legacy-captions', language: 'en', source: 'manual', cues: nextCues },
+                ],
+              }),
         },
         {
           id,

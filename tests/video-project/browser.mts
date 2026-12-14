@@ -47,7 +47,7 @@ try {
         enabled: true,
         selfServiceSpaces: true,
         // This isolated creator exports ten revisions across the full fixture.
-        quotas: { bytes: 10_000_000, uploadCount: 9, exportJobs: 11, processingMinutes: 1 },
+        quotas: { bytes: 10_000_000, uploadCount: 9, exportJobs: 12, processingMinutes: 1 },
       },
     },
   })
@@ -1713,6 +1713,182 @@ try {
     else expect(bedStrength).toBeLessThan(100)
   }
 
+  // Native captioning belongs to the moving project, not a converted recipe.
+  // Remove the independent WAV first; the moving clip's own AAC stays intact.
+  const nativeCaptionApi =
+    origin.origin +
+    '/api/creator-studio/media-edits?format=video-project-v2&id=' +
+    new URL(mixedPage.url()).searchParams.get('project')
+  const nativeHeaders = {
+    Origin: origin.origin,
+    'x-member-csrf': (await hybridResponse.request().headerValue('x-member-csrf'))!,
+  }
+  const nativeCue = { startFrame: 33, endFrame: 37, text: 'In the camera cut' }
+  const nativeAction = (revision: number, operation: unknown) =>
+    context.request.post(nativeCaptionApi, {
+      data: { action: 'caption.add', revision, operation },
+      headers: nativeHeaders,
+    })
+  expect((await nativeAction(7, nativeCue)).status()).toBe(409)
+  await mixedPage.getByRole('button', { name: 'Undo last save' }).click()
+  await expect(mixedPage.getByText('Saved revision 8.', { exact: true })).toBeVisible()
+  const beforeNativeCaption = await (await context.request.get(nativeCaptionApi)).json()
+  expect((await nativeAction(7, nativeCue)).status()).toBe(409)
+  expect((await nativeAction(8, { ...nativeCue, text: '<i>not plain</i>' })).status()).toBe(400)
+  expect((await nativeAction(8, { ...nativeCue, startFrame: 38, endFrame: 41 })).status()).toBe(400)
+  expect((await nativeAction(8, { ...nativeCue, layer: 2 })).status()).toBe(400)
+  const stranger = await issueMagicLink(payload as never, 'other-' + email)
+  const strangerSession = await consumeMagicLink(payload as never, stranger.token!)
+  const strangerContext = await browser.newContext()
+  try {
+    await strangerContext.addCookies([
+      {
+        name: 'renegade-member',
+        value: strangerSession!.sessionToken,
+        url: origin.origin,
+        httpOnly: true,
+      },
+      { name: 'renegade-member-csrf', value: nativeHeaders['x-member-csrf'], url: origin.origin },
+    ])
+    const denied = await strangerContext.request.post(nativeCaptionApi, {
+      data: { action: 'caption.add', revision: 8, operation: nativeCue },
+      headers: nativeHeaders,
+    })
+    expect(denied.status(), await denied.text()).toBe(404)
+  } finally {
+    await strangerContext.close()
+  }
+
+  const nativeCaptionForm = mixedPage.getByRole('form', { name: 'Add caption', exact: true })
+  await nativeCaptionForm.getByLabel('New caption text', { exact: true }).fill(nativeCue.text)
+  await nativeCaptionForm.getByLabel('New caption start frame', { exact: true }).fill('33')
+  await nativeCaptionForm
+    .getByLabel('New caption end frame (exclusive)', { exact: true })
+    .fill('37')
+  await nativeCaptionForm.getByRole('button', { name: 'Add caption', exact: true }).press('Enter')
+  await expect(mixedPage.getByText('Saved revision 9.', { exact: true })).toBeVisible()
+  const withNativeCaption = await (await context.request.get(nativeCaptionApi)).json()
+  expect(withNativeCaption.media).toEqual(beforeNativeCaption.media)
+  expect(withNativeCaption.sequences[0].tracks[0]).toEqual(
+    beforeNativeCaption.sequences[0].tracks[0],
+  )
+  expect(withNativeCaption.sequences[0].tracks[1]).toMatchObject({
+    id: 'native-caption-lane',
+    kind: 'caption',
+    clips: [
+      {
+        timelineStartFrame: 0,
+        durationFrames: 40,
+        captionRef: { captionTrackId: 'native-captions' },
+      },
+    ],
+  })
+  expect(withNativeCaption.captionTracks[0].cues[0]).toMatchObject(nativeCue)
+  expect((await nativeAction(9, { ...nativeCue, startFrame: 36, endFrame: 39 })).status()).toBe(400)
+  await mixedPage.reload()
+  await mixedPage.getByRole('button', { name: 'Open timeline preview' }).click()
+  const nativeCaption = mixedPreview.getByRole('status', { name: 'Preview caption' })
+  const nativePicture = mixedPreview.getByRole('img', { name: 'Timeline picture' })
+  await expect(mixedPlay).toBeEnabled()
+  await mixedSlider.press('End')
+  await expect(nativeCaption).toHaveCount(0)
+  for (let i = 0; i < 3; i++) await mixedSlider.press('ArrowLeft')
+  await expect(mixedSlider).toHaveValue('36')
+  await expect(nativeCaption).toHaveText(nativeCue.text)
+  await expect(nativePicture).toHaveAttribute('data-cut', '1')
+  await mixedSlider.press('ArrowRight')
+  await expect(mixedSlider).toHaveValue('37')
+  await expect(nativeCaption).toHaveCount(0)
+  for (let i = 0; i < 5; i++) await mixedSlider.press('ArrowLeft')
+  await expect(mixedSlider).toHaveValue('32')
+  await expect(nativeCaption).toHaveCount(0)
+  await mixedPlay.click()
+  await expect(nativeCaption).toHaveText(nativeCue.text)
+  await expect(mixedPlay).toBeVisible()
+  await expect(nativeCaption).toHaveCount(0)
+
+  const nativeQueued = mixedPage.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'export',
+  )
+  await mixedExport.getByRole('button', { name: 'Export saved video MP4' }).click()
+  const nativeExportResponse = await nativeQueued
+  expect(nativeExportResponse.status(), await nativeExportResponse.text()).toBe(202)
+  const nativeExportRow = await payload.findByID({
+    collection: 'media-edit-exports',
+    ...access,
+    id: (await nativeExportResponse.json()).id,
+  })
+  await runQueueOnce(payload, {
+    queue: mediaEditQueue,
+    schedules: false,
+    limit: 1,
+    where: { id: { equals: nativeExportRow.jobId } },
+  })
+  await mixedExport.getByRole('button', { name: 'Refresh exports' }).click()
+  const nativeLink = mixedExport.getByRole('link', { name: 'Download revision 9 MP4' })
+  await expect(nativeLink).toBeVisible({ timeout: 20_000 })
+  const nativeDownload = mixedPage.waitForEvent('download')
+  await nativeLink.click()
+  const nativeFile = (await (await nativeDownload).path())!
+  const { stdout: nativeSrt } = await promisify(execFile)(resolveFfmpegBinary(), [
+    '-v',
+    'error',
+    '-i',
+    nativeFile,
+    '-map',
+    '0:s:0',
+    '-f',
+    'srt',
+    'pipe:1',
+  ])
+  expect(nativeSrt.trim()).toBe('1\n00:00:01,100 --> 00:00:01,233\n' + nativeCue.text)
+  const { stdout: nativePixels } = await promisify(execFile)(
+    resolveFfmpegBinary(),
+    [
+      '-v',
+      'error',
+      '-i',
+      nativeFile,
+      '-map',
+      '0:v:0',
+      '-vf',
+      'crop=2:2:(in_w-2)/2:(in_h-2)/2',
+      '-pix_fmt',
+      'rgb24',
+      '-threads:v',
+      '1',
+      '-f',
+      'rawvideo',
+      'pipe:1',
+    ],
+    { encoding: 'buffer' },
+  )
+  expect(nativePixels.equals(hybridPixels)).toBe(true)
+  const { stdout: nativePcm } = await promisify(execFile)(
+    resolveFfmpegBinary(),
+    ['-v', 'error', '-i', nativeFile, '-map', '0:a:0', '-f', 's16le', 'pipe:1'],
+    { encoding: 'buffer' },
+  )
+  expect(band(48_200, 49_400, 1000, nativePcm)).toBeLessThan(100)
+  expect(band(53_200, 54_400, 1000, nativePcm)).toBeGreaterThan(2500)
+  expect(band(53_200, 54_400, 2400, nativePcm)).toBeLessThan(100)
+
+  await mixedPage.getByRole('button', { name: 'Undo last save' }).click()
+  await expect(mixedPage.getByText('Saved revision 10.', { exact: true })).toBeVisible()
+  expect((await (await context.request.get(nativeCaptionApi)).json()).captionTracks).toBeUndefined()
+  await mixedPage.getByRole('button', { name: 'Redo last save' }).click()
+  await expect(mixedPage.getByText('Saved revision 11.', { exact: true })).toBeVisible()
+  await mixedPage.reload()
+  await expect(mixedPage.getByRole('form', { name: 'Edit caption text' })).toBeVisible()
+  await mixedPage.getByRole('button', { name: 'Remove selected caption' }).click()
+  await expect(mixedPage.getByText('Saved revision 12.', { exact: true })).toBeVisible()
+  expect((await (await context.request.get(nativeCaptionApi)).json()).sequences).toEqual(
+    beforeNativeCaption.sequences,
+  )
+  await expect(nativeCaptionForm).toBeVisible()
+
   const legacy = await context.newPage()
   await legacy.goto(editorURL + '?project=' + recipe.id)
   await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
@@ -2615,7 +2791,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing, creation and removal, undo/redo and selectable export with chapters, independent soundtrack placement and mixing, Chromium still soundtrack playback across an audio-only gap, pause and private checksum failure, one- and two-cut camera/soundtrack preview and worker parity, continuous title/footage soundtrack, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing, creation and removal, undo/redo and selectable export with chapters, independent soundtrack placement and mixing, Chromium still soundtrack playback across an audio-only gap, pause and private checksum failure, one- and two-cut camera/soundtrack preview and worker parity, continuous title/footage soundtrack, native selectable captions on moving footage, and signed-out denial',
   )
 } finally {
   await browser?.close()

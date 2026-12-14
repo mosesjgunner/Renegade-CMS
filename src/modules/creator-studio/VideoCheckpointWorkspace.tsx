@@ -10,6 +10,7 @@ import type { EditSource } from './media-edit-projects'
 import { applyVideoClipMove } from './video-project/timeline-clip-move'
 import { applyVideoStillCut } from './video-project/timeline-still-split'
 import { soundtrackSamplesPerFrame } from './video-project/soundtrack-wav'
+import { nativeCaptionLayout } from './video-project/native-captions'
 import { convertedStillCaptionCues } from './video-project/still-captions'
 import { appendTimelineStill, sequenceName } from './video-project/timeline-still'
 
@@ -112,8 +113,11 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     active?.tracks.length === 2 &&
     active.tracks[1].kind === 'audio' &&
     active.tracks[1].clips.length === 1
+  const nativeCaptions = timeline ? nativeCaptionLayout(timeline) : undefined
+  const hasNativeCaptions = Boolean(nativeCaptions?.cues.length)
   const supportsMovingExport =
-    (active?.tracks.length === 1 || singleSoundtrack) &&
+    active &&
+    (active.tracks.length === 1 || singleSoundtrack || hasNativeCaptions) &&
     active.tracks[0].kind === 'video' &&
     active.tracks[0].clips.length <= 2
   const hasCaptions = Boolean(
@@ -192,7 +196,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
         }
       : undefined
   const previewCuts =
-    (movingPreview || stillCaptionPreview || supportedSoundtrack) &&
+    (movingPreview || stillCaptionPreview || supportedSoundtrack || hasNativeCaptions) &&
     timeline?.sequences.length === 1 &&
     !active?.transitions?.length
       ? (active?.tracks[0].clips.flatMap((clip): PreviewCut[] => {
@@ -246,9 +250,14 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const previewWidth = active && 'width' in active ? Number(active.width) : 0
   const previewHeight = active && 'height' in active ? Number(active.height) : 0
   const previewCaptions =
-    timeline && stillCaptionPreview && previewCuts.length === active?.tracks[0].clips.length
-      ? convertedStillCaptionCues(timeline, previewFrames)
+    timeline && previewCuts.length === active?.tracks[0].clips.length
+      ? hasNativeCaptions
+        ? nativeCaptions?.cues
+        : stillCaptionPreview
+          ? convertedStillCaptionCues(timeline, previewFrames)
+          : undefined
       : undefined
+  const editableCaptions = nativeCaptions?.cues ?? previewCaptions
   const previewSoundtrack =
     !dirty &&
     !conflict &&
@@ -985,11 +994,12 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             Open timeline preview
           </button>
         ))}
-      {project && previewCaptions && (
+      {project && editableCaptions && (
         <StillCaptionTextEditor
           key={project.id + ':' + project.revision}
-          cues={previewCaptions}
-          frames={previewFrames}
+          cues={editableCaptions}
+          frames={nativeCaptions?.frames ?? previewFrames}
+          canRemoveLast={Boolean(nativeCaptions)}
           disabled={dirty || saving || conflict}
           onSave={(cueId, text) =>
             saveVerifiedVideoChange({
