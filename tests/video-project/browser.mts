@@ -1263,6 +1263,92 @@ try {
   await expect(visibleCue).toHaveCount(0)
   await captionPreview.getByRole('button', { name: 'Close timeline preview' }).click()
   await expect(captionPreview).toHaveCount(0)
+  const captionApi =
+    origin.origin +
+    '/api/creator-studio/media-edits?format=video-project-v2&id=' +
+    convertedURL.searchParams.get('project')
+  const originalCopy = await (await context.request.get(captionApi)).json()
+  const captionEditor = legacy.getByRole('form', { name: 'Edit caption text' })
+  const captionField = captionEditor.getByLabel('Caption text', { exact: true })
+  const saveCaption = captionEditor.getByRole('button', { name: 'Save caption' })
+  await expect(captionField).toHaveValue('Café intro')
+  await captionEditor.getByLabel('Select caption').selectOption({ index: 1 })
+  await expect(captionField).toHaveValue('Second cue')
+  await captionEditor.getByLabel('Select caption').selectOption({ index: 0 })
+
+  const staleCaptionPage = await context.newPage()
+  await staleCaptionPage.goto(convertedURL.href)
+  const staleEditor = staleCaptionPage.getByRole('form', { name: 'Edit caption text' })
+  await expect(staleEditor.getByLabel('Caption text', { exact: true })).toHaveValue('Café intro')
+  const waitForCaptionWrite = (page: typeof legacy) =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        response.request().postDataJSON()?.action === 'caption.text',
+    )
+
+  await captionField.fill('<i>unsupported markup</i>')
+  await saveCaption.click()
+  await expect(captionEditor.getByRole('alert')).toContainText('plain caption text')
+  expect((await (await context.request.get(captionApi)).json()).revision).toBe(1)
+  await captionField.fill('Revised café intro')
+  const captionSaved = waitForCaptionWrite(legacy)
+  await saveCaption.click()
+  const captionSaveResponse = await captionSaved
+  expect(captionSaveResponse.status(), await captionSaveResponse.text()).toBe(200)
+  const savedCaptionDocument = await captionSaveResponse.json()
+  expect(savedCaptionDocument.revision).toBe(2)
+  expect(savedCaptionDocument.media).toEqual(originalCopy.media)
+  expect(savedCaptionDocument.sequences).toEqual(originalCopy.sequences)
+  expect(savedCaptionDocument.captionTracks).toEqual([
+    {
+      ...originalCopy.captionTracks[0],
+      cues: [
+        { ...originalCopy.captionTracks[0].cues[0], text: 'Revised café intro' },
+        originalCopy.captionTracks[0].cues[1],
+      ],
+    },
+  ])
+  await expect(legacy.getByText('Saved revision 2.', { exact: true })).toBeVisible()
+
+  const staleCaptionWrite = waitForCaptionWrite(staleCaptionPage)
+  await staleEditor.getByLabel('Caption text', { exact: true }).fill('A stale overwrite')
+  await staleEditor.getByRole('button', { name: 'Save caption' }).click()
+  expect((await staleCaptionWrite).status()).toBe(409)
+  await expect(
+    staleCaptionPage.getByText('This project was changed elsewhere.', { exact: false }),
+  ).toBeVisible()
+  await expect(staleEditor.getByLabel('Caption text', { exact: true })).toHaveValue(
+    'A stale overwrite',
+  )
+  await staleCaptionPage.close()
+
+  const auth = (await captionSaveResponse.request().headerValue('x-member-csrf'))!
+  for (const operation of [
+    { cueId: originalCopy.captionTracks[0].cues[0].id, text: '<i>unsupported markup</i>' },
+    { cueId: originalCopy.captionTracks[0].cues[0].id, text: 'Attempt to retime', startFrame: 0 },
+    { cueId: 'not-an-existing-cue', text: 'No new cue' },
+  ]) {
+    const rejected = await context.request.post(captionApi, {
+      data: { action: 'caption.text', revision: 2, operation },
+      headers: { Origin: origin.origin, 'x-member-csrf': auth },
+    })
+    expect(rejected.status(), await rejected.text()).toBe(400)
+  }
+  await legacy.reload()
+  await expect(captionField).toHaveValue('Revised café intro')
+  await legacy.getByRole('button', { name: 'Undo last save' }).click()
+  await expect(legacy.getByText('Saved revision 3.', { exact: true })).toBeVisible()
+  await expect(captionField).toHaveValue('Café intro')
+  await legacy.getByRole('button', { name: 'Redo last save' }).click()
+  await expect(legacy.getByText('Saved revision 4.', { exact: true })).toBeVisible()
+  await expect(captionField).toHaveValue('Revised café intro')
+  await legacy.getByRole('button', { name: 'Open timeline preview' }).click()
+  await expect(captionSlider).toBeEnabled()
+  await captionSlider.press('ArrowRight')
+  await expect(visibleCue).toHaveText('Revised café intro')
+  await captionPreview.getByRole('button', { name: 'Close timeline preview' }).click()
+
   const captionExport = legacy.getByRole('region', { name: 'Private still exports' })
   const captionQueued = legacy.waitForResponse(
     (response) =>
@@ -1284,7 +1370,7 @@ try {
     where: { id: { equals: captionRow.jobId } },
   })
   await captionExport.getByRole('button', { name: 'Refresh exports' }).click()
-  const captionLink = captionExport.getByRole('link', { name: 'Download revision 1 MP4' })
+  const captionLink = captionExport.getByRole('link', { name: 'Download revision 4 MP4' })
   await expect(captionLink).toBeVisible({ timeout: 20_000 })
   const captionDownload = legacy.waitForEvent('download')
   await captionLink.click()
@@ -1303,7 +1389,7 @@ try {
     'pipe:1',
   ])
   expect(captionSrt.trim()).toBe(
-    '1\n00:00:00,033 --> 00:00:00,167\nCafé intro\n\n2\n00:00:00,233 --> 00:00:00,367\nSecond cue',
+    '1\n00:00:00,033 --> 00:00:00,167\nRevised café intro\n\n2\n00:00:00,233 --> 00:00:00,367\nSecond cue',
   )
   const { stdout: captionEvidence } = await promisify(execFile)(resolveFfprobeBinary(), [
     '-v',
@@ -1334,6 +1420,13 @@ try {
   expect(
     await fetch(new URL((await captionLink.getAttribute('href'))!, origin)).then((r) => r.status),
   ).toBe(401)
+  const originalRecipeAfter = await context.request.get(
+    origin.origin + '/api/creator-studio/media-edits?id=' + recipe.id,
+  )
+  expect(originalRecipeAfter.status()).toBe(200)
+  const originalRecipeView = await originalRecipeAfter.json()
+  expect(originalRecipeView.revision).toBe(recipe.revision)
+  expect(originalRecipeView.recipe.captions).toEqual(recipe.recipe.captions)
   const originalAgain = await context.newPage()
   await originalAgain.goto(editorURL + '?project=' + recipe.id)
   await expect(originalAgain.getByLabel('Project title')).toHaveValue('Original still recipe')
@@ -1394,7 +1487,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions and selectable export with chapters, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked text edits, undo/redo and selectable export with chapters, and signed-out denial',
   )
 } finally {
   await browser?.close()

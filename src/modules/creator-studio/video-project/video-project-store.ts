@@ -18,6 +18,7 @@ import {
 import type { SubmissionActor } from '../submission-targets'
 import { prepareVideoCheckpoint, type VideoCheckpoint } from './video-checkpoint'
 import { inspectVideoTimeline } from './timeline-invariants'
+import { convertedStillCaptionCues, isPlainStillCaptionText } from './still-captions'
 import { readVideoProjectDocument } from './project-document'
 import {
   mapStillRecipe,
@@ -325,6 +326,74 @@ export async function saveVideoProject(
         lookup(tx, actor),
         prior.versions[prior.cursor]?.dependencies,
       )
+      return commitCheckpoint(tx, actor, id, checkpoint, appendCheckpoint(prior, checkpoint))
+    })
+  })
+}
+
+const captionTextEdit = z.strictObject({
+  cueId: z.string().min(1).max(128),
+  text: z.string().min(1).max(500),
+})
+
+/** Edit text on one bound cue. A whole checkpoint supports undo without
+ * treating a caption as a media/geometry operation. */
+export async function editSavedStillCaptionText(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  expectedRevision: unknown,
+  input: unknown,
+) {
+  await requireEdit(payload, actor)
+  const parsed = captionTextEdit.safeParse(input)
+  if (!parsed.success || !isPlainStillCaptionText(parsed.data.text))
+    throw new MediaWorkflowError('Enter plain caption text on one line, without markup.')
+  const { cueId, text } = parsed.data
+  return withUploadLock(payload, `creator-edit:${id}`, async () => {
+    const row = await ownEditProject(payload, actor, id, format)
+    if (expectedRevision !== row.revision)
+      throw editConflict('This project was changed elsewhere. Reload before saving.')
+    const current = reopen(row, actor)
+    const sequence = current.sequences[0]
+    const pictureEnd = sequence?.tracks[0]?.clips.reduce(
+      (end, clip) => Math.max(end, clip.timelineStartFrame + clip.durationFrames),
+      0,
+    )
+    const cues = convertedStillCaptionCues(current, sequence?.durationFrames ?? pictureEnd ?? 0)
+    if (!cues) throw editConflict('This timeline does not have an editable still caption span.')
+    const target = cues.find((cue) => cue.id === cueId)
+    if (!target || cues.filter((cue) => cue.id === cueId).length !== 1)
+      throw new MediaWorkflowError('Choose one existing caption.')
+    if (target.text === text) return current
+    const prior = historyOf(row)
+    const { dependencies } = verifiedCheckpoint(row, actor)
+    return releaseTransaction(payload, async (tx) => {
+      const checkpoint = await prepareVideoCheckpoint(
+        {
+          ...current,
+          captionTracks: [
+            {
+              id: 'legacy-captions',
+              language: 'en',
+              source: 'manual',
+              cues: cues.map((cue) => (cue.id === cueId ? { ...cue, text } : cue)),
+            },
+          ],
+        },
+        {
+          id,
+          siteId: actor.siteId,
+          ownerId: actor.memberId,
+          revision: row.revision + 1,
+          createdAt: current.createdAt,
+          updatedAt: new Date().toISOString(),
+        },
+        lookup(tx, actor),
+        dependencies,
+      )
+      if (editHash(checkpoint.dependencies) !== editHash(dependencies))
+        throw editConflict('The saved video sources changed. Reload before saving.')
       return commitCheckpoint(tx, actor, id, checkpoint, appendCheckpoint(prior, checkpoint))
     })
   })

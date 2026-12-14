@@ -3,6 +3,18 @@ import type { VideoTimelineView } from './timeline-invariants'
 
 export const stillCaptionConverterVersion = 'still-recipe-v1.3'
 
+export function isPlainStillCaptionText(text: string): boolean {
+  return Boolean(
+    text &&
+      text.length <= 500 &&
+      text === text.trim() &&
+      !/[<>{}&\\]/u.test(text) &&
+      !Array.from(text).some(
+        (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+      ),
+  )
+}
+
 /** Plain SRT text for the bounded converted-still export. This must match
  * exactly; controls, markup and whitespace transformations are not admitted. */
 export function canExportPlainStillCaptionCues(
@@ -18,13 +30,7 @@ export function canExportPlainStillCaptionCues(
       cue.startFrame < end ||
       cue.endFrame <= cue.startFrame ||
       cue.endFrame > frames ||
-      !cue.text ||
-      cue.text.length > 500 ||
-      cue.text !== cue.text.trim() ||
-      /[<>{}&\\]/u.test(cue.text) ||
-      Array.from(cue.text).some(
-        (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
-      )
+      !isPlainStillCaptionText(cue.text)
     )
       return false
     end = cue.endFrame

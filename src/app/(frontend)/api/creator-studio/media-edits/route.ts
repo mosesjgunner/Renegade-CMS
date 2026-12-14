@@ -189,6 +189,7 @@ export async function POST(request: Request) {
           action !== 'clip.trim' &&
           action !== 'clip.split' &&
           action !== 'source.append-cfr' &&
+          action !== 'caption.text' &&
           !restore)
       )
         throw new MediaWorkflowError('Select a supported action for a v2 video project.')
@@ -198,6 +199,7 @@ export async function POST(request: Request) {
         saveVideoProject,
         restoreVideoProjectCheckpoint,
         moveSavedVideoClip,
+        editSavedStillCaptionText,
         editSavedVideoPointMarker,
         editSavedCfrVideoClip,
         splitSavedVideoClip,
@@ -220,6 +222,10 @@ export async function POST(request: Request) {
             action,
             input.operation,
           ),
+        )
+      if (id && action === 'caption.text')
+        return json(
+          await editSavedStillCaptionText(payload, actor, id, input.revision, input.operation),
         )
       if (id && action === 'clip.move')
         return json(await moveSavedVideoClip(payload, actor, id, input.revision, input.operation))

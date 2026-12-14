@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { TimelineClipPreview } from './TimelineClipPreview'
+import { StillCaptionTextEditor } from './StillCaptionTextEditor'
 import { TimelineSequencePreview, type PreviewCut } from './TimelineSequencePreview'
 import { VideoStillExports } from './VideoStillExports'
 import { captureRequest, CreatorRequestError } from './capture-sync'
@@ -31,6 +32,7 @@ type EditIntent =
 
 type VerifiedVideoChange =
   | { action: 'source.append-cfr'; operation: { assetId: string } }
+  | { action: 'caption.text'; operation: { cueId: string; text: string } }
   | Extract<EditIntent, { action: 'clip.split' }>
   | { action: 'clip.slip'; operation: ClipTarget & { deltaFrames: number } }
   | {
@@ -822,6 +824,19 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             Open timeline preview
           </button>
         ))}
+      {project && previewCaptions && (
+        <StillCaptionTextEditor
+          key={project.id + ':' + project.revision}
+          cues={previewCaptions}
+          disabled={dirty || saving || conflict}
+          onSave={(cueId, text) =>
+            saveVerifiedVideoChange({
+              action: 'caption.text',
+              operation: { cueId, text },
+            })
+          }
+        />
+      )}
       {hasCaptions && (
         <p className="text-sm">
           {previewCaptions
