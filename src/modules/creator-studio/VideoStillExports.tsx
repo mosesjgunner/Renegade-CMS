@@ -90,7 +90,7 @@ export function VideoStillExports({
       <h2 className="font-semibold">{regionLabel}</h2>
       <p className="text-sm">
         {pictureInPicture
-          ? 'Export both saved video layers together. In-editor playback of both layers is not available yet.'
+          ? 'Export the saved base and inset together as a private MP4.'
           : moving
             ? 'Export up to two short image or MP4 clips on one track, up to 240 output frames.'
             : 'Export a saved timeline of up to 12 still images and 240 frames as a private MP4.'}

@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { PictureInPicturePreview } from './PictureInPicturePreview'
 import { TimelineClipPreview } from './TimelineClipPreview'
 import { StillCaptionTextEditor } from './StillCaptionTextEditor'
 import { TimelineSequencePreview, type PreviewCut } from './TimelineSequencePreview'
@@ -88,6 +89,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const [clipNotice, setClipNotice] = useState('')
   const [previewId, setPreviewId] = useState<string>()
   const [sequencePreview, setSequencePreview] = useState(false)
+  const [pipPreview, setPipPreview] = useState(false)
   const timeline = draft ?? project
   const active = timeline?.sequences.find((item) => item.id === timeline.activeSequenceId)
   const dirty =
@@ -114,7 +116,10 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     active?.tracks.length === 2 &&
     active.tracks[1].kind === 'audio' &&
     active.tracks[1].clips.length === 1
-  const pipExport = timeline ? readPictureInPictureLayout(timeline) : undefined
+  const pipExport = useMemo(
+    () => (timeline ? readPictureInPictureLayout(timeline) : undefined),
+    [timeline],
+  )
   const nativeCaptions = timeline ? nativeCaptionLayout(timeline) : undefined
   const hasNativeCaptions = Boolean(nativeCaptions?.cues.length)
   const supportsMovingExport =
@@ -682,6 +687,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                           aria-expanded={previewId === clip.id}
                           onClick={() => {
                             setSequencePreview(false)
+                            setPipPreview(false)
                             setPreviewId(previewId === clip.id ? undefined : clip.id)
                           }}
                         >
@@ -960,6 +966,32 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           {clipNotice && <p role="status">{clipNotice}</p>}
         </section>
       )}
+      {project &&
+        pipExport &&
+        !dirty &&
+        !saving &&
+        !conflict &&
+        (pipPreview ? (
+          <PictureInPicturePreview
+            key={project.id + ':' + project.revision}
+            layout={pipExport}
+            projectURL={projectURL(project.id)}
+            revision={project.revision}
+            onClose={() => setPipPreview(false)}
+          />
+        ) : (
+          <button
+            type="button"
+            className={button}
+            onClick={() => {
+              setPreviewId(undefined)
+              setSequencePreview(false)
+              setPipPreview(true)
+            }}
+          >
+            Open two-layer preview
+          </button>
+        ))}
       {canPreviewSequence &&
         active &&
         (sequencePreview ? (

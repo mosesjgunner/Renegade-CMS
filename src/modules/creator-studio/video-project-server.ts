@@ -13,3 +13,4 @@ export {
   splitSavedVideoClip,
   editSavedCfrVideoClip,
 } from './video-project/video-project-store'
+export { preflightPictureInPicture } from './video-project/picture-in-picture-preflight'

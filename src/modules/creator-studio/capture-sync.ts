@@ -26,6 +26,7 @@ export async function captureRequest<T>(
   method = 'GET',
   body?: object | Blob,
   extra?: HeadersInit,
+  signal?: AbortSignal,
 ) {
   const headers = new Headers(extra)
   if (method !== 'GET') {
@@ -46,7 +47,7 @@ export async function captureRequest<T>(
       method,
       headers,
       cache: 'no-store',
-      signal: controller.signal,
+      signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
       body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
     })
     if (response.status === 204) return undefined as T
