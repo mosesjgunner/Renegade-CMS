@@ -27,10 +27,6 @@
       "target": "src/modules/provenance/ipfs/release.ts"
     },
     {
-      "source": "src/app/(frontend)/api/admin/social/accounts/route.ts",
-      "target": "src/modules/social/adapters/bluesky.ts"
-    },
-    {
       "source": "src/app/(frontend)/api/admin/social/drafts/route.ts",
       "target": "src/modules/social/adapters/youtube.ts"
     },

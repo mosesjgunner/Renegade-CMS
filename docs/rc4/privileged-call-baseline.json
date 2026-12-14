@@ -1749,6 +1749,18 @@
       "justification": "Under the verified webhook and attempt lock, read the bound quote and apply payment, booking and order or late-payment review using scoped transactions; no new buyer permissions."
     },
     {
+      "file": "src/modules/community/announcement-withdrawal.ts",
+      "class": "overrideAccess",
+      "count": 7,
+      "justification": "CSI-02 withdrawal (A06): a server-side module service with no request user. Its writes cancel server-only social status fields (social draft/variant/queue access create/update is false), the same producer pattern as the social enqueue service, and only ever cancel the announcement's own provenance-matched intents; published receipts and manual-handoff items are never touched."
+    },
+    {
+      "file": "src/modules/community/announcements.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "CSI-02 announcement publisher: two server-side updates designating a freshly created thread as a pinned announcement (and un-designating it if the durable publication event cannot be written). Publication itself runs through createForumThread, whose policy/sanction checks authorize the write before designation; the producer path adds no privileged calls (it delegates to the CSI-01 enqueue service)."
+    },
+    {
       "file": "src/modules/community/comment-composer.ts",
       "class": "overrideAccess",
       "count": 14,
@@ -1789,6 +1801,12 @@
       "class": "overrideAccess",
       "count": 2,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/community/moderation-actions.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "CSI-02: a single read (findByID on discussions) inside applyModerationAction's post-commit withdrawal check, confirming the moderated target is a designated announcement before cancelling its unsent social distribution. The moderation action itself is authorized and executed by the function's existing case/transaction discipline; the read grants nothing."
     },
     {
       "file": "src/modules/community/profile-projection.ts",
@@ -2655,16 +2673,28 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/social/enqueue.ts",
+      "class": "overrideAccess",
+      "count": 7,
+      "justification": "CSI-01 enqueue service, in the established podcast-promotion/youtube-post producer pattern: a server-side module service with no request user. The social-drafts/social-network-variants status fields are server-only (collection access create/update false), so producers write with overrideAccess and stop at 'draft'/requiresReview; authorization is enforced by the service itself before any write (adapter-resolved source site must equal the claimed site, every destination account tenant-checked per TA-P1-1, eligibility recheck refuses unpublished/non-public/moderation-held sources with zero rows)."
+    },
+    {
       "file": "src/modules/social/release-distribution.ts",
       "class": "overrideAccess",
       "count": 8,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/social/source-adapters.ts",
+      "class": "overrideAccess",
+      "count": 3,
+      "justification": "CSI-01 article source adapter plus the CSI-02 community-announcement adapter: server-side reads only (findByID/find) resolving the canonical source record for distribution. No write occurs in an adapter; site binding is enforced by the resolution plus the enqueue service's source-site equality check before any distribution row is created."
+    },
+    {
       "file": "src/modules/social/tasks.ts",
       "class": "overrideAccess",
-      "count": 37,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 38,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). CSI-03 added one call: the executor's send-time degradation settle corrects the account's credentialHealth to revoked inside the same transaction when a provider rejects a promoted connection's credential at send time."
     },
     {
       "file": "src/modules/social/youtube-post.ts",

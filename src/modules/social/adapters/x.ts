@@ -346,7 +346,15 @@ export class XAdapter implements SocialProviderAdapter {
         return {
           status: 'failed',
           error: normalizeProviderError({
-            kind: res.status >= 500 ? 'transient' : 'validation',
+            // CSI-03: a 401/403 is the provider rejecting the
+            // credential itself, not the content — surface it as a
+            // reconnect so the executor can degrade honestly.
+            kind:
+              res.status === 401 || res.status === 403
+                ? 'reconnect-required'
+                : res.status >= 500
+                  ? 'transient'
+                  : 'validation',
             message: err?.detail || err?.errors?.[0]?.message || `X returned HTTP ${res.status}`,
           }),
         }

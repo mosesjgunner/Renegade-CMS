@@ -330,13 +330,51 @@ export const socialProviderAdapters: readonly SocialProviderAdapter[] = [
   manual('manual'),
 ]
 
-export const socialProviderFor = (network: SocialProviderAdapter['network']) => {
-  // The declared roster keeps unverified networks on manual handoff.
+/**
+ * CSI-03 (owner scope update, 2026-12-14): connection evidence for the
+ * resolver. A coded adapter goes live only for a connection that has
+ * earned it — credential health that CSI-03 verification granted
+ * (`healthy`, or `expiring` within its validity window) plus
+ * credential material that actually resolves. Anything else keeps
+ * the declared manual-handoff posture: no connection, an unverified
+ * or failed connection, or unresolvable credentials all stay
+ * assisted, and the executor degrades a live item back to handoff
+ * when the provider rejects the credential at send time.
+ */
+export interface SocialConnectionEvidence {
+  credentialHealth?: string | null
+  credentialsResolved?: boolean
+}
+
+const connectionEarnedLive = (connection?: SocialConnectionEvidence | null): boolean =>
+  Boolean(
+    connection &&
+      connection.credentialsResolved &&
+      ['healthy', 'expiring'].includes(connection.credentialHealth ?? ''),
+  )
+
+export const socialProviderFor = (
+  network: SocialProviderAdapter['network'],
+  connection?: SocialConnectionEvidence | null,
+) => {
   // YouTube writes are available only for an explicitly authorized installation.
   if (network === 'youtube' && youtubePublishingEnabled()) return ADAPTER_REGISTRY.youtube
   const declared = socialProviderAdapters.find((adapter) => adapter.network === network)
-  if (declared) return declared
   const registered = ADAPTER_REGISTRY[network]
+  // A network the roster declares as manual handoff still goes live
+  // through its coded adapter when the connection has earned it.
+  // Networks declared `unavailable` (activitypub) never promote, the
+  // `manual` destination has no adapter publish path, and YouTube
+  // stays behind its installation gate above.
+  if (
+    declared?.mode === 'manual-handoff' &&
+    network !== 'youtube' &&
+    registered &&
+    typeof (registered as SocialProviderAdapter).publish === 'function' &&
+    connectionEarnedLive(connection)
+  )
+    return registered
+  if (declared) return declared
   if (registered && (registered as any).publish) {
     return registered
   }
@@ -352,6 +390,7 @@ export function getProviderCapabilityTruth(
     | 'live'
     | 'manual-handoff'
     | 'unavailable',
+  connection?: SocialConnectionEvidence | null,
 ): {
   network: string
   mode: 'fixture' | 'local-harness' | 'remote-sandbox' | 'live' | 'manual-handoff' | 'unavailable'
@@ -359,7 +398,7 @@ export function getProviderCapabilityTruth(
   detailedCapabilities?: Record<string, unknown>
   verifiedAt: string
 } {
-  const adapter = socialProviderFor(network)
+  const adapter = socialProviderFor(network, connection)
   const effectiveMode =
     adapter.mode === 'manual-handoff' || adapter.mode === 'unavailable'
       ? adapter.mode

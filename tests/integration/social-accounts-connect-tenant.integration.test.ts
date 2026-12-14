@@ -2,6 +2,26 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { POST } from '../../src/app/(frontend)/api/admin/social/accounts/route'
 
+// CSI-03: connection health is now earned by a live provider identity
+// check. This suite's contract is the tenant grant check, not provider
+// reachability, so the verifier is doubled as confirmed; the
+// verification behavior itself is covered by the CSI-03 unit suite.
+vi.mock('@/modules/social/credential-verification', () => ({
+  verifySocialCredentials: vi.fn(async () => ({
+    outcome: 'verified',
+    route: 'test-double: provider identity confirmed',
+    providerAccountId: 'verified-1',
+  })),
+  credentialHealthForVerification: (result: { outcome: string }) =>
+    result.outcome === 'verified'
+      ? 'healthy'
+      : result.outcome === 'rejected'
+        ? 'revoked'
+        : result.outcome === 'unverifiable'
+          ? 'unverified'
+          : 'not-configured',
+}))
+
 /**
  * TA-P0-1 regression: the social accounts `connect` action must not update
  * an account that belongs to a site the operator is not authorized for.

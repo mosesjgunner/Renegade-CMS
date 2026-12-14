@@ -365,6 +365,51 @@ export async function applyModerationAction(payload: Payload, input: Input) {
   })
   if (input.action === 'quarantine' || input.action === 'remove' || input.action === 'reinstate')
     await invalidateAfterQuarantine()
+  // CSI-02 (A06): moderation writes discussions by raw SQL, so the
+  // Discussions afterChange hook never sees a remove/quarantine.
+  // When the action removes or quarantines an announcement (the
+  // discussion itself, or its first post), withdraw its unsent
+  // social distribution here so a scheduled intent cannot deliver
+  // moderated content. Best-effort: moderation must not fail
+  // because distribution bookkeeping did.
+  if (input.action === 'quarantine' || input.action === 'remove') {
+    try {
+      let discussionId: string | null = null
+      if (input.targetType === 'discussion') discussionId = input.targetId
+      else if (input.targetType === 'post' || input.targetType === 'comment') {
+        const { executeDbQuery } = await import('./db-query')
+        const rows = await executeDbQuery<{ discussion_id: string; display_order: number }>(
+          payload,
+          'SELECT discussion_id, display_order FROM discussion_posts WHERE id = $1',
+          [input.targetId],
+        )
+        if (rows[0] && Number(rows[0].display_order) === 1)
+          discussionId = String(rows[0].discussion_id)
+      }
+      if (discussionId) {
+        const discussion = (await payload
+          .findByID({
+            collection: 'discussions',
+            id: discussionId,
+            depth: 0,
+            overrideAccess: true,
+          })
+          .catch(() => null)) as { announcement?: unknown } | null
+        if (discussion?.announcement === true) {
+          const { withdrawCommunityAnnouncementDistribution } = await import(
+            './announcement-withdrawal'
+          )
+          await withdrawCommunityAnnouncementDistribution(payload as never, {
+            siteId: input.siteId,
+            discussionId,
+            reason: `moderation-${input.action}`,
+          })
+        }
+      }
+    } catch (error) {
+      console.error('[moderation] announcement distribution withdrawal failed.', error)
+    }
+  }
   return result
 }
 

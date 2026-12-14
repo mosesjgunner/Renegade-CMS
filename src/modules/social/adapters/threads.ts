@@ -251,7 +251,13 @@ export class ThreadsAdapter implements SocialProviderAdapter {
         return {
           status: 'failed',
           error: normalizeProviderError({
-            kind: createRes.status >= 500 ? 'transient' : 'validation',
+            // CSI-03: 401/403 rejects the credential, not the content.
+            kind:
+              createRes.status === 401 || createRes.status === 403
+                ? 'reconnect-required'
+                : createRes.status >= 500
+                  ? 'transient'
+                  : 'validation',
             message: err?.error?.message || `Threads returned HTTP ${createRes.status}`,
           }),
         }
@@ -277,7 +283,13 @@ export class ThreadsAdapter implements SocialProviderAdapter {
         return {
           status: 'failed',
           error: normalizeProviderError({
-            kind: pubRes.status >= 500 ? 'transient' : 'validation',
+            // CSI-03: 401/403 rejects the credential, not the content.
+            kind:
+              pubRes.status === 401 || pubRes.status === 403
+                ? 'reconnect-required'
+                : pubRes.status >= 500
+                  ? 'transient'
+                  : 'validation',
             message: err?.error?.message || `Threads publish returned HTTP ${pubRes.status}`,
           }),
         }
