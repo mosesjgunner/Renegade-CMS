@@ -29,6 +29,15 @@ type PreviewSoundtrack = {
   to: number
 }
 
+type CameraInput = {
+  index: number
+  assetId: string
+  checksum: string
+  sourceFrames: number
+  to: number
+}
+type CameraMedia = { audio: AudioBuffer; url: string }
+
 const maxCameraBytes = 8 * 1024 * 1024
 
 function seekNativePreview(video: HTMLVideoElement, seconds: number) {
@@ -160,12 +169,15 @@ export function TimelineSequencePreview({
   const audioNodes = useRef<{ source: AudioBufferSourceNode; gain?: GainNode }[]>([])
   const audioBuffer = useRef<AudioBuffer | null>(null)
   const [wav, setWav] = useState<Uint8Array>()
-  const camera = soundtrack && cuts.length === 1 ? cuts[0].camera : undefined
-  const cameraAsset = camera ? cuts[0].assetId : undefined
-  const cameraChecksum = camera?.checksum
-  const cameraFrames = camera?.sourceFrames
-  const cameraOut = camera ? cuts[0].to : undefined
-  const [cameraMedia, setCameraMedia] = useState<{ audio: AudioBuffer; url: string }>()
+  const cameraKey = JSON.stringify(
+    soundtrack
+      ? cuts.flatMap((cut, index): CameraInput[] =>
+          cut.camera ? [{ index, assetId: cut.assetId, to: cut.to, ...cut.camera }] : [],
+        )
+      : [],
+  )
+  const [cameraState, setCameraState] = useState<{ key: string; media: Map<number, CameraMedia> }>()
+  const cameraMedia = cameraState?.key === cameraKey ? cameraState.media : undefined
   const [unavailable, setUnavailable] = useState(false)
   const audioAsset = soundtrack?.assetId
   const audioFrames = soundtrack?.sourceFrames
@@ -178,7 +190,7 @@ export function TimelineSequencePreview({
     !unavailable &&
     ready.length === cuts.length &&
     (!soundtrack || Boolean(wav)) &&
-    (!camera || Boolean(cameraMedia))
+    (cameraKey === '[]' || Boolean(cameraMedia))
   const atFrame = (at: number) =>
     cuts.findIndex((cut) => cut.start <= at && at < cut.start + cut.to - cut.from)
 
@@ -254,9 +266,9 @@ export function TimelineSequencePreview({
     const index = atFrame(at)
     const cut = cuts[index]
     if (soundtrack && run) {
-      if (!wav || (camera && !cameraMedia)) return fail()
-      // Use one Web Audio clock for both sources. Pre-seek the muted video
-      // before scheduling audio; only paint decoded frames within this cut.
+      if (!wav || (cameraKey !== '[]' && !cameraMedia)) return fail()
+      // One master graph holds the bed across all cuts, including picture gaps.
+      // Every used camera element is pre-seeked before any audio is scheduled.
       let context: AudioContext
       try {
         context = audioContext.current ?? new AudioContext()
@@ -264,17 +276,40 @@ export function TimelineSequencePreview({
       } catch {
         return fail()
       }
-      const cameraCut = camera && cameraMedia ? cuts[0] : undefined
-      const video = cameraCut ? videos.current[0] : undefined
-      const cameraFirst = cameraCut ? Math.max(at, cameraCut.start) : at
-      const cameraEnd = cameraCut ? cameraCut.start + cameraCut.to - cameraCut.from : at
-      const seekTime = cameraCut
-        ? (cameraCut.from + cameraFirst - cameraCut.start) * secondsPerFrame
-        : 0
-      const hasPicture = Boolean(cameraCut && cameraFirst < cameraEnd)
-      if (hasPicture) {
-        if (!video || typeof video.requestVideoFrameCallback !== 'function') return fail()
+      const cameraSegments: {
+        index: number
+        cut: PreviewCut
+        video: HTMLVideoElement
+        source: CameraMedia
+        first: number
+        end: number
+        seekTime: number
+        decoded?: number
+        started: boolean
+        stopped: boolean
+      }[] = []
+      for (const [index, cut] of cuts.entries()) {
+        if (cut.kind !== 'video') continue
+        const first = Math.max(at, cut.start)
+        const end = cut.start + cut.to - cut.from
+        if (first >= end) continue
+        const source = cameraMedia?.get(index)
+        const video = videos.current[index]
+        if (!source || !video || typeof video.requestVideoFrameCallback !== 'function')
+          return fail()
+        const seekTime = (cut.from + first - cut.start) * secondsPerFrame
         seekNativePreview(video, seekTime)
+        cameraSegments.push({
+          index,
+          cut,
+          first,
+          end,
+          source,
+          video,
+          seekTime,
+          started: false,
+          stopped: false,
+        })
       }
       const startGraph = () => {
         if (!current()) return
@@ -284,7 +319,7 @@ export function TimelineSequencePreview({
           const schedule = (buffer: AudioBuffer, first: number, offset: number, last: number) => {
             const source = context.createBufferSource()
             source.buffer = buffer
-            const gain = cameraMedia ? context.createGain() : undefined
+            const gain = cameraMedia?.size ? context.createGain() : undefined
             if (gain) {
               gain.gain.value = 0.5
               source.connect(gain)
@@ -318,49 +353,58 @@ export function TimelineSequencePreview({
               end,
             )
           }
-          if (hasPicture && cameraMedia)
-            schedule(cameraMedia.audio, cameraFirst, seekTime, cameraEnd)
+          for (const seg of cameraSegments)
+            schedule(seg.source.audio, seg.first, seg.seekTime, seg.end)
           let painted: number | undefined
-          let started = false
-          let lastDecoded: number | undefined
           const tick = () => {
             if (!current()) return
             if (context.state !== 'running') return fail()
             const now = context.currentTime
             const next = at + Math.floor(Math.max(0, now - anchor) / secondsPerFrame)
             if (next >= frames) return finish()
-            if (hasPicture && video && cameraCut && !started && now >= when(cameraFirst)) {
-              started = true
-              const show: VideoFrameRequestCallback = (_, { mediaTime }) => {
-                if (!current() || context.currentTime >= when(cameraEnd)) return
-                const decoded = Math.round(mediaTime / secondsPerFrame)
-                if (decoded >= cameraCut.from && decoded < cameraCut.to) {
-                  lastDecoded = decoded
-                  paint(video, 0)
-                }
-                frameCallback.current = { video, id: video.requestVideoFrameCallback(show) }
-              }
-              frameCallback.current = { video, id: video.requestVideoFrameCallback(show) }
-              void video.play().catch(fail)
-            }
             const nextCut = atFrame(next)
             if (nextCut !== painted) {
               painted = nextCut
               const still = images.current[nextCut]
-              if (nextCut < 0) clearPicture()
+              if (nextCut < 0 || cuts[nextCut].kind === 'video') clearPicture()
               else if (still?.complete && still.naturalWidth) paint(still, nextCut)
-              else if (!cameraCut || !video) return fail()
+              else return fail()
             }
-            if (hasPicture && video && cameraCut && started) {
-              if (now >= when(cameraEnd)) video.pause()
-              else if (now - when(cameraFirst) >= 0.12) {
-                const expected = cameraCut.from + (next - cameraCut.start)
+            for (const seg of cameraSegments) {
+              const { video, cut, index, first, end } = seg
+              if (now >= when(end)) {
+                if (seg.started && !seg.stopped) {
+                  seg.stopped = true
+                  video.pause()
+                  if (frameCallback.current?.video === video) {
+                    video.cancelVideoFrameCallback(frameCallback.current.id)
+                    frameCallback.current = null
+                  }
+                }
+                continue
+              }
+              if (now < when(first)) continue
+              if (!seg.started) {
+                seg.started = true
+                const show: VideoFrameRequestCallback = (_, { mediaTime }) => {
+                  if (!current() || context.currentTime >= when(end)) return
+                  const decoded = Math.round(mediaTime / secondsPerFrame)
+                  if (decoded >= cut.from && decoded < cut.to) {
+                    seg.decoded = decoded
+                    paint(video, index)
+                  }
+                  frameCallback.current = { video, id: video.requestVideoFrameCallback(show) }
+                }
+                frameCallback.current = { video, id: video.requestVideoFrameCallback(show) }
+                void video.play().catch(fail)
+              } else if (now - when(first) >= 0.12) {
+                const expected = cut.from + (next - cut.start)
                 if (
                   video.error ||
                   video.seeking ||
                   video.paused ||
-                  lastDecoded === undefined ||
-                  Math.abs(lastDecoded - expected) > 3
+                  seg.decoded === undefined ||
+                  Math.abs(seg.decoded - expected) > 3
                 )
                   return fail()
               }
@@ -379,14 +423,15 @@ export function TimelineSequencePreview({
         const prepared: FrameRequestCallback = (now) => {
           if (!current()) return
           if (
-            !hasPicture ||
-            (video &&
-              !video.seeking &&
-              video.readyState >= 2 &&
-              Math.abs(video.currentTime - seekTime) < secondsPerFrame / 2)
+            cameraSegments.every(
+              ({ video, seekTime }) =>
+                !video.seeking &&
+                video.readyState >= 2 &&
+                Math.abs(video.currentTime - seekTime) < secondsPerFrame / 2,
+            )
           )
             startGraph()
-          else if (video?.error || now - requested > 4000) fail()
+          else if (cameraSegments.some(({ video }) => video.error) || now - requested > 4000) fail()
           else later(prepared)
         }
         later(prepared)
@@ -497,40 +542,59 @@ export function TimelineSequencePreview({
   }, [audioAsset, audioChecksum, audioFrames])
 
   useEffect(() => {
-    if (!cameraAsset || !cameraChecksum || !cameraFrames || !cameraOut) return
+    const cameras = JSON.parse(cameraKey) as CameraInput[]
+    if (!cameras.length) return
     const controller = new AbortController()
-    let url: string | undefined
+    const urls: string[] = []
+    const clear = () => urls.splice(0).forEach((url) => URL.revokeObjectURL(url))
     const load = async () => {
-      const bytes = await readPrivatePreviewAsset(
-        cameraAsset,
-        cameraChecksum,
-        'video/mp4',
-        maxCameraBytes,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
-      )
-      if (!bytes || controller.signal.aborted) throw new Error('Camera source unavailable')
-      url = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }))
-      await checkCameraMetadata(
-        url,
-        cameraFrames,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
-      )
-      if (controller.signal.aborted) return
-      const decoder = new OfflineAudioContext(1, 1, soundtrackRate)
-      const audio = await decoder.decodeAudioData(bytes.slice().buffer)
-      if (controller.signal.aborted) return
-      // Allow one AAC-LC packet of mux priming/padding, not missing sound.
-      if (
-        audio.numberOfChannels < 1 ||
-        audio.numberOfChannels > 2 ||
-        Math.abs(audio.length - cameraFrames * soundtrackSamplesPerFrame) > 1024 ||
-        audio.length < cameraOut * soundtrackSamplesPerFrame - 1024
-      )
-        throw new Error('Camera timing could not be verified')
-      setCameraMedia({ audio, url })
+      if (cameras.length > 2) throw new Error('Too many camera cuts')
+      const loaded = new Map<string, CameraMedia>()
+      const byIndex = new Map<number, CameraMedia>()
+      // Sequential and deduplicated: at most two bounded private files and
+      // two short stereo buffers can be retained by this preview.
+      for (const { assetId, checksum, sourceFrames, to, index } of cameras) {
+        if (controller.signal.aborted) return
+        const key = JSON.stringify([assetId, checksum, sourceFrames])
+        let media = loaded.get(key)
+        if (!media) {
+          const bytes = await readPrivatePreviewAsset(
+            assetId,
+            checksum,
+            'video/mp4',
+            maxCameraBytes,
+            AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+          )
+          if (!bytes || controller.signal.aborted) throw new Error('Camera source unavailable')
+          const url = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }))
+          urls.push(url)
+          await checkCameraMetadata(
+            url,
+            sourceFrames,
+            AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
+          )
+          if (controller.signal.aborted) return
+          const decoder = new OfflineAudioContext(1, 1, soundtrackRate)
+          const audio = await decoder.decodeAudioData(bytes.slice().buffer)
+          if (controller.signal.aborted) return
+          // Only one AAC-LC packet of padding/priming is allowed.
+          if (
+            audio.numberOfChannels < 1 ||
+            audio.numberOfChannels > 2 ||
+            Math.abs(audio.length - sourceFrames * soundtrackSamplesPerFrame) > 1024
+          )
+            throw new Error('Camera timing could not be verified')
+          media = { audio, url }
+          loaded.set(key, media)
+        }
+        if (media.audio.length < to * soundtrackSamplesPerFrame - 1024)
+          throw new Error('Camera timing could not be verified')
+        byIndex.set(index, media)
+      }
+      setCameraState({ key: cameraKey, media: byIndex })
     }
     void load().catch(() => {
-      if (url) URL.revokeObjectURL(url)
+      clear()
       if (controller.signal.aborted) return
       setUnavailable(true)
       setError(
@@ -539,9 +603,9 @@ export function TimelineSequencePreview({
     })
     return () => {
       controller.abort()
-      if (url) URL.revokeObjectURL(url)
+      clear()
     }
-  }, [cameraAsset, cameraChecksum, cameraFrames, cameraOut])
+  }, [cameraKey])
 
   useEffect(() => {
     const mounted = videos.current.slice()
@@ -619,7 +683,7 @@ export function TimelineSequencePreview({
               muted={Boolean(cut.camera)}
               src={
                 cut.camera
-                  ? cameraMedia?.url
+                  ? cameraMedia?.get(index)?.url
                   : '/api/creator-studio/media-edits?asset=' +
                     encodeURIComponent(cut.assetId) +
                     '#t=' +

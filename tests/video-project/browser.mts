@@ -1102,16 +1102,146 @@ try {
     durationSamples: 12_800,
     checksum: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
   })
+  await soundPage.addInitScript(() => {
+    // Tap the actual mix destination via the existing gain nodes, without
+    // replacing their output or playing a second copy of the fixture.
+    const connect = GainNode.prototype.connect
+    const analyses = new WeakMap<BaseAudioContext, AnalyserNode>()
+    GainNode.prototype.connect = function (...args: unknown[]) {
+      const result = Reflect.apply(connect, this, args)
+      if (args[0] !== this.context.destination) return result
+      let analysis = analyses.get(this.context)
+      if (!analysis) {
+        analysis = this.context.createAnalyser()
+        analysis.fftSize = 512
+        analyses.set(this.context, analysis)
+        const analyser = analysis
+        const samples = new Float32Array(analyser.fftSize)
+        const html = document.documentElement
+        const timer = setInterval(() => {
+          if (this.context.state === 'closed') {
+            clearInterval(timer)
+            return
+          }
+          const region = document.querySelector('section[aria-label="Timeline preview"]')
+          const frame = Number(region?.querySelector('input')?.value)
+          const cut = region?.querySelector('canvas')?.dataset.cut
+          analyser.getFloatTimeDomainData(samples)
+          const [first, second, bed] = [1000, 1700, 2400].map((hz) => {
+            let sin = 0
+            let cos = 0
+            for (let k = 0; k < samples.length; k++) {
+              const phase = (2 * Math.PI * hz * k) / this.context.sampleRate
+              sin += samples[k] * Math.sin(phase)
+              cos += samples[k] * Math.cos(phase)
+            }
+            return (2 * Math.hypot(sin, cos)) / samples.length
+          })
+          html.dataset.dualTones = [first, second, bed].join(',')
+          const seen =
+            frame >= 2 && frame <= 3 && !cut && first < 0.008 && second < 0.008 && bed < 0.008
+              ? 'quiet'
+              : frame >= 7 &&
+                  frame <= 9 &&
+                  cut === '0' &&
+                  first > 0.025 &&
+                  second < 0.012 &&
+                  bed < 0.012
+                ? 'first'
+                : frame >= 11 &&
+                    frame <= 12 &&
+                    cut === '0' &&
+                    first > 0.025 &&
+                    second < 0.012 &&
+                    bed > 0.035
+                  ? 'first-mix'
+                  : frame >= 14 &&
+                      frame <= 15 &&
+                      !cut &&
+                      first < 0.012 &&
+                      second < 0.012 &&
+                      bed > 0.035
+                    ? 'gap'
+                    : frame === 17 && cut !== '0' && first < 0.012 && second > 0.025 && bed > 0.035
+                      ? 'second-mix'
+                      : frame >= 19 &&
+                          frame <= 21 &&
+                          cut === '1' &&
+                          first < 0.012 &&
+                          second > 0.025 &&
+                          bed < 0.012
+                        ? 'second'
+                        : ''
+          const prior = (html.dataset.dualWitness ?? '').split(',')
+          if (seen && !prior.includes(seen)) html.dataset.dualWitness = [...prior, seen].join(',')
+        }, 5)
+      }
+      Reflect.apply(connect, this, [analysis])
+      return result
+    } as typeof connect
+  })
   await soundPage.reload()
   await expect(
     soundPage.getByText('Soundtrack: Independent test soundtrack · Frame 10 · 8 frames'),
   ).toBeVisible()
-  await expect(soundPage.getByRole('button', { name: 'Open timeline preview' })).toHaveCount(0)
-  await expect(
-    soundPage.getByText('In-editor mix playback is not available for this timeline.', {
-      exact: false,
-    }),
-  ).toBeVisible()
+  const openDual = soundPage.getByRole('button', { name: 'Open timeline preview' })
+  await openDual.click()
+  const dualRegion = soundPage.getByRole('region', { name: 'Timeline preview' })
+  const dualPlay = dualRegion.getByRole('button', { name: 'Play timeline' })
+  const dualPause = dualRegion.getByRole('button', { name: 'Pause timeline' })
+  const dualSlider = dualRegion.getByRole('slider', { name: 'Timeline frame' })
+  const shutDual = dualRegion.getByRole('button', { name: 'Close timeline preview' })
+  const dualProbe = soundPage.locator('html')
+  await expect(dualPlay).toBeEnabled()
+  await dualPlay.click()
+  await expect(dualProbe).toHaveAttribute(
+    'data-dual-witness',
+    ',quiet,first,first-mix,gap,second-mix,second',
+  )
+  await expect(dualPlay).toBeVisible()
+  await expect(dualSlider).toHaveValue('21')
+  await expect(dualRegion.getByRole('alert')).toHaveCount(0)
+  await dualSlider.press('Home')
+  await dualPlay.click()
+  await soundPage.waitForFunction(
+    () => Number(document.documentElement.dataset.dualTones?.split(',')[0]) > 0.025,
+  )
+  await dualPause.click()
+  await expect(dualPlay).toBeVisible()
+  await soundPage.waitForFunction(() =>
+    document.documentElement.dataset.dualTones?.split(',').every((v) => Number(v) < 0.008),
+  )
+  await dualSlider.press('End')
+  await dualSlider.press('ArrowLeft')
+  await dualSlider.press('ArrowLeft')
+  await dualPlay.click()
+  await soundPage.waitForFunction(
+    () => {
+      const [first, second, bed] = (document.documentElement.dataset.dualTones ?? '')
+        .split(',')
+        .map(Number)
+      return first < 0.012 && second > 0.025 && bed < 0.012
+    },
+    undefined,
+    { polling: 5 },
+  )
+  await expect(dualPlay).toBeVisible()
+  await shutDual.click()
+
+  const secondAsset = withSoundtrack.media.find(
+    (asset: { mediaId: string }) =>
+      asset.mediaId === withSoundtrack.sequences[0].tracks[0].clips[1].mediaRef.mediaId,
+  ).assetId
+  const secondSource = new URL('/api/creator-studio/media-edits?asset=' + secondAsset, origin)
+  expect(await fetch(secondSource).then((response) => response.status)).toBe(401)
+  await soundPage.route(secondSource.href, (route) => route.fulfill({ status: 403 }))
+  await openDual.click()
+  await expect(dualRegion.getByRole('alert')).toContainText(
+    'could not verify both picture and camera sound',
+  )
+  await expect(dualPlay).toBeDisabled()
+  await shutDual.click()
+  await soundPage.unroute(secondSource.href)
 
   const soundtrackQueued = soundPage.waitForResponse(
     (response) =>
@@ -2298,7 +2428,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing, creation and removal, undo/redo and selectable export with chapters, independent soundtrack placement and mixing, Chromium still soundtrack playback across an audio-only gap, pause and private checksum failure, camera/soundtrack preview and worker parity, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing, creation and removal, undo/redo and selectable export with chapters, independent soundtrack placement and mixing, Chromium still soundtrack playback across an audio-only gap, pause and private checksum failure, one- and two-cut camera/soundtrack preview and worker parity, and signed-out denial',
   )
 } finally {
   await browser?.close()

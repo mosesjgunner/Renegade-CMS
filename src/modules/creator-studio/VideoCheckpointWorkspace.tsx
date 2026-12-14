@@ -255,9 +255,11 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     !saving &&
     supportedSoundtrack &&
     previewCuts.length === active?.tracks[0].clips.length &&
+    (previewCuts.every(({ kind }) => kind === 'image') ||
+      previewCuts.every(({ kind, camera }) => kind === 'video' && camera)) &&
     previewCuts.every(
       (cut, index) =>
-        (cut.kind === 'image' || (previewCuts.length === 1 && cut.camera)) &&
+        (cut.kind === 'image' || cut.camera) &&
         (!index ||
           cut.start >=
             previewCuts[index - 1].start + previewCuts[index - 1].to - previewCuts[index - 1].from),
