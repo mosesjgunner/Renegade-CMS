@@ -1,19 +1,32 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { captureRequest } from './capture-sync'
 import {
   pipFitsDecodedBudget,
   pipFrameTimestamp,
   pipMaxInputBytes,
   type PipIndexedSource,
+  type PipPacket,
   type PipPreviewIndex,
 } from './video-project/picture-in-picture-index'
+import {
+  readPipDecodeWindows,
+  type PipDecodeWindow,
+} from './video-project/picture-in-picture-window'
 import type { PictureInPictureLayout } from './video-project/picture-in-picture-layout'
 
 type Layer = PictureInPictureLayout['base']
 type Frames = Map<number, VideoFrame>
 type Loaded = { base: Frames; inset: Frames }
+type SourceWindow = {
+  source: PipIndexedSource
+  bytes: Uint8Array
+  windows: readonly PipDecodeWindow[]
+  current?: PipDecodeWindow
+  frames: Frames
+}
+type WindowPair = { base: SourceWindow; inset: SourceWindow; closed: boolean }
 
 function checkIndex(source: PipIndexedSource, layer: Layer) {
   if (
@@ -106,6 +119,7 @@ async function decodeVideo(
   source: PipIndexedSource,
   bytes: Uint8Array,
   signal: AbortSignal,
+  packets: readonly PipPacket[] = source.packets,
 ): Promise<Frames> {
   const config: VideoDecoderConfig = {
     codec: source.codec,
@@ -116,7 +130,7 @@ async function decodeVideo(
     throw Error('Unsupported video decoder.')
   signal.throwIfAborted()
   const frames: Frames = new Map()
-  const byTimestamp = new Map(source.packets.map(({ frame }) => [pipFrameTimestamp(frame), frame]))
+  const byTimestamp = new Map(packets.map(({ frame }) => [pipFrameTimestamp(frame), frame]))
   let failed = false
   const decoder = new VideoDecoder({
     error: () => {
@@ -144,7 +158,7 @@ async function decodeVideo(
   signal.addEventListener('abort', stop, { once: true })
   try {
     decoder.configure(config)
-    for (const packet of source.packets) {
+    for (const packet of packets) {
       signal.throwIfAborted()
       decoder.decode(
         new EncodedVideoChunk({
@@ -156,8 +170,7 @@ async function decodeVideo(
     }
     await decoder.flush()
     signal.throwIfAborted()
-    if (failed || frames.size !== source.packets.length)
-      throw Error('Incomplete private video decode.')
+    if (failed || frames.size !== packets.length) throw Error('Incomplete private video decode.')
     return frames
   } catch (error) {
     closeFrames(frames)
@@ -166,6 +179,47 @@ async function decodeVideo(
     signal.removeEventListener('abort', stop)
     stop()
   }
+}
+
+async function sourceWindow(source: PipIndexedSource, signal: AbortSignal): Promise<SourceWindow> {
+  const bytes = await fetchPinnedVideo(source, signal)
+  const windows = readPipDecodeWindows(source.packets, bytes)
+  if (!windows) throw Error('Private video has no supported closed decode windows.')
+  return { source, bytes, windows, frames: new Map() }
+}
+
+async function framesFromWindow(layer: SourceWindow, at: number, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const target = layer.windows.find(({ first, end }) => at >= first && at < end)
+  if (!target) throw Error('Missing window for private video.')
+  if (target === layer.current) return layer.frames
+  closeFrames(layer.frames)
+  layer.current = undefined
+  const frames = await decodeVideo(layer.source, layer.bytes, signal, target.packets)
+  if (signal.aborted) {
+    closeFrames(frames)
+    signal.throwIfAborted()
+  }
+  layer.frames = frames
+  layer.current = target
+  return frames
+}
+
+async function prepareWindowFrame(
+  pair: WindowPair,
+  layout: PictureInPictureLayout,
+  at: number,
+  signal: AbortSignal,
+): Promise<Loaded> {
+  if (pair.closed) throw Error('Video sources are closed.')
+  const base = await framesFromWindow(pair.base, layout.base.from + at, signal)
+  const relative = at - layout.inset.start
+  const inset =
+    relative >= 0 && relative < layout.inset.duration
+      ? await framesFromWindow(pair.inset, layout.inset.from + relative, signal)
+      : pair.inset.frames
+  signal.throwIfAborted()
+  return { base, inset }
 }
 
 function drawLayers(
@@ -211,18 +265,29 @@ export function PictureInPicturePreview({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const loaded = useRef<Loaded | null>(null)
+  const windows = useRef<WindowPair | null>(null)
+  const queued = useRef<Promise<unknown>>(Promise.resolve())
+  const requestFrame = useRef<AbortController | null>(null)
+  const playGeneration = useRef(0)
   const raf = useRef(0)
   const position = useRef(0)
   const [ready, setReady] = useState(false)
   const [frame, setFrame] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState('')
+  const [seeking, setSeeking] = useState(false)
+  const invalidatePlayback = useCallback(() => {
+    requestFrame.current?.abort()
+    playGeneration.current++
+    cancelAnimationFrame(raf.current)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
     const deadline = AbortSignal.any([controller.signal, AbortSignal.timeout(18_000)])
     let base: Frames | undefined
     let inset: Frames | undefined
+    let pair: WindowPair | undefined
     const task = setTimeout(
       () =>
         void (async () => {
@@ -238,16 +303,12 @@ export function PictureInPicturePreview({
             return
           }
           try {
-            if (
-              !pipFitsDecodedBudget(
-                [active.base, active.inset].map((x) => ({
-                  width: x.sourceWidth,
-                  height: x.sourceHeight,
-                  frames: x.sourceFrames,
-                })),
-              )
-            )
-              throw Error('Preview exceeds the decoded-frame budget.')
+            const dimensions = [active.base, active.inset].map((x) => ({
+              width: x.sourceWidth,
+              height: x.sourceHeight,
+              frames: x.sourceFrames,
+            }))
+            const wholeSource = pipFitsDecodedBudget(dimensions)
             deadline.throwIfAborted()
             const checked = await captureRequest<PipPreviewIndex>(
               projectURL,
@@ -260,27 +321,51 @@ export function PictureInPicturePreview({
             if (checked.revision !== revision) throw Error('Saved revision changed.')
             checkIndex(checked.base, active.base)
             checkIndex(checked.inset, active.inset)
-            // Validate both source descriptors before decoding either, then contain
-            // raw input memory by fetching and decoding one source at a time.
-            base = await decodeVideo(
-              checked.base,
-              await fetchPinnedVideo(checked.base, deadline),
-              deadline,
-            )
-            inset = await decodeVideo(
-              checked.inset,
-              await fetchPinnedVideo(checked.inset, deadline),
-              deadline,
-            )
-            deadline.throwIfAborted()
-            const verified = { base, inset }
-            if (!drawLayers(canvas.current, verified, active, 0))
-              throw Error('Unable to paint both sources.')
-            loaded.current = verified
+            if (wholeSource) {
+              base = await decodeVideo(
+                checked.base,
+                await fetchPinnedVideo(checked.base, deadline),
+                deadline,
+              )
+              inset = await decodeVideo(
+                checked.inset,
+                await fetchPinnedVideo(checked.inset, deadline),
+                deadline,
+              )
+              deadline.throwIfAborted()
+              const verified = { base, inset }
+              if (!drawLayers(canvas.current, verified, active, 0))
+                throw Error('Unable to paint both sources.')
+              loaded.current = verified
+            } else {
+              const first = await sourceWindow(checked.base, deadline)
+              const second = await sourceWindow(checked.inset, deadline)
+              if (
+                !pipFitsDecodedBudget(
+                  [first, second].map(({ source, windows }) => ({
+                    width: source.width,
+                    height: source.height,
+                    frames: Math.max(...windows.map(({ packets }) => packets.length)),
+                  })),
+                )
+              )
+                throw Error('Preview exceeds the decoded-frame budget.')
+              pair = { base: first, inset: second, closed: false }
+              // Even when frame zero is base-only, prove both sources can decode
+              // before showing it. No missing or ineligible inset is presented as a base-only movie.
+              await framesFromWindow(pair.inset, active.inset.from, deadline)
+              const verified = await prepareWindowFrame(pair, active, 0, deadline)
+              deadline.throwIfAborted()
+              if (!drawLayers(canvas.current, verified, active, 0))
+                throw Error('Unable to paint the verified sources.')
+              windows.current = pair
+            }
             setReady(true)
           } catch {
             closeFrames(base)
             closeFrames(inset)
+            closeFrames(pair?.base.frames)
+            closeFrames(pair?.inset.frames)
             if (!controller.signal.aborted) setError(playbackFailure)
           }
         })(),
@@ -289,23 +374,31 @@ export function PictureInPicturePreview({
     return () => {
       clearTimeout(task)
       controller.abort()
-      cancelAnimationFrame(raf.current)
+      invalidatePlayback()
+      if (pair) {
+        pair.closed = true
+        closeFrames(pair.base.frames)
+        closeFrames(pair.inset.frames)
+      }
+      windows.current = null
       closeFrames(base)
       closeFrames(inset)
       loaded.current = null
     }
-  }, [layout, projectURL, revision])
+  }, [invalidatePlayback, layout, projectURL, revision])
 
   useEffect(() => {
     const pauseWhenHidden = () => {
       if (document.hidden) {
-        cancelAnimationFrame(raf.current)
+        invalidatePlayback()
+        setFrame(position.current)
+        setSeeking(false)
         setPlaying(false)
       }
     }
     document.addEventListener('visibilitychange', pauseWhenHidden)
     return () => document.removeEventListener('visibilitychange', pauseWhenHidden)
-  }, [])
+  }, [invalidatePlayback])
 
   function paint(at: number) {
     if (!drawLayers(canvas.current, loaded.current, layout, at)) return false
@@ -314,20 +407,101 @@ export function PictureInPicturePreview({
   }
 
   function stop() {
-    cancelAnimationFrame(raf.current)
+    invalidatePlayback()
+    setSeeking(false)
     setPlaying(false)
+  }
+
+  function failPreview() {
+    stop()
+    const target = canvas.current
+    target?.getContext('2d')?.clearRect(0, 0, layout.width, layout.height)
+    if (target) {
+      delete target.dataset.layers
+      delete target.dataset.frame
+    }
+    const pair = windows.current
+    if (pair) {
+      pair.closed = true
+      closeFrames(pair.base.frames)
+      closeFrames(pair.inset.frames)
+      windows.current = null
+    }
+    setError(playbackFailure)
+  }
+
+  function paintWindow(at: number) {
+    const pair = windows.current
+    if (!pair) return Promise.resolve(false)
+    requestFrame.current?.abort()
+    const flight = new AbortController()
+    requestFrame.current = flight
+    // Drain a canceled decoder before allocating another. At most one window
+    // decode is in flight, and only the latest seek can commit both layers.
+    const next = queued.current.then(async () => {
+      if (flight.signal.aborted) return false
+      try {
+        const signal = AbortSignal.any([flight.signal, AbortSignal.timeout(5_000)])
+        const verified = await prepareWindowFrame(pair, layout, at, signal)
+        signal.throwIfAborted()
+        if (!drawLayers(canvas.current, verified, layout, at))
+          throw Error('Could not paint both private sources.')
+        position.current = at
+        setFrame(at)
+        return true
+      } catch {
+        if (!flight.signal.aborted) failPreview()
+        return false
+      }
+    })
+    queued.current = next
+    return next
   }
 
   function seek(at: number) {
     stop()
-    if (!paint(at)) setError(playbackFailure)
+    if (windows.current) {
+      // Let consecutive keyboard steps target the requested position while decode catches up.
+      setFrame(at)
+      setSeeking(true)
+      const pending = paintWindow(at)
+      const ticket = requestFrame.current
+      void pending.then(() => {
+        if (ticket === requestFrame.current && !ticket?.signal.aborted) setSeeking(false)
+      })
+    } else if (!paint(at)) setError(playbackFailure)
     else setFrame(at)
+  }
+
+  async function playWindows() {
+    const generation = ++playGeneration.current
+    setSeeking(false)
+    const start = position.current === layout.frames - 1 ? 0 : position.current
+    setPlaying(true)
+    if (!(await paintWindow(start)) || generation !== playGeneration.current) return
+    const clock = performance.now()
+    const tick = async (now: number) => {
+      if (generation !== playGeneration.current) return
+      const at = Math.min(
+        layout.frames - 1,
+        start + Math.floor((Math.max(0, now - clock) * 30) / 1000),
+      )
+      if (at !== position.current && !(await paintWindow(at))) return
+      if (generation !== playGeneration.current) return
+      if (at === layout.frames - 1) stop()
+      else raf.current = requestAnimationFrame((time) => void tick(time))
+    }
+    raf.current = requestAnimationFrame((time) => void tick(time))
   }
 
   function play() {
     if (!ready || error) return
     if (playing) {
       stop()
+      return
+    }
+    if (windows.current) {
+      void playWindows()
       return
     }
     const start = position.current === layout.frames - 1 ? 0 : position.current
@@ -366,9 +540,11 @@ export function PictureInPicturePreview({
         width={layout.width}
         height={layout.height}
         role="img"
+        aria-busy={seeking}
         aria-label="Two-layer timeline picture"
       />
       {!ready && !error && <p role="status">Checking both private videos…</p>}
+      {seeking && !error && <p role="status">Seeking both video layers…</p>}
       {error && <p role="alert">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <button

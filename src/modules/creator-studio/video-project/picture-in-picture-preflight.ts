@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -20,6 +20,8 @@ import {
   type PipIndexedSource,
   type PipPreviewIndex,
 } from './picture-in-picture-index'
+
+import { readPipDecodeWindows } from './picture-in-picture-window'
 
 const exec = promisify(execFile)
 const unavailable = () =>
@@ -138,15 +140,15 @@ export async function preflightPictureInPicture(
   const layout = readPictureInPictureLayout(document)
   if (!layout) throw unavailable()
   const layers = [layout.base, layout.inset]
-  if (
-    !pipFitsDecodedBudget(
-      layers.map(({ sourceWidth, sourceHeight, sourceFrames }) => ({
-        width: sourceWidth,
-        height: sourceHeight,
-        frames: sourceFrames,
-      })),
-    )
-  )
+  const dimensions = layers.map(({ sourceWidth, sourceHeight, sourceFrames }) => ({
+    width: sourceWidth,
+    height: sourceHeight,
+    frames: sourceFrames,
+  }))
+  const wholeSource = pipFitsDecodedBudget(dimensions)
+  // The old full-buffer profile stays unchanged. The alternative is checked
+  // against actual private bytes and exact IDR windows below.
+  if (!wholeSource && !pipFitsDecodedBudget(dimensions.map((x) => ({ ...x, frames: 1 }))))
     throw unavailable()
   const pins = layers.map((layer) => dependencies.find(({ id: asset }) => asset === layer.assetId))
   if (
@@ -180,16 +182,23 @@ export async function preflightPictureInPicture(
       )
       const [base, inset] = [sources.get(pins[0].id), sources.get(pins[1].id)]
       if (!base || !inset) throw unavailable()
-      return {
-        revision,
-        base: await indexSource(path.join(directory, base.filename), layout.base, pins[0], signal),
-        inset: await indexSource(
-          path.join(directory, inset.filename),
-          layout.inset,
-          pins[1],
-          signal,
-        ),
+      const locations = [path.join(directory, base.filename), path.join(directory, inset.filename)]
+      const first = await indexSource(locations[0], layout.base, pins[0], signal)
+      const second = await indexSource(locations[1], layout.inset, pins[1], signal)
+      if (!wholeSource) {
+        let i = 0
+        const maxFrames: number[] = []
+        for (const source of [first, second]) {
+          const bytes = await readFile(locations[i++], { signal })
+          if (bytes.byteLength !== source.bytes) throw unavailable()
+          const windows = readPipDecodeWindows(source.packets, bytes)
+          if (!windows) throw unavailable()
+          maxFrames.push(Math.max(...windows.map(({ packets }) => packets.length)))
+        }
+        if (!pipFitsDecodedBudget(dimensions.map((x, i) => ({ ...x, frames: maxFrames[i] }))))
+          throw unavailable()
       }
+      return { revision, base: first, inset: second }
     } catch {
       throw unavailable()
     } finally {

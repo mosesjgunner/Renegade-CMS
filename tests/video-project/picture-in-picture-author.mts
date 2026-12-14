@@ -13,6 +13,11 @@ import { runQueueOnce } from '../../src/modules/operations/job-runner'
 import { mediaEditQueue } from '../../src/modules/creator-studio/media-edit-recipe'
 import { consumeMagicLink, issueMagicLink } from '../../src/modules/identity/member-identity'
 
+const windowed = process.env.PIP_WINDOW === '1'
+const totalFrames = windowed ? 240 : 9
+const insetStart = windowed ? 53 : 2
+const insetLength = windowed ? 156 : 5
+const insetEnd = insetStart + insetLength
 const origin = new URL(process.env.APP_URL ?? '')
 const database = new URL(process.env.DATABASE_URL ?? '')
 if (
@@ -85,7 +90,7 @@ try {
       '-f',
       'lavfi',
       '-i',
-      `color=c=${firstColor}:s=${w}x${h}:r=30:d=0.3`,
+      `color=c=${firstColor}:s=${w}x${h}:r=30:d=${totalFrames / 30}`,
       '-vf',
       `drawbox=x=0:y=0:w=iw:h=ih:c=${lastColor}:t=fill:enable='gte(n,4)',scale=in_color_matrix=bt601:out_color_matrix=bt709,setsar=1,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709`,
       '-an',
@@ -96,7 +101,17 @@ try {
       '-bf',
       '2',
       '-g',
-      '8',
+      windowed ? '6' : '8',
+      ...(windowed
+        ? [
+            '-keyint_min',
+            '6',
+            '-sc_threshold',
+            '0',
+            '-x264-params',
+            'open-gop=0:ref=1:b-pyramid=none',
+          ]
+        : []),
       '-pix_fmt',
       'yuv420p',
       '-colorspace',
@@ -188,14 +203,19 @@ try {
   await expect(page.getByText('Saved revision 2.', { exact: true })).toBeVisible()
   const view = async () => (await http!.get(project)).json()
   const baseDoc = await view()
-  const input = { assetId: media[1], startFrame: 2, durationFrames: 5, corner: 'bottom-right' }
+  const input = {
+    assetId: media[1],
+    startFrame: insetStart,
+    durationFrames: insetLength,
+    corner: 'bottom-right',
+  }
   async function addFor(revision: number, operation: unknown) {
     return http!.post(project, { data: { action: 'picture-in-picture.add', revision, operation } })
   }
   expect((await addFor(1, input)).status()).toBe(409)
   expect((await addFor(2, { ...input, assetId: media[0] })).status()).toBe(409)
   expect((await addFor(2, { ...input, width: 512 })).status()).toBe(400)
-  expect((await addFor(2, { ...input, startFrame: 8 })).status()).toBe(409)
+  expect((await addFor(2, { ...input, startFrame: totalFrames - 1 })).status()).toBe(409)
   expect((await addFor(2, { ...input, assetId: randomUUID() })).status()).toBe(404)
   expect((await addFor(2, { ...input, assetId: foreign.id })).status()).toBe(404)
   expect((await view()).revision).toBe(2)
@@ -203,8 +223,8 @@ try {
   const form = page.getByRole('form', { name: 'Add picture-in-picture' })
   await form.getByLabel('Inset video').selectOption({ label: 'Inset camera' })
   await form.getByLabel('Inset corner').selectOption({ label: 'Bottom right' })
-  await form.getByLabel('Inset start frame').fill('2')
-  await form.getByLabel('Inset length in frames').fill('5')
+  await form.getByLabel('Inset start frame').fill(String(insetStart))
+  await form.getByLabel('Inset length in frames').fill(String(insetLength))
   const saving = page.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&
@@ -218,16 +238,16 @@ try {
   const authored = await view()
   expect(authored.sequences[0].tracks[0]).toEqual(baseDoc.sequences[0].tracks[0])
   expect(authored.media[0].checksum).toBe(baseDoc.media[0].checksum)
-  expect(authored.media[0]).toMatchObject({ width: 1280, height: 720, durationFrames: 9 })
+  expect(authored.media[0]).toMatchObject({ width: 1280, height: 720, durationFrames: totalFrames })
   expect(authored.media[1]).toMatchObject({
     assetId: media[1],
     width: 160,
     height: 96,
-    durationFrames: 9,
+    durationFrames: totalFrames,
   })
   expect(authored.sequences[0].tracks[1].clips[0]).toMatchObject({
-    timelineStartFrame: 2,
-    durationFrames: 5,
+    timelineStartFrame: insetStart,
+    durationFrames: insetLength,
     transform: {
       positionXHundredthsPx: 110400,
       positionYHundredthsPx: 60800,
@@ -235,7 +255,9 @@ try {
     },
   })
   await page.reload()
-  await expect(page.getByText('Inset appears from frame 2 through 6.')).toBeVisible()
+  await expect(
+    page.getByText(`Inset appears from frame ${insetStart} through ${insetEnd - 1}.`),
+  ).toBeVisible()
   await page.getByRole('button', { name: 'Undo last save' }).press('Enter')
   await expect(page.getByText('Saved revision 4.', { exact: true })).toBeVisible()
   expect((await view()).sequences).toEqual(baseDoc.sequences)
@@ -251,12 +273,12 @@ try {
   const slider = preview.getByRole('slider')
   const canvas = preview.getByRole('img', { name: 'Two-layer timeline picture' })
   const seen: number[][] = []
-  for (let frame = 0; frame < 9; frame++) {
+  for (let frame = 0; frame < totalFrames; frame++) {
     if (frame) await slider.press('ArrowRight')
     await expect(canvas).toHaveAttribute('data-frame', String(frame))
     await expect(canvas).toHaveAttribute(
       'data-layers',
-      frame >= 2 && frame < 7 ? 'base inset' : 'base',
+      frame >= insetStart && frame < insetEnd ? 'base inset' : 'base',
     )
     seen.push(
       await canvas.evaluate((el: HTMLCanvasElement) => {
@@ -267,6 +289,65 @@ try {
         ].flatMap(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)])
       }),
     )
+  }
+  if (windowed) {
+    await expect(canvas).toHaveAttribute('data-frame', String(totalFrames - 1))
+    await slider.press('Home')
+    await expect(canvas).toHaveAttribute('data-frame', '0')
+    await canvas.evaluate((target) => {
+      const observations: string[] = []
+      const observer = new MutationObserver(() => {
+        const { frame, layers } = (target as HTMLCanvasElement).dataset
+        if (frame && layers) observations.push(frame + ':' + layers)
+      })
+      observer.observe(target, { attributeFilter: ['data-frame', 'data-layers'] })
+      Object.assign(target, { observations, observer })
+    })
+    await preview.getByRole('button', { name: 'Play two-layer preview' }).press('Enter')
+    await expect
+      .poll(() => canvas.getAttribute('data-frame'), { timeout: 5_000 })
+      .toMatch(/^(?:[6-9][0-9]|1[0-9][0-9])$/)
+    await preview.getByRole('button', { name: 'Pause two-layer preview' }).press('Enter')
+    const pausedAt = await canvas.getAttribute('data-frame')
+    await expect
+      .poll(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150))
+        return canvas.getAttribute('data-frame')
+      })
+      .toBe(pausedAt)
+    const observations = await canvas.evaluate((target) => {
+      const observed = target as HTMLElement & {
+        observations: string[]
+        observer: MutationObserver
+      }
+      observed.observer.disconnect()
+      return observed.observations
+    })
+    expect(observations.length).toBeGreaterThan(4)
+    expect(observations.some((s) => s.endsWith(':base inset'))).toBe(true)
+    for (const observed of observations) {
+      const [frame, layers] = observed.split(':')
+      expect(layers).toBe(
+        Number(frame) >= insetStart && Number(frame) < insetEnd ? 'base inset' : 'base',
+      )
+    }
+    await slider.press('End')
+    await expect(canvas).toHaveAttribute('data-frame', String(totalFrames - 1))
+    await slider.press('Home')
+    await slider.press('End')
+    await slider.press('Home')
+    await expect(canvas).toHaveAttribute('data-frame', '0')
+    await preview.getByRole('button', { name: 'Close two-layer preview' }).press('Enter')
+    await expect(preview).toHaveCount(0)
+    // Denial of a real private resource must not show even the base-only opening frame.
+    await page.route('**/api/creator-studio/media-edits?asset=' + media[1], (route) =>
+      route.fulfill({ status: 403 }),
+    )
+    await page.getByRole('button', { name: 'Open two-layer preview' }).press('Enter')
+    await expect(preview.getByRole('alert')).toContainText('could not verify both videos')
+    await expect(canvas).not.toHaveAttribute('data-frame', /.+/)
+    await preview.getByRole('button', { name: 'Close two-layer preview' }).press('Enter')
+    await page.unroute('**/api/creator-studio/media-edits?asset=' + media[1])
   }
   const panel = page.getByRole('region', { name: 'Private video export' })
   const pending = page.waitForResponse(
@@ -317,8 +398,8 @@ try {
     ],
     { encoding: 'buffer' },
   )
-  expect(decoded.length).toBe(9 * 4 * 2 * 3)
-  for (let frame = 0; frame < 9; frame++) {
+  expect(decoded.length).toBe(totalFrames * 4 * 2 * 3)
+  for (let frame = 0; frame < totalFrames; frame++) {
     const position = frame * 24
     const sample = [
       ...decoded.subarray(position, position + 3),
@@ -329,7 +410,7 @@ try {
     )
     // Independently distinguish both pictures, not just parity between two mistakes.
     expect(frame < 4 ? sample[0] : sample[2]).toBeGreaterThan(210)
-    if (frame >= 2 && frame < 7) {
+    if (frame >= insetStart && frame < insetEnd) {
       expect(sample[4]).toBeGreaterThan(210)
       expect(sample[5]).toBeLessThan(35)
     } else expect(sample.slice(3)).toEqual(sample.slice(0, 3))
@@ -341,7 +422,8 @@ try {
   expect(await Promise.all(media.map(readSource))).toEqual(before)
   await expect(form).toBeVisible()
   console.log(
-    'PASS native UI inset authoring, corner and timing, stale/unknown/malformed refusal, reopen, undo and redo, actual preview-export parity, remove and preserved source bytes',
+    'PASS native UI inset authoring, corner and timing, stale/unknown/malformed refusal, reopen, undo and redo, actual preview-export parity, remove and preserved source bytes' +
+      (windowed ? ', IDR window seek/play/cancel and denied inset' : ''),
   )
 } finally {
   await browser?.close()
