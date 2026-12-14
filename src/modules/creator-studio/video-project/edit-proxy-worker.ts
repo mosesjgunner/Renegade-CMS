@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import type { Payload } from 'payload'
 import type { AppConfig } from '../../core/config'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
+import { mediaStorage } from '../../media/storage'
 import { tryWithExecutionLock } from '../../operations/execution-lock'
 import {
   editConflict,
@@ -17,6 +18,11 @@ import {
 } from '../media-edit-projects'
 import { materializeEditSources } from '../media-edit-sources'
 import type { SubmissionActor } from '../submission-targets'
+import {
+  qualifyLongEditProxySnapshot,
+  readLongEditProxySnapshotWindow,
+} from './long-edit-proxy-snapshot'
+import { longEditProxyMaxSourceBytes } from './long-edit-proxy-window'
 import { pipMaxInputBytes, readPipAvcDescription, readPipPackets } from './picture-in-picture-index'
 import { readPipDecodeWindows } from './picture-in-picture-window'
 
@@ -388,4 +394,110 @@ export function renderPrivateEditProxyWindow(
       }
     },
   )
+}
+
+async function captureLongLocalEditSource(
+  payload: Payload,
+  config: AppConfig,
+  actor: SubmissionActor,
+  id: string,
+) {
+  const { quota } = await requireEdit(payload, actor)
+  if (config.storage.driver !== 'local' || !quota.processingMinutes) throw unavailable()
+  const source = await ownedEditSource(payload, actor, id)
+  const { asset, dependency, key } = source
+  if (
+    asset.publicPolicy !== 'private' ||
+    dependency.mimeType !== 'video/mp4' ||
+    dependency.size > longEditProxyMaxSourceBytes
+  )
+    throw unavailable()
+  const versionKey = editHash({
+    site: actor.siteId,
+    owner: actor.memberId,
+    dependency,
+    key,
+    profile: 'long-local-edit-proxy',
+  })
+  return {
+    dependency,
+    key,
+    pin: { versionKey, checksum: dependency.checksum, size: dependency.size },
+  }
+}
+
+/** Internal local-worker boundary: one verified backing read, then probe and
+ * attest common private snapshot bytes. Does not save a capability or queue. */
+export async function qualifyOwnedLongLocalEditSource(
+  payload: Payload,
+  config: AppConfig,
+  actor: SubmissionActor,
+  id: string,
+  parentSignal: AbortSignal,
+) {
+  const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(30_000)])
+  signal.throwIfAborted()
+  const source = await captureLongLocalEditSource(payload, config, actor, id)
+  const attempt = await tryWithExecutionLock(payload, workerLock, async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'renegade-edit-proxy-'))
+    try {
+      const files = await materializeEditSources(
+        payload,
+        config,
+        actor,
+        [source.dependency],
+        directory,
+        signal,
+      )
+      const file = files.get(id)
+      if (!file) throw unavailable()
+      const receipt = await qualifyLongEditProxySnapshot(
+        path.join(directory, file.filename),
+        source.pin,
+        config.payloadSecret,
+        signal,
+      )
+      const after = await captureLongLocalEditSource(payload, config, actor, id)
+      if (after.pin.versionKey !== source.pin.versionKey) throw unavailable()
+      signal.throwIfAborted()
+      return receipt
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+  if (!attempt.acquired) throw unavailable()
+  return attempt.value
+}
+
+/** Compiles one window using only authenticated local source ranges; no
+ * delivery, publication, or live project revision admission occurs here. */
+export async function compileOwnedLongLocalEditWindow(
+  payload: Payload,
+  config: AppConfig,
+  actor: SubmissionActor,
+  id: string,
+  receipt: Awaited<ReturnType<typeof qualifyOwnedLongLocalEditSource>>,
+  window: Interval,
+  parentSignal: AbortSignal,
+) {
+  const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(15_000)])
+  signal.throwIfAborted()
+  const source = await captureLongLocalEditSource(payload, config, actor, id)
+  const attempt = await tryWithExecutionLock(payload, workerLock, async () => {
+    const storage = mediaStorage(config)
+    const prepared = await readLongEditProxySnapshotWindow(
+      receipt,
+      source.pin,
+      config.payloadSecret,
+      window,
+      (start, end) => storage.open(source.key, start, end),
+      signal,
+    )
+    const after = await captureLongLocalEditSource(payload, config, actor, id)
+    if (after.pin.versionKey !== source.pin.versionKey) throw unavailable()
+    signal.throwIfAborted()
+    return prepared
+  })
+  if (!attempt.acquired) throw unavailable()
+  return attempt.value
 }

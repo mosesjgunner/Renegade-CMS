@@ -17,6 +17,8 @@ import { ownedEditSource } from '../../src/modules/creator-studio/media-edit-pro
 import { uploadPrivateStudioFile } from '../../src/modules/creator-studio/studio-upload'
 import {
   captureEditProxyMaster,
+  compileOwnedLongLocalEditWindow,
+  qualifyOwnedLongLocalEditSource,
   renderPrivateEditProxyWindow,
 } from '../../src/modules/creator-studio/video-project/edit-proxy-worker'
 import {
@@ -99,6 +101,94 @@ try {
   }
   const actor = await createActor()
   const outsider = await createActor()
+  if (process.env.VIDEO_LONG_PROXY_FIXTURE) {
+    const tagged = join(dir, 'long-tagged.mp4')
+    await exec(resolveFfmpegBinary(), [
+      '-v',
+      'error',
+      '-i',
+      process.env.VIDEO_LONG_PROXY_FIXTURE,
+      '-map',
+      '0:v:0',
+      '-c:v',
+      'libx264',
+      '-threads',
+      '3',
+      '-preset',
+      'veryfast',
+      '-b:v',
+      '2400k',
+      '-g',
+      '60',
+      '-keyint_min',
+      '60',
+      '-sc_threshold',
+      '0',
+      '-bf',
+      '2',
+      '-x264-params',
+      'open-gop=0',
+      '-vf',
+      'setsar=1,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
+      '-bsf:v',
+      'h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1',
+      '-color_range',
+      'tv',
+      '-colorspace',
+      'bt709',
+      '-color_primaries',
+      'bt709',
+      '-color_trc',
+      'bt709',
+      '-movflags',
+      '+faststart+write_colr',
+      tagged,
+    ])
+    const bytes = await readFile(tagged)
+    const longer = await uploadPrivateStudioFile(
+      payload,
+      actor,
+      new Request('http://localhost/upload?title=Long+Acceptance&alt=Long+Acceptance', {
+        method: 'POST',
+        headers: { 'content-type': 'video/mp4' },
+        body: new Uint8Array(bytes),
+      }),
+    )
+    const window = { start: 1919, end: 1979 }
+    const before = await snapshotDirs()
+    await assert.rejects(qualifyOwnedLongLocalEditSource(payload, app, outsider, longer.id, signal))
+    await assert.rejects(
+      qualifyOwnedLongLocalEditSource(payload, app, actor, longer.id, AbortSignal.abort()),
+    )
+    const receipt = await qualifyOwnedLongLocalEditSource(payload, app, actor, longer.id, signal)
+    const compile = () =>
+      compileOwnedLongLocalEditWindow(payload, app, actor, longer.id, receipt, window, signal)
+    await assert.rejects(
+      compileOwnedLongLocalEditWindow(payload, app, outsider, longer.id, receipt, window, signal),
+    )
+    await assert.rejects(captureEditProxyMaster(payload, actor, longer.id, window))
+    const first = await compile()
+    assert.equal(first.decodeFrames, 120)
+    assert.equal(first.trimStart, 59)
+    assert.equal(first.trimEnd, 119)
+    const stored = await ownedEditSource(payload, actor, longer.id)
+    const originalStorage = mediaStorage(app)
+    const storedOriginal = await originalStorage.get(stored.key)
+    assert(storedOriginal)
+    const sameSizeWrong = Buffer.from(storedOriginal)
+    // The packet map is server-only. This test corrupts one of the window's
+    // backing bytes on the isolated local storage path after it was attested.
+    const position = JSON.parse(receipt.body).map.groups.at(-1)[0].offset
+    sameSizeWrong[position + 5] ^= 1
+    await originalStorage.put(stored.key, sameSizeWrong, 'video/mp4')
+    await assert.rejects(compile())
+    await originalStorage.put(stored.key, storedOriginal, 'video/mp4')
+    assert.deepEqual(await compile(), first)
+    assert.deepEqual(await snapshotDirs(), before)
+    console.log(
+      'long-owned-snapshot: non-owner denied; changed backing bytes refused; restored source reproduced exact cut',
+    )
+  }
   const master = join(dir, 'master.mp4')
   const bars = Array.from({ length: 8 }, (_, bit) => {
     const box = `drawbox=x=${3000 + bit * 84}:y=1800:w=72:h=48:t=fill:c=`
