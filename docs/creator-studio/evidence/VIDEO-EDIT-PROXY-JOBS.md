@@ -62,3 +62,23 @@ out, cross-origin, missing CSRF, ambiguous selectors, extra source metadata,
 invalid Range, and old revision were refused. The same queue job was reused.
 No UI playback, interactive frame accuracy, 4K upload-to-authoring journey,
 or export from the 4K timeline is certified by the handler fixture.
+
+## In-editor playback
+
+**Tested locally in signed-in Chromium** through the real Video Studio page,
+Next development server, PostgreSQL task and private media endpoint.
+Keyboard navigation opened the panel and prepared the copy. The editor showed
+queued without offering a player, then ready after the worker ran. The browser
+received a private 206 stream and played the two-second, 640×360 copy. Two
+sampled picture positions matched the red and blue source segments over the
+known cut. Closing unloaded the player; reopening reused the same copy without
+a second preparation. The persisted original bytes remained unchanged.
+
+To include this browser leg, run the same fixture against an isolated running
+Next app with `VIDEO_EDIT_PROXY_BROWSER=1`. Both processes must use the same
+loopback `APP_URL`, database, Payload secret, and private media directory. A
+local font fallback was used in the browser rig; the test did not change or
+qualify production fonts. This proof covers playback in the clip monitor, not
+frame-exact browser seeking, composition playback, or high-resolution source
+authoring. The 4K-source project was created through the authenticated project
+API as part of the fixture.

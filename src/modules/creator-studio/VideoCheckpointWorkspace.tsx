@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { InsetPlacementForm, type InsetPlacement } from './InsetPlacementForm'
 import { PictureInPicturePreview } from './PictureInPicturePreview'
 import { TimelineClipPreview } from './TimelineClipPreview'
+import { StudioEditCopyPreview } from './StudioEditCopyPreview'
 import { StillCaptionTextEditor } from './StillCaptionTextEditor'
 import { TimelineSequencePreview, type PreviewCut } from './TimelineSequencePreview'
 import { VideoStillExports } from './VideoStillExports'
@@ -94,6 +95,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const [clipError, setClipError] = useState('')
   const [clipNotice, setClipNotice] = useState('')
   const [previewId, setPreviewId] = useState<string>()
+  const [copyPreviewId, setCopyPreviewId] = useState<string>()
   const [sequencePreview, setSequencePreview] = useState(false)
   const [pipPreview, setPipPreview] = useState(false)
   const timeline = draft ?? project
@@ -696,6 +698,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                           onClick={() => {
                             setSequencePreview(false)
                             setPipPreview(false)
+                            setCopyPreviewId(undefined)
                             setPreviewId(previewId === clip.id ? undefined : clip.id)
                           }}
                         >
@@ -718,6 +721,44 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                         )}
                       </>
                     )}
+                    {project &&
+                      !dirty &&
+                      !saving &&
+                      !conflict &&
+                      asset?.kind === 'video' &&
+                      asset.mimeType === 'video/mp4' &&
+                      track.kind === 'video' &&
+                      active.rate.num === 30 &&
+                      active.rate.den === 1 &&
+                      clip.mediaRef &&
+                      clip.durationFrames <= 60 &&
+                      Object.keys(clip).every((key) =>
+                        ['id', 'timelineStartFrame', 'durationFrames', 'mediaRef'].includes(key),
+                      ) && (
+                        <>
+                          <button
+                            type="button"
+                            className={button}
+                            aria-expanded={copyPreviewId === clip.id}
+                            onClick={() => {
+                              setSequencePreview(false)
+                              setPipPreview(false)
+                              setPreviewId(undefined)
+                              setCopyPreviewId(copyPreviewId === clip.id ? undefined : clip.id)
+                            }}
+                          >
+                            {copyPreviewId === clip.id ? 'Close editing copy' : 'Open editing copy'}
+                          </button>
+                          {copyPreviewId === clip.id && (
+                            <StudioEditCopyPreview
+                              key={project.id + ':' + project.revision + ':' + clip.id}
+                              projectUrl={projectURL(project.id)}
+                              revision={project.revision}
+                              clipId={clip.id}
+                            />
+                          )}
+                        </>
+                      )}
                     {asset && track.kind !== 'audio' && !pipExport && (
                       <form
                         className="flex flex-wrap items-end gap-2"
@@ -1028,6 +1069,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             className={button}
             onClick={() => {
               setPreviewId(undefined)
+              setCopyPreviewId(undefined)
               setSequencePreview(false)
               setPipPreview(true)
             }}
@@ -1065,6 +1107,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             className={button}
             onClick={() => {
               setPreviewId(undefined)
+              setCopyPreviewId(undefined)
+              setPipPreview(false)
               setSequencePreview(true)
             }}
           >

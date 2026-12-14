@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { getPayload } from 'payload'
+import { chromium, expect, type Page } from '@playwright/test'
 import config from '../../src/payload.config'
 import { GET, POST } from '../../src/app/(frontend)/api/creator-studio/media-edits/route'
 import { issueMagicLink, consumeMagicLink } from '../../src/modules/identity/member-identity'
@@ -40,6 +41,8 @@ const access = { overrideAccess: true, depth: 0 } as const
 const exec = promisify(execFile)
 const signal = new AbortController().signal
 const dir = await mkdtemp(join(tmpdir(), 'video-edit-proxy-test-'))
+let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined
+let page: Page | undefined
 const snapshotDirs = async () =>
   (await readdir(tmpdir())).filter((name) => name.startsWith('renegade-edit-proxy-')).sort()
 try {
@@ -333,9 +336,64 @@ try {
   )
   assert.equal((await post(route, prepare, otherAuth)).status, 404)
   assert.equal((await get('video')).status, 404)
-  const queued = await post(route, prepare)
-  assert.equal(queued.status, 202, await queued.clone().text())
-  assert.deepEqual(await queued.json(), { state: 'queued' })
+  if (process.env.VIDEO_EDIT_PROXY_BROWSER === '1') {
+    browser = await chromium.launch({
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    })
+    const context = await browser.newContext()
+    await context.addCookies(
+      auth.Cookie.split('; ').map((cookie) => {
+        const split = cookie.indexOf('=')
+        return {
+          name: cookie.slice(0, split),
+          value: cookie.slice(split + 1),
+          url: origin,
+          httpOnly: cookie.startsWith('renegade-member='),
+        }
+      }),
+    )
+    await context.route(/^https?:/, (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    )
+    const opened = await context.request.get(route, { timeout: 120_000 })
+    assert.equal(opened.status(), 200, await opened.text())
+    page = await context.newPage()
+    page.setDefaultTimeout(45_000)
+    const pageErrors: string[] = []
+    page.on('pageerror', (error) => pageErrors.push(error.message))
+    await page.goto(origin + '/studio/media-edit?format=video-project-v2&project=' + saved.id, {
+      timeout: 120_000,
+      waitUntil: 'domcontentloaded',
+    })
+    await page.getByRole('button', { name: 'Reject non-essential' }).click()
+    const open = page.getByRole('button', { name: 'Open editing copy' })
+    try {
+      await open.focus()
+    } catch (error) {
+      console.error(
+        'Studio did not open the saved clip:',
+        await page.locator('body').innerText({ timeout: 5000 }),
+      )
+      console.error('Page errors:', pageErrors)
+      throw error
+    }
+    await page.keyboard.press('Enter')
+    const prepareButton = page.getByRole('button', { name: 'Prepare editing copy' })
+    await prepareButton.focus()
+    const response = page.waitForResponse(
+      (response) => response.url() === route && response.request().method() === 'POST',
+    )
+    await page.keyboard.press('Enter')
+    const queued = await response
+    assert.equal(queued.status(), 202, await queued.text())
+    assert.deepEqual(await queued.json(), { state: 'queued' })
+    await expect(page.getByText('Editing copy queued.', { exact: false })).toBeVisible()
+    await expect(page.getByLabel('Lightweight saved clip')).toHaveCount(0)
+  } else {
+    const queued = await post(route, prepare)
+    assert.equal(queued.status, 202, await queued.clone().text())
+    assert.deepEqual(await queued.json(), { state: 'queued' })
+  }
   assert.equal((await (await get('status')).json()).state, 'queued')
   const admissions = await Promise.all(
     Array.from({ length: 5 }, () => queuePrivateEditProxy(payload, actor, asset.id, interval)),
@@ -375,6 +433,65 @@ try {
     state: 'ready',
   })
   await assert.rejects(readReadyPrivateEditProxy(payload, app, outsider, id))
+  if (page) {
+    const media = page.waitForResponse((res) => res.url().includes('&editCopy=video'))
+    await page.getByRole('button', { name: 'Check editing copy' }).click()
+    await expect(page.getByText('Editing copy ready. Source frames 196 to 255.')).toBeVisible()
+    const response = await media
+    assert([200, 206].includes(response.status()))
+    assert.equal(response.headers()['cache-control'], 'private, no-store')
+    const player = page.getByLabel('Lightweight saved clip')
+    const rendered = await player.evaluate(
+      async (element: HTMLVideoElement) => {
+        if (element.readyState < 2)
+          await new Promise<void>((resolve, reject) => {
+            element.addEventListener('loadeddata', () => resolve(), { once: true })
+            element.addEventListener('error', () => reject(new Error('Copy decode failed')), {
+              once: true,
+            })
+          })
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 1
+        const context = canvas.getContext('2d')!
+        await element.play()
+        await new Promise<void>((resolve) => element.requestVideoFrameCallback(() => resolve()))
+        element.pause()
+        const samples: number[][] = []
+        for (const time of [0.2, 1.2]) {
+          const seeked = new Promise<void>((resolve) =>
+            element.addEventListener('seeked', () => resolve(), { once: true }),
+          )
+          element.currentTime = time
+          await seeked
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          )
+          context.drawImage(element, 0, 0, 1, 1)
+          samples.push(Array.from(context.getImageData(0, 0, 1, 1).data))
+        }
+        return {
+          size: [element.videoWidth, element.videoHeight],
+          duration: element.duration,
+          before: samples[0],
+          after: samples[1],
+        }
+      },
+      undefined,
+      { timeout: 12_000 },
+    )
+    assert.deepEqual(rendered.size, [640, 360])
+    assert.equal(rendered.duration, 2)
+    assert(rendered.before[0] > 190 && rendered.before[2] < 50)
+    assert(rendered.after[2] > 190 && rendered.after[0] < 50)
+    await page.getByRole('button', { name: 'Close editing copy' }).click()
+    await expect(player).toHaveCount(0)
+    await page.getByRole('button', { name: 'Open editing copy' }).click()
+    await expect(player).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Prepare editing copy' })).toHaveCount(0)
+    console.log(
+      'PASS Chromium: keyboard preparation, queued/ready/reuse and red-to-blue cut within the two-second copy',
+    )
+  }
   const playable = await get('video')
   assert.equal(playable.status, 200, await playable.clone().text())
   assert.equal(playable.headers.get('content-type'), 'video/mp4')
@@ -470,6 +587,7 @@ try {
     'PASS 4K owned source, private bounded copy, decoded interval, concurrent lock, foreign/stale/canceled/out-of-range and changed bytes rejected; originals unchanged and temporary files cleaned',
   )
 } finally {
+  await browser?.close()
   await payload.destroy()
   await rm(dir, { recursive: true, force: true })
 }
