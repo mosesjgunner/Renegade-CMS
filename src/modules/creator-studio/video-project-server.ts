@@ -15,3 +15,4 @@ export {
   editSavedCfrVideoClip,
 } from './video-project/video-project-store'
 export { preflightPictureInPicture } from './video-project/picture-in-picture-preflight'
+export { queueSavedEditProxy, readSavedEditProxy } from './video-project/edit-proxy-request'

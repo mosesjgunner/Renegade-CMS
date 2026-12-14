@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { getPayload } from 'payload'
 import config from '../../src/payload.config'
+import { GET, POST } from '../../src/app/(frontend)/api/creator-studio/media-edits/route'
+import { issueMagicLink, consumeMagicLink } from '../../src/modules/identity/member-identity'
 import { loadConfig } from '../../src/modules/core/config'
 import { resolveFfmpegBinary } from '../../src/modules/media/ffmpeg'
 import { mediaStorage } from '../../src/modules/media/storage'
@@ -58,6 +60,17 @@ try {
       },
     },
   })
+  const origin = new URL(process.env.APP_URL!).origin
+  await payload.updateGlobal({
+    slug: 'site-settings',
+    ...access,
+    data: {
+      siteName: 'Edit Copy Acceptance',
+      canonicalOrigin: origin,
+      canonicalOriginsBySite: { [site.id]: origin },
+      launchState: 'live',
+    },
+  })
   const createActor = async () => {
     const member = await payload.create({
       collection: 'members',
@@ -78,7 +91,7 @@ try {
         creatorCapabilities: ['media.edit-own', 'media.upload'],
       },
     })
-    return { siteId: site.id, memberId: member.id }
+    return { siteId: site.id, memberId: member.id, email: member.email! }
   }
   const actor = await createActor()
   const outsider = await createActor()
@@ -230,6 +243,100 @@ try {
   }
   assert.deepEqual(await storage.get(stored.key), storedOriginal)
   assert.deepEqual(await snapshotDirs(), scratchBefore)
+  async function credentials(email: string) {
+    const link = await issueMagicLink(payload as never, email)
+    const session = await consumeMagicLink(payload as never, link.token!)
+    assert(session)
+    const csrf = randomUUID()
+    return {
+      Host: new URL(origin).host,
+      Origin: origin,
+      'sec-fetch-site': 'same-origin',
+      'content-type': 'application/json',
+      'x-member-csrf': csrf,
+      Cookie: `renegade-member=${session.sessionToken}; renegade-member-csrf=${csrf}`,
+    }
+  }
+  const auth = await credentials(actor.email)
+  const otherAuth = await credentials(outsider.email)
+  const endpoint = origin + '/api/creator-studio/media-edits?format=video-project-v2'
+  const post = (url: string, data: unknown, headers: HeadersInit = auth) =>
+    POST(new Request(url, { method: 'POST', headers, body: JSON.stringify(data) }))
+  const rate = { num: 30, den: 1 }
+  const created = await post(endpoint, {
+    action: 'create',
+    document: {
+      schema: 'renegade.videoProject',
+      schemaVersion: 2,
+      title: 'Private high-resolution edit',
+      media: [
+        {
+          mediaId: 'master',
+          assetId: asset.id,
+          kind: 'video',
+          width: 3840,
+          height: 2160,
+          durationFrames: 270,
+          sourceRate: rate,
+          sourceTimebase: { kind: 'cfr', nominalRate: rate },
+        },
+      ],
+      activeSequenceId: 'main',
+      sequences: [
+        {
+          id: 'main',
+          name: 'Main',
+          rate,
+          width: 640,
+          height: 360,
+          durationFrames: 60,
+          tracks: [
+            {
+              id: 'picture',
+              kind: 'video',
+              clips: [
+                {
+                  id: 'selected',
+                  timelineStartFrame: 0,
+                  durationFrames: 60,
+                  mediaRef: { mediaId: 'master', sourceInFrame: 196, sourceOutFrame: 256 },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      renderPresets: [
+        { id: 'native', name: 'Native', container: 'mp4', width: 640, height: 360, rate },
+      ],
+    },
+  })
+  assert.equal(created.status, 201, await created.clone().text())
+  const saved = await created.json()
+  const route = endpoint + '&id=' + saved.id
+  const select = route + '&revision=' + saved.revision + '&clip=selected'
+  const get = (mode: string, headers: HeadersInit = auth, method = 'GET') =>
+    GET(new Request(select + '&editCopy=' + mode, { method, headers }))
+  assert.equal((await get('status')).status, 200)
+  assert.deepEqual(await (await get('status')).json(), {
+    state: 'missing',
+    timelineStartFrame: 0,
+    sourceStartFrame: 196,
+    frames: 60,
+  })
+  const prepare = { action: 'edit-copy.prepare', revision: saved.revision, clipId: 'selected' }
+  assert.equal((await post(route, { ...prepare, assetId: asset.id })).status, 404)
+  assert.equal((await post(route, prepare, { ...auth, 'x-member-csrf': randomUUID() })).status, 403)
+  assert.equal(
+    (await post(route, prepare, { ...auth, Origin: 'https://elsewhere.test' })).status,
+    403,
+  )
+  assert.equal((await post(route, prepare, otherAuth)).status, 404)
+  assert.equal((await get('video')).status, 404)
+  const queued = await post(route, prepare)
+  assert.equal(queued.status, 202, await queued.clone().text())
+  assert.deepEqual(await queued.json(), { state: 'queued' })
+  assert.equal((await (await get('status')).json()).state, 'queued')
   const admissions = await Promise.all(
     Array.from({ length: 5 }, () => queuePrivateEditProxy(payload, actor, asset.id, interval)),
   )
@@ -268,6 +375,38 @@ try {
     state: 'ready',
   })
   await assert.rejects(readReadyPrivateEditProxy(payload, app, outsider, id))
+  const playable = await get('video')
+  assert.equal(playable.status, 200, await playable.clone().text())
+  assert.equal(playable.headers.get('content-type'), 'video/mp4')
+  assert.equal(playable.headers.get('cache-control'), 'private, no-store')
+  assert.equal(playable.headers.get('cross-origin-resource-policy'), 'same-origin')
+  assert.deepEqual(new Uint8Array(await playable.arrayBuffer()), ready.bytes)
+  const partial = await get('video', { ...auth, Range: 'bytes=1-7' })
+  assert.equal(partial.status, 206)
+  assert.deepEqual(new Uint8Array(await partial.arrayBuffer()), ready.bytes.subarray(1, 8))
+  assert.equal((await get('video', { ...auth, Range: 'bytes=999999999-' })).status, 416)
+  const head = await get('video', auth, 'HEAD')
+  assert.equal(head.headers.get('content-length'), String(ready.bytes.length))
+  assert.equal((await head.arrayBuffer()).byteLength, 0)
+  assert.equal((await get('video', { Host: new URL(origin).host })).status, 401)
+  assert.equal((await get('video', otherAuth)).status, 404)
+  assert.equal((await get('video', { ...auth, 'sec-fetch-site': 'same-site' })).status, 404)
+  assert.equal(
+    (await GET(new Request(select + '&editCopy=video&clip=selected', { headers: auth }))).status,
+    404,
+  )
+  assert.equal((await (await get('status')).json()).state, 'ready')
+  const newer = await post(route, {
+    action: 'save',
+    revision: saved.revision,
+    document: { ...saved, title: 'Updated timeline' },
+  })
+  assert.equal(newer.status, 200, await newer.clone().text())
+  assert.equal((await get('video')).status, 409)
+  assert.equal((await post(route, prepare)).status, 409)
+  console.log(
+    'PASS authenticated Studio route: clip-pinned dedup, media/range/no-store, owner, CSRF, origin, and stale-revision checks',
+  )
   await storage.put(copy, Uint8Array.of(1), 'video/mp4')
   await assert.rejects(readReadyPrivateEditProxy(payload, app, actor, id))
   await storage.put(copy, ready.bytes, 'video/mp4')

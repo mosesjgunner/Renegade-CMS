@@ -43,3 +43,22 @@ node --import tsx tests/video-project/edit-proxy-worker.mts
 
 The fixture generates its own 4K synthetic media and inspects all 60 frames. See
 [the encoder evidence](VIDEO-EDIT-PROXY-WORKER.md) for the profile and source bounds.
+
+## Saved-project HTTP boundary
+
+**Tested locally through the actual GET/POST handlers** in
+`src/app/(frontend)/api/creator-studio/media-edits/route.ts` with member sessions,
+CSRF, PostgreSQL and the real queue worker. The client selects a clip on the
+current saved revision, not a media storage key, proxy ID, or arbitrary source
+range. The server derives the checked master and exact half-open trim interval
+from the checkpoint. This first path accepts a plain 30 fps CFR video clip with
+a short source range, not a composition or retimed clip.
+
+The route fixture created a saved 4K-source timeline and admitted its
+`[196,256)` clip through POST. Before the worker ran, status was queued and
+the bytes were unavailable. After the worker ran, the owner obtained matching
+private MP4 bytes, correct ranges, and a body-less HEAD. Wrong member, signed
+out, cross-origin, missing CSRF, ambiguous selectors, extra source metadata,
+invalid Range, and old revision were refused. The same queue job was reused.
+No UI playback, interactive frame accuracy, 4K upload-to-authoring journey,
+or export from the 4K timeline is certified by the handler fixture.

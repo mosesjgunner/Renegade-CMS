@@ -54,9 +54,11 @@ export async function queuePrivateEditProxy(
   actor: SubmissionActor,
   assetId: string,
   window: Pin['window'],
+  expectedKey?: string,
 ) {
   const pin = await captureEditProxyMaster(payload, actor, assetId, window)
   const pinKey = editHash(pin)
+  if (expectedKey !== undefined && pinKey !== expectedKey) throw unavailable()
   const { quota } = await requireEdit(payload, actor)
   const req = await createLocalReq({}, payload)
   const transactionID = await payload.db.beginTransaction()
@@ -139,6 +141,33 @@ export async function queuePrivateEditProxy(
     await payload.db.rollbackTransaction(transactionID)
     throw error
   }
+}
+
+/** The server supplies a pin derived from an owned saved clip, never a client receipt. */
+export async function findPrivateEditProxy(payload: Payload, actor: SubmissionActor, pin: Pin) {
+  if (pin.site !== actor.siteId || pin.owner !== actor.memberId) throw editNotFound()
+  const { rows } = await payload.db.pool.query<{
+    id: string
+    size: number | null
+    live_job: string | null
+    has_error: boolean | null
+    completed_at: Date | null
+  }>(
+    `SELECT p.id, p.size, j.id AS live_job, j.has_error, j.completed_at
+     FROM creator_edit_proxy_jobs p LEFT JOIN payload_jobs j ON j.id=p.job_id
+     WHERE p.pin_key=$1 AND p.site_id=$2 AND p.owner_id=$3 AND p.expires_at>now()`,
+    [editHash(pin), actor.siteId, actor.memberId],
+  )
+  const row = rows[0]
+  if (!row) return { id: null, state: 'missing' } as const
+  return {
+    id: row.id,
+    state: row.size
+      ? 'ready'
+      : !row.live_job || row.has_error || row.completed_at
+        ? 'failed'
+        : 'queued',
+  } as const
 }
 
 type Storage = ReturnType<typeof mediaStorage>

@@ -58,6 +58,44 @@ export async function GET(request: Request) {
     const native = projectFormat(params) === v2Format
     let nativeOutput: string | undefined
     if (native) {
+      if (params.has('editCopy')) {
+        const keys = ['id', 'format', 'editCopy', 'revision', 'clip']
+        const mode = params.get('editCopy')
+        const fetchSite = request.headers.get('sec-fetch-site')
+        if (
+          !id ||
+          keys.some((key) => params.getAll(key).length !== 1) ||
+          [...params.keys()].some((key) => !keys.includes(key)) ||
+          (mode !== 'status' && mode !== 'video') ||
+          (fetchSite !== null && fetchSite !== 'same-origin')
+        )
+          throw editNotFound()
+        const revision = Number(params.get('revision'))
+        const clip = params.get('clip')
+        const { readSavedEditProxy } = await import('@/modules/creator-studio/video-project-server')
+        if (mode === 'status')
+          return json(await readSavedEditProxy(payload, actor, id, revision, clip, false))
+        const bytes = await readSavedEditProxy(payload, actor, id, revision, clip, true)
+        const size = bytes.byteLength
+        const range = parseByteRange(request.headers.get('range'), size)
+        const headers = new Headers({
+          ...privateHeaders,
+          'content-type': 'video/mp4',
+          'x-content-type-options': 'nosniff',
+          'cross-origin-resource-policy': 'same-origin',
+          'content-security-policy': "default-src 'none'; sandbox",
+          'accept-ranges': 'bytes',
+        })
+        if (range === null) {
+          headers.set('content-range', `bytes */${size}`)
+          return new Response(null, { status: 416, headers })
+        }
+        const { from, to } = range ?? { from: 0, to: size - 1 }
+        if (range) headers.set('content-range', `bytes ${from}-${to}/${size}`)
+        headers.set('content-length', String(to - from + 1))
+        const body = request.method === 'HEAD' ? null : bytes.subarray(from, to + 1)
+        return new Response(body, { status: range ? 206 : 200, headers })
+      }
       if (
         !id ||
         [...params.keys()].some(
@@ -175,6 +213,17 @@ export async function POST(request: Request) {
         )
         const result = await convertStillRecipeProject(payload, actor, id, input.revision)
         return json(result.document, result.created ? 201 : 200)
+      }
+      if (id && action === 'edit-copy.prepare') {
+        if (Object.keys(input).some((key) => !['action', 'revision', 'clipId'].includes(key)))
+          throw editNotFound()
+        const { queueSavedEditProxy } = await import(
+          '@/modules/creator-studio/video-project-server'
+        )
+        return json(
+          await queueSavedEditProxy(payload, actor, id, input.revision, input.clipId),
+          202,
+        )
       }
       if (id && action === 'export')
         return json(await queueEditExport(payload, actor, id, input, true), 202)

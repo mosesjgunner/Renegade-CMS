@@ -2885,7 +2885,7 @@
     {
       "file": "src/modules/creator-studio/edit-proxy-jobs.ts",
       "class": "payloadDb",
-      "count": 11,
+      "count": 12,
       "justification": "Private Video Studio edit-copy service: the authorized owner's exact master pin and quotas are checked before a PostgreSQL advisory transaction writes the private receipt and its Payload job atomically. Ready reads and worker publication recheck the owner and source pin; parameterized queries address only internal proxy receipts and their linked task. Recovery and expiry are worker-only and run under the scoped advisory lock. See VIDEO-EDIT-PROXY-JOBS.md for real PostgreSQL rollback, recovery, access-denial and quota evidence."
     },
     {
