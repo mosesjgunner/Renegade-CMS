@@ -10,6 +10,7 @@ import type { EditSource } from './media-edit-projects'
 import { applyVideoClipMove } from './video-project/timeline-clip-move'
 import { applyVideoStillCut } from './video-project/timeline-still-split'
 import { soundtrackSamplesPerFrame } from './video-project/soundtrack-wav'
+import { readPictureInPictureLayout } from './video-project/picture-in-picture-layout'
 import { nativeCaptionLayout } from './video-project/native-captions'
 import { convertedStillCaptionCues } from './video-project/still-captions'
 import { appendTimelineStill, sequenceName } from './video-project/timeline-still'
@@ -113,6 +114,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     active?.tracks.length === 2 &&
     active.tracks[1].kind === 'audio' &&
     active.tracks[1].clips.length === 1
+  const pipExport = timeline ? readPictureInPictureLayout(timeline) : undefined
   const nativeCaptions = timeline ? nativeCaptionLayout(timeline) : undefined
   const hasNativeCaptions = Boolean(nativeCaptions?.cues.length)
   const supportsMovingExport =
@@ -1038,12 +1040,13 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             : 'The soundtrack mix is available in the exported MP4. In-editor mix playback is not available for this timeline.'}
         </p>
       )}
-      {hasMovingFootage && !supportsMovingExport && (
+      {hasMovingFootage && !supportsMovingExport && !pipExport && (
         <p>Timelines with video can export at most two clips on one picture track.</p>
       )}
-      {project && (!hasMovingFootage || supportsMovingExport) && (
+      {project && (!hasMovingFootage || supportsMovingExport || pipExport) && (
         <VideoStillExports
           moving={hasMovingFootage || hasSoundtrack}
+          pictureInPicture={Boolean(pipExport)}
           key={project.id}
           url={projectURL(project.id)}
           revision={project.revision}

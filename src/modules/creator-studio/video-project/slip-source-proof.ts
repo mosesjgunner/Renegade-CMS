@@ -31,6 +31,13 @@ type Stream = {
   duration_ts?: number
   avg_frame_rate?: string
   time_base?: string
+  pix_fmt?: string
+  color_range?: string
+  color_space?: string
+  color_transfer?: string
+  color_primaries?: string
+  sample_aspect_ratio?: string
+  side_data_list?: readonly { rotation?: number }[]
 }
 
 type Rate = { num: number; den: number }
@@ -84,7 +91,26 @@ export async function verifyCfrSource(
           Math.abs(audio.duration_ts! - expectedSamples) > 1024)
       )
         throw unsupported()
-      return { frameCount: ticks.length, checksum: pin.checksum, audioChannels: audio?.channels }
+      return {
+        frameCount: ticks.length,
+        checksum: pin.checksum,
+        audioChannels: audio?.channels,
+        picture: {
+          width: video.width,
+          height: video.height,
+          isUnrotatedBt709:
+            ticks[0] === 0n &&
+            video.pix_fmt === 'yuv420p' &&
+            video.color_range === 'tv' &&
+            video.color_space === 'bt709' &&
+            video.color_transfer === 'bt709' &&
+            video.color_primaries === 'bt709' &&
+            (video.sample_aspect_ratio === '1:1' || video.sample_aspect_ratio === 'N/A') &&
+            !(video.side_data_list ?? []).some(
+              ({ rotation }) => rotation !== undefined && rotation !== 0,
+            ),
+        },
+      }
     },
   )
 }
@@ -208,7 +234,7 @@ async function probeOwnedPicture<T>(
     const { streams } = (await probe([
       '-show_streams',
       '-show_entries',
-      'stream=codec_type,codec_name,profile,channels,sample_rate,width,height,duration,start_pts,duration_ts,avg_frame_rate,time_base',
+      'stream=codec_type,codec_name,profile,channels,sample_rate,width,height,duration,start_pts,duration_ts,avg_frame_rate,time_base,pix_fmt,color_range,color_space,color_transfer,color_primaries,sample_aspect_ratio:stream_side_data=rotation',
     ])) as { streams?: Stream[] }
     const video = streams?.find(({ codec_type }) => codec_type === 'video')
     const audio = streams?.find(({ codec_type }) => codec_type === 'audio')

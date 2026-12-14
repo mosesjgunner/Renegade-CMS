@@ -10,6 +10,7 @@ import type { AppConfig } from '../../core/config'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
 import { segmentsToSrt } from '../media-edit-render'
 import { editConflict, editHash, ownedEditSource, type Dependency } from '../media-edit-projects'
+import { readPictureInPictureLayout } from './picture-in-picture-layout'
 import { nativeCaptionLayout } from './native-captions'
 import { convertedStillCaptionCues } from './still-captions'
 import { readVideoProjectDocument } from './project-document'
@@ -36,6 +37,7 @@ function plan(document: SavedDocument) {
       ? document.captionTracks
       : []
   const hasCaptions = captions.length > 0
+  const pip = readPictureInPictureLayout(document)
 
   if (
     document.sequences.length !== 1 ||
@@ -57,7 +59,7 @@ function plan(document: SavedDocument) {
   const height = 'height' in sequence ? Number(sequence.height) : 0
   if (
     !plainKeys(sequence, 'id name rate width height durationFrames tracks markers') ||
-    tracks.length !== (hasCaptions || soundLane ? 2 : 1) ||
+    tracks.length !== (hasCaptions || soundLane || pip ? 2 : 1) ||
     !preset ||
     (presets.length !== 1 &&
       !(
@@ -209,7 +211,25 @@ function plan(document: SavedDocument) {
       })),
     )
   }
-  return { segments, width, height, rate, frames, chapters, movingClips, subtitleText, soundtrack }
+  if (pip)
+    movingClips.push({
+      assetId: pip.inset.assetId,
+      from: pip.inset.from,
+      to: pip.inset.to,
+      leading: pip.inset.start,
+    })
+  return {
+    segments,
+    width,
+    height,
+    rate,
+    frames,
+    chapters,
+    movingClips,
+    subtitleText,
+    soundtrack,
+    pip,
+  }
 }
 
 // Preserve the original private queue/profile identifier for saved still exports.
@@ -238,9 +258,10 @@ export async function captureNativeStillSnapshot(
     ...saved.document,
     history: { cursor: 0, versions: [history.versions[history.cursor]] },
   }
-  const { segments, soundtrack } = plan(document)
+  const { segments, soundtrack, pip } = plan(document)
   const assets = new Set(segments.flatMap(({ assetId }) => (assetId ? [assetId] : [])))
   if (soundtrack) assets.add(soundtrack.assetId)
+  if (pip) assets.add(pip.inset.assetId)
   const dependencies = saved.dependencies.filter(({ id }) => assets.has(id))
   if (dependencies.length !== assets.size) throw refuse()
   const data = { format: nativeStillProfile, document, dependencies }
@@ -293,10 +314,21 @@ export async function renderNativeStillSnapshot(
   signal?: AbortSignal,
 ) {
   const deadline = AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])])
-  const { segments, width, height, rate, frames, chapters, movingClips, subtitleText, soundtrack } =
-    plan(document)
+  const {
+    segments,
+    width,
+    height,
+    rate,
+    frames,
+    chapters,
+    movingClips,
+    subtitleText,
+    soundtrack,
+    pip,
+  } = plan(document)
   const assets = new Set(segments.flatMap(({ assetId }) => (assetId ? [assetId] : [])))
   if (soundtrack) assets.add(soundtrack.assetId)
+  if (pip) assets.add(pip.inset.assetId)
   const pinned = dependencies.filter(({ id }) => assets.has(id))
   if (pinned.length !== assets.size) throw refuse()
   const channelCounts = new Map<string, number | undefined>()
@@ -307,6 +339,20 @@ export async function renderNativeStillSnapshot(
     if (!pin || source.asset.publicPolicy !== 'private') throw refuse()
     deadline.throwIfAborted()
     const proof = await verifyCfrSource(payload, actor, pin, rate)
+    if (pip) {
+      const layer = clip.assetId === pip.base.assetId ? pip.base : pip.inset
+      if (
+        proof.audioChannels ||
+        !proof.picture.isUnrotatedBt709 ||
+        proof.picture.width !== layer.sourceWidth ||
+        proof.picture.height !== layer.sourceHeight ||
+        proof.frameCount !== layer.sourceFrames ||
+        proof.checksum !== layer.checksum
+      )
+        throw editConflict(
+          'Picture-in-picture needs two verified silent, square-pixel SDR BT.709 videos.',
+        )
+    }
     channelCounts.set(clip.assetId, proof.audioChannels)
     if (movingClips.some(({ assetId, to }) => assetId === clip.assetId && to > proof.frameCount))
       throw editConflict('The saved clip exceeds its source.')
@@ -319,7 +365,7 @@ export async function renderNativeStillSnapshot(
     requireSoundtrackPin(pin)
   }
   const composed =
-    Boolean(soundtrack) ||
+    Boolean(soundtrack || pip) ||
     (movingClips.length > 0 && segments.filter(({ assetId }) => assetId).length === 2)
   const moving = movingClips.length === 1 && !composed ? movingClips[0] : undefined
   const pictureAudioChannels = Math.max(
@@ -392,7 +438,17 @@ export async function renderNativeStillSnapshot(
   const graph: string[] = []
   const composedInputs: string[] = []
   let composedInputCount = 0
-  if (composed) {
+  if (pip) {
+    const { base, inset, frames: length } = pip
+    const { x, y, width: w, height: h } = inset.rect
+    composedInputs.push(...mp4Input(base.assetId), ...mp4Input(inset.assetId))
+    composedInputCount = 2
+    graph.push(
+      `[0:v:0]trim=start_frame=${base.from}:end_frame=${base.to},${timestamps},setsar=1[base]`,
+      `[1:v:0]trim=start_frame=${inset.from}:end_frame=${inset.to},scale=${w}:${h}:flags=bilinear,${timestamps}+${inset.start},setsar=1[inset]`,
+      `[base][inset]overlay=x=${x}:y=${y}:eof_action=pass:repeatlast=0:enable='gte(n,${inset.start})*lt(n,${inset.start + inset.duration})',trim=end_frame=${length},${timestamps},setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709[picture]`,
+    )
+  } else if (composed) {
     const layout = audioChannels === 2 ? 'stereo' : 'mono'
     const labels: string[] = []
     let start = 0
@@ -610,6 +666,18 @@ export async function renderNativeStillSnapshot(
       'libx264',
       '-pix_fmt',
       'yuv420p',
+      ...(pip
+        ? [
+            '-colorspace',
+            'bt709',
+            '-color_primaries',
+            'bt709',
+            '-color_trc',
+            'bt709',
+            '-color_range',
+            'tv',
+          ]
+        : []),
       '-threads:v',
       '2',
       ...(audioChannels ? ['-movie_timescale', '48000'] : []),
@@ -649,7 +717,7 @@ export async function renderNativeStillSnapshot(
       '-count_frames',
       '-show_chapters',
       '-show_entries',
-      'stream=codec_type,nb_read_frames,width,height,avg_frame_rate,codec_name,start_pts,time_base,duration_ts,channels,sample_rate:chapter=start_time,end_time:chapter_tags=title',
+      'stream=codec_type,nb_read_frames,width,height,avg_frame_rate,codec_name,start_pts,time_base,duration_ts,channels,sample_rate,pix_fmt,color_range,color_space,color_transfer,color_primaries:chapter=start_time,end_time:chapter_tags=title',
       '-of',
       'json',
       output,
@@ -669,6 +737,11 @@ export async function renderNativeStillSnapshot(
     duration_ts?: number
     channels?: number
     sample_rate?: string
+    pix_fmt?: string
+    color_range?: string
+    color_space?: string
+    color_transfer?: string
+    color_primaries?: string
   }
   const streams = (evidence.streams ?? []) as OutputStream[]
   const stream = streams.find(({ codec_type }) => codec_type === 'video')
@@ -714,6 +787,13 @@ export async function renderNativeStillSnapshot(
   const chapterEvidence = evidence.chapters ?? []
   if (
     !soundVerified ||
+    (pip &&
+      (stream?.start_pts !== 0 ||
+        stream.pix_fmt !== 'yuv420p' ||
+        stream.color_range !== 'tv' ||
+        stream.color_space !== 'bt709' ||
+        stream.color_transfer !== 'bt709' ||
+        stream.color_primaries !== 'bt709')) ||
     stream?.codec_name !== 'h264' ||
     Number(stream.nb_read_frames) !== frames ||
     stream.avg_frame_rate !== fps ||
