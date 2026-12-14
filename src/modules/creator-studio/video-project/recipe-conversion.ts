@@ -4,6 +4,36 @@ import { newClip, recipeSchema } from '../media-edit-recipe'
 export const stillConverterVersion = 'still-recipe-v1.1'
 export const stillChapterConverterVersion = 'still-recipe-v1.2'
 export const stillCaptionConverterVersion = 'still-recipe-v1.3'
+
+/** Plain SRT text for the bounded converted-still export. This must match
+ * exactly; controls, markup and whitespace transformations are not admitted. */
+export function canExportPlainStillCaptionCues(
+  cues: readonly { startFrame: number; endFrame: number; text: string }[],
+  frames: number,
+) {
+  if (!cues.length || cues.length > 240) return false
+  let end = 0
+  for (const cue of cues) {
+    if (
+      !Number.isSafeInteger(cue.startFrame) ||
+      !Number.isSafeInteger(cue.endFrame) ||
+      cue.startFrame < end ||
+      cue.endFrame <= cue.startFrame ||
+      cue.endFrame > frames ||
+      !cue.text ||
+      cue.text.length > 500 ||
+      cue.text !== cue.text.trim() ||
+      /[<>{}&\\]/u.test(cue.text) ||
+      Array.from(cue.text).some(
+        (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+      )
+    )
+      return false
+    end = cue.endFrame
+  }
+  return true
+}
+
 const rate = { num: 30, den: 1 }
 const landscape = { width: 1280, height: 720 }
 const portrait = { width: 720, height: 1280 }
@@ -90,6 +120,7 @@ export function mapStillRecipe(input: EditSnapshot, sourceProjectId: string, ver
       return fail(`Caption ${index + 1} cannot be preserved as plain text on this 30 fps timeline.`)
     return { id: `cue-${input.hash.slice(0, 24)}-${index}`, startFrame, endFrame, text }
   })
+  const captionExportBlocked = cues.length > 0 && !canExportPlainStillCaptionCues(cues, boundary)
   const report = {
     scope: 'plain-still-images',
     frames: boundary,
@@ -104,8 +135,10 @@ export function mapStillRecipe(input: EditSnapshot, sourceProjectId: string, ver
       ...(markers.length ? ['chapter titles and millisecond timing'] : []),
       ...(cues.length ? ['caption text and millisecond timing'] : []),
     ],
-    availableExport: cues.length ? null : 'landscape-720p',
-    unavailableExports: cues.length ? ['landscape-720p', 'vertical-720p'] : ['vertical-720p'],
+    availableExport: captionExportBlocked ? null : 'landscape-720p',
+    unavailableExports: captionExportBlocked
+      ? ['landscape-720p', 'vertical-720p']
+      : ['vertical-720p'],
     ...(cues.length
       ? { captionLanguageAssumption: 'en (legacy recipe has no language field)' }
       : {}),

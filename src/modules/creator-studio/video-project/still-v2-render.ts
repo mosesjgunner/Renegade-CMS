@@ -6,9 +6,12 @@ import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import type { Payload } from 'payload'
 import sharp from 'sharp'
+import { z } from 'zod'
 import type { AppConfig } from '../../core/config'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
+import { segmentsToSrt } from '../media-edit-render'
 import { editConflict, editHash, ownedEditSource, type Dependency } from '../media-edit-projects'
+import { canExportPlainStillCaptionCues, stillCaptionConverterVersion } from './recipe-conversion'
 import { readVideoProjectDocument } from './project-document'
 import { materializeEditSources } from '../media-edit-sources'
 import type { SubmissionActor } from '../submission-targets'
@@ -24,21 +27,38 @@ const plainKeys = (object: object, keys: string) =>
 const refuse = () =>
   editConflict('Export up to two image or MP4 clips on one track, or up to 12 stills.')
 
+const legacyCaptionDocument = z.strictObject({
+  id: z.literal('legacy-captions'),
+  language: z.literal('en'),
+  source: z.literal('manual'),
+  cues: z.array(
+    z.strictObject({
+      id: z.string(),
+      startFrame: z.number(),
+      endFrame: z.number(),
+      text: z.string(),
+    }),
+  ),
+})
+const legacyCaptionSpan = z.strictObject({
+  id: z.literal('legacy-caption-span'),
+  timelineStartFrame: z.literal(0),
+  durationFrames: z.number(),
+  captionRef: z.strictObject({ captionTrackId: z.literal('legacy-captions') }),
+})
+
 function plan(document: SavedDocument) {
-  if (
-    'captionTracks' in document &&
-    Array.isArray(document.captionTracks) &&
-    document.captionTracks.length
-  )
-    throw editConflict(
-      'Captioned timeline copies cannot be exported yet. Export the original recipe instead.',
-    )
+  const captions =
+    'captionTracks' in document && Array.isArray(document.captionTracks)
+      ? document.captionTracks
+      : []
+  const hasCaptions = captions.length > 0
 
   if (
     document.sequences.length !== 1 ||
     !plainKeys(
       document,
-      'schema schemaVersion id siteId ownerId title createdAt updatedAt revision history media sequences activeSequenceId renderPresets metadata origin',
+      'schema schemaVersion id siteId ownerId title createdAt updatedAt revision history media sequences activeSequenceId renderPresets metadata origin captionTracks',
     )
   )
     throw refuse()
@@ -53,7 +73,7 @@ function plan(document: SavedDocument) {
   const height = 'height' in sequence ? Number(sequence.height) : 0
   if (
     !plainKeys(sequence, 'id name rate width height durationFrames tracks markers') ||
-    tracks.length !== 1 ||
+    tracks.length !== (hasCaptions ? 2 : 1) ||
     !preset ||
     (presets.length !== 1 &&
       !(
@@ -153,7 +173,45 @@ function plan(document: SavedDocument) {
       end: milliseconds(markers[index + 1]?.startFrame ?? frames),
     }
   })
-  return { segments, width, height, rate, frames, chapters, movingClips }
+  let subtitleText = ''
+  if (hasCaptions) {
+    const caption = legacyCaptionDocument.safeParse(captions[0])
+    const lane = tracks[1]
+    const span = legacyCaptionSpan.safeParse(lane.clips[0])
+    if (
+      !('origin' in document) ||
+      !document.origin ||
+      typeof document.origin !== 'object' ||
+      !('kind' in document.origin) ||
+      document.origin.kind !== 'recipe-v1-converted' ||
+      !('converterVersion' in document.origin) ||
+      document.origin.converterVersion !== stillCaptionConverterVersion ||
+      movingClips.length ||
+      rate.num !== 30 ||
+      rate.den !== 1 ||
+      captions.length !== 1 ||
+      lane.kind !== 'caption' ||
+      lane.id !== 'caption' ||
+      !plainKeys(lane, 'id kind clips') ||
+      lane.clips.length !== 1 ||
+      !span.success ||
+      span.data.durationFrames !== frames ||
+      !caption.success ||
+      !canExportPlainStillCaptionCues(caption.data.cues, frames)
+    )
+      throw editConflict(
+        'Only the original plain-text caption span can be exported from this copy.',
+      )
+    subtitleText = segmentsToSrt(
+      caption.data.cues.map((cue) => ({
+        id: cue.id,
+        text: cue.text,
+        startSeconds: milliseconds(cue.startFrame) / 1000,
+        endSeconds: milliseconds(cue.endFrame) / 1000,
+      })),
+    )
+  }
+  return { segments, width, height, rate, frames, chapters, movingClips, subtitleText }
 }
 
 // Preserve the original private queue/profile identifier for saved still exports.
@@ -237,7 +295,8 @@ export async function renderNativeStillSnapshot(
   signal?: AbortSignal,
 ) {
   const deadline = AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])])
-  const { segments, width, height, rate, frames, chapters, movingClips } = plan(document)
+  const { segments, width, height, rate, frames, chapters, movingClips, subtitleText } =
+    plan(document)
   const assets = new Set(segments.flatMap(({ assetId }) => (assetId ? [assetId] : [])))
   const pinned = dependencies.filter(({ id }) => assets.has(id))
   if (pinned.length !== assets.size) throw refuse()
@@ -395,6 +454,11 @@ export async function renderNativeStillSnapshot(
           .join(''),
       { flag: 'wx' },
     )
+  // Caption support is restricted above to the one rawvideo input, with
+  // the optional chapter input preceding subtitles.
+  const subtitleFile = path.join(directory, 'native-captions.srt')
+  if (subtitleText)
+    await writeFile(subtitleFile, subtitleText, { flag: 'wx', mode: 0o600, signal: deadline })
   const encoder = spawn(
     resolveFfmpegBinary(),
     [
@@ -450,8 +514,23 @@ export async function renderNativeStillSnapshot(
       ...(chapters.length
         ? ['-protocol_whitelist', 'file', '-f', 'ffmetadata', '-i', chapterFile]
         : []),
+      ...(subtitleText ? ['-protocol_whitelist', 'file', '-f', 'srt', '-i', subtitleFile] : []),
       '-map',
       composed ? '[picture]' : '0:v:0',
+      ...(subtitleText
+        ? [
+            '-map',
+            chapters.length ? '2:s:0' : '1:s:0',
+            '-c:s',
+            'mov_text',
+            '-metadata:s:s:0',
+            'language=eng',
+            '-metadata:s:s:0',
+            'handler_name=Creator captions',
+            '-disposition:s:0',
+            'default',
+          ]
+        : []),
       '-map_metadata',
       chapters.length ? '1' : '-1',
       '-map_chapters',
@@ -553,6 +632,35 @@ export async function renderNativeStillSnapshot(
       audio[0].start_pts === 0 &&
       audio[0].duration_ts === outputSamples
     : audio.length === 0
+  const subtitles = streams.filter(({ codec_type }) => codec_type === 'subtitle')
+  if (subtitleText) {
+    if (subtitles.length !== 1 || subtitles[0].codec_name !== 'mov_text')
+      throw editConflict('The native render could not verify the selectable caption stream.')
+    const { stdout: decoded } = await exec(
+      resolveFfmpegBinary(),
+      [
+        '-nostdin',
+        '-v',
+        'error',
+        '-protocol_whitelist',
+        'file',
+        '-f',
+        'mov',
+        '-i',
+        output,
+        '-map',
+        '0:s:0',
+        '-c:s',
+        'srt',
+        '-f',
+        'srt',
+        'pipe:1',
+      ],
+      { signal: deadline, maxBuffer: 256 * 1024 },
+    )
+    if (decoded.trimEnd() !== subtitleText.trimEnd())
+      throw editConflict('The native render could not verify the caption text and timing.')
+  } else if (subtitles.length) throw refuse()
   const chapterEvidence = evidence.chapters ?? []
   if (
     !soundVerified ||

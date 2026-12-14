@@ -46,7 +46,7 @@ try {
       creatorPolicy: {
         enabled: true,
         selfServiceSpaces: true,
-        quotas: { bytes: 10_000_000, uploadCount: 6, exportJobs: 5, processingMinutes: 1 },
+        quotas: { bytes: 10_000_000, uploadCount: 6, exportJobs: 6, processingMinutes: 1 },
       },
     },
   })
@@ -186,7 +186,15 @@ try {
     {
       ...editStart(),
       title: 'Original still recipe',
-      clips: assets.map((id) => newClip(id, 0.15)),
+      clips: assets.map((id) => newClip(id, 0.2)),
+      captions: [
+        { start: 0.033, end: 0.167, text: 'Café intro' },
+        { start: 0.233, end: 0.367, text: 'Second cue' },
+      ],
+      chapters: [
+        { at: 0, title: 'Intro' },
+        { at: 0.2, title: 'Next still' },
+      ],
     },
   )
   const issued = await issueMagicLink(payload as never, email)
@@ -1182,8 +1190,120 @@ try {
   await openCopy.click()
   await expect(legacy.getByRole('heading', { name: 'Video Studio timeline preview' })).toBeVisible()
   await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
-  await expect(legacy.getByText('Blue still · Frame 0 · 5 frames')).toBeVisible()
-  await expect(legacy.getByText('Second still · Frame 5 · 4 frames')).toBeVisible()
+  await expect(legacy.getByText('Blue still · Frame 0 · 6 frames')).toBeVisible()
+  await expect(legacy.getByText('Second still · Frame 6 · 6 frames')).toBeVisible()
+  const captionExport = legacy.getByRole('region', { name: 'Private still exports' })
+  const captionQueued = legacy.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'export',
+  )
+  await captionExport.getByRole('button', { name: 'Export saved still MP4' }).click()
+  const captionResponse = await captionQueued
+  expect(captionResponse.status(), await captionResponse.text()).toBe(202)
+  const captionRow = await payload.findByID({
+    collection: 'media-edit-exports',
+    ...access,
+    id: (await captionResponse.json()).id,
+  })
+  await runQueueOnce(payload, {
+    queue: mediaEditQueue,
+    schedules: false,
+    limit: 1,
+    where: { id: { equals: captionRow.jobId } },
+  })
+  await captionExport.getByRole('button', { name: 'Refresh exports' }).click()
+  const captionLink = captionExport.getByRole('link', { name: 'Download revision 1 MP4' })
+  await expect(captionLink).toBeVisible({ timeout: 20_000 })
+  const captionDownload = legacy.waitForEvent('download')
+  await captionLink.click()
+  const captionFile = (await (await captionDownload).path())!
+  const { stdout: captionSrt } = await promisify(execFile)(resolveFfmpegBinary(), [
+    '-v',
+    'error',
+    '-i',
+    captionFile,
+    '-map',
+    '0:s:0',
+    '-c:s',
+    'srt',
+    '-f',
+    'srt',
+    'pipe:1',
+  ])
+  expect(captionSrt.trim()).toBe(
+    '1\n00:00:00,033 --> 00:00:00,167\nCafé intro\n\n2\n00:00:00,233 --> 00:00:00,367\nSecond cue',
+  )
+  const { stdout: captionEvidence } = await promisify(execFile)(resolveFfprobeBinary(), [
+    '-v',
+    'error',
+    '-count_frames',
+    '-show_chapters',
+    '-show_entries',
+    'stream=codec_type,codec_name,nb_read_frames:stream_tags=language:chapter=start_time:chapter_tags=title',
+    '-of',
+    'json',
+    captionFile,
+  ])
+  const { streams: captionStreams, chapters: captionChapters } = JSON.parse(captionEvidence)
+  expect(
+    captionStreams.filter((stream: { codec_type: string }) => stream.codec_type !== 'data'),
+  ).toEqual([
+    expect.objectContaining({ codec_type: 'video', codec_name: 'h264', nb_read_frames: '12' }),
+    expect.objectContaining({
+      codec_type: 'subtitle',
+      codec_name: 'mov_text',
+      tags: { language: 'eng' },
+    }),
+  ])
+  expect(captionChapters).toEqual([
+    { start_time: '0.000000', tags: { title: 'Intro' } },
+    { start_time: '0.200000', tags: { title: 'Next still' } },
+  ])
+  expect(
+    await fetch(new URL((await captionLink.getAttribute('href'))!, origin)).then((r) => r.status),
+  ).toBe(401)
+  const originalAgain = await context.newPage()
+  await originalAgain.goto(editorURL + '?project=' + recipe.id)
+  await expect(originalAgain.getByLabel('Project title')).toHaveValue('Original still recipe')
+  await expect(
+    originalAgain.getByRole('heading', { name: 'Media editor', exact: true }),
+  ).toBeVisible()
+
+  const unsupportedCaptionRecipe = await createEditProject(
+    payload,
+    { siteId: site.id, memberId: member.id },
+    {
+      ...editStart(),
+      title: 'Caption span no longer fits picture',
+      clips: assets.map((id) => newClip(id, 0.2)),
+      captions: [{ start: 0.033, end: 0.167, text: 'Keep the original cue' }],
+    },
+  )
+  await originalAgain.goto(editorURL + '?project=' + unsupportedCaptionRecipe.id)
+  await originalAgain.getByRole('button', { name: 'Create timeline copy', exact: true }).click()
+  await originalAgain.getByRole('link', { name: 'Open timeline copy' }).click()
+  const lastStill = originalAgain
+    .getByRole('listitem')
+    .filter({ hasText: 'Second still · Frame 6' })
+  await lastStill.getByLabel('Start frame').fill('7')
+  await lastStill.getByRole('button', { name: 'Move clip' }).click()
+  await expect(originalAgain.getByText('Second still · Frame 7 · 6 frames')).toBeVisible()
+  await originalAgain.getByRole('button', { name: 'Save timeline' }).click()
+  await expect(originalAgain.getByText('Saved revision 2.', { exact: true })).toBeVisible()
+  const unsupportedCaptions = originalAgain.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'export',
+  )
+  await originalAgain.getByRole('button', { name: 'Export saved still MP4' }).click()
+  const deniedCaptions = await unsupportedCaptions
+  expect(deniedCaptions.status(), await deniedCaptions.text()).toBe(409)
+  await expect(
+    originalAgain.getByText('Only the original plain-text caption span', { exact: false }),
+  ).toBeVisible()
+  await expect(originalAgain.getByRole('link', { name: /Download revision/ })).toHaveCount(0)
+
   const anonymous = await browser.newPage()
   await anonymous.route(/^https?:/, (route) =>
     new URL(route.request().url()).origin === origin.origin ? route.continue() : route.abort(),
@@ -1199,7 +1319,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with selectable captions and chapters, and signed-out denial',
   )
 } finally {
   await browser?.close()

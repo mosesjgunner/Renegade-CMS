@@ -808,6 +808,15 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             Open timeline preview
           </button>
         ))}
+      {timeline &&
+        'captionTracks' in timeline &&
+        Array.isArray(timeline.captionTracks) &&
+        timeline.captionTracks.length > 0 && (
+          <p className="text-sm">
+            Captions aren’t shown in this preview. Supported still copies include a selectable
+            caption track in the exported MP4.
+          </p>
+        )}
       {hasMovingFootage && !supportsMovingExport && (
         <p>Timelines with video can export at most two clips on one picture track.</p>
       )}
