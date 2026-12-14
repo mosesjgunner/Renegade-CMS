@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { StillCaptionCue } from './video-project/still-captions'
 
 export type PreviewCut = {
   kind: 'image' | 'video'
@@ -14,6 +15,7 @@ export type PreviewCut = {
 
 export function TimelineSequencePreview({
   cuts,
+  captions,
   frames,
   secondsPerFrame,
   width,
@@ -21,6 +23,7 @@ export function TimelineSequencePreview({
   onClose,
 }: {
   cuts: PreviewCut[]
+  captions?: readonly StillCaptionCue[]
   frames: number
   secondsPerFrame: number
   width: number
@@ -216,6 +219,10 @@ export function TimelineSequencePreview({
   }
 
   const currentCut = atFrame(frame)
+  const caption =
+    available && !error
+      ? captions?.find((cue) => frame >= cue.startFrame && frame < cue.endFrame)
+      : undefined
   return (
     <section aria-label="Timeline preview" className="space-y-2">
       <h2 className="font-semibold">Timeline preview</h2>
@@ -283,6 +290,18 @@ export function TimelineSequencePreview({
           width={width}
           height={height}
         />
+        {caption && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center px-3">
+            <span
+              role="status"
+              aria-label="Preview caption"
+              aria-live="off"
+              className="max-w-full break-words rounded bg-black/90 px-2 py-1 text-center text-sm text-white"
+            >
+              {caption.text}
+            </span>
+          </div>
+        )}
       </div>
       <p>{currentCut < 0 ? 'Empty timeline frame' : cuts[currentCut].title}</p>
       <div className="flex flex-wrap items-center gap-3">

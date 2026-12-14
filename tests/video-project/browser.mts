@@ -1192,6 +1192,77 @@ try {
   await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
   await expect(legacy.getByText('Blue still · Frame 0 · 6 frames')).toBeVisible()
   await expect(legacy.getByText('Second still · Frame 6 · 6 frames')).toBeVisible()
+  await legacy.getByRole('button', { name: 'Open timeline preview' }).click()
+  const captionPreview = legacy.getByRole('region', { name: 'Timeline preview' })
+  const captionSlider = captionPreview.getByRole('slider', { name: 'Timeline frame' })
+  const captionPicture = captionPreview.getByRole('img', { name: 'Timeline picture' })
+  const visibleCue = captionPreview.getByRole('status', { name: 'Preview caption' })
+  await expect(captionSlider).toBeEnabled()
+  await expect(captionSlider).toHaveValue('0')
+  await expect(visibleCue).toHaveCount(0)
+  await captionSlider.press('ArrowRight')
+  await expect(captionSlider).toHaveValue('1')
+  await expect(visibleCue).toHaveText('Café intro')
+  await expect(captionPicture).toHaveAttribute('data-cut', '0')
+  const firstStill = await captionPreview.evaluate((region) => {
+    const canvas = region.querySelector('canvas')!
+    const source = region.querySelector('img')!
+    const reference = document.createElement('canvas').getContext('2d')!
+    reference.drawImage(source, 0, 0, 1, 1)
+    const rgb = canvas
+      .getContext('2d')!
+      .getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
+    return {
+      picture: Array.from(rgb),
+      source: Array.from(reference.getImageData(0, 0, 1, 1).data),
+    }
+  })
+  expect(firstStill.picture[3]).toBe(255)
+  for (let channel = 0; channel < 3; channel++)
+    expect(Math.abs(firstStill.picture[channel] - firstStill.source[channel])).toBeLessThanOrEqual(
+      2,
+    )
+  const captionImage = await captionPreview.locator('img').first().getAttribute('src')
+  expect(await fetch(new URL(captionImage!, origin)).then((response) => response.status)).toBe(401)
+  for (let i = 0; i < 3; i++) await captionSlider.press('ArrowRight')
+  await expect(captionSlider).toHaveValue('4')
+  await expect(visibleCue).toHaveText('Café intro')
+  await captionSlider.press('ArrowRight')
+  await expect(captionSlider).toHaveValue('5')
+  await expect(visibleCue).toHaveCount(0)
+  await captionSlider.press('ArrowRight')
+  await expect(captionSlider).toHaveValue('6')
+  await expect(visibleCue).toHaveCount(0)
+  await captionSlider.press('ArrowRight')
+  await expect(captionSlider).toHaveValue('7')
+  await expect(captionPicture).toHaveAttribute('data-cut', '1')
+  await expect(visibleCue).toHaveText('Second cue')
+  await captionSlider.press('End')
+  await expect(captionSlider).toHaveValue('11')
+  await expect(visibleCue).toHaveCount(0)
+  await captionSlider.press('ArrowLeft')
+  await expect(captionSlider).toHaveValue('10')
+  await expect(visibleCue).toHaveText('Second cue')
+  await captionSlider.press('Home')
+  await captionPreview.evaluate((region) => {
+    const seen: string[] = []
+    const observer = new MutationObserver(() => {
+      const cue = region.querySelector('[aria-label="Preview caption"]')?.textContent
+      if (cue && seen.at(-1) !== cue) {
+        seen.push(cue)
+        region.setAttribute('data-caption-playback', seen.join('|'))
+      }
+    })
+    observer.observe(region, { childList: true, characterData: true, subtree: true })
+    setTimeout(() => observer.disconnect(), 5000)
+  })
+  const playCaptions = captionPreview.getByRole('button', { name: 'Play timeline' })
+  await playCaptions.click()
+  await expect(captionPreview).toHaveAttribute('data-caption-playback', 'Café intro|Second cue')
+  await expect(playCaptions).toBeVisible()
+  await expect(visibleCue).toHaveCount(0)
+  await captionPreview.getByRole('button', { name: 'Close timeline preview' }).click()
+  await expect(captionPreview).toHaveCount(0)
   const captionExport = legacy.getByRole('region', { name: 'Private still exports' })
   const captionQueued = legacy.waitForResponse(
     (response) =>
@@ -1291,6 +1362,10 @@ try {
   await expect(originalAgain.getByText('Second still · Frame 7 · 6 frames')).toBeVisible()
   await originalAgain.getByRole('button', { name: 'Save timeline' }).click()
   await expect(originalAgain.getByText('Saved revision 2.', { exact: true })).toBeVisible()
+  await expect(originalAgain.getByRole('button', { name: 'Open timeline preview' })).toHaveCount(0)
+  await expect(
+    originalAgain.getByText('The timeline preview doesn’t support this caption layout.'),
+  ).toBeVisible()
   const unsupportedCaptions = originalAgain.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&
@@ -1319,7 +1394,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with selectable captions and chapters, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions and selectable export with chapters, and signed-out denial',
   )
 } finally {
   await browser?.close()

@@ -8,6 +8,7 @@ import { captureRequest, CreatorRequestError } from './capture-sync'
 import type { EditSource } from './media-edit-projects'
 import { applyVideoClipMove } from './video-project/timeline-clip-move'
 import { applyVideoStillCut } from './video-project/timeline-still-split'
+import { convertedStillCaptionCues } from './video-project/still-captions'
 import { appendTimelineStill, sequenceName } from './video-project/timeline-still'
 
 const query = '?format=video-project-v2'
@@ -100,17 +101,24 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     active?.tracks.length === 1 &&
     active.tracks[0].kind === 'video' &&
     active.tracks[0].clips.length <= 2
-  const previewCuts =
-    supportsMovingExport &&
-    hasMovingFootage &&
-    active?.tracks[0].clips.length === 2 &&
-    timeline?.sequences.length === 1 &&
-    !active?.transitions?.length &&
-    !(
+  const hasCaptions = Boolean(
+    timeline &&
       'captionTracks' in timeline &&
       Array.isArray(timeline.captionTracks) &&
-      timeline.captionTracks.length
-    )
+      timeline.captionTracks.length,
+  )
+  const movingPreview =
+    supportsMovingExport && hasMovingFootage && active?.tracks[0].clips.length === 2 && !hasCaptions
+  const stillCaptionPreview =
+    !hasMovingFootage &&
+    hasCaptions &&
+    active?.tracks[0].kind === 'video' &&
+    active.tracks[0].clips.length >= 1 &&
+    active.tracks[0].clips.length <= 2
+  const previewCuts =
+    (movingPreview || stillCaptionPreview) &&
+    timeline?.sequences.length === 1 &&
+    !active?.transitions?.length
       ? (active?.tracks[0].clips.flatMap((clip): PreviewCut[] => {
           if (
             !clip.mediaRef ||
@@ -148,8 +156,12 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const previewFrames = active?.durationFrames ?? previewEnd
   const previewWidth = active && 'width' in active ? Number(active.width) : 0
   const previewHeight = active && 'height' in active ? Number(active.height) : 0
+  const previewCaptions =
+    timeline && stillCaptionPreview && previewCuts.length === active?.tracks[0].clips.length
+      ? convertedStillCaptionCues(timeline, previewFrames)
+      : undefined
   const canPreviewSequence =
-    previewCuts.length === 2 &&
+    ((previewCuts.length === 2 && movingPreview) || Boolean(previewCaptions)) &&
     previewEnd <= previewFrames &&
     previewFrames <= 240 &&
     previewWidth > 0 &&
@@ -785,11 +797,13 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
               project?.id,
               previewCuts,
               previewFrames,
+              previewCaptions,
               active.rate,
               previewWidth,
               previewHeight,
             ])}
             cuts={previewCuts}
+            captions={previewCaptions}
             frames={previewFrames}
             secondsPerFrame={active.rate.den / active.rate.num}
             width={previewWidth}
@@ -808,15 +822,13 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             Open timeline preview
           </button>
         ))}
-      {timeline &&
-        'captionTracks' in timeline &&
-        Array.isArray(timeline.captionTracks) &&
-        timeline.captionTracks.length > 0 && (
-          <p className="text-sm">
-            Captions aren’t shown in this preview. Supported still copies include a selectable
-            caption track in the exported MP4.
-          </p>
-        )}
+      {hasCaptions && (
+        <p className="text-sm">
+          {previewCaptions
+            ? 'Preview captions on the timeline. The MP4 contains a selectable caption track.'
+            : 'The timeline preview doesn’t support this caption layout.'}
+        </p>
+      )}
       {hasMovingFootage && !supportsMovingExport && (
         <p>Timelines with video can export at most two clips on one picture track.</p>
       )}

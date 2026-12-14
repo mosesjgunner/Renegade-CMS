@@ -1,39 +1,12 @@
 import { editConflict, editHash, type EditSnapshot } from '../media-edit-projects'
 import { newClip, recipeSchema } from '../media-edit-recipe'
 
+import { canExportPlainStillCaptionCues, stillCaptionConverterVersion } from './still-captions'
+
+export { canExportPlainStillCaptionCues, stillCaptionConverterVersion } from './still-captions'
+
 export const stillConverterVersion = 'still-recipe-v1.1'
 export const stillChapterConverterVersion = 'still-recipe-v1.2'
-export const stillCaptionConverterVersion = 'still-recipe-v1.3'
-
-/** Plain SRT text for the bounded converted-still export. This must match
- * exactly; controls, markup and whitespace transformations are not admitted. */
-export function canExportPlainStillCaptionCues(
-  cues: readonly { startFrame: number; endFrame: number; text: string }[],
-  frames: number,
-) {
-  if (!cues.length || cues.length > 240) return false
-  let end = 0
-  for (const cue of cues) {
-    if (
-      !Number.isSafeInteger(cue.startFrame) ||
-      !Number.isSafeInteger(cue.endFrame) ||
-      cue.startFrame < end ||
-      cue.endFrame <= cue.startFrame ||
-      cue.endFrame > frames ||
-      !cue.text ||
-      cue.text.length > 500 ||
-      cue.text !== cue.text.trim() ||
-      /[<>{}&\\]/u.test(cue.text) ||
-      Array.from(cue.text).some(
-        (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
-      )
-    )
-      return false
-    end = cue.endFrame
-  }
-  return true
-}
-
 const rate = { num: 30, den: 1 }
 const landscape = { width: 1280, height: 720 }
 const portrait = { width: 720, height: 1280 }

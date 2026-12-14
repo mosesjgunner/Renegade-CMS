@@ -6,12 +6,11 @@ import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import type { Payload } from 'payload'
 import sharp from 'sharp'
-import { z } from 'zod'
 import type { AppConfig } from '../../core/config'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
 import { segmentsToSrt } from '../media-edit-render'
 import { editConflict, editHash, ownedEditSource, type Dependency } from '../media-edit-projects'
-import { canExportPlainStillCaptionCues, stillCaptionConverterVersion } from './recipe-conversion'
+import { convertedStillCaptionCues } from './still-captions'
 import { readVideoProjectDocument } from './project-document'
 import { materializeEditSources } from '../media-edit-sources'
 import type { SubmissionActor } from '../submission-targets'
@@ -26,26 +25,6 @@ const plainKeys = (object: object, keys: string) =>
   Object.keys(object).every((key) => keys.split(' ').includes(key))
 const refuse = () =>
   editConflict('Export up to two image or MP4 clips on one track, or up to 12 stills.')
-
-const legacyCaptionDocument = z.strictObject({
-  id: z.literal('legacy-captions'),
-  language: z.literal('en'),
-  source: z.literal('manual'),
-  cues: z.array(
-    z.strictObject({
-      id: z.string(),
-      startFrame: z.number(),
-      endFrame: z.number(),
-      text: z.string(),
-    }),
-  ),
-})
-const legacyCaptionSpan = z.strictObject({
-  id: z.literal('legacy-caption-span'),
-  timelineStartFrame: z.literal(0),
-  durationFrames: z.number(),
-  captionRef: z.strictObject({ captionTrackId: z.literal('legacy-captions') }),
-})
 
 function plan(document: SavedDocument) {
   const captions =
@@ -175,35 +154,13 @@ function plan(document: SavedDocument) {
   })
   let subtitleText = ''
   if (hasCaptions) {
-    const caption = legacyCaptionDocument.safeParse(captions[0])
-    const lane = tracks[1]
-    const span = legacyCaptionSpan.safeParse(lane.clips[0])
-    if (
-      !('origin' in document) ||
-      !document.origin ||
-      typeof document.origin !== 'object' ||
-      !('kind' in document.origin) ||
-      document.origin.kind !== 'recipe-v1-converted' ||
-      !('converterVersion' in document.origin) ||
-      document.origin.converterVersion !== stillCaptionConverterVersion ||
-      movingClips.length ||
-      rate.num !== 30 ||
-      rate.den !== 1 ||
-      captions.length !== 1 ||
-      lane.kind !== 'caption' ||
-      lane.id !== 'caption' ||
-      !plainKeys(lane, 'id kind clips') ||
-      lane.clips.length !== 1 ||
-      !span.success ||
-      span.data.durationFrames !== frames ||
-      !caption.success ||
-      !canExportPlainStillCaptionCues(caption.data.cues, frames)
-    )
+    const cues = convertedStillCaptionCues(document, frames)
+    if (movingClips.length || !cues)
       throw editConflict(
         'Only the original plain-text caption span can be exported from this copy.',
       )
     subtitleText = segmentsToSrt(
-      caption.data.cues.map((cue) => ({
+      cues.map((cue) => ({
         id: cue.id,
         text: cue.text,
         startSeconds: milliseconds(cue.startFrame) / 1000,
