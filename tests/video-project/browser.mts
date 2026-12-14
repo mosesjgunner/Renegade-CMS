@@ -47,7 +47,7 @@ try {
         enabled: true,
         selfServiceSpaces: true,
         // This isolated creator exports ten revisions across the full fixture.
-        quotas: { bytes: 10_000_000, uploadCount: 9, exportJobs: 10, processingMinutes: 1 },
+        quotas: { bytes: 10_000_000, uploadCount: 9, exportJobs: 11, processingMinutes: 1 },
       },
     },
   })
@@ -1526,6 +1526,193 @@ try {
     await fetch(new URL((await mixedLink.getAttribute('href'))!, origin)).then((r) => r.status),
   ).toBe(401)
 
+  // Add a continuous bed that starts on the title, crosses the black gap,
+  // and overlaps camera sound. Exercise the same saved revision in the
+  // browser and in a real worker export.
+  await mixedPreview.getByRole('button', { name: 'Close timeline preview' }).click()
+  const movingCut = mixedPage.getByRole('listitem').filter({
+    hasText: 'Private camera with sound · Frame 35',
+  })
+  await movingCut.getByLabel('Start frame').fill('32')
+  await movingCut.getByRole('button', { name: 'Move clip' }).click()
+  await mixedPage.getByRole('button', { name: 'Save timeline' }).click()
+  await expect(mixedPage.getByText('Saved revision 6.', { exact: true })).toBeVisible()
+  const mixedSoundtrack = mixedPage.getByRole('form', { name: 'Add soundtrack' })
+  await mixedSoundtrack
+    .getByLabel('Soundtrack WAV')
+    .selectOption({ label: 'Independent test soundtrack' })
+  await mixedSoundtrack.getByLabel('Soundtrack start frame').fill('27')
+  await mixedSoundtrack.getByRole('button', { name: 'Check and add soundtrack' }).click()
+  await expect(mixedPage.getByText('Saved revision 7.', { exact: true })).toBeVisible()
+
+  await mixedPage.bringToFront()
+  await mixedPage.addInitScript(() => {
+    const connect = GainNode.prototype.connect
+    const analyses = new WeakMap<BaseAudioContext, AnalyserNode>()
+    GainNode.prototype.connect = function (...args: unknown[]) {
+      const result = Reflect.apply(connect, this, args)
+      if (args[0] !== this.context.destination) return result
+      let analysis = analyses.get(this.context)
+      if (!analysis) {
+        analysis = this.context.createAnalyser()
+        analysis.fftSize = 512
+        analyses.set(this.context, analysis)
+        const analyser = analysis
+        const samples = new Float32Array(analyser.fftSize)
+        const html = document.documentElement
+        const timer = setInterval(() => {
+          if (this.context.state === 'closed') {
+            clearInterval(timer)
+            return
+          }
+          const region = document.querySelector('section[aria-label="Timeline preview"]')
+          const frame = Number(region?.querySelector('input')?.value)
+          const canvas = region?.querySelector('canvas')
+          if (!canvas || frame < 28 || frame > 39) return
+          analyser.getFloatTimeDomainData(samples)
+          const [camera, bed] = [1000, 2400].map((hz) => {
+            let sin = 0
+            let cos = 0
+            for (let k = 0; k < samples.length; k++) {
+              const phase = (2 * Math.PI * hz * k) / this.context.sampleRate
+              sin += samples[k] * Math.sin(phase)
+              cos += samples[k] * Math.cos(phase)
+            }
+            return (2 * Math.hypot(sin, cos)) / samples.length
+          })
+          const stage =
+            frame >= 28 && frame < 30 && canvas.dataset.cut === '0' && bed > 0.035 && camera < 0.012
+              ? 'title-bed'
+              : frame >= 30 && frame < 32 && !canvas.dataset.cut && bed > 0.035 && camera < 0.012
+                ? 'gap-bed'
+                : frame >= 32 &&
+                    frame < 35 &&
+                    canvas.dataset.cut === '1' &&
+                    bed > 0.035 &&
+                    camera > 0.025
+                  ? 'footage-mix'
+                  : frame >= 35 && canvas.dataset.cut === '1' && bed < 0.012 && camera > 0.025
+                    ? 'footage-alone'
+                    : ''
+          const prior = (html.dataset.hybridWitness ?? '').split(',')
+          if (!stage || prior.includes(stage)) return
+          const [r, g, b] = canvas
+            .getContext('2d')!
+            .getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
+          const expectedPicture =
+            stage === 'title-bed'
+              ? b > 110 && b > g && g > r
+              : stage === 'gap-bed'
+                ? Math.max(r, g, b) < 20
+                : r > 210 && Math.max(g, b) < 30
+          if (expectedPicture) html.dataset.hybridWitness = [...prior, stage].join(',')
+        }, 5)
+      }
+      Reflect.apply(connect, this, [analysis])
+      return result
+    } as typeof connect
+  })
+  await mixedPage.reload()
+  await expect(mixedPage.getByText('Private camera with sound · Frame 32 · 8 frames')).toBeVisible()
+  await mixedPage.getByRole('button', { name: 'Open timeline preview' }).click()
+  await expect(mixedPlay).toBeEnabled()
+  await mixedPlay.click()
+  await expect(mixedPage.locator('html')).toHaveAttribute(
+    'data-hybrid-witness',
+    ',title-bed,gap-bed,footage-mix,footage-alone',
+  )
+  await expect(mixedPlay).toBeVisible()
+  await expect(mixedSlider).toHaveValue('39')
+  await expect(mixedPreview.getByRole('alert')).toHaveCount(0)
+
+  await mixedPreview.getByRole('button', { name: 'Close timeline preview' }).click()
+  const corruptImageURL = new URL(imageURL!, origin).href
+  await mixedPage.route(corruptImageURL, (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: 'not a decodable image' }),
+  )
+  await mixedPage.reload()
+  await mixedPage.getByRole('button', { name: 'Open timeline preview' }).click()
+  await expect(mixedPreview.getByRole('alert')).toContainText(
+    'A private source could not be loaded or decoded',
+  )
+  await expect(mixedPlay).toBeDisabled()
+  await mixedPreview.getByRole('button', { name: 'Close timeline preview' }).click()
+  await mixedPage.unroute(corruptImageURL)
+
+  const hybridQueued = mixedPage.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'export',
+  )
+  await mixedExport.getByRole('button', { name: 'Export saved video MP4' }).click()
+  const hybridResponse = await hybridQueued
+  expect(hybridResponse.status(), await hybridResponse.text()).toBe(202)
+  const hybridRow = await payload.findByID({
+    collection: 'media-edit-exports',
+    ...access,
+    id: (await hybridResponse.json()).id,
+  })
+  await runQueueOnce(payload, {
+    queue: mediaEditQueue,
+    schedules: false,
+    limit: 1,
+    where: { id: { equals: hybridRow.jobId } },
+  })
+  await mixedExport.getByRole('button', { name: 'Refresh exports' }).click()
+  const hybridLink = mixedExport.getByRole('link', { name: 'Download revision 7 MP4' })
+  await expect(hybridLink).toBeVisible({ timeout: 20_000 })
+  const hybridDownload = mixedPage.waitForEvent('download')
+  await hybridLink.click()
+  const hybridFile = (await (await hybridDownload).path())!
+  const { stdout: hybridPixels } = await promisify(execFile)(
+    resolveFfmpegBinary(),
+    [
+      '-v',
+      'error',
+      '-i',
+      hybridFile,
+      '-map',
+      '0:v:0',
+      '-vf',
+      'crop=2:2:(in_w-2)/2:(in_h-2)/2',
+      '-pix_fmt',
+      'rgb24',
+      '-threads:v',
+      '1',
+      '-f',
+      'rawvideo',
+      'pipe:1',
+    ],
+    { encoding: 'buffer' },
+  )
+  expect(hybridPixels.length).toBe(40 * 12)
+  for (let frame = 0; frame < 40; frame++) {
+    const [r, g, b] = hybridPixels.subarray(frame * 12, frame * 12 + 3)
+    if (frame < 30) expect(b > 110 && b > g && g > r).toBe(true)
+    else if (frame < 32) expect(Math.max(r, g, b)).toBeLessThan(20)
+    else expect(r > 220 && Math.max(g, b) < 25).toBe(true)
+  }
+  const { stdout: hybridPcm } = await promisify(execFile)(
+    resolveFfmpegBinary(),
+    ['-v', 'error', '-i', hybridFile, '-map', '0:a:0', '-f', 's16le', 'pipe:1'],
+    { encoding: 'buffer' },
+  )
+  for (const [frame, camera, bed] of [
+    [25, false, false],
+    [29, false, true],
+    [31, false, true],
+    [33, true, true],
+    [37, true, false],
+  ] as const) {
+    const firstSample = frame * 1600 + 200
+    const cameraStrength = band(firstSample, firstSample + 1200, 1000, hybridPcm)
+    if (camera) expect(cameraStrength).toBeGreaterThan(1300)
+    else expect(cameraStrength).toBeLessThan(100)
+    const bedStrength = band(firstSample, firstSample + 1200, 2400, hybridPcm)
+    if (bed) expect(bedStrength).toBeGreaterThan(2200)
+    else expect(bedStrength).toBeLessThan(100)
+  }
+
   const legacy = await context.newPage()
   await legacy.goto(editorURL + '?project=' + recipe.id)
   await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
@@ -2428,7 +2615,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing, creation and removal, undo/redo and selectable export with chapters, independent soundtrack placement and mixing, Chromium still soundtrack playback across an audio-only gap, pause and private checksum failure, one- and two-cut camera/soundtrack preview and worker parity, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing, creation and removal, undo/redo and selectable export with chapters, independent soundtrack placement and mixing, Chromium still soundtrack playback across an audio-only gap, pause and private checksum failure, one- and two-cut camera/soundtrack preview and worker parity, continuous title/footage soundtrack, and signed-out denial',
   )
 } finally {
   await browser?.close()
