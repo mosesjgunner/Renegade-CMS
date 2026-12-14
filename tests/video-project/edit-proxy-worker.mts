@@ -16,6 +16,13 @@ import {
   captureEditProxyMaster,
   renderPrivateEditProxyWindow,
 } from '../../src/modules/creator-studio/video-project/edit-proxy-worker'
+import {
+  cleanupExpiredEditProxies,
+  queuePrivateEditProxy,
+  readReadyPrivateEditProxy,
+  recoverInterruptedEditProxies,
+} from '../../src/modules/creator-studio/edit-proxy-jobs'
+import { runQueueOnce } from '../../src/modules/operations/job-runner'
 import { withExecutionLock } from '../../src/modules/operations/execution-lock'
 
 const db = new URL(process.env.DATABASE_URL ?? '')
@@ -223,6 +230,103 @@ try {
   }
   assert.deepEqual(await storage.get(stored.key), storedOriginal)
   assert.deepEqual(await snapshotDirs(), scratchBefore)
+  const admissions = await Promise.all(
+    Array.from({ length: 5 }, () => queuePrivateEditProxy(payload, actor, asset.id, interval)),
+  )
+  const { id } = admissions[0]
+  assert(admissions.every((item) => item.id === id && item.state === 'queued'))
+  await assert.rejects(readReadyPrivateEditProxy(payload, app, actor, id))
+  const jobs = await payload.find({
+    collection: 'payload-jobs',
+    ...access,
+    where: { taskSlug: { equals: 'creator-edit-proxy' } },
+  })
+  assert.equal(jobs.totalDocs, 1, 'only one durable Payload job for five admissions')
+  assert.deepEqual(jobs.docs[0].input, { proxyId: id }, 'no raw source details in job input')
+  const copy = 'private-edit-proxies/' + id + '.mp4'
+  // Recreate the durable boundary after a prior worker wrote the object
+  // but died before persisting readiness. This is not an actual SIGKILL.
+  await storage.put(copy, Uint8Array.of(1, 2, 3), 'video/mp4')
+  await payload.db.pool.query(
+    "UPDATE payload_jobs SET processing=true, updated_at=now()-interval '10 minutes' WHERE id=$1",
+    [jobs.docs[0].id],
+  )
+  await assert.rejects(readReadyPrivateEditProxy(payload, app, actor, id))
+  await recoverInterruptedEditProxies(payload)
+  await runQueueOnce(payload, {
+    queue: 'media-heavy',
+    schedules: false,
+    where: { taskSlug: { equals: 'creator-edit-proxy' } },
+    limit: 1,
+    sequential: true,
+  })
+  const ready = await readReadyPrivateEditProxy(payload, app, actor, id)
+  assert.deepEqual(ready.window, interval)
+  assert.deepEqual(ready.bytes, new Uint8Array(result.bytes))
+  assert.deepEqual(await queuePrivateEditProxy(payload, actor, asset.id, interval), {
+    id,
+    state: 'ready',
+  })
+  await assert.rejects(readReadyPrivateEditProxy(payload, app, outsider, id))
+  await storage.put(copy, Uint8Array.of(1), 'video/mp4')
+  await assert.rejects(readReadyPrivateEditProxy(payload, app, actor, id))
+  await storage.put(copy, ready.bytes, 'video/mp4')
+  await payload.update({
+    collection: 'members',
+    id: actor.memberId,
+    ...access,
+    data: { status: 'suspended' },
+  })
+  await assert.rejects(readReadyPrivateEditProxy(payload, app, actor, id))
+  await payload.update({
+    collection: 'members',
+    id: actor.memberId,
+    ...access,
+    data: { status: 'active' },
+  })
+  // Force the second half of admission to fail in the real DB, after Payload
+  // inserted its job. The encompassing transaction must leave no job behind.
+  await payload.db.pool.query(`
+    CREATE FUNCTION reject_proxy_acceptance_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'proxy acceptance rollback'; END $$;
+    CREATE TRIGGER reject_proxy_insert BEFORE INSERT ON creator_edit_proxy_jobs
+      FOR EACH ROW EXECUTE FUNCTION reject_proxy_acceptance_insert()
+  `)
+  try {
+    await assert.rejects(queuePrivateEditProxy(payload, actor, asset.id, { start: 2, end: 3 }))
+  } finally {
+    await payload.db.pool.query(
+      'DROP TRIGGER reject_proxy_insert ON creator_edit_proxy_jobs; DROP FUNCTION reject_proxy_acceptance_insert()',
+    )
+  }
+  assert.equal(
+    (
+      await payload.find({
+        collection: 'payload-jobs',
+        ...access,
+        where: { taskSlug: { equals: 'creator-edit-proxy' } },
+      })
+    ).totalDocs,
+    1,
+    'failed admission rolled back its Payload job',
+  )
+  const second = await queuePrivateEditProxy(payload, actor, asset.id, { start: 2, end: 3 })
+  assert.notEqual(second.id, id)
+  await assert.rejects(
+    queuePrivateEditProxy(payload, actor, asset.id, { start: 3, end: 4 }),
+    /limit has been reached/,
+  )
+  await payload.db.pool.query(
+    "UPDATE creator_edit_proxy_jobs SET expires_at=now()-interval '1 second' WHERE id=$1",
+    [id],
+  )
+  await assert.rejects(readReadyPrivateEditProxy(payload, app, actor, id))
+  await cleanupExpiredEditProxies(payload, app)
+  assert.equal(await storage.exists(copy), false)
+  assert.deepEqual(await storage.get(stored.key), storedOriginal)
+  console.log(
+    'PASS five admissions used one job; interrupted-before-ready recovery, private and corrupt-copy refusal, quota, expiry, and original-preserving cleanup',
+  )
   console.log(
     'PASS 4K owned source, private bounded copy, decoded interval, concurrent lock, foreign/stale/canceled/out-of-range and changed bytes rejected; originals unchanged and temporary files cleaned',
   )

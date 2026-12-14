@@ -175,12 +175,16 @@ async function cycle(): Promise<void> {
       await recoverCreatorMediaExports(payload).catch((error) => {
         payload.logger.error({ err: error, event: 'creator.media_export_recovery_failed' })
       })
+      const { recoverInterruptedEditProxies } = await import(
+        '../modules/creator-studio/edit-proxy-jobs'
+      )
       const { recoverStaleVideoJobs } = await import('../modules/media/video-workflow')
       await recoverStaleVideoJobs(payload).catch(logMediaFailure)
       // This profile never handled schedules for media-heavy; schedules:
       // false preserves that behavior under runQueueOnce.
       await runQueueOnce(payload, {
         queue: 'media-heavy',
+        beforeRun: () => recoverInterruptedEditProxies(payload).catch(logMediaFailure),
         limit: videoJobConcurrency,
         where: registeredJobs,
         schedules: false,

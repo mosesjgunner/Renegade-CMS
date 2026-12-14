@@ -1,3 +1,4 @@
+import { creatorEditProxyTask, cleanupExpiredEditProxies } from '../creator-studio/edit-proxy-jobs'
 import { creatorSyntheticDubTask } from '../creator-studio/synthetic-dub'
 import { creatorTranscriptAssistTask } from '../creator-studio/transcript-assist'
 import type { TaskConfig } from 'payload'
@@ -90,9 +91,13 @@ export const mediaUploadCleanupTask: TaskConfig = {
   retries: { attempts: 2, backoff: { delay: 500, type: 'exponential' } },
   concurrency: () => 'media.upload.cleanup',
   schedule: [{ cron: '11 */15 * * * *', queue: OPERATIONS_QUEUE }],
-  handler: async ({ req }) => ({
-    output: { removed: await cleanupExpiredUploadSessions(req.payload, loadConfig()) },
-  }),
+  handler: async ({ req }) => {
+    const config = loadConfig()
+    await cleanupExpiredEditProxies(req.payload, config).catch((error) => {
+      req.payload.logger.error({ err: error, event: 'creator.edit_proxy_cleanup_failed' })
+    })
+    return { output: { removed: await cleanupExpiredUploadSessions(req.payload, config) } }
+  },
 }
 
 export const messageAttachmentCleanupTask: TaskConfig = {
@@ -123,6 +128,7 @@ export const messageAttachmentScanTask: TaskConfig = {
 
 export const editorialTasks = [
   creatorMediaExportTask,
+  creatorEditProxyTask,
   creatorTranscriptAssistTask,
   creatorSyntheticDubTask,
   editorialPublishTask,
