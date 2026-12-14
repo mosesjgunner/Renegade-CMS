@@ -409,6 +409,163 @@ export class MastodonAdapter implements SocialProviderAdapter {
     }
   }
 
+  /**
+   * CSI-03: read-only reconciliation; never submits a post.
+   *
+   * Mastodon exposes no lookup by the Idempotency-Key the publish
+   * path sends, so an uncertain send settles from provider truth in
+   * exactly two ways, in order:
+   *
+   * 1. The provider ID persisted on the interrupted attempt
+   *    (`context.recoveryRemoteId`) is fetched directly and its
+   *    content compared exactly — the deterministic path.
+   * 2. Otherwise the account's own recent statuses are corroborated:
+   *    exactly one status whose text matches the approved variant
+   *    exactly (and, when the schedule time is known, posted no
+   *    earlier than 24h before it — the window the YouTube reconcile
+   *    uses) settles the item. Zero matches, or more than one, stay
+   *    quarantined as unknown: identical text is legitimately posted
+   *    more than once (evergreen series), and settling the wrong
+   *    occurrence would fabricate a receipt.
+   *
+   * Content comparison is exact after the same HTML stripping
+   * `fetchPost` performs, plus basic entity decoding. Anything that
+   * does not match exactly stays unknown — reconcile errs toward
+   * quarantine, never toward a fabricated publish.
+   */
+  async reconcile(variant: SocialVariant, context?: AuthContext): Promise<AdapterResult> {
+    const token =
+      context?.credentials?.token ||
+      context?.credentials?.accessToken ||
+      context?.tokens?.accessToken
+    const settings = variant.platformSettings as MastodonPlatformSettings | undefined
+    const instanceUrl = this.resolveInstanceUrl(context, settings)
+    const unknown = (message: string): AdapterResult => ({
+      status: 'unknown',
+      error: normalizeProviderError({
+        kind: 'remote-unknown',
+        message,
+        remoteOutcome: 'unknown',
+      }),
+    })
+    if (!token)
+      return unknown(
+        'Reconnect the account before read-only reconciliation. No provider request was made.',
+      )
+    const headers = { Authorization: `Bearer ${token}` }
+    const plainText = (html: string) =>
+      html
+        .replace(/<[^>]+>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+    const settled = (status: {
+      id: string
+      url: string
+      content: string
+      created_at: string
+    }): AdapterResult => ({
+      status: 'published',
+      remoteId: status.id,
+      remoteUrl: status.url,
+      receipt: {
+        remotePostId: status.id,
+        remoteUrl: status.url,
+        publishedAt: new Date(status.created_at || Date.now()),
+        rawResponse: {
+          id: status.id,
+          url: status.url,
+          reconciled: true,
+          providerMode: socialProviderMode(instanceUrl),
+        },
+      },
+    })
+    try {
+      assertSocialEndpoint(`${instanceUrl}/api/v1/statuses`)
+    } catch {
+      return unknown(
+        'Read-only reconciliation could not confirm delivery: the instance URL is not dispatchable.',
+      )
+    }
+    const storedId = context?.recoveryRemoteId
+    if (storedId) {
+      try {
+        const res = await socialFetch(
+          `${instanceUrl}/api/v1/statuses/${encodeURIComponent(storedId)}`,
+          { headers },
+        )
+        if (res.ok) {
+          const data = (await res.json()) as {
+            id: string
+            url: string
+            content: string
+            created_at: string
+          }
+          return plainText(data.content) === variant.text
+            ? settled(data)
+            : unknown(
+                'The recorded provider post holds different content. Keep this delivery quarantined; no new post was submitted.',
+              )
+        }
+        if (res.status === 404)
+          return unknown(
+            'The recorded provider post is no longer visible. Keep this delivery quarantined; no new post was submitted.',
+          )
+        return unknown(`Read-only reconciliation could not confirm delivery: HTTP ${res.status}.`)
+      } catch {
+        return unknown('Read-only reconciliation could not confirm delivery: provider unreachable.')
+      }
+    }
+    try {
+      const meRes = await socialFetch(`${instanceUrl}/api/v1/accounts/verify_credentials`, {
+        headers,
+      })
+      if (!meRes.ok)
+        return unknown(
+          `Read-only reconciliation could not confirm delivery: the identity check returned HTTP ${meRes.status}.`,
+        )
+      const me = (await meRes.json()) as { id?: string }
+      if (!me?.id)
+        return unknown(
+          'Read-only reconciliation could not confirm delivery: the identity check returned no account.',
+        )
+      const listRes = await socialFetch(
+        `${instanceUrl}/api/v1/accounts/${me.id}/statuses?limit=40&exclude_replies=true&exclude_reblogs=true`,
+        { headers },
+      )
+      if (!listRes.ok)
+        return unknown(
+          `Read-only reconciliation could not confirm delivery: HTTP ${listRes.status}.`,
+        )
+      const statuses = (await listRes.json()) as Array<{
+        id: string
+        url: string
+        content: string
+        created_at: string
+      }>
+      const since = variant.scheduledFor
+        ? Date.parse(variant.scheduledFor) - 24 * 60 * 60_000
+        : Number.NaN
+      const matches = (Array.isArray(statuses) ? statuses : []).filter(
+        (status) =>
+          plainText(status.content) === variant.text &&
+          (!Number.isFinite(since) || (Date.parse(status.created_at) || 0) >= since),
+      )
+      if (matches.length === 1) return settled(matches[0])
+      if (matches.length > 1)
+        return unknown(
+          'More than one recent post matches this content exactly, so none can be settled as this delivery. Keep it quarantined; no new post was submitted.',
+        )
+      return unknown(
+        'No matching provider record is visible. Keep this delivery quarantined; no new post was submitted.',
+      )
+    } catch {
+      return unknown('Read-only reconciliation could not confirm delivery: provider unreachable.')
+    }
+  }
+
   async editPost(
     remotePostId: string,
     variant: SocialVariant,

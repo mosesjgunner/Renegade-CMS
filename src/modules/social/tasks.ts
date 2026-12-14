@@ -233,8 +233,15 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
       throw new Error(
         'Queue account, site or approved content no longer matches its authorization. No provider request was made.',
       )
-    const provider = socialProviderFor(variant.network)
     const credentials = credentialsForSocialAccount(account.connectionReference)
+    // CSI-03 (owner scope update, 2026-12-14): the resolver promotes a
+    // coded network to its live adapter only for a connection that has
+    // earned it — verified health plus resolvable credentials. Every
+    // other connection keeps the declared manual-handoff posture.
+    const provider = socialProviderFor(variant.network, {
+      credentialHealth: account.credentialHealth,
+      credentialsResolved: Boolean(credentials && Object.keys(credentials).length),
+    })
     const canConnect =
       ['healthy', 'expiring'].includes(account.credentialHealth) &&
       account.connectionReference &&
@@ -246,6 +253,20 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
       network: variant.network,
       credentials: credentials ?? {},
     }
+    // The handoff payload is built once: the parking branch below uses
+    // it when a destination resolves to manual handoff, and the
+    // send-time degradation reuses it when a promoted live connection
+    // is rejected by its provider mid-flight.
+    const handoff = {
+      network: variant.network,
+      accountId: id(account),
+      accountHandle: account.displayName,
+      text: variant.text,
+      linkUrl: variant.linkUrl ?? null,
+      canonicalUrl: draft.canonicalUrl ?? null,
+      attachments: attachments.map((row: any) => row.mediaAssetId),
+      queuedAt: new Date().toISOString(),
+    }
     // RC3-16: a manual-handoff destination is never "attempted" against a
     // provider. Park the item in its own actionable state carrying the
     // approved copy, link and attachments, so an operator can post it by
@@ -256,16 +277,6 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
       (provider.mode === 'manual-handoff' ||
         (variant.network === 'youtube' && !youtubeSettings.platformSettings))
     ) {
-      const handoff = {
-        network: variant.network,
-        accountId: id(account),
-        accountHandle: account.displayName,
-        text: variant.text,
-        linkUrl: variant.linkUrl ?? null,
-        canonicalUrl: draft.canonicalUrl ?? null,
-        attachments: attachments.map((row: any) => row.mediaAssetId),
-        queuedAt: new Date().toISOString(),
-      }
       await atomic(payload, async (tx) => {
         await tx.update({
           collection: 'social-queue-items',
@@ -386,6 +397,7 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
       })
     }
     let result: AdapterResult
+    let publishAttempted = false
     if (recovery && !canConnect) {
       result = {
         status: 'unknown',
@@ -466,6 +478,11 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
       } catch (error) {
         issues.push(error instanceof Error ? error.message : 'Attached media cannot publish.')
       }
+      // The adapter's publish is invoked only when pre-flight checks
+      // pass; the send-time degradation below keys off this flag so a
+      // locally fabricated failure can never masquerade as a provider
+      // rejection.
+      if (!issues.length && provider.publish) publishAttempted = true
       try {
         result = issues.length
           ? {
@@ -493,6 +510,22 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
         }
       }
     }
+    // CSI-03 (owner scope update, 2026-12-14): a promoted connection
+    // whose provider rejects the credential at send time degrades to
+    // manual handoff — the operator can still post by hand — and the
+    // account's health is corrected to `revoked` in the settle, so
+    // later items take the handoff path directly. The failed attempt
+    // stays on record and no receipt is created. Content-level
+    // rejections (validation) and transient failures keep the
+    // ordinary failed/retry paths; nothing here fabricates a delivery.
+    const sendRejection =
+      result.status === 'failed' &&
+      (result.error.kind === 'authentication' || result.error.kind === 'reconnect-required')
+    const degradeToHandoff =
+      !recovery &&
+      publishAttempted &&
+      sendRejection &&
+      ['x', 'threads', 'facebook', 'instagram', 'linkedin', 'tiktok'].includes(variant.network)
     const nextAttemptAt =
       result.status === 'failed' &&
       shouldRetryProviderError(result.error) &&
@@ -544,6 +577,7 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
               remoteUrl: result.remoteUrl,
               publishedAt: new Date().toISOString(),
               remoteState: 'published',
+              deliveryMethod: 'provider-api',
             },
             overrideAccess: true,
           })
@@ -552,21 +586,29 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
         collection: 'social-queue-items',
         id: queue.id,
         data: {
-          status: result.status,
+          status: degradeToHandoff ? 'manual-handoff' : result.status,
           attemptCount: attempt,
           leaseOwner: null,
           leaseUntil: null,
-          nextAttemptAt,
+          nextAttemptAt: degradeToHandoff ? null : nextAttemptAt,
           deadLetterReason: result.status === 'published' ? null : result.error,
+          ...(degradeToHandoff ? { handoff } : {}),
         },
         overrideAccess: true,
       })
       await tx.update({
         collection: 'social-network-variants',
         id: variant.id,
-        data: { status: result.status },
+        data: { status: degradeToHandoff ? 'manual-handoff' : result.status },
         overrideAccess: true,
       })
+      if (degradeToHandoff)
+        await tx.update({
+          collection: 'social-accounts',
+          id: account.id,
+          data: { credentialHealth: 'revoked' },
+          overrideAccess: true,
+        })
       // RC3-16 evergreen: a published recurring slot spawns its next
       // occurrence in the same transaction. The next slot is anchored to
       // this slot's scheduled time (cadence does not drift with publish
@@ -636,7 +678,7 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
         }
       }
       await updateParent(tx, variant)
-      if (nextAttemptAt)
+      if (nextAttemptAt && !degradeToHandoff)
         await tx.jobs.queue({
           task: 'social-publish',
           queue: 'operations',
@@ -644,6 +686,16 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
           waitUntil: new Date(nextAttemptAt),
         })
     })
+    if (degradeToHandoff)
+      return {
+        output: {
+          status: 'manual-handoff',
+          handoff,
+          attemptCount: attempt,
+          nextAttemptAt: null,
+          error: result.status === 'failed' ? result.error : null,
+        },
+      }
     return {
       output: {
         status: result.status,
@@ -702,7 +754,15 @@ export async function resumeSocialQueueItem(payload: Payload, queueItemId: strin
  * The operator supplies the live post's URL (and provider id when the
  * network exposes one); the completion is recorded as the item's
  * receipt — an external-posts row plus the handoff completion stamp —
- * and the variant/draft states settle exactly like a provider publish. */
+ * and the variant/draft states settle exactly like a provider publish.
+ *
+ * CSI-03 (A03): the settle may look like a publish, but the record
+ * must never read as one. The external-posts row is written with
+ * `deliveryMethod: 'manual-handoff'` and the handoff stamp carries
+ * `verification: 'operator-reported'` — this completion is the
+ * operator's own report that they posted by hand, not a
+ * provider-verified delivery receipt, and no publish attempt row is
+ * created for it. */
 export async function completeManualHandoff(
   payload: Payload,
   input: { queueItemId: string; remoteUrl: string; remoteId?: string; note?: string },
@@ -746,6 +806,7 @@ export async function completeManualHandoff(
           remoteUrl: input.remoteUrl,
           publishedAt: completedAt,
           remoteState: 'published',
+          deliveryMethod: 'manual-handoff',
         },
         overrideAccess: true,
       })
@@ -758,6 +819,8 @@ export async function completeManualHandoff(
           ...(queue.handoff ?? {}),
           completedAt,
           completedBy: 'operator',
+          deliveryMethod: 'manual-handoff',
+          verification: 'operator-reported',
           remoteId,
           remoteUrl: input.remoteUrl,
           ...(input.note ? { note: input.note } : {}),

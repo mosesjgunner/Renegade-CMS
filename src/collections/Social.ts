@@ -87,7 +87,11 @@ export const SocialAccounts: CollectionConfig = {
       name: 'credentialHealth',
       type: 'select',
       defaultValue: 'not-configured',
-      options: ['healthy', 'expiring', 'expired', 'revoked', 'not-configured'],
+      // CSI-03: `unverified` is the honest state for credentials that
+      // were supplied but never proven against the provider's identity
+      // endpoint (or whose provider offers no verification route). It
+      // must never be presented as, or upgraded silently to, `healthy`.
+      options: ['healthy', 'expiring', 'expired', 'revoked', 'unverified', 'not-configured'],
     },
     { name: 'credentialExpiresAt', type: 'date' },
     {
@@ -327,6 +331,17 @@ export const ExternalPosts: CollectionConfig = {
     },
     { name: 'remoteId', type: 'text', required: true },
     { name: 'remoteUrl', type: 'text' },
+    {
+      name: 'deliveryMethod',
+      type: 'select',
+      required: true,
+      defaultValue: 'provider-api',
+      options: ['provider-api', 'manual-handoff'],
+      admin: {
+        description:
+          'How this post reached the provider. `provider-api` rows are provider-confirmed deliveries recorded by the executor; `manual-handoff` rows are operator-reported completions of a hand-posted item (CSI-00 A03) and are never provider-verified receipts.',
+      },
+    },
     {
       name: 'remoteState',
       type: 'select',

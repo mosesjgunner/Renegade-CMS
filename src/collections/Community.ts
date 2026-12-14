@@ -182,6 +182,44 @@ export const Discussions: CollectionConfig = {
         })
         return doc
       },
+      // CSI-02 (A06): an announcement that stops being distributable
+      // (visibility narrowed, moderation held, archived) must not be
+      // delivered by a distribution intent enqueued while it was
+      // eligible. Withdrawal cancels the announcement's unsent
+      // drafts/variants/queue items, and the social executor's
+      // existing execution-time recheck (cancelled queue item /
+      // cancelled draft) then refuses delivery. Best-effort by
+      // design: a withdrawal failure must never fail the content
+      // update itself. Moderation actions write by raw SQL and do
+      // not pass through this hook; they withdraw from
+      // applyModerationAction instead.
+      async ({ doc, req }) => {
+        const record = doc as unknown as Record<string, unknown>
+        if (
+          record.announcement === true &&
+          (record.visibility !== 'public' ||
+            record.moderationState !== 'clear' ||
+            record.status === 'archived')
+        ) {
+          try {
+            const { withdrawCommunityAnnouncementDistribution } = await import(
+              '../modules/community/announcement-withdrawal'
+            )
+            const site =
+              record.site && typeof record.site === 'object'
+                ? String((record.site as { id?: unknown }).id ?? '')
+                : String(record.site ?? '')
+            await withdrawCommunityAnnouncementDistribution(req.payload as never, {
+              siteId: site,
+              discussionId: String(record.id ?? ''),
+              reason: 'announcement-eligibility-lost',
+            })
+          } catch (error) {
+            console.error('[community] announcement distribution withdrawal failed.', error)
+          }
+        }
+        return doc
+      },
       ...searchProjectionHooks('discussions').afterChange,
     ],
     afterDelete: searchProjectionHooks('discussions').afterDelete,
@@ -192,6 +230,21 @@ export const Discussions: CollectionConfig = {
     { name: 'kind', type: 'select', required: true, options: ['attached', 'thread'] },
     { name: 'title', type: 'text', required: true },
     { name: 'pinned', type: 'checkbox', defaultValue: false },
+    {
+      // CSI-02: an announcement is a thread the operator has
+      // designated as the site's announceable community item — the
+      // one community object the social source registry may resolve
+      // (source type 'community-announcement'). Ordinary threads are
+      // never distributable; the flag is the operator's designation,
+      // set at announcement publication and by no other path.
+      name: 'announcement',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'CSI-02: operator-designated community announcement; eligible for social distribution through the source-adapter registry.',
+      },
+    },
     {
       name: 'forum',
       type: 'relationship',

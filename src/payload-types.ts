@@ -6181,7 +6181,7 @@ export interface SocialAccount {
     | number
     | boolean
     | null;
-  credentialHealth?: ('healthy' | 'expiring' | 'expired' | 'revoked' | 'not-configured') | null;
+  credentialHealth?: ('healthy' | 'expiring' | 'expired' | 'revoked' | 'unverified' | 'not-configured') | null;
   credentialExpiresAt?: string | null;
   /**
    * Encrypted credential envelope; never display or store plaintext secrets.
@@ -6895,6 +6895,10 @@ export interface ExternalPost {
   account: string | SocialAccount;
   remoteId: string;
   remoteUrl?: string | null;
+  /**
+   * How this post reached the provider. `provider-api` rows are provider-confirmed deliveries recorded by the executor; `manual-handoff` rows are operator-reported completions of a hand-posted item (CSI-00 A03) and are never provider-verified receipts.
+   */
+  deliveryMethod: 'provider-api' | 'manual-handoff';
   remoteState?: ('published' | 'deleted' | 'tombstoned' | 'unknown' | 'moderated') | null;
   publishedAt: string;
   deleteRequestedAt?: string | null;
@@ -7355,6 +7359,10 @@ export interface Discussion {
   kind: 'attached' | 'thread';
   title: string;
   pinned?: boolean | null;
+  /**
+   * CSI-02: operator-designated community announcement; eligible for social distribution through the source-adapter registry.
+   */
+  announcement?: boolean | null;
   forum?: (string | null) | Forum;
   attachedTo?:
     | ({
@@ -9846,6 +9854,9 @@ export interface AnalyticsGoal {
   owner?: (string | null) | Member;
   key: string;
   name: string;
+  /**
+   * Ordered funnel steps: an array of event type names, or { eventType, contentId } to narrow a step to one block (overlay steps) or product (product steps). 2-8 steps.
+   */
   eventTypes:
     | {
         [k: string]: unknown;
@@ -15501,6 +15512,7 @@ export interface ExternalPostsSelect<T extends boolean = true> {
   account?: T;
   remoteId?: T;
   remoteUrl?: T;
+  deliveryMethod?: T;
   remoteState?: T;
   publishedAt?: T;
   deleteRequestedAt?: T;
@@ -15914,6 +15926,7 @@ export interface DiscussionsSelect<T extends boolean = true> {
   kind?: T;
   title?: T;
   pinned?: T;
+  announcement?: T;
   forum?: T;
   attachedTo?: T;
   promotedContent?: T;
@@ -19861,6 +19874,9 @@ export interface TaskMediaPeaks {
     mediaAssetId: string;
     completed: boolean;
     peakCount?: number | null;
+    subprocessPeakRssBytes?: number | null;
+    subprocessCpuMs?: number | null;
+    subprocessWallMs?: number | null;
   };
 }
 /**

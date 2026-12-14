@@ -291,7 +291,13 @@ export class InstagramAdapter implements SocialProviderAdapter {
         return {
           status: 'failed',
           error: normalizeProviderError({
-            kind: pubRes.status >= 500 ? 'transient' : 'validation',
+            // CSI-03: 401/403 rejects the credential, not the content.
+            kind:
+              pubRes.status === 401 || pubRes.status === 403
+                ? 'reconnect-required'
+                : pubRes.status >= 500
+                  ? 'transient'
+                  : 'validation',
             message: err?.error?.message || `Instagram publish returned HTTP ${pubRes.status}`,
           }),
         }

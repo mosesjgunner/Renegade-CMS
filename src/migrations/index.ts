@@ -1114,6 +1114,16 @@ export const migrations = [
     down: v129ServiceBookingHolds.down,
     name: '20261212_220000_v129_service_booking_holds',
   },
+  {
+    up: csi02AnnouncementFlag.up,
+    down: csi02AnnouncementFlag.down,
+    name: '20261214_150000_csi02_announcement_flag',
+  },
+  {
+    up: csi03ProviderVerification.up,
+    down: csi03ProviderVerification.down,
+    name: '20261214_160000_csi03_provider_verification',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1157,3 +1167,5 @@ import * as hard06DataIntegrity from './20261209_120000_hard06_data_integrity'
 import * as hard07JobsRetentionTask from './20261209_120000_hard07_jobs_retention_task'
 import * as hard12ObservabilityIr from './20261210_180000_hard12_observability_ir'
 import * as v129ServiceBookingHolds from './20261212_220000_v129_service_booking_holds'
+import * as csi02AnnouncementFlag from './20261214_150000_csi02_announcement_flag'
+import * as csi03ProviderVerification from './20261214_160000_csi03_provider_verification'
