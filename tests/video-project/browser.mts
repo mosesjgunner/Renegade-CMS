@@ -314,6 +314,7 @@ try {
     schedules: false,
     where: { id: { equals: exportRow.jobId } },
   })
+  await exports.getByRole('button', { name: 'Refresh exports' }).click()
   const downloadLink = exports.getByRole('link', { name: 'Download revision 9 MP4' })
   await expect(downloadLink).toBeVisible({ timeout: 20_000 })
   const downloaded = reopened.waitForEvent('download')
@@ -520,6 +521,34 @@ try {
   await movingPage.reload()
   await expect(movingPage.getByText('Private camera · Frame 0 · 19 frames')).toBeVisible()
 
+  const movingClip = movingPage
+    .getByRole('listitem')
+    .filter({ hasText: 'Private camera · Frame 0' })
+  await movingClip.getByRole('button', { name: 'Preview clip' }).click()
+  const preview = movingClip.getByRole('region', { name: 'Source clip preview' })
+  const picture = preview.getByLabel('Trimmed source video')
+  const frame = preview.getByRole('slider', { name: 'Clip frame' })
+  await expect(frame).toBeEnabled()
+  await expect(frame).toHaveAttribute('max', '18')
+  await frame.press('End')
+  await expect(frame).toHaveValue('18')
+  await expect
+    .poll(() => picture.evaluate((node) => (node as HTMLVideoElement).currentTime))
+    .toBeGreaterThan(0.59)
+  await frame.press('Home')
+  await expect(frame).toHaveValue('0')
+  await preview.getByRole('button', { name: 'Play clip' }).click()
+  await expect
+    .poll(() => picture.evaluate((node) => (node as HTMLVideoElement).currentTime))
+    .toBeGreaterThan(0.35)
+  await expect(preview.getByRole('button', { name: 'Play clip' })).toBeVisible()
+  const stoppedAt = await picture.evaluate((node) => (node as HTMLVideoElement).currentTime)
+  expect(stoppedAt).toBeLessThanOrEqual(19 / 30 + 0.001)
+  expect(stoppedAt).toBeGreaterThanOrEqual(18 / 30)
+  const previewSource = (await picture.getAttribute('src'))!
+  await movingClip.getByRole('button', { name: 'Close clip preview' }).click()
+  await expect(picture).toHaveCount(0)
+
   const movingExports = movingPage.getByRole('region', { name: 'Private video export' })
   const movingQueued = movingPage.waitForResponse(
     (response) =>
@@ -584,11 +613,12 @@ try {
   expect(
     (await anonymous.request.get(projectAPI + '&exportDownload=' + queuedExport.id)).status(),
   ).toBe(401)
+  expect((await anonymous.request.get(new URL(previewSource, origin).href)).status()).toBe(401)
   const movingHref = await movingLink.getAttribute('href')
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip and single-clip export, opt-in recipe copy, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip single-clip playback, export, opt-in recipe copy, and signed-out denial',
   )
 } finally {
   await browser?.close()

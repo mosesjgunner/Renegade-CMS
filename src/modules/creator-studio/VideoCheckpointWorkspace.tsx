@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, type FormEvent } from 'react'
+import { TimelineClipPreview } from './TimelineClipPreview'
 import { VideoStillExports } from './VideoStillExports'
 import { captureRequest, CreatorRequestError } from './capture-sync'
 import type { EditSource } from './media-edit-projects'
@@ -74,6 +75,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const [videoId, setVideoId] = useState('')
   const [clipError, setClipError] = useState('')
   const [clipNotice, setClipNotice] = useState('')
+  const [previewId, setPreviewId] = useState<string>()
   const timeline = draft ?? project
   const active = timeline?.sequences.find((item) => item.id === timeline.activeSequenceId)
   const dirty =
@@ -271,8 +273,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     <section className="max-w-xl space-y-4">
       <p>
         Create a private v2 timeline and edit clips by frame. Export short still timelines or one
-        supported silent MP4 clip. Moving footage still has no in-editor playback. Existing projects
-        stay in the media editor.
+        supported silent MP4 clip. Preview plays one trimmed clip at a time. Existing projects stay
+        in the media editor.
       </p>
       {loading && <p role="status">Opening timeline…</p>}
       {(!projectId || project) && (
@@ -426,6 +428,33 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                     <p>
                       {label} · Frame {clip.timelineStartFrame} · {clip.durationFrames} frames
                     </p>
+                    {asset?.kind === 'video' && clip.mediaRef && (
+                      <>
+                        <button
+                          type="button"
+                          className={button}
+                          aria-expanded={previewId === clip.id}
+                          onClick={() => setPreviewId(previewId === clip.id ? undefined : clip.id)}
+                        >
+                          {previewId === clip.id ? 'Close clip preview' : 'Preview clip'}
+                        </button>
+                        {previewId === clip.id && (
+                          <TimelineClipPreview
+                            key={JSON.stringify([
+                              asset.id,
+                              active.rate,
+                              clip.mediaRef,
+                              clip.timelineStartFrame,
+                            ])}
+                            assetId={asset.id}
+                            sourceInFrame={clip.mediaRef.sourceInFrame}
+                            sourceOutFrame={clip.mediaRef.sourceOutFrame}
+                            timelineStartFrame={clip.timelineStartFrame}
+                            rate={active.rate}
+                          />
+                        )}
+                      </>
+                    )}
                     {asset && (
                       <form
                         className="flex flex-wrap items-end gap-2"
