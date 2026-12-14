@@ -60,6 +60,7 @@ describe('Payload domain registration', () => {
         'webhook-delivery-dispatch',
         'editorial-publish',
         'creator-media-export',
+        'creator-edit-proxy',
         'creator-synthetic-dub',
         'creator-transcript-assist',
         'media-upload-cleanup',
