@@ -27,6 +27,7 @@ export function StillCaptionTextEditor({
   onSave,
   onSaveTiming,
   onAdd,
+  onRemove,
 }: {
   cues: readonly StillCaptionCue[]
   frames: number
@@ -34,8 +35,10 @@ export function StillCaptionTextEditor({
   onSave: (cueId: string, text: string) => Promise<void>
   onSaveTiming: (cueId: string, startFrame: number, endFrame: number) => Promise<void>
   onAdd: (text: string, startFrame: number, endFrame: number) => Promise<void>
+  onRemove: (cueId: string) => Promise<void>
 }) {
   const helpId = useId()
+  const removeHelpId = useId()
   const captionId = useId()
   const startId = useId()
   const endId = useId()
@@ -157,6 +160,25 @@ export function StillCaptionTextEditor({
                 Discard caption edit
               </button>
             )}
+          </div>
+          <div className="space-y-1">
+            <button
+              type="button"
+              className={buttonClass}
+              aria-describedby={removeHelpId}
+              disabled={modified || cues.length < 2}
+              onClick={() => {
+                if (!disabled && !modified && !timingModified && !adding && cues.length > 1)
+                  void onRemove(cue.id)
+              }}
+            >
+              Remove selected caption
+            </button>
+            <p id={removeHelpId} className="text-sm">
+              {cues.length < 2
+                ? 'This track must keep at least one caption.'
+                : 'Removes only the selected caption. Use Undo last save to bring it back.'}
+            </p>
           </div>
         </fieldset>
       </form>

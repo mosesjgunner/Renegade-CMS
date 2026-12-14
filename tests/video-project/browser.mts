@@ -46,7 +46,7 @@ try {
       creatorPolicy: {
         enabled: true,
         selfServiceSpaces: true,
-        quotas: { bytes: 10_000_000, uploadCount: 6, exportJobs: 6, processingMinutes: 1 },
+        quotas: { bytes: 10_000_000, uploadCount: 6, exportJobs: 7, processingMinutes: 1 },
       },
     },
   })
@@ -1522,47 +1522,121 @@ try {
   await expect(visibleCue).toHaveText('Second cue')
   await captionPreview.getByRole('button', { name: 'Close timeline preview' }).click()
 
-  const captionExport = legacy.getByRole('region', { name: 'Private still exports' })
-  const captionQueued = legacy.waitForResponse(
+  async function exportCaptionRevision(revision: number) {
+    const captionExport = legacy.getByRole('region', { name: 'Private still exports' })
+    const captionQueued = legacy.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        response.request().postDataJSON()?.action === 'export',
+    )
+    await captionExport.getByRole('button', { name: 'Export saved still MP4' }).click()
+    const captionResponse = await captionQueued
+    expect(captionResponse.status(), await captionResponse.text()).toBe(202)
+    const captionRow = await payload.findByID({
+      collection: 'media-edit-exports',
+      ...access,
+      id: (await captionResponse.json()).id,
+    })
+    await runQueueOnce(payload, {
+      queue: mediaEditQueue,
+      schedules: false,
+      limit: 1,
+      where: { id: { equals: captionRow.jobId } },
+    })
+    await captionExport.getByRole('button', { name: 'Refresh exports' }).click()
+    const captionLink = captionExport.getByRole('link', {
+      name: 'Download revision ' + revision + ' MP4',
+    })
+    await expect(captionLink).toBeVisible({ timeout: 20_000 })
+    const captionDownload = legacy.waitForEvent('download')
+    await captionLink.click()
+    const captionFile = (await (await captionDownload).path())!
+    const { stdout: captionSrt } = await promisify(execFile)(resolveFfmpegBinary(), [
+      '-v',
+      'error',
+      '-i',
+      captionFile,
+      '-map',
+      '0:s:0',
+      '-c:s',
+      'srt',
+      '-f',
+      'srt',
+      'pipe:1',
+    ])
+    expect(
+      await fetch(new URL((await captionLink.getAttribute('href'))!, origin)).then((r) => r.status),
+    ).toBe(401)
+    return { captionFile, srt: captionSrt.trim() }
+  }
+
+  expect((await exportCaptionRevision(10)).srt).toBe(
+    '1\n00:00:00,067 --> 00:00:00,200\nRevised café intro\n\n2\n00:00:00,200 --> 00:00:00,233\nBridge cue\n\n3\n00:00:00,233 --> 00:00:00,367\nSecond cue',
+  )
+
+  const removeCaption = (revision: number, operation: unknown, url = captionApi) =>
+    context.request.post(url, {
+      data: { action: 'caption.remove', revision, operation },
+      headers: { Origin: origin.origin, 'x-member-csrf': auth },
+    })
+  expect((await removeCaption(9, { cueId: added.id })).status()).toBe(409)
+  expect((await removeCaption(10, { cueId: 'unknown-caption' })).status()).toBe(400)
+  expect((await removeCaption(10, { cueId: added.id, text: 'Unexpected' })).status()).toBe(400)
+  expect((await (await context.request.get(captionApi)).json()).revision).toBe(10)
+
+  const removeButton = captionEditor.getByRole('button', { name: 'Remove selected caption' })
+  await captionField.fill('Unsaved wording')
+  await expect(removeButton).toBeDisabled()
+  await captionEditor.getByRole('button', { name: 'Discard caption edit' }).click()
+  await expect(captionField).toHaveValue('Bridge cue')
+  const removal = legacy.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&
-      response.request().postDataJSON()?.action === 'export',
+      response.request().postDataJSON()?.action === 'caption.remove',
   )
-  await captionExport.getByRole('button', { name: 'Export saved still MP4' }).click()
-  const captionResponse = await captionQueued
-  expect(captionResponse.status(), await captionResponse.text()).toBe(202)
-  const captionRow = await payload.findByID({
-    collection: 'media-edit-exports',
-    ...access,
-    id: (await captionResponse.json()).id,
-  })
-  await runQueueOnce(payload, {
-    queue: mediaEditQueue,
-    schedules: false,
-    limit: 1,
-    where: { id: { equals: captionRow.jobId } },
-  })
-  await captionExport.getByRole('button', { name: 'Refresh exports' }).click()
-  const captionLink = captionExport.getByRole('link', { name: 'Download revision 10 MP4' })
-  await expect(captionLink).toBeVisible({ timeout: 20_000 })
-  const captionDownload = legacy.waitForEvent('download')
-  await captionLink.click()
-  const captionFile = (await (await captionDownload).path())!
-  const { stdout: captionSrt } = await promisify(execFile)(resolveFfmpegBinary(), [
-    '-v',
-    'error',
-    '-i',
-    captionFile,
-    '-map',
-    '0:s:0',
-    '-c:s',
-    'srt',
-    '-f',
-    'srt',
-    'pipe:1',
-  ])
-  expect(captionSrt.trim()).toBe(
-    '1\n00:00:00,067 --> 00:00:00,200\nRevised café intro\n\n2\n00:00:00,200 --> 00:00:00,233\nBridge cue\n\n3\n00:00:00,233 --> 00:00:00,367\nSecond cue',
+  await removeButton.press('Enter')
+  const removalResponse = await removal
+  expect(removalResponse.status(), await removalResponse.text()).toBe(200)
+  const removed = await removalResponse.json()
+  expect(removed.revision).toBe(11)
+  expect(removed.captionTracks).toEqual(beforeAdd.captionTracks)
+  expect(removed.origin).toEqual(withNewCaption.origin)
+  expect(removed.sequences).toEqual(withNewCaption.sequences)
+  expect(removed.media).toEqual(withNewCaption.media)
+  expect((await removeCaption(11, { cueId: added.id })).status()).toBe(400)
+
+  await legacy.reload()
+  await expect(cueOptions).toHaveCount(2)
+  expect((await (await context.request.get(captionApi)).json()).captionTracks).toEqual(
+    removed.captionTracks,
+  )
+  await legacy.getByRole('button', { name: 'Open timeline preview' }).click()
+  await expect(captionSlider).toBeEnabled()
+  for (let i = 0; i < 5; i++) await captionSlider.press('ArrowRight')
+  await expect(visibleCue).toHaveText('Revised café intro')
+  await captionSlider.press('ArrowRight')
+  await expect(captionSlider).toHaveValue('6')
+  await expect(visibleCue).toHaveCount(0)
+  await captionSlider.press('ArrowRight')
+  await expect(visibleCue).toHaveText('Second cue')
+  await captionPreview.getByRole('button', { name: 'Close timeline preview' }).click()
+
+  await legacy.getByRole('button', { name: 'Undo last save' }).click()
+  await expect(legacy.getByText('Saved revision 12.', { exact: true })).toBeVisible()
+  await expect(cueOptions).toHaveCount(3)
+  expect((await (await context.request.get(captionApi)).json()).captionTracks).toEqual(
+    withNewCaption.captionTracks,
+  )
+  await legacy.getByRole('button', { name: 'Redo last save' }).click()
+  await expect(legacy.getByText('Saved revision 13.', { exact: true })).toBeVisible()
+  await expect(cueOptions).toHaveCount(2)
+  expect((await (await context.request.get(captionApi)).json()).captionTracks).toEqual(
+    removed.captionTracks,
+  )
+
+  const { captionFile, srt: afterRemovalSrt } = await exportCaptionRevision(13)
+  expect(afterRemovalSrt).toBe(
+    '1\n00:00:00,067 --> 00:00:00,200\nRevised café intro\n\n2\n00:00:00,233 --> 00:00:00,367\nSecond cue',
   )
   const { stdout: captionEvidence } = await promisify(execFile)(resolveFfprobeBinary(), [
     '-v',
@@ -1590,9 +1664,6 @@ try {
     { start_time: '0.000000', tags: { title: 'Intro' } },
     { start_time: '0.200000', tags: { title: 'Next still' } },
   ])
-  expect(
-    await fetch(new URL((await captionLink.getAttribute('href'))!, origin)).then((r) => r.status),
-  ).toBe(401)
   const originalRecipeAfter = await context.request.get(
     origin.origin + '/api/creator-studio/media-edits?id=' + recipe.id,
   )
@@ -1619,7 +1690,25 @@ try {
   )
   await originalAgain.goto(editorURL + '?project=' + unsupportedCaptionRecipe.id)
   await originalAgain.getByRole('button', { name: 'Create timeline copy', exact: true }).click()
-  await originalAgain.getByRole('link', { name: 'Open timeline copy' }).click()
+  const openOneCueCopy = originalAgain.getByRole('link', { name: 'Open timeline copy' })
+  const oneCueProjectId = new URL(
+    (await openOneCueCopy.getAttribute('href'))!,
+    origin,
+  ).searchParams.get('project')
+  expect(oneCueProjectId).toBeTruthy()
+  expect(oneCueProjectId).not.toBe(unsupportedCaptionRecipe.id)
+  await openOneCueCopy.click()
+  const oneCueAPI =
+    origin.origin + '/api/creator-studio/media-edits?format=video-project-v2&id=' + oneCueProjectId
+  const oneCueRead = await context.request.get(oneCueAPI)
+  expect(oneCueRead.status(), await oneCueRead.text()).toBe(200)
+  const oneCueProject = await oneCueRead.json()
+  const oneCue = { cueId: oneCueProject.captionTracks[0].cues[0].id }
+  await expect(
+    originalAgain.getByRole('button', { name: 'Remove selected caption' }),
+  ).toBeDisabled()
+  expect((await removeCaption(1, oneCue, oneCueAPI)).status()).toBe(400)
+  expect((await (await context.request.get(oneCueAPI)).json()).revision).toBe(1)
   const lastStill = originalAgain
     .getByRole('listitem')
     .filter({ hasText: 'Second still · Frame 6' })
@@ -1632,6 +1721,8 @@ try {
   await expect(
     originalAgain.getByText('The timeline preview doesn’t support this caption layout.'),
   ).toBeVisible()
+  expect((await removeCaption(2, oneCue, oneCueAPI)).status()).toBe(409)
+  expect((await (await context.request.get(oneCueAPI)).json()).revision).toBe(2)
   const unsupportedCaptions = originalAgain.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&
@@ -1660,7 +1751,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing and creation, undo/redo and selectable export with chapters, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing, creation and removal, undo/redo and selectable export with chapters, and signed-out denial',
   )
 } finally {
   await browser?.close()

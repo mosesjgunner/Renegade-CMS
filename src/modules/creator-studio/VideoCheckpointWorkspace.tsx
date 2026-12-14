@@ -35,6 +35,7 @@ type VerifiedVideoChange =
   | { action: 'caption.text'; operation: { cueId: string; text: string } }
   | { action: 'caption.timing'; operation: { cueId: string; startFrame: number; endFrame: number } }
   | { action: 'caption.add'; operation: { text: string; startFrame: number; endFrame: number } }
+  | { action: 'caption.remove'; operation: { cueId: string } }
   | Extract<EditIntent, { action: 'clip.split' }>
   | { action: 'clip.slip'; operation: ClipTarget & { deltaFrames: number } }
   | {
@@ -849,6 +850,9 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
               action: 'caption.add',
               operation: { text, startFrame, endFrame },
             })
+          }
+          onRemove={(cueId) =>
+            saveVerifiedVideoChange({ action: 'caption.remove', operation: { cueId } })
           }
         />
       )}

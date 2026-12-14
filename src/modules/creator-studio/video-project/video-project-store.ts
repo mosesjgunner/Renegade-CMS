@@ -354,13 +354,16 @@ const captionAdd = z.strictObject({
   text: z.string().min(1).max(500),
 })
 
+const captionRemove = z.strictObject({ cueId: z.string().min(1).max(128) })
+
 type BoundCaptionEdit =
   | ({ action: 'caption.text' } & z.infer<typeof captionTextEdit>)
   | ({ action: 'caption.timing' } & z.infer<typeof captionTimingEdit>)
   | ({ action: 'caption.add' } & z.infer<typeof captionAdd>)
+  | ({ action: 'caption.remove' } & z.infer<typeof captionRemove>)
 
-/** Commit a whole checkpoint so either edit can undo without pretending to be
- * a media or geometry operation. Cue order, source pins, and binding stay fixed. */
+/** Commit a whole checkpoint so caption edits can undo without pretending to be
+ * media or geometry operations. Source pins and the caption binding stay fixed. */
 export async function editSavedStillCaption(
   payload: Payload,
   actor: SubmissionActor,
@@ -380,6 +383,10 @@ export async function editSavedStillCaption(
     const parsed = captionTimingEdit.safeParse(input)
     if (!parsed.success)
       throw new MediaWorkflowError('Enter whole start and end frames for one caption.')
+    edit = { action, ...parsed.data }
+  } else if (action === 'caption.remove') {
+    const parsed = captionRemove.safeParse(input)
+    if (!parsed.success) throw new MediaWorkflowError('Choose one existing caption.')
     edit = { action, ...parsed.data }
   } else {
     const parsed = captionAdd.safeParse(input)
@@ -411,21 +418,27 @@ export async function editSavedStillCaption(
       const target = cues.find((cue) => cue.id === edit.cueId)
       if (!target || cues.filter((cue) => cue.id === edit.cueId).length !== 1)
         throw new MediaWorkflowError('Choose one existing caption.')
-      const updated =
-        edit.action === 'caption.text'
-          ? { ...target, text: edit.text }
-          : { ...target, startFrame: edit.startFrame, endFrame: edit.endFrame }
-      nextCues = cues.map((cue) => (cue === target ? updated : cue))
-      if (!canExportPlainStillCaptionCues(nextCues, frames))
-        throw new MediaWorkflowError(
-          'Caption timing must stay inside the timeline without overlapping or reordering cues.',
+      if (edit.action === 'caption.remove') {
+        if (cues.length < 2)
+          throw new MediaWorkflowError('The caption track must keep at least one caption.')
+        nextCues = cues.filter((cue) => cue !== target)
+      } else {
+        const updated =
+          edit.action === 'caption.text'
+            ? { ...target, text: edit.text }
+            : { ...target, startFrame: edit.startFrame, endFrame: edit.endFrame }
+        nextCues = cues.map((cue) => (cue === target ? updated : cue))
+        if (!canExportPlainStillCaptionCues(nextCues, frames))
+          throw new MediaWorkflowError(
+            'Caption timing must stay inside the timeline without overlapping or reordering cues.',
+          )
+        if (
+          target.text === updated.text &&
+          target.startFrame === updated.startFrame &&
+          target.endFrame === updated.endFrame
         )
-      if (
-        target.text === updated.text &&
-        target.startFrame === updated.startFrame &&
-        target.endFrame === updated.endFrame
-      )
-        return current
+          return current
+      }
     }
     const prior = historyOf(row)
     const { dependencies } = verifiedCheckpoint(row, actor)
