@@ -16,13 +16,13 @@ import { readSavedVideoRenderInput } from './video-project-store'
 import { verifyCfrSource } from './slip-source-proof'
 
 type SavedDocument = Awaited<ReturnType<typeof readSavedVideoRenderInput>>['document']
-type Segment = { frames: number; assetId?: string }
+type Segment = { frames: number; assetId?: string; kind?: 'image' | 'video' }
 type MovingClip = { assetId: string; from: number; to: number; leading: number }
 const exec = promisify(execFile)
 const plainKeys = (object: object, keys: string) =>
   Object.keys(object).every((key) => keys.split(' ').includes(key))
 const refuse = () =>
-  editConflict('Export one short still track or up to two verified short MP4 clips on one track.')
+  editConflict('Export up to two image or MP4 clips on one track, or up to 12 stills.')
 
 function plan(document: SavedDocument) {
   if (
@@ -119,19 +119,15 @@ function plan(document: SavedDocument) {
       })
     }
     if (gap) segments.push({ frames: gap })
-    segments.push({ frames: clip.durationFrames, assetId: media.assetId })
+    segments.push({ frames: clip.durationFrames, assetId: media.assetId, kind: media.kind })
     cursor = clip.timelineStartFrame + clip.durationFrames
   }
   const frames = sequence.durationFrames ?? cursor
   if (frames < cursor || frames > 240) throw refuse()
   if (frames > cursor) segments.push({ frames: frames - cursor })
   const markers = sequence.markers ?? []
-  // No mixed tracks or metadata that this composition path would drop.
-  if (
-    movingClips.length &&
-    (movingClips.length !== track.clips.length || movingClips.length > 2 || markers.length)
-  )
-    throw refuse()
+  // The moving graph only supports two clips and does not render marker metadata.
+  if (movingClips.length && (track.clips.length > 2 || markers.length)) throw refuse()
   if (markers.length > 24 || (markers.length && (rate.num !== 30 || rate.den !== 1))) throw refuse()
   const milliseconds = (frame: number) => Math.round((frame * 1000) / 30)
   const chapters = markers.map((marker, index) => {
@@ -257,11 +253,11 @@ export async function renderNativeStillSnapshot(
     if (movingClips.some(({ assetId, to }) => assetId === clip.assetId && to > proof.frameCount))
       throw editConflict('The saved clip exceeds its source.')
   }
-  const moving = movingClips.length === 1 ? movingClips[0] : undefined
-  const composed = movingClips.length === 2
+  const composed = movingClips.length > 0 && segments.filter(({ assetId }) => assetId).length === 2
+  const moving = movingClips.length === 1 && !composed ? movingClips[0] : undefined
   const audioChannels = Math.max(0, ...Array.from(channelCounts.values(), (count) => count ?? 0))
   const files = await materializeEditSources(payload, config, actor, pinned, directory, deadline)
-  const mp4Inputs = movingClips.flatMap(({ assetId }) => {
+  function mp4Input(assetId: string) {
     const source = files.get(assetId)
     if (!source || source.mimeType !== 'video/mp4') throw refuse()
     return [
@@ -280,31 +276,31 @@ export async function renderNativeStillSnapshot(
       '-i',
       path.join(directory, source.filename),
     ]
-  })
+  }
   const black = Buffer.alloc(width * height * 3)
+  async function stillRgb(assetId: string) {
+    deadline.throwIfAborted()
+    const source = files.get(assetId)
+    if (!source || !['image/png', 'image/jpeg', 'image/webp'].includes(source.mimeType))
+      throw refuse()
+    const decoder = sharp(path.join(directory, source.filename), { limitInputPixels: 33_554_432 })
+    const evidence = await decoder.metadata()
+    if ((evidence.pages ?? 1) !== 1 || !['png', 'jpeg', 'webp'].includes(evidence.format ?? ''))
+      throw refuse()
+    const rgb = await decoder
+      .resize(width, height, { fit: 'contain', background: '#000000' })
+      .flatten({ background: '#000000' })
+      .toColourspace('srgb')
+      .removeAlpha()
+      .raw()
+      .toBuffer()
+    if (rgb.length !== black.length) throw refuse()
+    return rgb
+  }
+
   async function* rgbFrames() {
     for (const { assetId, frames } of segments) {
-      deadline.throwIfAborted()
-      let rgb = black
-      if (assetId) {
-        const source = files.get(assetId)
-        if (!source || !['image/png', 'image/jpeg', 'image/webp'].includes(source.mimeType))
-          throw refuse()
-        const decoder = sharp(path.join(directory, source.filename), {
-          limitInputPixels: 33_554_432,
-        })
-        const evidence = await decoder.metadata()
-        if ((evidence.pages ?? 1) !== 1 || !['png', 'jpeg', 'webp'].includes(evidence.format ?? ''))
-          throw refuse()
-        rgb = await decoder
-          .resize(width, height, { fit: 'contain', background: '#000000' })
-          .flatten({ background: '#000000' })
-          .toColourspace('srgb')
-          .removeAlpha()
-          .raw()
-          .toBuffer()
-        if (rgb.length !== black.length) throw refuse()
-      }
+      const rgb = assetId ? await stillRgb(assetId) : black
       for (let frame = 0; frame < frames; frame++) {
         deadline.throwIfAborted()
         yield rgb
@@ -322,18 +318,50 @@ export async function renderNativeStillSnapshot(
     'setsar=1',
   ].join(',')
   const timestamps = `settb=expr=${rate.den}/${rate.num},setpts=N`
-  const graph = []
+  const graph: string[] = []
+  const composedInputs: string[] = []
   if (composed) {
     const layout = audioChannels === 2 ? 'stereo' : 'mono'
     const labels: string[] = []
     let start = 0
     let input = 0
-    for (const { assetId, frames: length } of segments) {
+    let movingIndex = 0
+    for (const { assetId, kind, frames: length } of segments) {
       const index = labels.length
-      const clip = assetId ? movingClips[input] : undefined
-      const video = clip
-        ? `[${input}:v:0]trim=start_frame=${clip.from}:end_frame=${clip.to},${fit}`
-        : `color=c=black:s=${width}x${height}:r=${fps},trim=end_frame=${length}`
+      const clip = kind === 'video' ? movingClips[movingIndex++] : undefined
+      let video: string
+      if (clip) {
+        composedInputs.push(...mp4Input(clip.assetId))
+        video = `[${input}:v:0]trim=start_frame=${clip.from}:end_frame=${clip.to},${fit}`
+      } else if (kind === 'image' && assetId) {
+        // Decode and normalize through the same bounded still path used for
+        // all-image exports. FFmpeg receives only one generated raw frame.
+        const source = await ownedEditSource(payload, actor, assetId)
+        if (source.asset.publicPolicy !== 'private') throw refuse()
+        const still = path.join(directory, `native-still-${input}.rgb`)
+        await writeFile(still, await stillRgb(assetId), {
+          flag: 'wx',
+          mode: 0o600,
+          signal: deadline,
+        })
+        composedInputs.push(
+          '-protocol_whitelist',
+          'file',
+          '-f',
+          'rawvideo',
+          '-pixel_format',
+          'rgb24',
+          '-video_size',
+          `${width}x${height}`,
+          '-framerate',
+          fps,
+          '-i',
+          still,
+        )
+        video = `[${input}:v:0]loop=loop=-1:size=1:start=0,trim=end_frame=${length},setsar=1`
+      } else {
+        video = `color=c=black:s=${width}x${height}:r=${fps},trim=end_frame=${length}`
+      }
       graph.push(`${video},format=yuv420p,${timestamps}[v${index}]`)
       if (audioChannels) {
         const lengthSamples = samples(start + length) - samples(start)
@@ -346,7 +374,7 @@ export async function renderNativeStillSnapshot(
         )
       }
       labels.push(`[v${index}]${audioChannels ? `[a${index}]` : ''}`)
-      if (clip) input++
+      if (assetId) input++
       start += length
     }
     graph.push(
@@ -377,7 +405,7 @@ export async function renderNativeStillSnapshot(
       '-n',
       ...(composed
         ? [
-            ...mp4Inputs,
+            ...composedInputs,
             '-filter_complex_threads',
             '1',
             '-filter_complex',
@@ -389,7 +417,7 @@ export async function renderNativeStillSnapshot(
           ]
         : moving
           ? [
-              ...mp4Inputs,
+              ...mp4Input(moving.assetId),
               '-filter_threads',
               '1',
               '-vf',

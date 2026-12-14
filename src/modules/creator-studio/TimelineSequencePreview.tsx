@@ -1,8 +1,10 @@
 'use client'
 
+import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 export type PreviewCut = {
+  kind: 'image' | 'video'
   assetId: string
   title: string
   start: number
@@ -26,6 +28,7 @@ export function TimelineSequencePreview({
   onClose: () => void
 }) {
   const videos = useRef<Array<HTMLVideoElement | null>>([])
+  const images = useRef<Array<HTMLImageElement | null>>([])
   const picture = useRef<HTMLCanvasElement>(null)
   const frameCallback = useRef<{ video: HTMLVideoElement; id: number } | null>(null)
   const generation = useRef(0)
@@ -55,15 +58,17 @@ export function TimelineSequencePreview({
     delete canvas.dataset.cut
   }
 
-  function paint(video: HTMLVideoElement, index: number) {
+  function paint(source: HTMLVideoElement | HTMLImageElement, index: number) {
     const canvas = picture.current
     const context = canvas?.getContext('2d')
-    if (!canvas || !context || !video.videoWidth || !video.videoHeight) return
-    const scale = Math.min(canvas.width / video.videoWidth, canvas.height / video.videoHeight)
-    const w = video.videoWidth * scale
-    const h = video.videoHeight * scale
+    const width = 'videoWidth' in source ? source.videoWidth : source.naturalWidth
+    const height = 'videoHeight' in source ? source.videoHeight : source.naturalHeight
+    if (!canvas || !context || !width || !height) return
+    const scale = Math.min(canvas.width / width, canvas.height / height)
+    const w = width * scale
+    const h = height * scale
     context.clearRect(0, 0, canvas.width, canvas.height)
-    context.drawImage(video, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
+    context.drawImage(source, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
     canvas.dataset.cut = String(index)
   }
 
@@ -102,26 +107,33 @@ export function TimelineSequencePreview({
     setError('')
     finished.current = false
     const index = atFrame(at)
-    if (index < 0) {
+    const cut = cuts[index]
+    if (!cut || cut.kind === 'image') {
+      if (cut) {
+        const image = images.current[index]
+        if (!image?.complete || !image.naturalWidth) return fail()
+        paint(image, index)
+      }
       if (!run) return
-      const end = cuts.find((cut) => cut.start > at)?.start ?? frames
+      const end = cut
+        ? cut.start + cut.to - cut.from
+        : (cuts.find((one) => one.start > at)?.start ?? frames)
       const start = performance.now()
-      const gap: FrameRequestCallback = (now) => {
+      const hold: FrameRequestCallback = (now) => {
         if (!current()) return
         const next = at + Math.floor((now - start) / (secondsPerFrame * 1000))
         if (next >= end) advance(end)
         else {
           report(next)
-          later(gap)
+          later(hold)
         }
       }
-      later(gap)
+      later(hold)
       return
     }
 
     const video = videos.current[index]
     if (!video || video.readyState < 1) return fail()
-    const cut = cuts[index]
     const start = cut.from * secondsPerFrame
     const end = cut.to * secondsPerFrame
     const nextCutFrame = cut.start + cut.to - cut.from
@@ -192,6 +204,17 @@ export function TimelineSequencePreview({
     }
   }, [stop])
 
+  function readySource(index: number) {
+    setReady((previous) => (previous.includes(index) ? previous : [...previous, index]))
+  }
+  function brokenSource(index: number) {
+    stop()
+    setPlaying(false)
+    clearPicture()
+    setReady((previous) => previous.filter((one) => one !== index))
+    setError('A private source could not be loaded or decoded in this browser.')
+  }
+
   const currentCut = atFrame(frame)
   return (
     <section aria-label="Timeline preview" className="space-y-2">
@@ -200,42 +223,58 @@ export function TimelineSequencePreview({
         className="relative w-full overflow-hidden rounded bg-black"
         style={{ aspectRatio: width + '/' + height }}
       >
-        {cuts.map((cut, index) => (
-          <video
-            key={index}
-            ref={(video) => {
-              videos.current[index] = video
-            }}
-            aria-hidden="true"
-            data-preview-cut={index}
-            className="pointer-events-none absolute inset-0 size-full opacity-0"
-            src={
-              '/api/creator-studio/media-edits?asset=' +
-              encodeURIComponent(cut.assetId) +
-              '#t=' +
-              cut.from * secondsPerFrame +
-              ',' +
-              cut.to * secondsPerFrame
-            }
-            preload="auto"
-            playsInline
-            onLoadedMetadata={(event) => {
-              const duration = event.currentTarget.duration
-              if (!Number.isFinite(duration) || duration + 0.001 < cut.to * secondsPerFrame) {
-                setError('A source no longer matches its saved cut.')
-                return
+        {cuts.map((cut, index) =>
+          cut.kind === 'image' ? (
+            // Unoptimized: the canvas decoder must fetch the same-origin,
+            // authenticated bytes, never an image optimizer or shared cache.
+            <Image
+              key={index}
+              ref={(image) => {
+                images.current[index] = image
+              }}
+              alt=""
+              aria-hidden="true"
+              role="presentation"
+              className="pointer-events-none absolute inset-0 size-full opacity-0"
+              src={'/api/creator-studio/media-edits?asset=' + encodeURIComponent(cut.assetId)}
+              width={width}
+              height={height}
+              unoptimized
+              loading="eager"
+              onLoad={() => readySource(index)}
+              onError={() => brokenSource(index)}
+            />
+          ) : (
+            <video
+              key={index}
+              ref={(video) => {
+                videos.current[index] = video
+              }}
+              aria-hidden="true"
+              data-preview-cut={index}
+              className="pointer-events-none absolute inset-0 size-full opacity-0"
+              src={
+                '/api/creator-studio/media-edits?asset=' +
+                encodeURIComponent(cut.assetId) +
+                '#t=' +
+                cut.from * secondsPerFrame +
+                ',' +
+                cut.to * secondsPerFrame
               }
-              setReady((previous) => (previous.includes(index) ? previous : [...previous, index]))
-            }}
-            onError={() => {
-              stop()
-              setPlaying(false)
-              clearPicture()
-              setReady((previous) => previous.filter((one) => one !== index))
-              setError('A private source could not be loaded or decoded in this browser.')
-            }}
-          />
-        ))}
+              preload="auto"
+              playsInline
+              onLoadedMetadata={(event) => {
+                const duration = event.currentTarget.duration
+                if (!Number.isFinite(duration) || duration + 0.001 < cut.to * secondsPerFrame) {
+                  setError('A source no longer matches its saved cut.')
+                  return
+                }
+                readySource(index)
+              }}
+              onError={() => brokenSource(index)}
+            />
+          ),
+        )}
         <canvas
           aria-label="Timeline picture"
           role="img"

@@ -99,11 +99,11 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const supportsMovingExport =
     active?.tracks.length === 1 &&
     active.tracks[0].kind === 'video' &&
-    active.tracks[0].clips.length === movingClipCount &&
-    movingClipCount <= 2
+    active.tracks[0].clips.length <= 2
   const previewCuts =
     supportsMovingExport &&
-    movingClipCount === 2 &&
+    hasMovingFootage &&
+    active?.tracks[0].clips.length === 2 &&
     timeline?.sequences.length === 1 &&
     !active?.transitions?.length &&
     !(
@@ -121,13 +121,22 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             return []
           const { mediaId, sourceInFrame, sourceOutFrame } = clip.mediaRef
           const media = timeline.media.find((row) => row.mediaId === mediaId)
-          const video =
-            media && 'assetId' in media && videos?.find((row) => row.id === media.assetId)
-          if (!video || sourceOutFrame - sourceInFrame !== clip.durationFrames) return []
+          const source =
+            media && 'assetId' in media && sources?.find((row) => row.id === media.assetId)
+          if (!source || sourceOutFrame - sourceInFrame !== clip.durationFrames) return []
+          const { kind, mimeType } = source
+          if (
+            (kind !== 'image' && kind !== 'video') ||
+            (kind === 'image'
+              ? !['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)
+              : mimeType !== 'video/mp4')
+          )
+            return []
           return [
             {
-              assetId: video.id,
-              title: video.title,
+              kind,
+              assetId: source.id,
+              title: source.title,
               start: clip.timelineStartFrame,
               from: sourceInFrame,
               to: sourceOutFrame,
@@ -326,8 +335,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     <section className="max-w-xl space-y-4">
       <p>
         Create a private v2 timeline and edit clips by frame. Export short still timelines or up to
-        two supported MP4 clips on one track. Preview a source clip or play a supported two-clip
-        timeline. Existing projects stay in the media editor.
+        two supported image or MP4 clips on one track. Preview a source clip or play a supported
+        two-clip timeline. Existing projects stay in the media editor.
       </p>
       {loading && <p role="status">Opening timeline…</p>}
       {(!projectId || project) && (
@@ -800,7 +809,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           </button>
         ))}
       {hasMovingFootage && !supportsMovingExport && (
-        <p>Export up to two MP4 clips on one track, without still images.</p>
+        <p>Timelines with video can export at most two clips on one picture track.</p>
       )}
       {project && (!hasMovingFootage || supportsMovingExport) && (
         <VideoStillExports

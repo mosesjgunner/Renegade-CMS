@@ -46,7 +46,7 @@ try {
       creatorPolicy: {
         enabled: true,
         selfServiceSpaces: true,
-        quotas: { bytes: 10_000_000, uploadCount: 6, exportJobs: 4, processingMinutes: 1 },
+        quotas: { bytes: 10_000_000, uploadCount: 6, exportJobs: 5, processingMinutes: 1 },
       },
     },
   })
@@ -405,7 +405,7 @@ try {
   const camera = reopened.getByText('Private camera · Frame 105 · 24 frames')
   await expect(camera).toBeVisible()
   await expect(
-    reopened.getByText('Export up to two MP4 clips on one track, without still images.'),
+    reopened.getByText('Timelines with video can export at most two clips on one picture track.'),
   ).toBeVisible()
   await expect(reopened.getByRole('button', { name: 'Export saved still MP4' })).toHaveCount(0)
   await reopened.getByRole('button', { name: 'Undo last save' }).press('Enter')
@@ -989,7 +989,7 @@ try {
   await soundPage.getByRole('button', { name: 'Save timeline' }).click()
   await expect(soundPage.getByText('Saved revision 9.', { exact: true })).toBeVisible()
   await expect(
-    soundPage.getByText('Export up to two MP4 clips on one track, without still images.'),
+    soundPage.getByText('Timelines with video can export at most two clips on one picture track.'),
   ).toBeVisible()
   await expect(soundExports).toHaveCount(0)
   const mixed = await context.request.post(compositionResponse.url(), {
@@ -1000,6 +1000,175 @@ try {
     },
   })
   expect(mixed.status(), await mixed.text()).toBe(409)
+
+  const mixedPage = await context.newPage()
+  await mixedPage.goto(editorURL + '?format=video-project-v2')
+  await mixedPage.getByLabel('Project title').fill('Still title and moving footage')
+  await mixedPage.getByRole('button', { name: 'Create timeline' }).click()
+  await mixedPage.getByLabel('Your images').selectOption({ label: 'Blue still' })
+  await mixedPage.getByRole('button', { name: 'Add image to timeline' }).click()
+  await mixedPage.getByRole('button', { name: 'Save timeline' }).click()
+  await expect(mixedPage.getByText('Saved revision 2.', { exact: true })).toBeVisible()
+  await mixedPage.getByLabel('Your MP4 videos').selectOption({ label: 'Private camera with sound' })
+  await mixedPage.getByRole('button', { name: 'Check and add video' }).click()
+  await expect(mixedPage.getByText('Saved revision 3.', { exact: true })).toBeVisible()
+  const mixedTrim = mixedPage.getByRole('form', { name: 'Trim video' })
+  for (const [edge, count, revision] of [
+    ['head', '5', '4'],
+    ['tail', '11', '5'],
+  ]) {
+    await mixedTrim.getByLabel('Trim from').selectOption(edge)
+    await mixedTrim.getByLabel('Frames to remove').fill(count)
+    await mixedTrim.getByRole('button', { name: 'Check, trim and save video' }).click()
+    await expect(
+      mixedPage.getByText('Saved revision ' + revision + '.', { exact: true }),
+    ).toBeVisible()
+  }
+  await mixedPage.reload()
+  await expect(mixedPage.getByText('Blue still · Frame 0 · 30 frames')).toBeVisible()
+  await expect(mixedPage.getByText('Private camera with sound · Frame 35 · 8 frames')).toBeVisible()
+
+  await mixedPage.getByRole('button', { name: 'Open timeline preview' }).click()
+  const mixedPreview = mixedPage.getByRole('region', { name: 'Timeline preview' })
+  const mixedPlay = mixedPreview.getByRole('button', { name: 'Play timeline' })
+  const mixedSlider = mixedPreview.getByRole('slider', { name: 'Timeline frame' })
+  await expect(mixedPlay).toBeEnabled()
+  await mixedSlider.press('End')
+  await expect(mixedPreview.getByRole('img', { name: 'Timeline picture' })).toHaveAttribute(
+    'data-cut',
+    '1',
+  )
+  await mixedSlider.press('Home')
+  const blueIntro = await mixedPreview
+    .getByRole('img', { name: 'Timeline picture' })
+    .evaluate((canvas: HTMLCanvasElement) =>
+      Array.from(
+        canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data,
+      ),
+    )
+  // Compare against the actual decoded private image, not the pre-upload
+  // fixture bytes: normal upload may normalize color slightly.
+  const storedIntro = await mixedPreview.locator('img').evaluate((image: HTMLImageElement) => {
+    const pixel = document.createElement('canvas').getContext('2d')!
+    pixel.drawImage(image, 0, 0, 1, 1)
+    return Array.from(pixel.getImageData(0, 0, 1, 1).data)
+  })
+  // Canvas scaling can round an 8-bit channel slightly. Distinguish this
+  // blue still from the red clip/black gap without assuming byte equality.
+  for (let channel = 0; channel < 3; channel++)
+    expect(Math.abs(blueIntro[channel] - storedIntro[channel])).toBeLessThanOrEqual(2)
+  expect(blueIntro[3]).toBe(255)
+  expect(storedIntro[2]).toBeGreaterThan(storedIntro[1])
+  const imageURL = await mixedPreview.locator('img').getAttribute('src')
+  expect(await fetch(new URL(imageURL!, origin)).then((response) => response.status)).toBe(401)
+  await mixedPreview.evaluate((region) => {
+    const canvas = region.querySelector('canvas')!
+    const video = region.querySelector('video')!
+    region.addEventListener(
+      'click',
+      () => {
+        const observed: string[] = []
+        const stop = setInterval(() => {
+          const frame = Number(region.querySelector('input')?.value)
+          const cut = canvas.dataset.cut
+          const stage =
+            cut === '0' && video.paused && frame < 30
+              ? 'still'
+              : cut === undefined && video.paused && frame >= 30 && frame < 35
+                ? 'gap'
+                : cut === '1' && !video.paused && frame >= 35
+                  ? 'moving'
+                  : undefined
+          if (stage && observed.at(-1) !== stage) observed.push(stage)
+          region.setAttribute('data-mixed-observed', observed.join(' '))
+        }, 8)
+        setTimeout(() => clearInterval(stop), 4500)
+      },
+      { once: true },
+    )
+  })
+  await mixedPlay.click()
+  await expect(mixedPreview).toHaveAttribute('data-mixed-observed', 'still gap moving')
+  await expect(mixedPlay).toBeVisible()
+  await expect(mixedSlider).toHaveValue('42')
+  await expect(mixedPreview.getByRole('alert')).toHaveCount(0)
+
+  const mixedQueued = mixedPage.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'export',
+  )
+  const mixedExport = mixedPage.getByRole('region', { name: 'Private video export' })
+  await mixedExport.getByRole('button', { name: 'Export saved video MP4' }).click()
+  const mixedResponse = await mixedQueued
+  expect(mixedResponse.status(), await mixedResponse.text()).toBe(202)
+  const mixedRow = await payload.findByID({
+    collection: 'media-edit-exports',
+    ...access,
+    id: (await mixedResponse.json()).id,
+  })
+  await runQueueOnce(payload, {
+    queue: mediaEditQueue,
+    schedules: false,
+    limit: 1,
+    where: { id: { equals: mixedRow.jobId } },
+  })
+  await mixedExport.getByRole('button', { name: 'Refresh exports' }).click()
+  const mixedLink = mixedExport.getByRole('link', { name: 'Download revision 5 MP4' })
+  await expect(mixedLink).toBeVisible({ timeout: 20_000 })
+  const mixedDownload = mixedPage.waitForEvent('download')
+  await mixedLink.click()
+  const mixedFile = (await (await mixedDownload).path())!
+  const { stdout: mixedPixels } = await promisify(execFile)(
+    resolveFfmpegBinary(),
+    [
+      '-v',
+      'error',
+      '-i',
+      mixedFile,
+      '-map',
+      '0:v:0',
+      '-vf',
+      'crop=2:2:(in_w-2)/2:(in_h-2)/2',
+      '-pix_fmt',
+      'rgb24',
+      '-threads:v',
+      '1',
+      '-f',
+      'rawvideo',
+      'pipe:1',
+    ],
+    { encoding: 'buffer' },
+  )
+  expect(mixedPixels.length).toBe(43 * 12)
+  for (let frame = 0; frame < 43; frame++) {
+    const [red, green, blue] = mixedPixels.subarray(frame * 12, frame * 12 + 3)
+    if (frame < 30) {
+      expect(Math.abs(red - 51)).toBeLessThan(10)
+      expect(Math.abs(green - 85)).toBeLessThan(10)
+      expect(Math.abs(blue - 136)).toBeLessThan(10)
+    } else if (frame < 35) expect(Math.max(red, green, blue)).toBeLessThan(20)
+    else {
+      expect(red).toBeGreaterThan(220)
+      expect(Math.max(green, blue)).toBeLessThan(25)
+    }
+  }
+  const { stdout: mixedAudio } = await promisify(execFile)(
+    resolveFfmpegBinary(),
+    ['-v', 'error', '-i', mixedFile, '-map', '0:a:0', '-f', 's16le', 'pipe:1'],
+    { encoding: 'buffer' },
+  )
+  let mixedQuiet = 0
+  let mixedSound = 0
+  for (let sample = 0; sample < 55_000; sample++)
+    mixedQuiet = Math.max(mixedQuiet, Math.abs(mixedAudio.readInt16LE(sample * 2)))
+  for (let sample = 57_000; sample < 65_000; sample++)
+    mixedSound = Math.max(mixedSound, Math.abs(mixedAudio.readInt16LE(sample * 2)))
+  expect(mixedQuiet).toBeLessThan(50)
+  expect(mixedSound).toBeGreaterThan(1000)
+  expect(
+    await fetch(new URL((await mixedLink.getAttribute('href'))!, origin)).then((r) => r.status),
+  ).toBe(401)
 
   const legacy = await context.newPage()
   await legacy.goto(editorURL + '?project=' + recipe.id)
@@ -1030,7 +1199,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, opt-in recipe copy, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy, and signed-out denial',
   )
 } finally {
   await browser?.close()
