@@ -175,14 +175,20 @@ function verifyMasterPackets(raw: unknown, timeBase: string, count: number) {
   }
 }
 
-/** Internal processor only. Not registered on a public route, and it does not
- * create a media asset, write a durable receipt, or change export dependencies. */
-export async function renderPrivateEditProxyWindow(
+/** One validation path for authoring metadata and worker rendering. It verifies
+ * the same owned source bytes and timing, under the same bounded worker lock. */
+async function withVerifiedEditProxySource<T>(
   payload: Payload,
   config: AppConfig,
   actor: SubmissionActor,
   pin: MasterPin,
   requestSignal: AbortSignal,
+  consume: (
+    input: string,
+    directory: string,
+    source: ReturnType<typeof readStream>,
+    signal: AbortSignal,
+  ) => Promise<T>,
 ) {
   if (!pin || pin.site !== actor.siteId || pin.owner !== actor.memberId || pin.profile !== profile)
     throw unavailable()
@@ -208,17 +214,69 @@ export async function renderPrivateEditProxyWindow(
       const location = files.get(pin.dependency.id)
       if (!location) throw unavailable()
       const input = path.join(directory, location.filename)
-      const output = path.join(directory, 'edit-proxy.mp4')
       const metadata = await probe(input, ['-show_streams', '-show_entries', fields], signal)
       const source = readStream(metadata.streams)
-      const { start, end } = pin.window
-      if (end > source.frames) throw unavailable()
+      if (pin.window.end > source.frames) throw unavailable()
       const master = await probe(
         input,
         ['-show_packets', '-show_entries', 'packet=pts,dts'],
         signal,
       )
       verifyMasterPackets(master.packets, source.time_base, source.frames)
+      const result = await consume(input, directory, source, signal)
+      await samePin()
+      signal.throwIfAborted()
+      return result
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+  if (!attempt.acquired) throw editConflict('Another private editing copy is being prepared.')
+  return attempt.value
+}
+
+/** Prove dimensions and exact source frame grid before saving an original-backed cut.
+ * Does not create an editing copy, enqueue work, or mint a rendered receipt. */
+export function inspectPrivateEditProxyWindow(
+  payload: Payload,
+  config: AppConfig,
+  actor: SubmissionActor,
+  pin: MasterPin,
+  signal: AbortSignal,
+) {
+  return withVerifiedEditProxySource(
+    payload,
+    config,
+    actor,
+    pin,
+    signal,
+    async (_input, _dir, source) => ({
+      frameCount: source.frames,
+      width: source.width,
+      height: source.height,
+      checksum: pin.dependency.checksum,
+      rate: { num: 30, den: 1 },
+    }),
+  )
+}
+
+/** Internal encoder: derivative bytes only, never a replacement for the original. */
+export function renderPrivateEditProxyWindow(
+  payload: Payload,
+  config: AppConfig,
+  actor: SubmissionActor,
+  pin: MasterPin,
+  requestSignal: AbortSignal,
+) {
+  return withVerifiedEditProxySource(
+    payload,
+    config,
+    actor,
+    pin,
+    requestSignal,
+    async (input, directory, _source, signal) => {
+      const output = path.join(directory, 'edit-proxy.mp4')
+      const { start, end } = pin.window
       const render = await exec(
         resolveFfmpegBinary(),
         [
@@ -312,8 +370,6 @@ export async function renderPrivateEditProxyWindow(
       )
       const windows = packets && readPipDecodeWindows(packets, bytes)
       if (!windows) throw unavailable()
-      await samePin()
-      signal.throwIfAborted()
       return {
         bytes,
         receipt: {
@@ -329,10 +385,6 @@ export async function renderPrivateEditProxyWindow(
           windows: windows.length,
         },
       }
-    } finally {
-      await rm(directory, { recursive: true, force: true })
-    }
-  })
-  if (!attempt.acquired) throw editConflict('Another private editing copy is being prepared.')
-  return attempt.value
+    },
+  )
 }

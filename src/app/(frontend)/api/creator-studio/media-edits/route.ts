@@ -214,6 +214,23 @@ export async function POST(request: Request) {
         const result = await convertStillRecipeProject(payload, actor, id, input.revision)
         return json(result.document, result.created ? 201 : 200)
       }
+      if (id && action === 'source.append-edit-window') {
+        if (Object.keys(input).some((key) => !['action', 'revision', 'operation'].includes(key)))
+          throw editNotFound()
+        const { appendSavedProxySourceWindow } = await import(
+          '@/modules/creator-studio/video-project-server'
+        )
+        return json(
+          await appendSavedProxySourceWindow(
+            payload,
+            actor,
+            id,
+            input.revision,
+            input.operation,
+            request.signal,
+          ),
+        )
+      }
       if (id && action === 'edit-copy.prepare') {
         if (Object.keys(input).some((key) => !['action', 'revision', 'clipId'].includes(key)))
           throw editNotFound()

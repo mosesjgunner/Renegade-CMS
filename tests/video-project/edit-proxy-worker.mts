@@ -266,76 +266,27 @@ try {
   const post = (url: string, data: unknown, headers: HeadersInit = auth) =>
     POST(new Request(url, { method: 'POST', headers, body: JSON.stringify(data) }))
   const rate = { num: 30, den: 1 }
-  const created = await post(endpoint, {
-    action: 'create',
-    document: {
-      schema: 'renegade.videoProject',
-      schemaVersion: 2,
-      title: 'Private high-resolution edit',
-      media: [
-        {
-          mediaId: 'master',
-          assetId: asset.id,
-          kind: 'video',
-          width: 3840,
-          height: 2160,
-          durationFrames: 270,
-          sourceRate: rate,
-          sourceTimebase: { kind: 'cfr', nominalRate: rate },
-        },
-      ],
-      activeSequenceId: 'main',
-      sequences: [
-        {
-          id: 'main',
-          name: 'Main',
-          rate,
-          width: 640,
-          height: 360,
-          durationFrames: 60,
-          tracks: [
-            {
-              id: 'picture',
-              kind: 'video',
-              clips: [
-                {
-                  id: 'selected',
-                  timelineStartFrame: 0,
-                  durationFrames: 60,
-                  mediaRef: { mediaId: 'master', sourceInFrame: 196, sourceOutFrame: 256 },
-                },
-              ],
-            },
-          ],
-        },
-      ],
-      renderPresets: [
-        { id: 'native', name: 'Native', container: 'mp4', width: 640, height: 360, rate },
-      ],
-    },
-  })
-  assert.equal(created.status, 201, await created.clone().text())
-  const saved = await created.json()
-  const route = endpoint + '&id=' + saved.id
-  const select = route + '&revision=' + saved.revision + '&clip=selected'
-  const get = (mode: string, headers: HeadersInit = auth, method = 'GET') =>
-    GET(new Request(select + '&editCopy=' + mode, { method, headers }))
-  assert.equal((await get('status')).status, 200)
-  assert.deepEqual(await (await get('status')).json(), {
-    state: 'missing',
-    timelineStartFrame: 0,
-    sourceStartFrame: 196,
-    frames: 60,
-  })
-  const prepare = { action: 'edit-copy.prepare', revision: saved.revision, clipId: 'selected' }
-  assert.equal((await post(route, { ...prepare, assetId: asset.id })).status, 404)
-  assert.equal((await post(route, prepare, { ...auth, 'x-member-csrf': randomUUID() })).status, 403)
-  assert.equal(
-    (await post(route, prepare, { ...auth, Origin: 'https://elsewhere.test' })).status,
-    403,
-  )
-  assert.equal((await post(route, prepare, otherAuth)).status, 404)
-  assert.equal((await get('video')).status, 404)
+  const blankDocument = {
+    schema: 'renegade.videoProject',
+    schemaVersion: 2,
+    title: 'Private high-resolution edit',
+    media: [],
+    activeSequenceId: 'main',
+    sequences: [
+      {
+        id: 'main',
+        name: 'Main',
+        rate,
+        width: 1280,
+        height: 720,
+        tracks: [{ id: 'picture', kind: 'video', clips: [] }],
+      },
+    ],
+    renderPresets: [
+      { id: 'native', name: 'Native', container: 'mp4', width: 1280, height: 720, rate },
+    ],
+  }
+  let blank
   if (process.env.VIDEO_EDIT_PROXY_BROWSER === '1') {
     browser = await chromium.launch({
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
@@ -355,17 +306,121 @@ try {
     await context.route(/^https?:/, (route) =>
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
     )
-    const opened = await context.request.get(route, { timeout: 120_000 })
-    assert.equal(opened.status(), 200, await opened.text())
     page = await context.newPage()
     page.setDefaultTimeout(45_000)
-    const pageErrors: string[] = []
-    page.on('pageerror', (error) => pageErrors.push(error.message))
-    await page.goto(origin + '/studio/media-edit?format=video-project-v2&project=' + saved.id, {
+    await page.goto(origin + '/studio/media-edit?format=video-project-v2', {
       timeout: 120_000,
       waitUntil: 'domcontentloaded',
     })
     await page.getByRole('button', { name: 'Reject non-essential' }).click()
+    await page.getByLabel('Project title').fill(blankDocument.title)
+    await page.getByLabel('Sequence name').fill('Main')
+    const created = page.waitForResponse(
+      (r) => r.url() === endpoint && r.request().method() === 'POST',
+    )
+    await page.getByRole('button', { name: 'Create timeline' }).click()
+    const response = await created
+    assert.equal(response.status(), 201, await response.text())
+    blank = await response.json()
+    await expect(page.getByText('Saved revision 1.', { exact: true })).toBeVisible({
+      timeout: 30_000,
+    })
+  } else {
+    const created = await post(endpoint, { action: 'create', document: blankDocument })
+    assert.equal(created.status, 201, await created.clone().text())
+    blank = await created.json()
+  }
+  const route = endpoint + '&id=' + blank.id
+  const add = {
+    action: 'source.append-edit-window',
+    revision: blank.revision,
+    operation: { assetId: asset.id, startFrame: 196, endFrame: 256 },
+  }
+  assert.equal((await post(route, add, otherAuth)).status, 404)
+  assert.equal((await post(route, { ...add, revision: blank.revision + 1 })).status, 409)
+  assert.equal(
+    (await post(route, { ...add, operation: { ...add.operation, width: 640 } })).status,
+    400,
+  )
+  assert.equal(
+    (await post(route, { ...add, operation: { ...add.operation, endFrame: 257 } })).status,
+    400,
+  )
+  assert.equal(
+    (
+      await post(route, {
+        ...add,
+        operation: { ...add.operation, startFrame: 260, endFrame: 280 },
+      })
+    ).status,
+    409,
+  )
+  const prior = await GET(new Request(route, { headers: auth }))
+  assert.equal(
+    (await prior.json()).revision,
+    blank.revision,
+    'failed inputs must not write a checkpoint',
+  )
+  let saved
+  if (page) {
+    await page.getByLabel('Your MP4 videos').selectOption({ label: '4K Acceptance' })
+    await page.getByLabel('Cut start frame').fill('196')
+    await page.getByLabel('Cut end frame (not included)').fill('256')
+    const request = page.waitForResponse(
+      (r) => r.url() === route && r.request().method() === 'POST',
+    )
+    await page.getByRole('button', { name: 'Check and add cut' }).click()
+    const response = await request
+    assert.equal(response.status(), 200, await response.text())
+    saved = await response.json()
+    await expect(page.getByText('Saved revision 2.', { exact: true })).toBeVisible({
+      timeout: 30_000,
+    })
+    await page.reload({ timeout: 120_000, waitUntil: 'domcontentloaded' })
+    await expect(page.getByText('4K Acceptance · Frame 0 · 60 frames')).toBeVisible({
+      timeout: 30_000,
+    })
+  } else {
+    const response = await post(route, add)
+    assert.equal(response.status, 200, await response.clone().text())
+    saved = await response.json()
+  }
+  assert.equal(saved.revision, blank.revision + 1)
+  assert.equal(saved.media[0].assetId, asset.id)
+  assert.equal(saved.media[0].checksum, stored.dependency.checksum)
+  assert.equal(saved.media[0].width, 3840)
+  assert.equal(saved.media[0].height, 2160)
+  assert.equal(saved.media[0].durationFrames, 270)
+  assert.equal(saved.media[0].proxyAssetId, undefined)
+  const selectedClip = saved.sequences[0].tracks[0].clips[0]
+  assert.equal(selectedClip.durationFrames, 60)
+  assert.deepEqual(selectedClip.mediaRef, {
+    mediaId: saved.media[0].mediaId,
+    sourceInFrame: 196,
+    sourceOutFrame: 256,
+  })
+  const select = route + '&revision=' + saved.revision + '&clip=' + selectedClip.id
+  const get = (mode: string, headers: HeadersInit = auth, method = 'GET') =>
+    GET(new Request(select + '&editCopy=' + mode, { method, headers }))
+  assert.equal((await get('status')).status, 200)
+  assert.deepEqual(await (await get('status')).json(), {
+    state: 'missing',
+    timelineStartFrame: 0,
+    sourceStartFrame: 196,
+    frames: 60,
+  })
+  const prepare = { action: 'edit-copy.prepare', revision: saved.revision, clipId: selectedClip.id }
+  assert.equal((await post(route, { ...prepare, assetId: asset.id })).status, 404)
+  assert.equal((await post(route, prepare, { ...auth, 'x-member-csrf': randomUUID() })).status, 403)
+  assert.equal(
+    (await post(route, prepare, { ...auth, Origin: 'https://elsewhere.test' })).status,
+    403,
+  )
+  assert.equal((await post(route, prepare, otherAuth)).status, 404)
+  assert.equal((await get('video')).status, 404)
+  if (page) {
+    const pageErrors: string[] = []
+    page.on('pageerror', (error) => pageErrors.push(error.message))
     const open = page.getByRole('button', { name: 'Open editing copy' })
     try {
       await open.focus()
@@ -489,7 +544,7 @@ try {
     await expect(player).toBeVisible()
     await expect(page.getByRole('button', { name: 'Prepare editing copy' })).toHaveCount(0)
     console.log(
-      'PASS Chromium: keyboard preparation, queued/ready/reuse and red-to-blue cut within the two-second copy',
+      'PASS Chromium: blank timeline, verified 4K cut authoring, reopen, keyboard preparation, and two-second playback',
     )
   }
   const playable = await get('video')
@@ -509,7 +564,7 @@ try {
   assert.equal((await get('video', otherAuth)).status, 404)
   assert.equal((await get('video', { ...auth, 'sec-fetch-site': 'same-site' })).status, 404)
   assert.equal(
-    (await GET(new Request(select + '&editCopy=video&clip=selected', { headers: auth }))).status,
+    (await GET(new Request(select + '&editCopy=video&clip=duplicate', { headers: auth }))).status,
     404,
   )
   assert.equal((await (await get('status')).json()).state, 'ready')

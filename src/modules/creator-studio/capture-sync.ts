@@ -42,7 +42,10 @@ export async function captureRequest<T>(
     () => controller.abort(),
     method === 'POST' && body && 'reviewed' in body
       ? 90_000
-      : method === 'POST' && body && 'action' in body && body.action === 'picture-in-picture.add'
+      : method === 'POST' &&
+          body &&
+          'action' in body &&
+          (body.action === 'picture-in-picture.add' || body.action === 'source.append-edit-window')
         ? 30_000
         : 15_000,
   )

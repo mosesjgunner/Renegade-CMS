@@ -1,3 +1,4 @@
+import { loadConfig } from '../../core/config'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { Payload } from 'payload'
@@ -36,6 +37,7 @@ import {
   stillConverterVersion,
   unsupportedRecipe,
 } from './recipe-conversion'
+import { captureEditProxyMaster, inspectPrivateEditProxyWindow } from './edit-proxy-worker'
 import { verifyCfrSource, verifySlipSource } from './slip-source-proof'
 import {
   insetCornerTransform,
@@ -860,7 +862,48 @@ export async function appendSavedCfrVideo(
   await requireEdit(payload, actor)
   const parsed = verifiedVideo.safeParse(input)
   if (!parsed.success) throw new MediaWorkflowError('Select a private MP4 source.')
-  const { assetId } = parsed.data
+  return appendOwnedCfrVideo(payload, actor, id, expectedRevision, parsed.data.assetId)
+}
+
+const proxySourceWindow = verifiedVideo.extend({
+  startFrame: z.number().int().min(0).max(359),
+  endFrame: z.number().int().min(1).max(360),
+})
+
+/** Author the first short range for the lightweight source monitor. The saved
+ * timeline still references the original, not the future editing copy. */
+export async function appendSavedProxySourceWindow(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  expectedRevision: unknown,
+  input: unknown,
+  signal: AbortSignal,
+) {
+  await requireEdit(payload, actor)
+  const parsed = proxySourceWindow.safeParse(input)
+  if (
+    !parsed.success ||
+    parsed.data.endFrame <= parsed.data.startFrame ||
+    parsed.data.endFrame - parsed.data.startFrame > 60
+  )
+    throw new MediaWorkflowError('Select a silent MP4 and a range of one to 60 frames.')
+  const { assetId, startFrame, endFrame } = parsed.data
+  return appendOwnedCfrVideo(payload, actor, id, expectedRevision, assetId, {
+    start: startFrame,
+    end: endFrame,
+    signal,
+  })
+}
+
+async function appendOwnedCfrVideo(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  expectedRevision: unknown,
+  assetId: string,
+  window?: { start: number; end: number; signal: AbortSignal },
+) {
   return withUploadLock(payload, `creator-edit:${id}`, async () => {
     const row = await ownEditProject(payload, actor, id, format)
     if (expectedRevision !== row.revision)
@@ -873,16 +916,46 @@ export async function appendSavedCfrVideo(
     const { asset, dependency } = await ownedEditSource(payload, actor, assetId)
     if (asset.kind !== 'video' || asset.publicPolicy !== 'private')
       throw editConflict('Select a private MP4 source.')
-    const proven = await verifySlipSource(payload, actor, dependency, sequence.rate)
+    if (
+      window &&
+      (current.sequences.length !== 1 ||
+        sequence.rate.num !== 30 ||
+        sequence.rate.den !== 1 ||
+        sequence.tracks.length !== 1 ||
+        track.clips.length !== 0)
+    )
+      throw editConflict('Start with a blank 30 fps timeline for this high-resolution cut.')
+    const windowPin =
+      window &&
+      (await captureEditProxyMaster(payload, actor, assetId, {
+        start: window.start,
+        end: window.end,
+      }))
+    if (windowPin && editHash(windowPin.dependency) !== editHash(dependency))
+      throw editConflict('That source changed while it was checked. Select it again.')
+    const proof =
+      window && windowPin
+        ? await inspectPrivateEditProxyWindow(
+            payload,
+            loadConfig(),
+            actor,
+            windowPin,
+            window.signal,
+          )
+        : undefined
+    const proven = proof ?? (await verifySlipSource(payload, actor, dependency, sequence.rate))
     const start = inspectVideoTimeline(current).durations.get(sequence.id) ?? 0
     const { frameCount, rate } = proven
+    const from = window?.start ?? 0
+    const to = window?.end ?? frameCount
     const mediaId = randomUUID()
     const clip = {
       id: randomUUID(),
       timelineStartFrame: start,
-      durationFrames: frameCount,
-      mediaRef: { mediaId, sourceInFrame: 0, sourceOutFrame: frameCount },
+      durationFrames: to - from,
+      mediaRef: { mediaId, sourceInFrame: from, sourceOutFrame: to },
     }
+    window?.signal.throwIfAborted()
     const checkpoint = verifiedCheckpoint(row, actor)
     return releaseTransaction(payload, async (tx) => {
       const lookupSource = lookup(tx, actor)
@@ -896,6 +969,7 @@ export async function appendSavedCfrVideo(
               assetId,
               kind: 'video',
               durationFrames: frameCount,
+              ...(proof ? { width: proof.width, height: proof.height } : {}),
               sourceRate: rate,
               sourceTimebase: { kind: 'cfr', nominalRate: rate },
               blobId: dependency.blob,
@@ -909,7 +983,7 @@ export async function appendSavedCfrVideo(
                   ...item,
                   ...(item.durationFrames === undefined
                     ? {}
-                    : { durationFrames: start + frameCount }),
+                    : { durationFrames: start + clip.durationFrames }),
                   tracks: item.tracks.map((lane) =>
                     lane === track ? { ...lane, clips: [...lane.clips, clip] } : lane,
                   ),

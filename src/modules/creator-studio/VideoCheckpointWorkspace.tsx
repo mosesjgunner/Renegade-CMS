@@ -41,6 +41,10 @@ type EditIntent =
 
 type VerifiedVideoChange =
   | { action: 'source.append-cfr'; operation: { assetId: string } }
+  | {
+      action: 'source.append-edit-window'
+      operation: { assetId: string; startFrame: number; endFrame: number }
+    }
   | { action: 'picture-in-picture.add'; operation: InsetPlacement }
   | { action: 'picture-in-picture.remove' }
   | { action: 'soundtrack.add'; operation: { assetId: string; startFrame: number } }
@@ -395,7 +399,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
       setProject(next)
       setTitle(next.title)
       setSequence(sequenceName(next))
-      if (change.action === 'source.append-cfr') setVideoId('')
+      if (change.action === 'source.append-cfr' || change.action === 'source.append-edit-window')
+        setVideoId('')
       setNotice(`Saved revision ${next.revision}.`)
     } catch (cause) {
       setClipError(cause instanceof Error ? cause.message : 'Could not save that video change.')
@@ -621,6 +626,80 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
               </button>
             </div>
           )}
+          {Boolean(videos?.length) &&
+            active.rate.num === 30 &&
+            active.rate.den === 1 &&
+            active.tracks.length === 1 &&
+            active.tracks[0].kind === 'video' &&
+            !active.tracks[0].locked &&
+            !active.tracks[0].clips.length && (
+              <form
+                aria-label="Add a high-resolution cut"
+                className="space-y-2 rounded border border-current/20 p-3"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  const fields = new FormData(event.currentTarget)
+                  const rawStart = String(fields.get('highResStart') ?? '')
+                  const rawEnd = String(fields.get('highResEnd') ?? '')
+                  const startFrame = Number(rawStart)
+                  const endFrame = Number(rawEnd)
+                  if (
+                    !videos?.some(({ id }) => id === videoId) ||
+                    !/^\d{1,3}$/.test(rawStart) ||
+                    !/^\d{1,3}$/.test(rawEnd) ||
+                    endFrame <= startFrame ||
+                    endFrame - startFrame > 60
+                  ) {
+                    setClipError('Select a video and a range of one to 60 source frames.')
+                    return
+                  }
+                  void saveVerifiedVideoChange({
+                    action: 'source.append-edit-window',
+                    operation: { assetId: videoId, startFrame, endFrame },
+                  })
+                }}
+              >
+                <p className="text-sm">
+                  For the video selected above: take up to two seconds from a short, silent 30 fps
+                  H.264 MP4, up to 4K. This saves the cut against your original; use an editing copy
+                  to preview it. This high-resolution profile is not a 4K export option.
+                </p>
+                <fieldset
+                  className="flex flex-wrap items-end gap-2"
+                  disabled={!videoId || saving || dirty || conflict}
+                >
+                  <label className="flex flex-col gap-1">
+                    Cut start frame
+                    <input
+                      name="highResStart"
+                      type="number"
+                      min={0}
+                      max={359}
+                      step={1}
+                      defaultValue={0}
+                      required
+                      className={field}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    Cut end frame (not included)
+                    <input
+                      name="highResEnd"
+                      type="number"
+                      min={1}
+                      max={360}
+                      step={1}
+                      defaultValue={60}
+                      required
+                      className={field}
+                    />
+                  </label>
+                  <button className={button} type="submit">
+                    Check and add cut
+                  </button>
+                </fieldset>
+              </form>
+            )}
           {canAddSoundtrack && Boolean(wavFiles?.length) && (
             <form
               aria-label="Add soundtrack"

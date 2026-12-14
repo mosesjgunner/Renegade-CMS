@@ -82,3 +82,21 @@ qualify production fonts. This proof covers playback in the clip monitor, not
 frame-exact browser seeking, composition playback, or high-resolution source
 authoring. The 4K-source project was created through the authenticated project
 API as part of the fixture.
+
+## Author the first high-resolution cut
+
+**Tested in Chromium through the signed-in Studio page.** The fixture created
+a blank timeline with the normal controls, selected the owned synthetic 4K
+upload, and saved source frames `[196,256)` with the high-resolution cut form.
+The save used metadata and packet verification on the pinned original without
+encoding a copy. It persisted the actual 3840×2160 original, its checksum and
+270-frame duration, and a distinct 60-frame timeline segment. After reloading,
+the user could queue and play the lightweight copy using the existing monitor.
+
+The real route refused another account, a stale revision, supplied dimensions,
+a range above 60 frames, and an end frame beyond the original. The failed
+requests did not advance the revision. The original stayed byte-for-byte
+unchanged. This is the bounded first-cut workflow for short, silent 30 fps
+sources, not full 4K authoring, a native 4K export profile, or a long-form
+editing benchmark. Existing ordinary CFR authoring and export limits were not
+raised.

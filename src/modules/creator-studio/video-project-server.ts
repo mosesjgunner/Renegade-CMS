@@ -2,6 +2,7 @@
 export {
   addSavedSoundtrack,
   appendSavedCfrVideo,
+  appendSavedProxySourceWindow,
   createVideoProject,
   convertStillRecipeProject,
   moveSavedVideoClip,
