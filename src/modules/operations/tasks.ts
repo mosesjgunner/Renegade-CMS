@@ -16,6 +16,7 @@ import { loadBackupDestinationConfig } from './guided-operations'
 import { pruneExpiredAuditEvents } from './audit-retention'
 import { recordQueueDepthSamples } from './queue-history'
 import { deliverQueueAlerts } from './queue-alerts'
+import { migrationImportRunTask } from '../portability/migration/tasks'
 
 export const OPERATIONS_QUEUE = 'operations'
 
@@ -641,4 +642,7 @@ export const operationsTasks = [
   jobsRetentionTask,
   queueDepthSampleTask,
   auditRetentionTask,
+  // CSI-05A: migration import runs execute on the existing operations
+  // queue/worker — no new durable service (CSI-05 §1).
+  migrationImportRunTask,
 ]

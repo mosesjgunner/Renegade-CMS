@@ -605,6 +605,7 @@ export interface Config {
       'operations-jobs-retention': TaskOperationsJobsRetention;
       'operations-queue-depth-sample': TaskOperationsQueueDepthSample;
       'operations-audit-retention': TaskOperationsAuditRetention;
+      'migration-import-run': TaskMigrationImportRun;
       'creator-media-export': TaskCreatorMediaExport;
       'creator-transcript-assist': TaskCreatorTranscriptAssist;
       'creator-synthetic-dub': TaskCreatorSyntheticDub;
@@ -3988,6 +3989,7 @@ export interface PayloadJob {
           | 'operations-jobs-retention'
           | 'operations-queue-depth-sample'
           | 'operations-audit-retention'
+          | 'migration-import-run'
           | 'creator-media-export'
           | 'creator-transcript-assist'
           | 'creator-synthetic-dub'
@@ -4073,6 +4075,7 @@ export interface PayloadJob {
         | 'operations-jobs-retention'
         | 'operations-queue-depth-sample'
         | 'operations-audit-retention'
+        | 'migration-import-run'
         | 'creator-media-export'
         | 'creator-transcript-assist'
         | 'creator-synthetic-dub'
@@ -9846,6 +9849,9 @@ export interface AnalyticsGoal {
   owner?: (string | null) | Member;
   key: string;
   name: string;
+  /**
+   * Ordered funnel steps: an array of event type names, or { eventType, contentId } to narrow a step to one block (overlay steps) or product (product steps). 2-8 steps.
+   */
   eventTypes:
     | {
         [k: string]: unknown;
@@ -19422,6 +19428,19 @@ export interface TaskOperationsAuditRetention {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskMigration-import-run".
+ */
+export interface TaskMigrationImportRun {
+  input: {
+    runId: string;
+  };
+  output: {
+    runId: string;
+    status: string;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "TaskCreator-media-export".
  */
 export interface TaskCreatorMediaExport {
@@ -19861,6 +19880,9 @@ export interface TaskMediaPeaks {
     mediaAssetId: string;
     completed: boolean;
     peakCount?: number | null;
+    subprocessPeakRssBytes?: number | null;
+    subprocessCpuMs?: number | null;
+    subprocessWallMs?: number | null;
   };
 }
 /**
