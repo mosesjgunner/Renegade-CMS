@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { TimelineClipPreview } from './TimelineClipPreview'
+import { TimelineSequencePreview, type PreviewCut } from './TimelineSequencePreview'
 import { VideoStillExports } from './VideoStillExports'
 import { captureRequest, CreatorRequestError } from './capture-sync'
 import type { EditSource } from './media-edit-projects'
@@ -76,6 +77,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const [clipError, setClipError] = useState('')
   const [clipNotice, setClipNotice] = useState('')
   const [previewId, setPreviewId] = useState<string>()
+  const [sequencePreview, setSequencePreview] = useState(false)
   const timeline = draft ?? project
   const active = timeline?.sequences.find((item) => item.id === timeline.activeSequenceId)
   const dirty =
@@ -99,6 +101,50 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     active.tracks[0].kind === 'video' &&
     active.tracks[0].clips.length === movingClipCount &&
     movingClipCount <= 2
+  const previewCuts =
+    supportsMovingExport &&
+    movingClipCount === 2 &&
+    timeline?.sequences.length === 1 &&
+    !active?.transitions?.length &&
+    !(
+      'captionTracks' in timeline &&
+      Array.isArray(timeline.captionTracks) &&
+      timeline.captionTracks.length
+    )
+      ? (active?.tracks[0].clips.flatMap((clip): PreviewCut[] => {
+          if (
+            !clip.mediaRef ||
+            Object.keys(clip).some(
+              (key) => !['id', 'timelineStartFrame', 'durationFrames', 'mediaRef'].includes(key),
+            )
+          )
+            return []
+          const { mediaId, sourceInFrame, sourceOutFrame } = clip.mediaRef
+          const media = timeline.media.find((row) => row.mediaId === mediaId)
+          const video =
+            media && 'assetId' in media && videos?.find((row) => row.id === media.assetId)
+          if (!video || sourceOutFrame - sourceInFrame !== clip.durationFrames) return []
+          return [
+            {
+              assetId: video.id,
+              title: video.title,
+              start: clip.timelineStartFrame,
+              from: sourceInFrame,
+              to: sourceOutFrame,
+            },
+          ]
+        }) ?? [])
+      : []
+  const previewEnd = Math.max(0, ...previewCuts.map((cut) => cut.start + cut.to - cut.from))
+  const previewFrames = active?.durationFrames ?? previewEnd
+  const previewWidth = active && 'width' in active ? Number(active.width) : 0
+  const previewHeight = active && 'height' in active ? Number(active.height) : 0
+  const canPreviewSequence =
+    previewCuts.length === 2 &&
+    previewEnd <= previewFrames &&
+    previewFrames <= 240 &&
+    previewWidth > 0 &&
+    previewHeight > 0
   const ready = Boolean(project)
   useEffect(() => {
     if (!ready) return
@@ -280,8 +326,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     <section className="max-w-xl space-y-4">
       <p>
         Create a private v2 timeline and edit clips by frame. Export short still timelines or up to
-        two supported MP4 clips on one track. Preview plays one trimmed clip at a time. Existing
-        projects stay in the media editor.
+        two supported MP4 clips on one track. Preview a source clip or play a supported two-clip
+        timeline. Existing projects stay in the media editor.
       </p>
       {loading && <p role="status">Opening timeline…</p>}
       {(!projectId || project) && (
@@ -442,7 +488,10 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                           type="button"
                           className={button}
                           aria-expanded={previewId === clip.id}
-                          onClick={() => setPreviewId(previewId === clip.id ? undefined : clip.id)}
+                          onClick={() => {
+                            setSequencePreview(false)
+                            setPreviewId(previewId === clip.id ? undefined : clip.id)
+                          }}
                         >
                           {previewId === clip.id ? 'Close clip preview' : 'Preview clip'}
                         </button>
@@ -719,6 +768,37 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           {clipNotice && <p role="status">{clipNotice}</p>}
         </section>
       )}
+      {canPreviewSequence &&
+        active &&
+        (sequencePreview ? (
+          <TimelineSequencePreview
+            key={JSON.stringify([
+              project?.id,
+              previewCuts,
+              previewFrames,
+              active.rate,
+              previewWidth,
+              previewHeight,
+            ])}
+            cuts={previewCuts}
+            frames={previewFrames}
+            secondsPerFrame={active.rate.den / active.rate.num}
+            width={previewWidth}
+            height={previewHeight}
+            onClose={() => setSequencePreview(false)}
+          />
+        ) : (
+          <button
+            type="button"
+            className={button}
+            onClick={() => {
+              setPreviewId(undefined)
+              setSequencePreview(true)
+            }}
+          >
+            Open timeline preview
+          </button>
+        ))}
       {hasMovingFootage && !supportsMovingExport && (
         <p>Export up to two MP4 clips on one track, without still images.</p>
       )}

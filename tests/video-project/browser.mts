@@ -138,6 +138,12 @@ try {
         'lavfi',
         '-i',
         `aevalsrc=if(lt(t\\,1/6)\\,0\\,0.16*sin(2*PI*${tone}*t)):s=48000:d=0.8`,
+        ...(audioTracks === 1
+          ? [
+              '-vf',
+              `drawbox=x=0:y=0:w=iw:h=ih:c=blue:t=fill:enable='lt(n,5)+gte(n,${tone === 1000 ? 13 : 11})'`,
+            ]
+          : []),
         '-map',
         '0:v:0',
         '-map',
@@ -797,6 +803,106 @@ try {
   await expect(firstCut).toContainText('Frame 5 · 8 frames')
   await expect(secondCut).toContainText('Frame 16 · 6 frames')
 
+  await soundPage.getByRole('button', { name: 'Open timeline preview' }).click()
+  const sequencePreview = soundPage.getByRole('region', { name: 'Timeline preview' })
+  const position = sequencePreview.getByRole('slider', { name: 'Timeline frame' })
+  const playTimeline = sequencePreview.getByRole('button', { name: 'Play timeline' })
+  const pauseTimeline = sequencePreview.getByRole('button', { name: 'Pause timeline' })
+  const pictures = sequencePreview.locator('video')
+  await expect(position).toBeEnabled()
+  await position.press('End')
+  const previewPicture = sequencePreview.getByRole('img', { name: 'Timeline picture' })
+  await expect(previewPicture).toHaveAttribute('data-cut', '1')
+  const green = await previewPicture.evaluate((canvas: HTMLCanvasElement) =>
+    Array.from(
+      canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data,
+    ),
+  )
+  expect(green[1]).toBeGreaterThan(220)
+  await position.press('Home')
+  await expect(sequencePreview.getByText('Empty timeline frame')).toBeVisible()
+  await expect(previewPicture).not.toHaveAttribute('data-cut', /./)
+
+  await playTimeline.press('Enter')
+  await expect(pauseTimeline).toBeVisible()
+  await pauseTimeline.press('Enter')
+  await expect(playTimeline).toBeVisible()
+  const pausedAt = await position.inputValue()
+  expect(
+    await pictures.evaluateAll((videos) =>
+      videos.every((video) => (video as HTMLVideoElement).paused),
+    ),
+  ).toBe(true)
+  expect(await position.inputValue()).toBe(pausedAt)
+  await position.press('Home')
+
+  await sequencePreview.evaluate((region) => {
+    const items = Array.from(region.querySelectorAll('video'))
+    region.addEventListener(
+      'click',
+      () => {
+        const audio = new AudioContext()
+        void audio.resume()
+        const analysers = items.map((video) => {
+          const source = audio.createMediaElementSource(video)
+          const analyser = audio.createAnalyser()
+          source.connect(analyser)
+          analyser.connect(audio.destination)
+          return analyser
+        })
+        const samples = new Float32Array(2048)
+        const seen = new Set<string>()
+        const canvas = region.querySelector('canvas')!
+        const picture = canvas.getContext('2d')!
+        const stop = setInterval(() => {
+          const frame = Number(region.querySelector('input')?.value)
+          const cut = canvas.dataset.cut
+          if (cut !== undefined) {
+            const [red, green, blue] = picture.getImageData(
+              canvas.width / 2,
+              canvas.height / 2,
+              1,
+              1,
+            ).data
+            if (blue > 100) seen.add('uncut')
+            if (cut === '0' && red > 220) seen.add('cut-0')
+            if (cut === '1' && green > 220) seen.add('cut-1')
+          }
+          for (let i = 0; i < items.length; i++) {
+            const video = items[i]
+            if (video.paused || video.seeking) continue
+            analysers[i].getFloatTimeDomainData(samples)
+            if (samples.some((sample) => Math.abs(sample) > 0.02)) seen.add('audio-' + i)
+          }
+          if (
+            frame >= 13 &&
+            frame < 16 &&
+            cut === undefined &&
+            items.every((video) => video.paused)
+          )
+            seen.add('gap')
+          region.setAttribute('data-observed', Array.from(seen).sort().join(' '))
+        }, 6)
+        setTimeout(() => {
+          clearInterval(stop)
+          void audio.close()
+        }, 5000)
+      },
+      { once: true },
+    )
+  })
+  await playTimeline.click()
+  await expect(sequencePreview).toHaveAttribute(
+    'data-observed',
+    'audio-0 audio-1 cut-0 cut-1 gap',
+    { timeout: 10_000 },
+  )
+  await expect(playTimeline).toBeVisible()
+  await expect(position).toHaveValue('21')
+  await expect(sequencePreview.getByRole('alert')).toHaveCount(0)
+  await sequencePreview.getByRole('button', { name: 'Close timeline preview' }).click()
+  await expect(sequencePreview).toHaveCount(0)
+
   const compositionQueued = soundPage.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&
@@ -924,7 +1030,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip worker export with picture and sound gaps, opt-in recipe copy, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, opt-in recipe copy, and signed-out denial',
   )
 } finally {
   await browser?.close()
