@@ -3,8 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { StudioOverview } from './StudioOverview'
+import { StudioSignInLink } from './StudioSignInLink'
 import type { studioOverview } from './studio-overview'
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard'
+import {
+  classifySurfaceFailure,
+  SaveStateIndicator,
+  saveHttpError,
+  surfaceHttpStatus,
+  SurfaceHttpError,
+  SurfaceStatePanel,
+  useSaveState,
+  type SurfaceFailure,
+} from '@/modules/admin/forms-kit'
 
 type Workspace = {
   overview: Awaited<ReturnType<typeof studioOverview>>
@@ -76,7 +87,16 @@ export function CreatorWorkspace({ handle }: { handle?: string }) {
     title: '',
     text: '',
   })
-  const [saving, setSaving] = useState(false)
+  // UX2-FOLLOWUP (UX2F-005 + UXF-011 remainder): the draft save runs
+  // through the shared save-state kit (UX2-02) — failures classify
+  // (error / offline / conflict) and render the kit's recovery
+  // indicator instead of ending at a bare message line. The editor's
+  // own snapshot below stays the source of truth for dirty; it is
+  // synced into the shared machine by the effect under it.
+  const { state: saveState, save: runSave, markDirty, reset: resetSaveState } = useSaveState()
+  const saving = saveState.status === 'saving'
+  const [loadFailure, setLoadFailure] = useState<SurfaceFailure | null>(null)
+  const [saveFailureStatus, setSaveFailureStatus] = useState<number | undefined>()
   const [recovery, setRecovery] = useState<
     (RecoveryStash & { draftId: string | undefined }) | null
   >(null)
@@ -85,6 +105,14 @@ export function CreatorWorkspace({ handle }: { handle?: string }) {
   const dirty = draftId !== saved.draftId || title !== saved.title || text !== saved.text
   const { confirmContextSwitch } = useUnsavedWorkGuard(dirty)
   const spaceId = workspace?.space?.id
+  // Keep the shared save-state machine in step with the editor's real
+  // divergence (the NavigationCenter idiom): edits mark dirty;
+  // returning to the saved value clears only the dirty the machine
+  // itself recorded — a failure state is never masked by this effect.
+  useEffect(() => {
+    if (dirty) markDirty()
+    else if (saveState.status === 'dirty') resetSaveState()
+  }, [dirty, markDirty, resetSaveState, saveState.status])
   // Mirror unsaved work to local recovery. The stash is cleared
   // explicitly — on save, on discard, or when an offered stash turns
   // out to match the saved state — never implicitly, so arriving at a
@@ -110,25 +138,48 @@ export function CreatorWorkspace({ handle }: { handle?: string }) {
   )
   const load = useCallback(async () => {
     const response = await fetch('/api/creator-studio', { cache: 'no-store' })
-    if (response.status === 401) throw new Error('Please sign in to open your studio.')
+    if (response.status === 401)
+      throw new SurfaceHttpError(401, 'Please sign in to open your studio.')
     if (!response.ok)
-      throw new Error('Studio access is not available for this account on this site.')
+      throw new SurfaceHttpError(
+        response.status,
+        'Studio access is not available for this account on this site.',
+      )
     const data: Workspace = await response.json()
     if (handle && data.handle !== handle) throw new Error('This studio is unavailable.')
     setWorkspace(data)
     setDescription(data.space?.description ?? '')
     setMessage('')
   }, [handle])
-  useEffect(() => {
-    void load().catch((error: Error) => setMessage(error.message))
+  // A failed initial read is a shared surface state (the UX2-02 kit),
+  // not a bare status line: the panel rendered below carries the
+  // classified failure's real next action — a sign-in link on 401
+  // (the UXF-055 studio gate), a retry on a transient failure, and a
+  // truthful explanation when no action exists.
+  const attemptLoad = useCallback(async () => {
+    try {
+      await load()
+      setLoadFailure(null)
+    } catch (error) {
+      setLoadFailure(
+        classifySurfaceFailure(error, {
+          online: typeof navigator === 'undefined' ? true : navigator.onLine,
+        }),
+      )
+      setMessage('')
+    }
   }, [load])
+  useEffect(() => {
+    void attemptLoad()
+  }, [attemptLoad])
   async function send(data: object) {
     const response = await fetch('/api/creator-studio', {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...csrf() },
       body: JSON.stringify(data),
     })
-    if (!response.ok) throw new Error('Could not save. Check your access and try again.')
+    if (!response.ok)
+      throw saveHttpError(response.status, 'Could not save. Check your access and try again.')
     return response.json()
   }
   async function createSpace() {
@@ -176,6 +227,8 @@ export function CreatorWorkspace({ handle }: { handle?: string }) {
         setTitle(draft.title)
         setText(draft.text)
         setSaved({ draftId: draft.id, title: draft.title, text: draft.text })
+        resetSaveState()
+        setSaveFailureStatus(undefined)
         setMessage('')
         offerRecovery(draft.id, { title: draft.title, text: draft.text })
       } catch (error) {
@@ -184,7 +237,7 @@ export function CreatorWorkspace({ handle }: { handle?: string }) {
         setBusy(false)
       }
     },
-    [confirmContextSwitch, offerRecovery],
+    [confirmContextSwitch, offerRecovery, resetSaveState],
   )
   const autoOpened = useRef<string | null>(null)
   useEffect(() => {
@@ -212,41 +265,85 @@ export function CreatorWorkspace({ handle }: { handle?: string }) {
     setTitle('')
     setText('')
     setSaved({ draftId: undefined, title: '', text: '' })
+    resetSaveState()
+    setSaveFailureStatus(undefined)
     setMessage('')
     offerRecovery(undefined, { title: '', text: '' })
   }
-  async function save(event: React.FormEvent) {
-    event.preventDefault()
+  // The draft save runs through the shared save-state machine: the
+  // machine claims "saved" only after the server acknowledges, and a
+  // failure lands in its error/offline/conflict state — rendered by
+  // SaveStateIndicator below with a real Retry save — instead of
+  // ending at a bare message line. The writer's input is never
+  // touched on failure, and the recovery stash still holds the words
+  // on this device.
+  async function performSave() {
     if (!workspace?.space) return
+    const space = workspace.space
     setBusy(true)
-    setSaving(true)
-    try {
-      const result = await send({
-        action: 'save-draft',
-        spaceId: workspace.space.id,
-        draftId,
-        title,
-        text,
-      })
-      setDraftId(result.id)
-      setSaved({ draftId: result.id, title, text })
-      clearRecovery(workspace.space.id, draftId)
-      clearRecovery(workspace.space.id, result.id)
-      if (recovery && (recovery.draftId === draftId || recovery.draftId === result.id))
-        setRecovery(null)
-      await load()
-      setMessage('Draft saved.')
-    } catch (error) {
-      setMessage((error as Error).message)
-    } finally {
-      setBusy(false)
-      setSaving(false)
+    const outcome = await runSave(async () => {
+      try {
+        return (await send({
+          action: 'save-draft',
+          spaceId: space.id,
+          draftId,
+          title,
+          text,
+        })) as { id: string }
+      } catch (error) {
+        setSaveFailureStatus(surfaceHttpStatus(error))
+        throw error
+      }
+    })
+    setBusy(false)
+    if (!outcome.ok) {
+      if (
+        outcome.state.status === 'error' ||
+        outcome.state.status === 'offline' ||
+        outcome.state.status === 'conflict'
+      )
+        setMessage('')
+      return
     }
+    setSaveFailureStatus(undefined)
+    const result = outcome.value
+    setDraftId(result.id)
+    setSaved({ draftId: result.id, title, text })
+    clearRecovery(space.id, draftId)
+    clearRecovery(space.id, result.id)
+    if (recovery && (recovery.draftId === draftId || recovery.draftId === result.id))
+      setRecovery(null)
+    try {
+      await load()
+    } catch (error) {
+      // The draft itself is saved (the server acknowledged it); only
+      // the workspace refetch failed, so report that rather than
+      // letting the save claim the failure.
+      setMessage((error as Error).message)
+      return
+    }
+    setMessage('Draft saved.')
   }
+  function save(event: React.FormEvent) {
+    event.preventDefault()
+    void performSave()
+  }
+  const showLoadFailure = !workspace && loadFailure !== null
   return (
     <main className="mx-auto max-w-4xl space-y-6 p-6">
       <h1 className="text-3xl font-bold">My Studio</h1>
-      {message && <p role="status">{message}</p>}
+      {message && !showLoadFailure && <p role="status">{message}</p>}
+      {showLoadFailure && loadFailure && (
+        <SurfaceStatePanel
+          kind={loadFailure.kind}
+          message={loadFailure.message}
+          requiresSignIn={loadFailure.requiresSignIn}
+          signInHref="/login?reason=signin-required"
+          onRetry={loadFailure.kind === 'access-denied' ? undefined : () => void attemptLoad()}
+          retryLabel="Retry loading your studio"
+          testId="creator-workspace-load-error"
+        />
+      )}
       {workspace && (
         <>
           <StudioOverview overview={workspace.overview} />
@@ -357,10 +454,28 @@ export function CreatorWorkspace({ handle }: { handle?: string }) {
                 className="block w-full border p-2"
               />
             </label>
-            {(saving || dirty || Boolean(saved.title || saved.text)) && (
-              <p role="status">
-                {saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'All changes saved'}
-              </p>
+            {saveState.status === 'error' ||
+            saveState.status === 'offline' ||
+            saveState.status === 'conflict' ? (
+              <div className="space-y-2" data-testid="creator-workspace-save-recovery">
+                <SaveStateIndicator
+                  state={saveState}
+                  onRetry={() => void performSave()}
+                  onResolveConflict={() => void attemptLoad()}
+                />
+                {saveFailureStatus === 401 && (
+                  <p role="status">
+                    Your session has ended, so this save could not go through. <StudioSignInLink />{' '}
+                    to continue — your words stay right here in the editor.
+                  </p>
+                )}
+              </div>
+            ) : (
+              (saving || dirty || Boolean(saved.title || saved.text)) && (
+                <p role="status">
+                  {saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'All changes saved'}
+                </p>
+              )
             )}
             <button disabled={busy} type="submit">
               Save draft
