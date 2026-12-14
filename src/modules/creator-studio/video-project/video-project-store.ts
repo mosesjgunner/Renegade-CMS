@@ -36,7 +36,13 @@ import {
   stillConverterVersion,
   unsupportedRecipe,
 } from './recipe-conversion'
-import { verifySlipSource } from './slip-source-proof'
+import { verifyCfrSource, verifySlipSource } from './slip-source-proof'
+import {
+  insetCornerTransform,
+  pipCorners,
+  readInsetCandidate,
+  readPictureInPictureLayout,
+} from './picture-in-picture-layout'
 import { applyVideoClipSlip } from './timeline-clip-slip'
 import { applyVideoStillCut } from './timeline-still-split'
 import { applyVideoClipTrim } from './timeline-clip-trim'
@@ -941,6 +947,169 @@ const soundtrackPlacement = z.strictObject({
 })
 
 /** Attach one verified soundtrack without changing picture or project length. */
+const insetPlacement = z.strictObject({
+  assetId: z.uuid(),
+  startFrame: z.number().int().min(0).max(239),
+  durationFrames: z.number().int().min(1).max(240),
+  corner: z.enum(pipCorners),
+})
+
+/** Add a new inset without rewriting the source files or base timing. */
+export async function editSavedPictureInPicture(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  expectedRevision: unknown,
+  action: 'picture-in-picture.add' | 'picture-in-picture.remove',
+  input: unknown,
+) {
+  await requireEdit(payload, actor)
+  const placement =
+    action === 'picture-in-picture.add' ? insetPlacement.safeParse(input) : undefined
+  if ((placement && !placement.success) || (!placement && input !== undefined))
+    throw new MediaWorkflowError('Select a video, a corner, and a whole range of frames.')
+  return withUploadLock(payload, `creator-edit:${id}`, async () => {
+    const row = await ownEditProject(payload, actor, id, format)
+    if (expectedRevision !== row.revision)
+      throw editConflict('This project was changed elsewhere. Reload before saving.')
+    const current = reopen(row, actor)
+    const prior = historyOf(row)
+    const previous = verifiedCheckpoint(row, actor).dependencies
+    let nextDocument: unknown
+    if (action === 'picture-in-picture.remove') {
+      const layout = readPictureInPictureLayout(current)
+      if (!layout) throw editConflict('This revision does not have a supported inset.')
+      const [sequence] = current.sequences
+      const [base, inset] = sequence.tracks
+      const insetMediaId = inset.clips[0].mediaRef?.mediaId
+      nextDocument = {
+        ...current,
+        sequences: [{ ...sequence, tracks: [base] }],
+        media: current.media.filter((item) => item.mediaId !== insetMediaId),
+      }
+    } else {
+      if (!placement?.success) throw new MediaWorkflowError('Choose an inset video.')
+      const { assetId, startFrame, durationFrames, corner } = placement.data
+      const base = readInsetCandidate(current)
+      if (!base || current.media.length !== 1 || assetId === base.assetId)
+        throw editConflict('Use a different private video as an inset on one saved main clip.')
+      if (startFrame + durationFrames > base.clip.durationFrames)
+        throw editConflict('Keep the inset completely inside the main clip.')
+      // Resolve the inset before any source probe so another member's asset
+      // never reveals video metadata or creates work.
+      const inset = await ownedEditSource(payload, actor, assetId)
+      const background = await ownedEditSource(payload, actor, base.assetId)
+      const basePin = previous.find((pin) => pin.id === base.assetId)
+      if (
+        !basePin ||
+        editHash(basePin) !== editHash(background.dependency) ||
+        background.asset.publicPolicy !== 'private' ||
+        inset.asset.publicPolicy !== 'private' ||
+        background.asset.kind !== 'video' ||
+        inset.asset.kind !== 'video'
+      )
+        throw editConflict('Select two different private videos.')
+      const mainProof = await verifyCfrSource(payload, actor, basePin, base.sequence.rate)
+      const insetProof = await verifyCfrSource(payload, actor, inset.dependency, base.sequence.rate)
+      const dimensions = insetProof.picture
+      if (
+        !mainProof.picture.isUnrotatedBt709 ||
+        !dimensions.isUnrotatedBt709 ||
+        mainProof.audioChannels ||
+        insetProof.audioChannels ||
+        mainProof.picture.width !== base.width ||
+        mainProof.picture.height !== base.height ||
+        mainProof.frameCount > 240 ||
+        insetProof.frameCount > 240 ||
+        typeof dimensions.width !== 'number' ||
+        typeof dimensions.height !== 'number' ||
+        durationFrames > insetProof.frameCount
+      )
+        throw editConflict(
+          'Use short silent SDR BT.709 MP4s at 30 fps. The main video must match the canvas size and the inset must contain every requested frame.',
+        )
+      const transform = insetCornerTransform(
+        { width: dimensions.width, height: dimensions.height },
+        base,
+        corner,
+      )
+      if (!transform)
+        throw editConflict(
+          'This inset cannot be resized to a supported corner placement. Try a different source.',
+        )
+      const mediaId = randomUUID()
+      const rate = base.sequence.rate
+      const timebase = { kind: 'cfr', nominalRate: rate }
+      const composed = {
+        ...current,
+        sequences: [
+          {
+            ...base.sequence,
+            tracks: [
+              base.track,
+              {
+                id: randomUUID(),
+                kind: 'video',
+                name: 'Picture-in-picture',
+                clips: [
+                  {
+                    id: randomUUID(),
+                    timelineStartFrame: startFrame,
+                    durationFrames,
+                    transform,
+                    mediaRef: { mediaId, sourceInFrame: 0, sourceOutFrame: durationFrames },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        media: [
+          {
+            ...base.media,
+            width: base.width,
+            height: base.height,
+            durationFrames: mainProof.frameCount,
+            sourceRate: rate,
+            sourceTimebase: timebase,
+          },
+          {
+            mediaId,
+            assetId,
+            kind: 'video',
+            width: dimensions.width,
+            height: dimensions.height,
+            durationFrames: insetProof.frameCount,
+            sourceRate: rate,
+            sourceTimebase: timebase,
+            blobId: inset.dependency.blob,
+            checksum: insetProof.checksum,
+          },
+        ],
+      }
+      if (!readPictureInPictureLayout(composed))
+        throw editConflict('This inset layout cannot be saved.')
+      nextDocument = composed
+    }
+    return releaseTransaction(payload, async (tx) => {
+      const checkpoint = await prepareVideoCheckpoint(
+        nextDocument,
+        {
+          id,
+          siteId: actor.siteId,
+          ownerId: actor.memberId,
+          revision: row.revision + 1,
+          createdAt: current.createdAt,
+          updatedAt: new Date().toISOString(),
+        },
+        lookup(tx, actor),
+        previous,
+      )
+      return commitCheckpoint(tx, actor, id, checkpoint, appendCheckpoint(prior, checkpoint))
+    })
+  })
+}
+
 export async function addSavedSoundtrack(
   payload: Payload,
   actor: SubmissionActor,

@@ -178,6 +178,21 @@ export async function POST(request: Request) {
       }
       if (id && action === 'export')
         return json(await queueEditExport(payload, actor, id, input, true), 202)
+      if (id && (action === 'picture-in-picture.add' || action === 'picture-in-picture.remove')) {
+        const { editSavedPictureInPicture } = await import(
+          '@/modules/creator-studio/video-project-server'
+        )
+        return json(
+          await editSavedPictureInPicture(
+            payload,
+            actor,
+            id,
+            input.revision,
+            action,
+            input.operation,
+          ),
+        )
+      }
       if (id && action === 'picture-in-picture.preflight') {
         const { preflightPictureInPicture } = await import(
           '@/modules/creator-studio/video-project-server'

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { InsetPlacementForm, type InsetPlacement } from './InsetPlacementForm'
 import { PictureInPicturePreview } from './PictureInPicturePreview'
 import { TimelineClipPreview } from './TimelineClipPreview'
 import { StillCaptionTextEditor } from './StillCaptionTextEditor'
@@ -11,7 +12,10 @@ import type { EditSource } from './media-edit-projects'
 import { applyVideoClipMove } from './video-project/timeline-clip-move'
 import { applyVideoStillCut } from './video-project/timeline-still-split'
 import { soundtrackSamplesPerFrame } from './video-project/soundtrack-wav'
-import { readPictureInPictureLayout } from './video-project/picture-in-picture-layout'
+import {
+  readInsetCandidate,
+  readPictureInPictureLayout,
+} from './video-project/picture-in-picture-layout'
 import { nativeCaptionLayout } from './video-project/native-captions'
 import { convertedStillCaptionCues } from './video-project/still-captions'
 import { appendTimelineStill, sequenceName } from './video-project/timeline-still'
@@ -36,6 +40,8 @@ type EditIntent =
 
 type VerifiedVideoChange =
   | { action: 'source.append-cfr'; operation: { assetId: string } }
+  | { action: 'picture-in-picture.add'; operation: InsetPlacement }
+  | { action: 'picture-in-picture.remove' }
   | { action: 'soundtrack.add'; operation: { assetId: string; startFrame: number } }
   | { action: 'caption.text'; operation: { cueId: string; text: string } }
   | { action: 'caption.timing'; operation: { cueId: string; startFrame: number; endFrame: number } }
@@ -120,6 +126,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     () => (timeline ? readPictureInPictureLayout(timeline) : undefined),
     [timeline],
   )
+  const insetCandidate = timeline ? readInsetCandidate(timeline) : undefined
+  const insetVideos = videos?.filter(({ id }) => id !== insetCandidate?.assetId)
   const nativeCaptions = timeline ? nativeCaptionLayout(timeline) : undefined
   const hasNativeCaptions = Boolean(nativeCaptions?.cues.length)
   const supportsMovingExport =
@@ -561,7 +569,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           <button
             className={button}
             type="button"
-            disabled={saving || !assetId}
+            disabled={saving || !assetId || Boolean(pipExport)}
             onClick={() => {
               if (!images?.some(({ id }) => id === assetId)) return
               changeClips(
@@ -598,7 +606,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
               <button
                 className={button}
                 type="button"
-                disabled={!videoId || saving || dirty || conflict}
+                disabled={!videoId || saving || dirty || conflict || Boolean(pipExport)}
                 onClick={() => {
                   if (videos?.some(({ id }) => id === videoId))
                     void saveVerifiedVideoChange({
@@ -710,7 +718,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                         )}
                       </>
                     )}
-                    {asset && track.kind !== 'audio' && (
+                    {asset && track.kind !== 'audio' && !pipExport && (
                       <form
                         className="flex flex-wrap items-end gap-2"
                         onSubmit={(event) => {
@@ -757,7 +765,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                         </button>
                       </form>
                     )}
-                    {(asset?.kind === 'image' || asset?.kind === 'video') &&
+                    {!pipExport &&
+                      (asset?.kind === 'image' || asset?.kind === 'video') &&
                       clip.durationFrames > 1 && (
                         <form
                           className="flex flex-wrap items-end gap-2"
@@ -823,7 +832,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                           </button>
                         </form>
                       )}
-                    {asset?.kind === 'video' && clip.durationFrames > 1 && (
+                    {asset?.kind === 'video' && !pipExport && clip.durationFrames > 1 && (
                       <form
                         aria-label="Trim video"
                         className="flex flex-wrap items-end gap-2"
@@ -891,7 +900,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                         </p>
                       </form>
                     )}
-                    {asset?.kind === 'video' && clip.mediaRef && !hasSoundtrack && (
+                    {asset?.kind === 'video' && clip.mediaRef && !hasSoundtrack && !pipExport && (
                       <form
                         aria-label="Shift video source"
                         className="flex flex-wrap items-end gap-2"
@@ -966,6 +975,40 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           {clipNotice && <p role="status">{clipNotice}</p>}
         </section>
       )}
+      {project && insetCandidate && Boolean(insetVideos?.length) && (
+        <InsetPlacementForm
+          key={'inset-placement:' + project.id + ':' + project.revision}
+          videos={insetVideos!}
+          frames={insetCandidate.clip.durationFrames}
+          disabled={dirty || saving || conflict}
+          onSave={(operation) =>
+            void saveVerifiedVideoChange({ action: 'picture-in-picture.add', operation })
+          }
+        />
+      )}
+      {project && pipExport && (
+        <div className="space-y-2">
+          <p>
+            Inset appears from frame {pipExport.inset.start} through{' '}
+            {pipExport.inset.start + pipExport.inset.duration - 1}.
+          </p>
+          <button
+            type="button"
+            className={button}
+            disabled={dirty || saving || conflict}
+            onClick={() => {
+              setPipPreview(false)
+              void saveVerifiedVideoChange({ action: 'picture-in-picture.remove' })
+            }}
+          >
+            Remove saved inset
+          </button>
+          <p className="text-sm">
+            Remove the inset before changing the main clip. Removing the inset does not delete its
+            video. Undo last save to bring it back.
+          </p>
+        </div>
+      )}
       {project &&
         pipExport &&
         !dirty &&
@@ -973,7 +1016,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
         !conflict &&
         (pipPreview ? (
           <PictureInPicturePreview
-            key={project.id + ':' + project.revision}
+            key={'inset-preview:' + project.id + ':' + project.revision}
             layout={pipExport}
             projectURL={projectURL(project.id)}
             revision={project.revision}

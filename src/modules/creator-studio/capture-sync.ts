@@ -40,7 +40,11 @@ export async function captureRequest<T>(
   const controller = new AbortController()
   const timeout = setTimeout(
     () => controller.abort(),
-    method === 'POST' && body && 'reviewed' in body ? 90_000 : 15_000,
+    method === 'POST' && body && 'reviewed' in body
+      ? 90_000
+      : method === 'POST' && body && 'action' in body && body.action === 'picture-in-picture.add'
+        ? 30_000
+        : 15_000,
   )
   try {
     const response = await fetch(url, {
