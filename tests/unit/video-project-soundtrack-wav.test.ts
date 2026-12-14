@@ -31,7 +31,12 @@ describe('bounded Video Studio soundtrack PCM', () => {
     for (const wave of [fixture(), fixture(undefined, list)]) {
       const result = soundtrackPcm(wave)
       expect(result?.frames).toBe(1)
-      expect(result?.pcm.equals(Buffer.alloc(soundtrackSamplesPerFrame * 2, 0x23))).toBe(true)
+      expect(result?.pcm).toEqual(Buffer.alloc(soundtrackSamplesPerFrame * 2, 0x23))
+      const unpooled = new Uint8Array(wave.length + 2)
+      unpooled.set(wave, 1)
+      expect(soundtrackPcm(unpooled.subarray(1, -1))?.pcm).toEqual(
+        new Uint8Array(soundtrackSamplesPerFrame * 2).fill(0x23),
+      )
     }
   })
 

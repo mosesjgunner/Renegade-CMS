@@ -9,6 +9,7 @@ import { captureRequest, CreatorRequestError } from './capture-sync'
 import type { EditSource } from './media-edit-projects'
 import { applyVideoClipMove } from './video-project/timeline-clip-move'
 import { applyVideoStillCut } from './video-project/timeline-still-split'
+import { soundtrackSamplesPerFrame } from './video-project/soundtrack-wav'
 import { convertedStillCaptionCues } from './video-project/still-captions'
 import { appendTimelineStill, sequenceName } from './video-project/timeline-still'
 
@@ -142,8 +143,57 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     active?.tracks[0].kind === 'video' &&
     active.tracks[0].clips.length >= 1 &&
     active.tracks[0].clips.length <= 2
+  const soundClip = singleSoundtrack ? active.tracks[1].clips[0] : undefined
+  const soundRef = soundClip?.mediaRef
+  const soundMedia = timeline?.media.find(({ mediaId }) => mediaId === soundRef?.mediaId)
+  const stillSoundtrack =
+    soundClip &&
+    soundRef &&
+    soundMedia &&
+    'kind' in soundMedia &&
+    soundMedia.kind === 'audio' &&
+    'assetId' in soundMedia &&
+    typeof soundMedia.assetId === 'string' &&
+    'checksum' in soundMedia &&
+    typeof soundMedia.checksum === 'string' &&
+    /^sha256:[a-f0-9]{64}$/.test(soundMedia.checksum) &&
+    'durationFrames' in soundMedia &&
+    typeof soundMedia.durationFrames === 'number' &&
+    'durationSamples' in soundMedia &&
+    soundMedia.durationSamples === soundMedia.durationFrames * soundtrackSamplesPerFrame &&
+    'audioChannels' in soundMedia &&
+    soundMedia.audioChannels === 1 &&
+    wavFiles?.some(({ id }) => id === soundMedia.assetId) &&
+    Object.keys(soundClip).every((key) =>
+      ['id', 'timelineStartFrame', 'durationFrames', 'mediaRef'].includes(key),
+    ) &&
+    soundRef.sourceOutFrame <= soundMedia.durationFrames &&
+    soundRef.sourceOutFrame - soundRef.sourceInFrame === soundClip.durationFrames &&
+    !hasMovingFootage &&
+    !hasCaptions &&
+    active?.rate.num === 30 &&
+    active.rate.den === 1 &&
+    !active.markers?.length &&
+    Object.keys(active.tracks[1]).every((key) =>
+      ['id', 'name', 'kind', 'locked', 'clips'].includes(key),
+    ) &&
+    active.tracks[0].kind === 'video' &&
+    Object.keys(active.tracks[0]).every((key) =>
+      ['id', 'name', 'kind', 'locked', 'clips'].includes(key),
+    ) &&
+    active.tracks[0].clips.length >= 1 &&
+    active.tracks[0].clips.length <= 2
+      ? {
+          assetId: soundMedia.assetId,
+          checksum: soundMedia.checksum,
+          sourceFrames: soundMedia.durationFrames,
+          start: soundClip.timelineStartFrame,
+          from: soundRef.sourceInFrame,
+          to: soundRef.sourceOutFrame,
+        }
+      : undefined
   const previewCuts =
-    (movingPreview || stillCaptionPreview) &&
+    (movingPreview || stillCaptionPreview || stillSoundtrack) &&
     timeline?.sequences.length === 1 &&
     !active?.transitions?.length
       ? (active?.tracks[0].clips.flatMap((clip): PreviewCut[] => {
@@ -187,8 +237,25 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     timeline && stillCaptionPreview && previewCuts.length === active?.tracks[0].clips.length
       ? convertedStillCaptionCues(timeline, previewFrames)
       : undefined
+  const previewSoundtrack =
+    !dirty &&
+    !conflict &&
+    !saving &&
+    stillSoundtrack &&
+    previewCuts.length === active?.tracks[0].clips.length &&
+    previewCuts.every(
+      (cut, index) =>
+        cut.kind === 'image' &&
+        (!index ||
+          cut.start >=
+            previewCuts[index - 1].start + previewCuts[index - 1].to - previewCuts[index - 1].from),
+    ) &&
+    stillSoundtrack.start + stillSoundtrack.to - stillSoundtrack.from <= previewEnd
+      ? stillSoundtrack
+      : undefined
   const canPreviewSequence =
-    ((previewCuts.length === 2 && movingPreview) || Boolean(previewCaptions)) &&
+    ((previewCuts.length === 2 && movingPreview) ||
+      Boolean(previewCaptions || previewSoundtrack)) &&
     previewEnd <= previewFrames &&
     previewFrames <= 240 &&
     previewWidth > 0 &&
@@ -876,6 +943,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           <TimelineSequencePreview
             key={JSON.stringify([
               project?.id,
+              project?.revision,
+              previewSoundtrack,
               previewCuts,
               previewFrames,
               previewCaptions,
@@ -885,6 +954,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             ])}
             cuts={previewCuts}
             captions={previewCaptions}
+            soundtrack={previewSoundtrack}
             frames={previewFrames}
             secondsPerFrame={active.rate.den / active.rate.num}
             width={previewWidth}
@@ -941,8 +1011,9 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
       )}
       {hasSoundtrack && (
         <p>
-          The soundtrack mix is available in the exported MP4. In-editor mix playback is not
-          available yet.
+          {canPreviewSequence && previewSoundtrack
+            ? 'Play the soundtrack with these still images in the timeline preview or export it as MP4.'
+            : 'The soundtrack mix is available in the exported MP4. In-editor mix playback is not available for this timeline.'}
         </p>
       )}
       {hasMovingFootage && !supportsMovingExport && (

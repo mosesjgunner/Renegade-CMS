@@ -3,6 +3,12 @@
 import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { StillCaptionCue } from './video-project/still-captions'
+import {
+  soundtrackMaxBytes,
+  soundtrackPcm,
+  soundtrackRate,
+  soundtrackSamplesPerFrame,
+} from './video-project/soundtrack-wav'
 
 export type PreviewCut = {
   kind: 'image' | 'video'
@@ -13,9 +19,67 @@ export type PreviewCut = {
   to: number
 }
 
+type PreviewSoundtrack = {
+  assetId: string
+  checksum: string
+  sourceFrames: number
+  start: number
+  from: number
+  to: number
+}
+
+async function readPrivateSoundtrack(assetId: string, checksum: string, signal: AbortSignal) {
+  const response = await fetch(
+    '/api/creator-studio/media-edits?asset=' + encodeURIComponent(assetId),
+    {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      signal,
+    },
+  )
+  // A chunked response can legitimately omit Content-Length. The stream
+  // is capped and the saved digest still checks the exact decoded bytes.
+  const contentLength = response.headers.get('content-length')
+  const size = contentLength === null ? soundtrackMaxBytes : Number(contentLength)
+  if (
+    response.status !== 200 ||
+    response.headers.get('content-type') !== 'audio/wav' ||
+    !Number.isSafeInteger(size) ||
+    size <= 44 ||
+    size > soundtrackMaxBytes ||
+    !response.body
+  ) {
+    await response.body?.cancel()
+    return
+  }
+  const bytes = new Uint8Array(size)
+  const reader = response.body.getReader()
+  let offset = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (offset + value.length > size) return
+      bytes.set(value, offset)
+      offset += value.length
+    }
+  } finally {
+    await reader.cancel()
+  }
+  if (contentLength !== null && offset !== size) return
+  const received = bytes.subarray(0, offset)
+  const digest = await crypto.subtle.digest('SHA-256', received)
+  const actual = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+  return checksum === 'sha256:' + actual ? soundtrackPcm(received) : undefined
+}
+
 export function TimelineSequencePreview({
   cuts,
   captions,
+  soundtrack,
   frames,
   secondsPerFrame,
   width,
@@ -24,6 +88,7 @@ export function TimelineSequencePreview({
 }: {
   cuts: PreviewCut[]
   captions?: readonly StillCaptionCue[]
+  soundtrack?: PreviewSoundtrack
   frames: number
   secondsPerFrame: number
   width: number
@@ -38,11 +103,18 @@ export function TimelineSequencePreview({
   const animation = useRef(0)
   const position = useRef(0)
   const finished = useRef(false)
+  const audioContext = useRef<AudioContext | null>(null)
+  const audioNode = useRef<AudioBufferSourceNode | null>(null)
+  const audioBuffer = useRef<AudioBuffer | null>(null)
+  const [wav, setWav] = useState<Uint8Array>()
+  const audioAsset = soundtrack?.assetId
+  const audioFrames = soundtrack?.sourceFrames
+  const audioChecksum = soundtrack?.checksum
   const [ready, setReady] = useState<number[]>([])
   const [frame, setFrame] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState('')
-  const available = ready.length === cuts.length
+  const available = ready.length === cuts.length && (!soundtrack || Boolean(wav))
   const atFrame = (at: number) =>
     cuts.findIndex((cut) => cut.start <= at && at < cut.start + cut.to - cut.from)
 
@@ -51,6 +123,11 @@ export function TimelineSequencePreview({
     cancelAnimationFrame(animation.current)
     frameCallback.current?.video.cancelVideoFrameCallback(frameCallback.current.id)
     frameCallback.current = null
+    if (audioNode.current) {
+      audioNode.current.stop()
+      audioNode.current.disconnect()
+      audioNode.current = null
+    }
     for (const video of videos.current) video?.pause()
   }, [])
 
@@ -111,6 +188,68 @@ export function TimelineSequencePreview({
     finished.current = false
     const index = atFrame(at)
     const cut = cuts[index]
+    if (soundtrack && run) {
+      if (!wav || cuts.some((one) => one.kind !== 'image')) return fail()
+      // The AudioContext clock drives both the still canvas and soundtrack.
+      // No per-cut restart: an audio-only gap stays black without pausing sound.
+      let context: AudioContext
+      try {
+        context = audioContext.current ?? new AudioContext()
+        audioContext.current = context
+      } catch {
+        return fail()
+      }
+      void context.resume().then(() => {
+        if (!current()) return
+        try {
+          const anchor = context.currentTime + 0.04
+          const end = soundtrack.start + soundtrack.to - soundtrack.from
+          const first = Math.max(at, soundtrack.start)
+          if (first < end) {
+            if (!audioBuffer.current) {
+              const samples = new DataView(wav.buffer, wav.byteOffset, wav.byteLength)
+              const buffer = context.createBuffer(1, wav.byteLength / 2, soundtrackRate)
+              const channel = buffer.getChannelData(0)
+              for (let i = 0; i < channel.length; i++)
+                channel[i] = samples.getInt16(i * 2, true) / 32768
+              audioBuffer.current = buffer
+            }
+            const node = context.createBufferSource()
+            node.buffer = audioBuffer.current
+            node.connect(context.destination)
+            audioNode.current = node
+            node.start(
+              anchor + ((first - at) * soundtrackSamplesPerFrame) / soundtrackRate,
+              ((soundtrack.from + first - soundtrack.start) * soundtrackSamplesPerFrame) /
+                soundtrackRate,
+              ((end - first) * soundtrackSamplesPerFrame) / soundtrackRate,
+            )
+          }
+          let painted: number | undefined
+          const tick = () => {
+            if (!current()) return
+            if (context.state !== 'running') return fail()
+            const next =
+              at + Math.floor(Math.max(0, context.currentTime - anchor) / secondsPerFrame)
+            if (next >= frames) return finish()
+            const nextCut = atFrame(next)
+            if (nextCut !== painted) {
+              painted = nextCut
+              const still = images.current[nextCut]
+              if (nextCut < 0) clearPicture()
+              else if (still?.complete && still.naturalWidth) paint(still, nextCut)
+              else return fail()
+            }
+            report(next)
+            later(tick)
+          }
+          later(tick)
+        } catch {
+          fail()
+        }
+      }, fail)
+      return
+    }
     if (!cut || cut.kind === 'image') {
       if (cut) {
         const image = images.current[index]
@@ -193,6 +332,25 @@ export function TimelineSequencePreview({
   }
 
   useEffect(() => {
+    if (!audioAsset || !audioChecksum) return
+    const controller = new AbortController()
+    const failed = () => {
+      if (!controller.signal.aborted)
+        setError('The private soundtrack could not be loaded or no longer matches this timeline.')
+    }
+    void readPrivateSoundtrack(
+      audioAsset,
+      audioChecksum,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+    ).then((result) => {
+      if (controller.signal.aborted) return
+      if (result && result.frames === audioFrames) setWav(result.pcm)
+      else failed()
+    }, failed)
+    return () => controller.abort()
+  }, [audioAsset, audioChecksum, audioFrames])
+
+  useEffect(() => {
     const mounted = videos.current.slice()
     const pauseHidden = () => {
       if (!document.hidden) return
@@ -203,6 +361,11 @@ export function TimelineSequencePreview({
     return () => {
       document.removeEventListener('visibilitychange', pauseHidden)
       stop()
+      if (audioContext.current) {
+        void audioContext.current.close().catch(() => {})
+        audioContext.current = null
+        audioBuffer.current = null
+      }
       for (const video of mounted) video?.pause()
     }
   }, [stop])
@@ -338,7 +501,9 @@ export function TimelineSequencePreview({
           Close timeline preview
         </button>
       </div>
-      {!available && !error && <p role="status">Loading private clips…</p>}
+      {!available && !error && (
+        <p role="status">Loading private {soundtrack ? 'clips and soundtrack' : 'clips'}…</p>
+      )}
       {error && <p role="alert">{error}</p>}
     </section>
   )

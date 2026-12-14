@@ -1107,7 +1107,9 @@ try {
   ).toBeVisible()
   await expect(soundPage.getByRole('button', { name: 'Open timeline preview' })).toHaveCount(0)
   await expect(
-    soundPage.getByText('In-editor mix playback is not available yet.', { exact: false }),
+    soundPage.getByText('In-editor mix playback is not available for this timeline.', {
+      exact: false,
+    }),
   ).toBeVisible()
 
   const soundtrackQueued = soundPage.waitForResponse(
@@ -1952,6 +1954,56 @@ try {
   await expect(originalAgain.getByRole('link', { name: /Download revision/ })).toHaveCount(0)
 
   const stillSound = await context.newPage()
+  await stillSound.addInitScript(() => {
+    // Observe the real Web Audio graph in Chromium; don't replace the output
+    // or inject audio. The analyser taps the exact node connected to speakers.
+    const connect = AudioBufferSourceNode.prototype.connect
+    let lastTimer: ReturnType<typeof setInterval> | undefined
+    AudioBufferSourceNode.prototype.connect = function (...args: unknown[]) {
+      const result = Reflect.apply(connect, this, args)
+      if (args[0] !== this.context.destination) return result
+      const analyser = this.context.createAnalyser()
+      analyser.fftSize = 512
+      Reflect.apply(connect, this, [analyser])
+      const samples = new Float32Array(analyser.fftSize)
+      const measurements = document.documentElement
+      clearInterval(lastTimer)
+      const timer = setInterval(() => {
+        if (this.context.state === 'closed') {
+          clearInterval(timer)
+          return
+        }
+        const region = document.querySelector('section[aria-label="Timeline preview"]')
+        const frame = Number(region?.querySelector('input')?.value)
+        const cut = region?.querySelector('canvas')?.dataset.cut
+        analyser.getFloatTimeDomainData(samples)
+        let sin = 0
+        let cos = 0
+        for (let i = 0; i < samples.length; i++) {
+          const phase = (2 * Math.PI * 2400 * i) / this.context.sampleRate
+          sin += samples[i] * Math.sin(phase)
+          cos += samples[i] * Math.cos(phase)
+        }
+        const strength = (2 * Math.hypot(sin, cos)) / samples.length
+        measurements.dataset.soundtrackStrength = String(strength)
+        const hits = (measurements.dataset.soundtrackHits ?? '').split(',')
+        const hit =
+          frame >= 1 && frame <= 3 && strength < 0.005
+            ? 'before'
+            : frame >= 6 && frame <= 8 && cut === undefined && strength > 0.1
+              ? 'over-gap'
+              : frame >= 10 && frame <= 12 && cut === '0' && strength > 0.1
+                ? 'over-still'
+                : frame >= 15 && frame <= 28 && strength < 0.005
+                  ? 'after'
+                  : ''
+        if (hit && !hits.includes(hit))
+          measurements.dataset.soundtrackHits = [...hits, hit].join(',')
+      }, 5)
+      lastTimer = timer
+      return result
+    } as typeof connect
+  })
   await stillSound.goto(editorURL + '?format=video-project-v2')
   await stillSound.getByLabel('Project title').fill('Still picture with independent WAV')
   await stillSound.getByRole('button', { name: 'Create timeline' }).click()
@@ -1959,13 +2011,69 @@ try {
   await stillSound.getByRole('button', { name: 'Add image to timeline' }).click()
   await stillSound.getByRole('button', { name: 'Save timeline' }).click()
   await expect(stillSound.getByText('Saved revision 2.', { exact: true })).toBeVisible()
+  const stillAudioPicture = stillSound
+    .getByRole('listitem')
+    .filter({ hasText: 'Blue still · Frame 0' })
+  await stillAudioPicture.getByLabel('Start frame').fill('9')
+  await stillAudioPicture.getByRole('button', { name: 'Move clip' }).click()
+  await stillSound.getByRole('button', { name: 'Save timeline' }).click()
+  await expect(stillSound.getByText('Saved revision 3.', { exact: true })).toBeVisible()
   const stillSoundForm = stillSound.getByRole('form', { name: 'Add soundtrack' })
   await stillSoundForm
     .getByLabel('Soundtrack WAV')
     .selectOption({ label: 'Independent test soundtrack' })
   await stillSoundForm.getByLabel('Soundtrack start frame').fill('5')
   await stillSoundForm.getByRole('button', { name: 'Check and add soundtrack' }).click()
-  await expect(stillSound.getByText('Saved revision 3.', { exact: true })).toBeVisible()
+  await expect(stillSound.getByText('Saved revision 4.', { exact: true })).toBeVisible()
+  await stillSound.reload()
+  const openSoundPreview = stillSound.getByRole('button', { name: 'Open timeline preview' })
+  await openSoundPreview.click()
+  const stillPreview = stillSound.getByRole('region', { name: 'Timeline preview' })
+  const playStillSound = stillPreview.getByRole('button', { name: 'Play timeline' })
+  const pauseStillSound = stillPreview.getByRole('button', { name: 'Pause timeline' })
+  const stillSoundSlider = stillPreview.getByRole('slider', { name: 'Timeline frame' })
+  const probe = stillSound.locator('html')
+  await expect(playStillSound).toBeEnabled()
+  await playStillSound.click()
+  await expect(probe).toHaveAttribute('data-soundtrack-hits', ',before,over-gap,over-still,after')
+  await expect(playStillSound).toBeVisible()
+  await expect(stillSoundSlider).toHaveValue('38')
+  await stillSoundSlider.press('Home')
+  for (let i = 0; i < 6; i++) await stillSoundSlider.press('ArrowRight')
+  await playStillSound.click()
+  await stillSound.waitForFunction(
+    () => Number(document.documentElement.dataset.soundtrackStrength) > 0.1,
+    undefined,
+    { polling: 5 },
+  )
+  await pauseStillSound.click()
+  await expect(playStillSound).toBeVisible()
+  await stillSound.waitForFunction(
+    () => Number(document.documentElement.dataset.soundtrackStrength) < 0.005,
+    undefined,
+    { polling: 5 },
+  )
+  await stillSoundSlider.press('End')
+  await expect(stillSoundSlider).toHaveValue('38')
+  await playStillSound.click()
+  await expect(playStillSound).toBeVisible()
+  expect(Number(await probe.getAttribute('data-soundtrack-strength'))).toBeLessThan(0.005)
+  await stillPreview.getByRole('button', { name: 'Close timeline preview' }).click()
+  const protectedWav = new URL('/api/creator-studio/media-edits?asset=' + soundtrackId, origin)
+  expect(await fetch(protectedWav).then((response) => response.status)).toBe(401)
+  // Simulate an authenticated response that no longer matches the saved asset.
+  // A real authenticated play was already proved above.
+  await stillSound.route(protectedWav.href, async (route) => {
+    const response = await route.fetch()
+    const altered = await response.body()
+    altered[altered.length - 1] ^= 1
+    await route.fulfill({ response, body: altered })
+  })
+  await openSoundPreview.click()
+  await expect(stillPreview.getByRole('alert')).toContainText('no longer matches')
+  await expect(playStillSound).toBeDisabled()
+  await stillPreview.getByRole('button', { name: 'Close timeline preview' }).click()
+  await stillSound.unroute(protectedWav.href)
   const stillSoundQueue = stillSound.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&
@@ -1988,7 +2096,7 @@ try {
   })
   await stillSoundExports.getByRole('button', { name: 'Refresh exports' }).click()
   const stillSoundDownload = stillSound.waitForEvent('download')
-  await stillSoundExports.getByRole('link', { name: 'Download revision 3 MP4' }).click()
+  await stillSoundExports.getByRole('link', { name: 'Download revision 4 MP4' }).click()
   const stillSoundFile = (await (await stillSoundDownload).path())!
   const { stdout: stillSoundPcm } = await promisify(execFile)(
     resolveFfmpegBinary(),
@@ -2014,7 +2122,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing, creation and removal, undo/redo and selectable export with chapters, independent soundtrack placement and mixing, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing, creation and removal, undo/redo and selectable export with chapters, independent soundtrack placement and mixing, Chromium still soundtrack playback across an audio-only gap, pause and private checksum failure, and signed-out denial',
   )
 } finally {
   await browser?.close()
