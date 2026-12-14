@@ -189,6 +189,7 @@ export async function POST(request: Request) {
           action !== 'clip.trim' &&
           action !== 'clip.split' &&
           action !== 'source.append-cfr' &&
+          action !== 'soundtrack.add' &&
           action !== 'caption.text' &&
           action !== 'caption.timing' &&
           action !== 'caption.add' &&
@@ -197,6 +198,7 @@ export async function POST(request: Request) {
       )
         throw new MediaWorkflowError('Select a supported action for a v2 video project.')
       const {
+        addSavedSoundtrack,
         appendSavedCfrVideo,
         createVideoProject,
         saveVideoProject,
@@ -207,6 +209,8 @@ export async function POST(request: Request) {
         editSavedCfrVideoClip,
         splitSavedVideoClip,
       } = await import('@/modules/creator-studio/video-project-server')
+      if (id && action === 'soundtrack.add')
+        return json(await addSavedSoundtrack(payload, actor, id, input.revision, input.operation))
       if (id && action === 'source.append-cfr')
         return json(await appendSavedCfrVideo(payload, actor, id, input.revision, input.operation))
       if (id && (action === 'clip.slip' || action === 'clip.trim'))

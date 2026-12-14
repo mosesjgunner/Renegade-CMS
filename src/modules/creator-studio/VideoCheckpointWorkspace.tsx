@@ -32,6 +32,7 @@ type EditIntent =
 
 type VerifiedVideoChange =
   | { action: 'source.append-cfr'; operation: { assetId: string } }
+  | { action: 'soundtrack.add'; operation: { assetId: string; startFrame: number } }
   | { action: 'caption.text'; operation: { cueId: string; text: string } }
   | { action: 'caption.timing'; operation: { cueId: string; startFrame: number; endFrame: number } }
   | { action: 'caption.add'; operation: { text: string; startFrame: number; endFrame: number } }
@@ -89,6 +90,9 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const dirty =
     Boolean(draft) || title !== (project?.title ?? '') || sequence !== sequenceName(project)
   const images = sources?.filter(({ kind }) => kind === 'image')
+  const wavFiles = sources?.filter(
+    ({ kind, mimeType }) => kind === 'audio' && mimeType === 'audio/wav',
+  )
   const videos = sources?.filter(
     ({ kind, mimeType }) => kind === 'video' && mimeType === 'video/mp4',
   )
@@ -102,8 +106,13 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
         ),
       ).length ?? 0
   const hasMovingFootage = movingClipCount > 0
+  const hasSoundtrack = active?.tracks.some((track) => track.kind === 'audio') ?? false
+  const singleSoundtrack =
+    active?.tracks.length === 2 &&
+    active.tracks[1].kind === 'audio' &&
+    active.tracks[1].clips.length === 1
   const supportsMovingExport =
-    active?.tracks.length === 1 &&
+    (active?.tracks.length === 1 || singleSoundtrack) &&
     active.tracks[0].kind === 'video' &&
     active.tracks[0].clips.length <= 2
   const hasCaptions = Boolean(
@@ -113,7 +122,20 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
       timeline.captionTracks.length,
   )
   const movingPreview =
-    supportsMovingExport && hasMovingFootage && active?.tracks[0].clips.length === 2 && !hasCaptions
+    supportsMovingExport &&
+    hasMovingFootage &&
+    active?.tracks[0].clips.length === 2 &&
+    !hasCaptions &&
+    !hasSoundtrack
+  const canAddSoundtrack =
+    active?.tracks.length === 1 &&
+    active.tracks[0].kind === 'video' &&
+    active.tracks[0].clips.length > 0 &&
+    active.tracks[0].clips.length <= 2 &&
+    active.rate.num === 30 &&
+    active.rate.den === 1 &&
+    !active.markers?.length &&
+    !hasCaptions
   const stillCaptionPreview =
     !hasMovingFootage &&
     hasCaptions &&
@@ -494,6 +516,59 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
               </button>
             </div>
           )}
+          {canAddSoundtrack && Boolean(wavFiles?.length) && (
+            <form
+              aria-label="Add soundtrack"
+              className="space-y-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const fields = new FormData(event.currentTarget)
+                const assetId = String(fields.get('soundtrackAsset') ?? '')
+                const startFrame = String(fields.get('soundtrackStart') ?? '')
+                if (!wavFiles?.some(({ id }) => id === assetId) || !/^\d{1,3}$/.test(startFrame))
+                  return
+                void saveVerifiedVideoChange({
+                  action: 'soundtrack.add',
+                  operation: { assetId, startFrame: Number(startFrame) },
+                })
+              }}
+            >
+              <fieldset disabled={saving || dirty || conflict} className="space-y-2">
+                <legend className="font-semibold">Add a separate soundtrack</legend>
+                <p className="text-sm">
+                  A short mono 48 kHz, 16-bit PCM WAV must fit within the picture. The soundtrack is
+                  heard in the exported MP4, not in the editor preview.
+                </p>
+                <label className="flex flex-col gap-1">
+                  Soundtrack WAV
+                  <select className={field} name="soundtrackAsset" defaultValue="" required>
+                    <option value="">Select a WAV</option>
+                    {wavFiles?.map((asset) => (
+                      <option key={asset.id} value={asset.id}>
+                        {asset.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  Soundtrack start frame
+                  <input
+                    className={field}
+                    name="soundtrackStart"
+                    type="number"
+                    min={0}
+                    max={239}
+                    step={1}
+                    defaultValue={0}
+                    required
+                  />
+                </label>
+                <button className={button} type="submit">
+                  Check and add soundtrack
+                </button>
+              </fieldset>
+            </form>
+          )}
           <ol className="space-y-2">
             {active.tracks.flatMap((track) =>
               track.clips.map((clip) => {
@@ -506,9 +581,10 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                 return (
                   <li key={clip.id} className="space-y-1 rounded border border-current/20 p-2">
                     <p>
+                      {track.kind === 'audio' && 'Soundtrack: '}
                       {label} · Frame {clip.timelineStartFrame} · {clip.durationFrames} frames
                     </p>
-                    {asset?.kind === 'video' && clip.mediaRef && (
+                    {asset?.kind === 'video' && clip.mediaRef && !hasSoundtrack && (
                       <>
                         <button
                           type="button"
@@ -538,7 +614,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                         )}
                       </>
                     )}
-                    {asset && (
+                    {asset && track.kind !== 'audio' && (
                       <form
                         className="flex flex-wrap items-end gap-2"
                         onSubmit={(event) => {
@@ -719,7 +795,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                         </p>
                       </form>
                     )}
-                    {asset?.kind === 'video' && clip.mediaRef && (
+                    {asset?.kind === 'video' && clip.mediaRef && !hasSoundtrack && (
                       <form
                         aria-label="Shift video source"
                         className="flex flex-wrap items-end gap-2"
@@ -863,12 +939,18 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             : 'The timeline preview doesn’t support this caption layout.'}
         </p>
       )}
+      {hasSoundtrack && (
+        <p>
+          The soundtrack mix is available in the exported MP4. In-editor mix playback is not
+          available yet.
+        </p>
+      )}
       {hasMovingFootage && !supportsMovingExport && (
         <p>Timelines with video can export at most two clips on one picture track.</p>
       )}
       {project && (!hasMovingFootage || supportsMovingExport) && (
         <VideoStillExports
-          moving={hasMovingFootage}
+          moving={hasMovingFootage || hasSoundtrack}
           key={project.id}
           url={projectURL(project.id)}
           revision={project.revision}

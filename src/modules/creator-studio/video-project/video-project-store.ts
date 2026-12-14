@@ -26,6 +26,8 @@ import {
   type StillCaptionCue,
 } from './still-captions'
 import { readVideoProjectDocument } from './project-document'
+import { verifySoundtrackSource, unsupportedSoundtrack } from './soundtrack-proof'
+import { soundtrackSamplesPerFrame } from './soundtrack-wav'
 import {
   mapStillRecipe,
   stillCaptionConverterVersion,
@@ -926,6 +928,127 @@ export async function appendSavedCfrVideo(
           return { kind: fresh.asset.kind, dependency: fresh.dependency }
         },
         checkpoint.dependencies,
+      )
+      return commitCheckpoint(tx, actor, id, next, appendCheckpoint(historyOf(row), next))
+    })
+  })
+}
+
+const soundtrackPlacement = z.strictObject({
+  assetId: z.string().uuid(),
+  startFrame: z.number().int().min(0).max(239),
+})
+
+/** Attach one verified soundtrack without changing picture or project length. */
+export async function addSavedSoundtrack(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  expectedRevision: unknown,
+  input: unknown,
+) {
+  await requireEdit(payload, actor)
+  const parsed = soundtrackPlacement.safeParse(input)
+  if (!parsed.success) throw new MediaWorkflowError('Select a WAV and enter a whole start frame.')
+  const { assetId, startFrame } = parsed.data
+  return withUploadLock(payload, `creator-edit:${id}`, async () => {
+    const row = await ownEditProject(payload, actor, id, format)
+    if (expectedRevision !== row.revision)
+      throw editConflict('This project was changed elsewhere. Reload before saving.')
+    const current = reopen(row, actor)
+    const sequence = current.sequences[0]
+    const picture = sequence?.tracks[0]
+    const pictureEnd =
+      picture?.clips.reduce(
+        (end, clip) => Math.max(end, clip.timelineStartFrame + clip.durationFrames),
+        0,
+      ) ?? 0
+    if (
+      current.sequences.length !== 1 ||
+      sequence.id !== current.activeSequenceId ||
+      sequence.rate.num !== 30 ||
+      sequence.rate.den !== 1 ||
+      sequence.markers?.length ||
+      sequence.transitions?.length ||
+      sequence.tracks.length !== 1 ||
+      picture.kind !== 'video' ||
+      picture.clips.length > 2 ||
+      picture.clips.some(
+        (clip) =>
+          !clip.mediaRef ||
+          Object.keys(clip).some(
+            (key) => !['id', 'timelineStartFrame', 'durationFrames', 'mediaRef'].includes(key),
+          ),
+      ) ||
+      pictureEnd < 1 ||
+      pictureEnd > 240
+    )
+      throw editConflict('Choose an unlayered short 30 fps picture timeline without chapters.')
+    const { asset, dependency } = await ownedEditSource(payload, actor, assetId)
+    if (asset.kind !== 'audio' || asset.publicPolicy !== 'private') throw unsupportedSoundtrack()
+    const { frames } = await verifySoundtrackSource(payload, actor, dependency)
+    if (startFrame + frames > pictureEnd)
+      throw editConflict('The soundtrack must fit inside the existing picture timeline.')
+
+    const mediaId = randomUUID()
+    const { dependencies } = verifiedCheckpoint(row, actor)
+    return releaseTransaction(payload, async (tx) => {
+      const lookupSource = lookup(tx, actor)
+      const next = await prepareVideoCheckpoint(
+        {
+          ...current,
+          media: [
+            ...current.media,
+            {
+              mediaId,
+              assetId,
+              kind: 'audio',
+              audioChannels: 1,
+              durationSamples: frames * soundtrackSamplesPerFrame,
+              durationFrames: frames,
+            },
+          ],
+          sequences: [
+            {
+              ...sequence,
+              tracks: [
+                picture,
+                {
+                  id: randomUUID(),
+                  kind: 'audio',
+                  name: 'Soundtrack',
+                  clips: [
+                    {
+                      id: randomUUID(),
+                      timelineStartFrame: startFrame,
+                      durationFrames: frames,
+                      mediaRef: { mediaId, sourceInFrame: 0, sourceOutFrame: frames },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id,
+          siteId: actor.siteId,
+          ownerId: actor.memberId,
+          revision: row.revision + 1,
+          createdAt: current.createdAt,
+          updatedAt: new Date().toISOString(),
+        },
+        async (sourceId) => {
+          if (sourceId !== assetId) return lookupSource(sourceId)
+          const fresh = await ownedEditSource(tx, actor, sourceId)
+          if (
+            fresh.asset.publicPolicy !== 'private' ||
+            editHash(fresh.dependency) !== editHash(dependency)
+          )
+            throw editConflict('That source changed while it was checked. Select it again.')
+          return { kind: fresh.asset.kind, dependency: fresh.dependency }
+        },
+        dependencies,
       )
       return commitCheckpoint(tx, actor, id, next, appendCheckpoint(historyOf(row), next))
     })

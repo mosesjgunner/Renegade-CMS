@@ -16,6 +16,7 @@ import { materializeEditSources } from '../media-edit-sources'
 import type { SubmissionActor } from '../submission-targets'
 import { readSavedVideoRenderInput } from './video-project-store'
 import { verifyCfrSource } from './slip-source-proof'
+import { readSoundtrackPcm, requireSoundtrackPin, unsupportedSoundtrack } from './soundtrack-proof'
 
 type SavedDocument = Awaited<ReturnType<typeof readSavedVideoRenderInput>>['document']
 type Segment = { frames: number; assetId?: string; kind?: 'image' | 'video' }
@@ -24,7 +25,9 @@ const exec = promisify(execFile)
 const plainKeys = (object: object, keys: string) =>
   Object.keys(object).every((key) => keys.split(' ').includes(key))
 const refuse = () =>
-  editConflict('Export up to two image or MP4 clips on one track, or up to 12 stills.')
+  editConflict(
+    'Export up to two image or MP4 clips on one picture track, or up to 12 stills. Only one supported soundtrack can accompany a short 30 fps timeline.',
+  )
 
 function plan(document: SavedDocument) {
   const captions =
@@ -43,6 +46,7 @@ function plan(document: SavedDocument) {
     throw refuse()
   const sequence = document.sequences[0]
   const { rate, tracks } = sequence
+  const soundLane = !hasCaptions && tracks[1]?.kind === 'audio' ? tracks[1] : undefined
   const presets =
     'renderPresets' in document && Array.isArray(document.renderPresets)
       ? document.renderPresets
@@ -52,7 +56,7 @@ function plan(document: SavedDocument) {
   const height = 'height' in sequence ? Number(sequence.height) : 0
   if (
     !plainKeys(sequence, 'id name rate width height durationFrames tracks markers') ||
-    tracks.length !== (hasCaptions ? 2 : 1) ||
+    tracks.length !== (hasCaptions || soundLane ? 2 : 1) ||
     !preset ||
     (presets.length !== 1 &&
       !(
@@ -125,6 +129,38 @@ function plan(document: SavedDocument) {
   if (frames < cursor || frames > 240) throw refuse()
   if (frames > cursor) segments.push({ frames: frames - cursor })
   const markers = sequence.markers ?? []
+  let soundtrack: { assetId: string; start: number; from: number; to: number } | undefined
+  if (soundLane) {
+    const clip = soundLane.clips[0]
+    const ref = clip?.mediaRef
+    const media = document.media.find((item) => item.mediaId === ref?.mediaId)
+    if (
+      rate.num !== 30 ||
+      rate.den !== 1 ||
+      markers.length ||
+      track.clips.length > 2 ||
+      !plainKeys(soundLane, 'id name kind locked clips') ||
+      soundLane.clips.length !== 1 ||
+      !clip ||
+      !plainKeys(clip, 'id timelineStartFrame durationFrames mediaRef') ||
+      !ref ||
+      !plainKeys(ref, 'mediaId sourceInFrame sourceOutFrame') ||
+      ref.sourceOutFrame - ref.sourceInFrame !== clip.durationFrames ||
+      clip.timelineStartFrame + clip.durationFrames > cursor ||
+      !media ||
+      !('kind' in media) ||
+      media.kind !== 'audio' ||
+      !('assetId' in media) ||
+      typeof media.assetId !== 'string'
+    )
+      throw unsupportedSoundtrack()
+    soundtrack = {
+      assetId: media.assetId,
+      start: clip.timelineStartFrame,
+      from: ref.sourceInFrame,
+      to: ref.sourceOutFrame,
+    }
+  }
   // The moving graph only supports two clips and does not render marker metadata.
   if (movingClips.length && (track.clips.length > 2 || markers.length)) throw refuse()
   if (markers.length > 24 || (markers.length && (rate.num !== 30 || rate.den !== 1))) throw refuse()
@@ -168,7 +204,7 @@ function plan(document: SavedDocument) {
       })),
     )
   }
-  return { segments, width, height, rate, frames, chapters, movingClips, subtitleText }
+  return { segments, width, height, rate, frames, chapters, movingClips, subtitleText, soundtrack }
 }
 
 // Preserve the original private queue/profile identifier for saved still exports.
@@ -197,9 +233,9 @@ export async function captureNativeStillSnapshot(
     ...saved.document,
     history: { cursor: 0, versions: [history.versions[history.cursor]] },
   }
-  const assets = new Set(
-    plan(document).segments.flatMap(({ assetId }) => (assetId ? [assetId] : [])),
-  )
+  const { segments, soundtrack } = plan(document)
+  const assets = new Set(segments.flatMap(({ assetId }) => (assetId ? [assetId] : [])))
+  if (soundtrack) assets.add(soundtrack.assetId)
   const dependencies = saved.dependencies.filter(({ id }) => assets.has(id))
   if (dependencies.length !== assets.size) throw refuse()
   const data = { format: nativeStillProfile, document, dependencies }
@@ -252,9 +288,10 @@ export async function renderNativeStillSnapshot(
   signal?: AbortSignal,
 ) {
   const deadline = AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])])
-  const { segments, width, height, rate, frames, chapters, movingClips, subtitleText } =
+  const { segments, width, height, rate, frames, chapters, movingClips, subtitleText, soundtrack } =
     plan(document)
   const assets = new Set(segments.flatMap(({ assetId }) => (assetId ? [assetId] : [])))
+  if (soundtrack) assets.add(soundtrack.assetId)
   const pinned = dependencies.filter(({ id }) => assets.has(id))
   if (pinned.length !== assets.size) throw refuse()
   const channelCounts = new Map<string, number | undefined>()
@@ -269,9 +306,22 @@ export async function renderNativeStillSnapshot(
     if (movingClips.some(({ assetId, to }) => assetId === clip.assetId && to > proof.frameCount))
       throw editConflict('The saved clip exceeds its source.')
   }
-  const composed = movingClips.length > 0 && segments.filter(({ assetId }) => assetId).length === 2
+  if (soundtrack) {
+    const pin = pinned.find(({ id }) => id === soundtrack.assetId)
+    const { asset } = await ownedEditSource(payload, actor, soundtrack.assetId)
+    if (!pin || asset.kind !== 'audio' || asset.publicPolicy !== 'private')
+      throw unsupportedSoundtrack()
+    requireSoundtrackPin(pin)
+  }
+  const composed =
+    Boolean(soundtrack) ||
+    (movingClips.length > 0 && segments.filter(({ assetId }) => assetId).length === 2)
   const moving = movingClips.length === 1 && !composed ? movingClips[0] : undefined
-  const audioChannels = Math.max(0, ...Array.from(channelCounts.values(), (count) => count ?? 0))
+  const pictureAudioChannels = Math.max(
+    0,
+    ...Array.from(channelCounts.values(), (count) => count ?? 0),
+  )
+  const audioChannels = Math.max(pictureAudioChannels, soundtrack ? 1 : 0)
   const files = await materializeEditSources(payload, config, actor, pinned, directory, deadline)
   function mp4Input(assetId: string) {
     const source = files.get(assetId)
@@ -379,7 +429,7 @@ export async function renderNativeStillSnapshot(
         video = `color=c=black:s=${width}x${height}:r=${fps},trim=end_frame=${length}`
       }
       graph.push(`${video},format=yuv420p,${timestamps}[v${index}]`)
-      if (audioChannels) {
+      if (pictureAudioChannels) {
         const lengthSamples = samples(start + length) - samples(start)
         const inputAudio =
           clip && channelCounts.get(clip.assetId)
@@ -389,14 +439,45 @@ export async function renderNativeStillSnapshot(
           `${inputAudio},atrim=end_sample=${lengthSamples},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=${layout},asetpts=N/SR/TB[a${index}]`,
         )
       }
-      labels.push(`[v${index}]${audioChannels ? `[a${index}]` : ''}`)
+      labels.push(`[v${index}]${pictureAudioChannels ? `[a${index}]` : ''}`)
       if (assetId) input++
       start += length
     }
     graph.push(
-      `${labels.join('')}concat=n=${labels.length}:v=1:a=${audioChannels ? 1 : 0}[sequence]${audioChannels ? '[sound]' : ''}`,
+      `${labels.join('')}concat=n=${labels.length}:v=1:a=${pictureAudioChannels ? 1 : 0}[sequence]${pictureAudioChannels ? (soundtrack ? '[picture-sound]' : '[sound]') : ''}`,
       `[sequence]${timestamps}[picture]`,
     )
+    if (soundtrack) {
+      const materialized = files.get(soundtrack.assetId)
+      if (!materialized) throw unsupportedSoundtrack()
+      const { frames: sourceFrames, pcm } = await readSoundtrackPcm(
+        path.join(directory, materialized.filename),
+        deadline,
+      )
+      if (soundtrack.to > sourceFrames) throw unsupportedSoundtrack()
+      const raw = path.join(directory, 'native-soundtrack.pcm')
+      await writeFile(raw, pcm, { flag: 'wx', mode: 0o600, signal: deadline })
+      composedInputs.push(
+        '-protocol_whitelist',
+        'file',
+        '-f',
+        's16le',
+        '-ar',
+        '48000',
+        '-ac',
+        '1',
+        '-i',
+        raw,
+      )
+      graph.push(
+        `[${input}:a:0]atrim=start_sample=${samples(soundtrack.from)}:end_sample=${samples(soundtrack.to)},asetpts=N/SR/TB,adelay=${samples(soundtrack.start)}S:all=1,apad=whole_len=${outputSamples},atrim=end_sample=${outputSamples},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=${layout},asetpts=N/SR/TB${pictureAudioChannels ? '[soundtrack]' : '[sound]'}`,
+      )
+      if (pictureAudioChannels)
+        graph.push(
+          // Fixed equal headroom avoids clipping with two full-scale inputs.
+          `[picture-sound][soundtrack]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,volume=0.5,atrim=end_sample=${outputSamples},asetpts=N/SR/TB[sound]`,
+        )
+    }
   }
   const chapterFile = path.join(directory, 'native-chapters.txt')
   if (chapters.length)
@@ -524,7 +605,7 @@ export async function renderNativeStillSnapshot(
       '+faststart',
       output,
     ],
-    { stdio: [movingClips.length ? 'ignore' : 'pipe', 'ignore', 'pipe'], signal: deadline },
+    { stdio: [composed || moving ? 'ignore' : 'pipe', 'ignore', 'pipe'], signal: deadline },
   )
   encoder.stderr?.resume()
   const exited = new Promise<void>((resolve, reject) => {
@@ -534,7 +615,7 @@ export async function renderNativeStillSnapshot(
     )
   })
   try {
-    if (movingClips.length) await exited
+    if (composed || moving) await exited
     else {
       if (!encoder.stdin) throw refuse()
       await Promise.all([

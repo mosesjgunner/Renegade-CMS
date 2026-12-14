@@ -46,7 +46,7 @@ try {
       creatorPolicy: {
         enabled: true,
         selfServiceSpaces: true,
-        quotas: { bytes: 10_000_000, uploadCount: 6, exportJobs: 7, processingMinutes: 1 },
+        quotas: { bytes: 10_000_000, uploadCount: 9, exportJobs: 9, processingMinutes: 1 },
       },
     },
   })
@@ -91,6 +91,59 @@ try {
       }),
     )
     assets.push(uploaded.id)
+  }
+  // Canonical test WAV. The ordinary ingest path remuxes it before the
+  // timeline proof reads the owned original.
+  function testWav(rate: number) {
+    const size = 8 * (rate / 30) * 2
+    const wav = Buffer.alloc(44 + size)
+    wav.write('RIFF', 0)
+    wav.writeUInt32LE(size + 36, 4)
+    wav.write('WAVEfmt ', 8)
+    wav.writeUInt32LE(16, 16)
+    wav.writeUInt16LE(1, 20)
+    wav.writeUInt16LE(1, 22)
+    wav.writeUInt32LE(rate, 24)
+    wav.writeUInt32LE(rate * 2, 28)
+    wav.writeUInt16LE(2, 32)
+    wav.writeUInt16LE(16, 34)
+    wav.write('data', 36)
+    wav.writeUInt32LE(size, 40)
+    for (let i = 0; i < size / 2; i++)
+      wav.writeInt16LE(Math.round(9000 * Math.sin((2 * Math.PI * 2400 * i) / rate)), 44 + i * 2)
+    return wav
+  }
+  const otherAudioOwner = await payload.create({
+    collection: 'members',
+    ...access,
+    data: { email: 'other-' + email, displayName: 'Other soundtrack owner', status: 'active' },
+  })
+  await payload.create({
+    collection: 'member-site-roles',
+    ...access,
+    data: {
+      site: site.id,
+      member: otherAudioOwner.id,
+      role: 'contributor',
+      creatorCapabilities: ['media.edit-own', 'media.upload'],
+    },
+  })
+  const soundtrackAssets = []
+  for (const [title, rate, ownerId] of [
+    ['Independent test soundtrack', 48_000, member.id],
+    ['Unsupported soundtrack rate', 44_100, member.id],
+    ['Other owner soundtrack', 48_000, otherAudioOwner.id],
+  ] as const) {
+    const uploaded = await uploadPrivateStudioFile(
+      payload,
+      { siteId: site.id, memberId: ownerId },
+      new Request(origin.origin + '/upload?' + new URLSearchParams({ title, alt: title }), {
+        method: 'POST',
+        headers: { 'content-type': 'audio/wav' },
+        body: new Uint8Array(testWav(rate)),
+      }),
+    )
+    soundtrackAssets.push(uploaded.id)
   }
   const videoDir = await mkdtemp(join(tmpdir(), 'video-browser-source-'))
   try {
@@ -992,16 +1045,178 @@ try {
     ),
   ).toBe(401)
 
+  const audioProjectAPI = compositionResponse.url()
+  const soundtrackHeaders = {
+    Origin: origin.origin,
+    'x-member-csrf': (await compositionResponse.request().headerValue('x-member-csrf'))!,
+  }
+  const beforeSoundtrack = await (await context.request.get(audioProjectAPI)).json()
+  const [soundtrackId, invalidSoundtrackId, foreignSoundtrackId] = soundtrackAssets
+  for (const [revision, operation, status] of [
+    [7, { assetId: soundtrackId, startFrame: 10 }, 409],
+    [8, { assetId: foreignSoundtrackId, startFrame: 10 }, 404],
+    [8, { assetId: invalidSoundtrackId, startFrame: 10 }, 409],
+    [8, { assetId: soundtrackId, startFrame: 15 }, 409],
+    [8, { assetId: soundtrackId, startFrame: 10, gain: 10 }, 400],
+  ] as const) {
+    const reject = await context.request.post(audioProjectAPI, {
+      data: { action: 'soundtrack.add', revision, operation },
+      headers: soundtrackHeaders,
+    })
+    expect(reject.status(), await reject.text()).toBe(status)
+  }
+  expect((await (await context.request.get(audioProjectAPI)).json()).revision).toBe(8)
+
+  const soundtrackForm = soundPage.getByRole('form', { name: 'Add soundtrack' })
+  await soundtrackForm
+    .getByLabel('Soundtrack WAV')
+    .selectOption({ label: 'Independent test soundtrack' })
+  await soundtrackForm.getByLabel('Soundtrack start frame').fill('10')
+  const soundtrackSaved = soundPage.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'soundtrack.add',
+  )
+  await soundtrackForm.getByRole('button', { name: 'Check and add soundtrack' }).click()
+  const soundtrackResponse = await soundtrackSaved
+  expect(soundtrackResponse.status(), await soundtrackResponse.text()).toBe(200)
+  const withSoundtrack = await soundtrackResponse.json()
+  expect(withSoundtrack.revision).toBe(9)
+  expect(withSoundtrack.sequences[0].tracks[0]).toEqual(beforeSoundtrack.sequences[0].tracks[0])
+  expect(withSoundtrack.sequences[0].tracks[1]).toMatchObject({
+    kind: 'audio',
+    clips: [
+      {
+        timelineStartFrame: 10,
+        durationFrames: 8,
+        mediaRef: { sourceInFrame: 0, sourceOutFrame: 8 },
+      },
+    ],
+  })
+  expect(withSoundtrack.media.slice(0, -1)).toEqual(beforeSoundtrack.media)
+  expect(withSoundtrack.media.at(-1)).toMatchObject({
+    assetId: soundtrackId,
+    kind: 'audio',
+    audioChannels: 1,
+    durationSamples: 12_800,
+    checksum: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+  })
+  await soundPage.reload()
+  await expect(
+    soundPage.getByText('Soundtrack: Independent test soundtrack · Frame 10 · 8 frames'),
+  ).toBeVisible()
+  await expect(soundPage.getByRole('button', { name: 'Open timeline preview' })).toHaveCount(0)
+  await expect(
+    soundPage.getByText('In-editor mix playback is not available yet.', { exact: false }),
+  ).toBeVisible()
+
+  const soundtrackQueued = soundPage.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'export',
+  )
+  await soundExports.getByRole('button', { name: 'Export saved video MP4' }).click()
+  const exportSoundtrack = await soundtrackQueued
+  expect(exportSoundtrack.status(), await exportSoundtrack.text()).toBe(202)
+  const soundtrackRow = await payload.findByID({
+    collection: 'media-edit-exports',
+    ...access,
+    id: (await exportSoundtrack.json()).id,
+  })
+  await runQueueOnce(payload, {
+    queue: mediaEditQueue,
+    schedules: false,
+    limit: 1,
+    where: { id: { equals: soundtrackRow.jobId } },
+  })
+  await soundExports.getByRole('button', { name: 'Refresh exports' }).click()
+  const soundtrackLink = soundExports.getByRole('link', { name: 'Download revision 9 MP4' })
+  await expect(soundtrackLink).toBeVisible({ timeout: 20_000 })
+  const soundtrackDownload = soundPage.waitForEvent('download')
+  await soundtrackLink.click()
+  const soundtrackFile = (await (await soundtrackDownload).path())!
+  const { stdout: soundtrackPcm } = await promisify(execFile)(
+    resolveFfmpegBinary(),
+    ['-v', 'error', '-i', soundtrackFile, '-map', '0:a:0', '-f', 's16le', 'pipe:1'],
+    { encoding: 'buffer' },
+  )
+  // Correlate frequencies in interior windows to allow normal lossy AAC
+  // ringing at cut edges, without conflating the two source tones and bed.
+  function band(from: number, to: number, hz: number, pcm = soundtrackPcm) {
+    let sin = 0
+    let cos = 0
+    for (let i = from; i < to; i++) {
+      const phase = (2 * Math.PI * hz * i) / 48_000
+      const sample = pcm.readInt16LE(i * 2)
+      sin += sample * Math.sin(phase)
+      cos += sample * Math.cos(phase)
+    }
+    return (2 * Math.hypot(sin, cos)) / (to - from)
+  }
+  // Starting picture gap is quiet; source-only, mixed, bed-only and
+  // source-only windows remain in their expected positions.
+  expect(band(2000, 6000, 2400)).toBeLessThan(25)
+  expect(band(10_000, 14_000, 1000)).toBeGreaterThan(1300)
+  expect(band(10_000, 14_000, 2400)).toBeLessThan(50)
+  expect(band(17_000, 19_500, 1000)).toBeGreaterThan(1300)
+  expect(band(17_000, 19_500, 2400)).toBeGreaterThan(2200)
+  expect(band(22_000, 24_000, 2400)).toBeGreaterThan(2200)
+  expect(band(22_000, 24_000, 1000)).toBeLessThan(100)
+  expect(band(22_000, 24_000, 1700)).toBeLessThan(100)
+  expect(band(26_500, 27_900, 1700)).toBeGreaterThan(1300)
+  expect(band(26_500, 27_900, 2400)).toBeGreaterThan(2200)
+  expect(band(30_000, 33_500, 1700)).toBeGreaterThan(1300)
+  expect(band(30_000, 33_500, 2400)).toBeLessThan(100)
+  const { stdout: soundtrackPicture } = await promisify(execFile)(
+    resolveFfmpegBinary(),
+    [
+      '-v',
+      'error',
+      '-i',
+      soundtrackFile,
+      '-map',
+      '0:v:0',
+      '-vf',
+      'crop=2:2:(in_w-2)/2:(in_h-2)/2',
+      '-pix_fmt',
+      'rgb24',
+      '-threads:v',
+      '1',
+      '-f',
+      'rawvideo',
+      'pipe:1',
+    ],
+    { encoding: 'buffer' },
+  )
+  expect(soundtrackPicture.equals(pixels)).toBe(true)
+  expect(
+    await fetch(new URL((await soundtrackLink.getAttribute('href'))!, origin)).then(
+      (r) => r.status,
+    ),
+  ).toBe(401)
+  await soundPage.getByRole('button', { name: 'Undo last save' }).click()
+  await expect(soundPage.getByText('Saved revision 10.', { exact: true })).toBeVisible()
+  expect((await (await context.request.get(audioProjectAPI)).json()).sequences[0].tracks).toEqual(
+    beforeSoundtrack.sequences[0].tracks,
+  )
+  await soundPage.getByRole('button', { name: 'Redo last save' }).click()
+  await expect(soundPage.getByText('Saved revision 11.', { exact: true })).toBeVisible()
+  expect((await (await context.request.get(audioProjectAPI)).json()).sequences[0].tracks).toEqual(
+    withSoundtrack.sequences[0].tracks,
+  )
+  await soundPage.getByRole('button', { name: 'Undo last save' }).click()
+  await expect(soundPage.getByText('Saved revision 12.', { exact: true })).toBeVisible()
+
   await soundPage.getByLabel('Your images').selectOption({ label: 'Blue still' })
   await soundPage.getByRole('button', { name: 'Add image to timeline' }).click()
   await soundPage.getByRole('button', { name: 'Save timeline' }).click()
-  await expect(soundPage.getByText('Saved revision 9.', { exact: true })).toBeVisible()
+  await expect(soundPage.getByText('Saved revision 13.', { exact: true })).toBeVisible()
   await expect(
     soundPage.getByText('Timelines with video can export at most two clips on one picture track.'),
   ).toBeVisible()
   await expect(soundExports).toHaveCount(0)
   const mixed = await context.request.post(compositionResponse.url(), {
-    data: { action: 'export', revision: 9, profile: 'native-still-v2' },
+    data: { action: 'export', revision: 13, profile: 'native-still-v2' },
     headers: {
       Origin: origin.origin,
       'x-member-csrf': (await compositionResponse.request().headerValue('x-member-csrf'))!,
@@ -1736,6 +1951,54 @@ try {
   ).toBeVisible()
   await expect(originalAgain.getByRole('link', { name: /Download revision/ })).toHaveCount(0)
 
+  const stillSound = await context.newPage()
+  await stillSound.goto(editorURL + '?format=video-project-v2')
+  await stillSound.getByLabel('Project title').fill('Still picture with independent WAV')
+  await stillSound.getByRole('button', { name: 'Create timeline' }).click()
+  await stillSound.getByLabel('Your images').selectOption({ label: 'Blue still' })
+  await stillSound.getByRole('button', { name: 'Add image to timeline' }).click()
+  await stillSound.getByRole('button', { name: 'Save timeline' }).click()
+  await expect(stillSound.getByText('Saved revision 2.', { exact: true })).toBeVisible()
+  const stillSoundForm = stillSound.getByRole('form', { name: 'Add soundtrack' })
+  await stillSoundForm
+    .getByLabel('Soundtrack WAV')
+    .selectOption({ label: 'Independent test soundtrack' })
+  await stillSoundForm.getByLabel('Soundtrack start frame').fill('5')
+  await stillSoundForm.getByRole('button', { name: 'Check and add soundtrack' }).click()
+  await expect(stillSound.getByText('Saved revision 3.', { exact: true })).toBeVisible()
+  const stillSoundQueue = stillSound.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'export',
+  )
+  const stillSoundExports = stillSound.getByRole('region', { name: 'Private video export' })
+  await stillSoundExports.getByRole('button', { name: 'Export saved video MP4' }).click()
+  const stillSoundResponse = await stillSoundQueue
+  expect(stillSoundResponse.status(), await stillSoundResponse.text()).toBe(202)
+  const stillSoundRow = await payload.findByID({
+    collection: 'media-edit-exports',
+    ...access,
+    id: (await stillSoundResponse.json()).id,
+  })
+  await runQueueOnce(payload, {
+    queue: mediaEditQueue,
+    schedules: false,
+    limit: 1,
+    where: { id: { equals: stillSoundRow.jobId } },
+  })
+  await stillSoundExports.getByRole('button', { name: 'Refresh exports' }).click()
+  const stillSoundDownload = stillSound.waitForEvent('download')
+  await stillSoundExports.getByRole('link', { name: 'Download revision 3 MP4' }).click()
+  const stillSoundFile = (await (await stillSoundDownload).path())!
+  const { stdout: stillSoundPcm } = await promisify(execFile)(
+    resolveFfmpegBinary(),
+    ['-v', 'error', '-i', stillSoundFile, '-map', '0:a:0', '-f', 's16le', 'pipe:1'],
+    { encoding: 'buffer' },
+  )
+  expect(band(1000, 6000, 2400, stillSoundPcm)).toBeLessThan(50)
+  expect(band(10_000, 18_000, 2400, stillSoundPcm)).toBeGreaterThan(5000)
+  expect(band(23_000, 30_000, 2400, stillSoundPcm)).toBeLessThan(50)
+
   const anonymous = await browser.newPage()
   await anonymous.route(/^https?:/, (route) =>
     new URL(route.request().url()).origin === origin.origin ? route.continue() : route.abort(),
@@ -1751,7 +2014,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing, creation and removal, undo/redo and selectable export with chapters, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked caption text, timing, creation and removal, undo/redo and selectable export with chapters, independent soundtrack placement and mixing, and signed-out denial',
   )
 } finally {
   await browser?.close()

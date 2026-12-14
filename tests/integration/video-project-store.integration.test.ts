@@ -1085,8 +1085,8 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     } finally {
       await rm(renderCheckDir, { recursive: true, force: true })
     }
-    // Captioned v1 exports remain available. P1 projects their cues but must
-    // not publish a v2 result that silently omits the unimplemented track.
+    // Captioned exports from both versions must carry the same editable words
+    // and frame-aligned timing. A success response alone does not prove this.
     const captionRecipe = {
       ...recipe,
       title: 'Captioned still recipe',
@@ -1147,7 +1147,7 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
       ],
       metadata: {
         mappingReport: {
-          availableExport: null,
+          availableExport: 'landscape-720p',
           captionLanguageAssumption: expect.stringContaining('legacy recipe'),
         },
       },
@@ -1182,15 +1182,6 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     expect((await (await getMediaEdit(request(newCaptionUrl))).json()).captionTracks).toEqual(
       captionCopy.captionTracks,
     )
-    const refusedCaptionExport = await postMediaEdit(
-      request(newCaptionUrl, {
-        body: { action: 'export', revision: captionRestored.revision, profile },
-      }),
-    )
-    expect(refusedCaptionExport.status).toBe(409)
-    expect(await refusedCaptionExport.json()).toMatchObject({
-      error: expect.stringContaining('Export the original recipe instead'),
-    })
     const offGridCaption = await createEditProject(payload, actor, {
       ...captionRecipe,
       captions: [{ start: 0.05, end: 0.15, text: 'In between frames' }],
@@ -1205,43 +1196,45 @@ it('persists native v2 revisions and owned source pins without converting v1 pro
     )
     const captionWitnessDir = await mkdtemp(join(tmpdir(), 'recipe-caption-compare-'))
     try {
-      const filename = join(captionWitnessDir, 'legacy-captioned.mp4')
-      await writeFile(
-        filename,
-        await runExport(legacyCaptionUrl, legacyCaption.revision, 'landscape'),
-      )
-      const { stdout } = await promisify(execFile)(resolveFfmpegBinary(), [
-        '-v',
-        'error',
-        '-protocol_whitelist',
-        'file',
-        '-i',
-        filename,
-        '-map',
-        '0:s:0',
-        '-f',
-        'srt',
-        'pipe:1',
-      ])
-      const decoded = stdout
-        .trim()
-        .split(/\n\n+/)
-        .map((entry) => entry.split('\n').slice(1))
       const timestamp = (frame: number) =>
         '00:00:00,' + String(Math.round((frame * 1000) / 30)).padStart(3, '0')
-      expect(decoded).toEqual(
-        captionRestored.captionTracks[0].cues.map(
-          ({
-            startFrame,
-            endFrame,
-            text,
-          }: {
-            startFrame: number
-            endFrame: number
-            text: string
-          }) => [`${timestamp(startFrame)} --> ${timestamp(endFrame)}`, text],
-        ),
+      const expectedCues = captionRestored.captionTracks[0].cues.map(
+        ({
+          startFrame,
+          endFrame,
+          text,
+        }: {
+          startFrame: number
+          endFrame: number
+          text: string
+        }) => [`${timestamp(startFrame)} --> ${timestamp(endFrame)}`, text],
       )
+      for (const [name, url, revision, exportProfile] of [
+        ['legacy', legacyCaptionUrl, legacyCaption.revision, 'landscape'],
+        ['native', newCaptionUrl, captionRestored.revision, profile],
+      ] as const) {
+        const filename = join(captionWitnessDir, name + '-captioned.mp4')
+        await writeFile(filename, await runExport(url, revision, exportProfile))
+        const { stdout } = await promisify(execFile)(resolveFfmpegBinary(), [
+          '-v',
+          'error',
+          '-protocol_whitelist',
+          'file',
+          '-i',
+          filename,
+          '-map',
+          '0:s:0',
+          '-f',
+          'srt',
+          'pipe:1',
+        ])
+        expect(
+          stdout
+            .trim()
+            .split(/\n\n+/)
+            .map((entry) => entry.split('\n').slice(1)),
+        ).toEqual(expectedCues)
+      }
       expect(await (await getMediaEdit(request(legacyCaptionUrl))).json()).toEqual(legacyCaption)
     } finally {
       await rm(captionWitnessDir, { recursive: true, force: true })
