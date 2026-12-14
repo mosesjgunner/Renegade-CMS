@@ -67,6 +67,70 @@
       "target": "src/modules/portability/legacy-migration/conversion-review.ts"
     },
     {
+      "source": "src/app/(frontend)/api/migration/center/plans/[planId]/approve/route.ts",
+      "target": "src/modules/portability/migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/plans/[planId]/approve/route.ts",
+      "target": "src/modules/portability/migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/plans/[planId]/runs/route.ts",
+      "target": "src/modules/portability/migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/plans/[planId]/runs/route.ts",
+      "target": "src/modules/portability/migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/projects/[projectId]/artifacts/route.ts",
+      "target": "src/modules/portability/migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/projects/[projectId]/artifacts/route.ts",
+      "target": "src/modules/portability/migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/projects/[projectId]/plans/route.ts",
+      "target": "src/modules/portability/migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/projects/[projectId]/plans/route.ts",
+      "target": "src/modules/portability/migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/projects/[projectId]/route.ts",
+      "target": "src/modules/portability/migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/projects/[projectId]/route.ts",
+      "target": "src/modules/portability/migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/projects/route.ts",
+      "target": "src/modules/portability/migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/projects/route.ts",
+      "target": "src/modules/portability/migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/runs/[runId]/control/route.ts",
+      "target": "src/modules/portability/migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/runs/[runId]/control/route.ts",
+      "target": "src/modules/portability/migration/index.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/runs/[runId]/publish/route.ts",
+      "target": "src/modules/portability/migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/runs/[runId]/publish/route.ts",
+      "target": "src/modules/portability/migration/index.ts"
+    },
+    {
       "source": "src/app/(frontend)/api/migration/legacy/activate/[runId]/route.ts",
       "target": "src/modules/portability/legacy-migration/access.ts"
     },
@@ -493,6 +557,10 @@
     {
       "source": "src/modules/operations/installation.ts",
       "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/modules/operations/tasks.ts",
+      "target": "src/modules/portability/migration/tasks.ts"
     },
     {
       "source": "src/modules/public/page-builder.tsx",

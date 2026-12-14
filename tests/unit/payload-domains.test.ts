@@ -100,6 +100,7 @@ describe('Payload domain registration', () => {
         'podcast-recording-finalize',
         'podcast-render',
         'podcast-transcribe',
+        'migration-import-run',
       ].sort(),
     )
   })

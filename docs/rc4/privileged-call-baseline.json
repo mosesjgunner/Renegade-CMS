@@ -2427,6 +2427,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/app/(frontend)/admin/migration/center/page.tsx",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Migration Center server page: the page authenticates the operator itself (payload.auth), requires an owner/administrator/staff role and an authorized operator grant, and only then reads the sites collection with overrideAccess scoped to exactly grant.authorizedSiteIds — the recorded grant, checked in-page before the read, is the authorization boundary for this operator surface."
+    },
+    {
       "file": "src/modules/portability/legacy-migration/conversion-apply.ts",
       "class": "overrideAccess",
       "count": 3,
@@ -2449,6 +2455,18 @@
       "class": "overrideAccess",
       "count": 5,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/portability/migration/service.ts",
+      "class": "overrideAccess",
+      "count": 3,
+      "justification": "CSI-05A migration service: the plan collision probe and the separately approved publish step run server-side with no request user by design (canonical hooks key off req.user and would break the batch transaction); authorization is established and recorded at the route layer — operator grant check on plan build, plan approval, run start and the distinct publish approval — before the service runs."
+    },
+    {
+      "file": "src/modules/portability/migration/writers.ts",
+      "class": "overrideAccess",
+      "count": 25,
+      "justification": "CSI-05A canonical destination writers: creates/updates only the allowlisted destination records, inside the single database transaction of the run and under the authority recorded when the operator started the run; every write is keyed to the migration link ledger (site + source instance + record type + external ID), and the writers are reachable only through the gated run task/service — the PayloadLegacyMigrationStore pattern."
     },
     {
       "file": "src/modules/portability/site-export.ts",
@@ -2965,6 +2983,12 @@
       "class": "payloadDb",
       "count": 4,
       "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
+    },
+    {
+      "file": "src/modules/portability/migration/service.ts",
+      "class": "payloadDb",
+      "count": 3,
+      "justification": "CSI-05A run-batch transaction lifecycle (begin/commit/rollback via payload.db): one transaction must span a whole bounded batch because the raw session carries the pg_advisory_xact_lock serializing runs per (site, source instance) and its transactionID is threaded through transactionPayload into every writer call; transactionPayload binds an existing transaction but cannot begin one, so the lifecycle is managed here directly. The adapter calls manage only the transaction — they are not a data-access bypass."
     },
     {
       "file": "src/modules/presentation/composition.ts",
