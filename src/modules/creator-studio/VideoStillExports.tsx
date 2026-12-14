@@ -88,7 +88,7 @@ export function VideoStillExports({
       <h2 className="font-semibold">{regionLabel}</h2>
       <p className="text-sm">
         {moving
-          ? 'Export one short silent MP4 clip at the timeline frame rate, up to 240 output frames.'
+          ? 'Export one short MP4 clip at the timeline frame rate, up to 240 output frames.'
           : 'Export a saved timeline of up to 12 still images and 240 frames as a private MP4.'}
       </p>
       <div className="flex flex-wrap gap-2">

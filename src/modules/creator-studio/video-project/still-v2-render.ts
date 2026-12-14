@@ -13,7 +13,7 @@ import { readVideoProjectDocument } from './project-document'
 import { materializeEditSources } from '../media-edit-sources'
 import type { SubmissionActor } from '../submission-targets'
 import { readSavedVideoRenderInput } from './video-project-store'
-import { verifySlipSource } from './slip-source-proof'
+import { verifyCfrSource } from './slip-source-proof'
 
 type SavedDocument = Awaited<ReturnType<typeof readSavedVideoRenderInput>>['document']
 type Segment = { frames: number; assetId?: string }
@@ -21,8 +21,7 @@ type MovingClip = { assetId: string; from: number; to: number; leading: number }
 const exec = promisify(execFile)
 const plainKeys = (object: object, keys: string) =>
   Object.keys(object).every((key) => keys.split(' ').includes(key))
-const refuse = () =>
-  editConflict('Export one short still track or one verified short silent MP4 clip.')
+const refuse = () => editConflict('Export one short still track or one verified short MP4 clip.')
 
 function plan(document: SavedDocument) {
   if (
@@ -242,12 +241,14 @@ export async function renderNativeStillSnapshot(
   const assets = new Set(segments.flatMap(({ assetId }) => (assetId ? [assetId] : [])))
   const pinned = dependencies.filter(({ id }) => assets.has(id))
   if (pinned.length !== assets.size) throw refuse()
+  let audioChannels: number | undefined
   if (moving) {
     const source = await ownedEditSource(payload, actor, moving.assetId)
     const pin = pinned.find(({ id }) => id === moving.assetId)
     if (!pin || source.asset.publicPolicy !== 'private') throw refuse()
     deadline.throwIfAborted()
-    const proof = await verifySlipSource(payload, actor, pin, rate)
+    const proof = await verifyCfrSource(payload, actor, pin, rate)
+    audioChannels = proof.audioChannels
     if (moving.to > proof.frameCount) throw editConflict('The saved clip exceeds its source.')
   }
   const files = await materializeEditSources(payload, config, actor, pinned, directory, deadline)
@@ -286,6 +287,8 @@ export async function renderNativeStillSnapshot(
 
   const output = path.join(directory, moving ? 'native-clip.mp4' : 'native-still.mp4')
   const fps = `${rate.num}/${rate.den}`
+  const samples = (frame: number) => Math.round((frame * rate.den * 48_000) / rate.num)
+  const outputSamples = samples(frames)
   const chapterFile = path.join(directory, 'native-chapters.txt')
   if (chapters.length)
     await writeFile(
@@ -332,7 +335,7 @@ export async function renderNativeStillSnapshot(
               `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
               `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:black`,
               'setsar=1',
-              `tpad=start=${moving.leading}:start_mode=add:color=black`,
+              `tpad=start=${moving.leading}:stop=${frames - moving.leading - (moving.to - moving.from)}:color=black`,
               // The decoded source is verified CFR. Assign every output frame
               // its exact timeline tick, including generated gap frames.
               `settb=expr=${rate.den}/${rate.num}`,
@@ -364,13 +367,32 @@ export async function renderNativeStillSnapshot(
       chapters.length ? '1' : '-1',
       '-map_chapters',
       chapters.length ? '1' : '-1',
-      '-an',
+      ...(moving && audioChannels
+        ? [
+            '-map',
+            '0:a:0',
+            '-af',
+            [
+              'aresample=48000:first_pts=0',
+              `atrim=start_sample=${samples(moving.from)}:end_sample=${samples(moving.to)}`,
+              'asetpts=N/SR/TB',
+              `adelay=${samples(moving.leading)}S:all=1`,
+              `apad=whole_len=${outputSamples}`,
+              `atrim=end_sample=${outputSamples}`,
+            ].join(','),
+            '-c:a',
+            'aac',
+            '-ar',
+            '48000',
+          ]
+        : ['-an']),
       '-c:v',
       'libx264',
       '-pix_fmt',
       'yuv420p',
       '-threads:v',
       '2',
+      ...(audioChannels ? ['-movie_timescale', '48000'] : []),
       '-movflags',
       '+faststart',
       output,
@@ -404,12 +426,10 @@ export async function renderNativeStillSnapshot(
       'error',
       '-protocol_whitelist',
       'file',
-      '-select_streams',
-      'v:0',
       '-count_frames',
       '-show_chapters',
       '-show_entries',
-      'stream=nb_read_frames,width,height,avg_frame_rate,codec_name:chapter=start_time,end_time:chapter_tags=title',
+      'stream=codec_type,nb_read_frames,width,height,avg_frame_rate,codec_name,start_pts,time_base,duration_ts,channels,sample_rate:chapter=start_time,end_time:chapter_tags=title',
       '-of',
       'json',
       output,
@@ -417,9 +437,34 @@ export async function renderNativeStillSnapshot(
     { signal: deadline, maxBuffer: 256 * 1024 },
   )
   const evidence = JSON.parse(stdout)
-  const stream = evidence.streams?.[0]
+  type OutputStream = {
+    codec_type?: string
+    codec_name?: string
+    nb_read_frames?: string
+    width?: number
+    height?: number
+    avg_frame_rate?: string
+    start_pts?: number
+    time_base?: string
+    duration_ts?: number
+    channels?: number
+    sample_rate?: string
+  }
+  const streams = (evidence.streams ?? []) as OutputStream[]
+  const stream = streams.find(({ codec_type }) => codec_type === 'video')
+  const audio = streams.filter(({ codec_type }) => codec_type === 'audio')
+  const soundVerified = audioChannels
+    ? audio.length === 1 &&
+      audio[0].codec_name === 'aac' &&
+      audio[0].channels === audioChannels &&
+      audio[0].sample_rate === '48000' &&
+      audio[0].time_base === '1/48000' &&
+      audio[0].start_pts === 0 &&
+      audio[0].duration_ts === outputSamples
+    : audio.length === 0
   const chapterEvidence = evidence.chapters ?? []
   if (
+    !soundVerified ||
     stream?.codec_name !== 'h264' ||
     Number(stream.nb_read_frames) !== frames ||
     stream.avg_frame_rate !== fps ||

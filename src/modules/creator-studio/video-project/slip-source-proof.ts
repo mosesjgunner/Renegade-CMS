@@ -14,11 +14,16 @@ import { createVfrConform } from './vfr-conform'
 
 const exec = promisify(execFile)
 const unsupported = () =>
-  editConflict('This edit needs short, silent MP4 footage at the sequence frame rate.')
+  editConflict(
+    'Use short H.264 MP4 footage at the sequence frame rate, with no sound or one aligned 48 kHz AAC-LC track.',
+  )
 
 type Stream = {
   codec_type?: string
   codec_name?: string
+  profile?: string
+  channels?: number
+  sample_rate?: string
   width?: number
   height?: number
   duration?: string
@@ -35,9 +40,20 @@ type PictureTiming = {
   num: bigint
   den: bigint
   lastDuration?: number
+  audio?: Stream
 }
 
 export async function verifySlipSource(
+  payload: Payload,
+  actor: SubmissionActor,
+  pin: Dependency,
+  rate: Rate,
+) {
+  const { frameCount, checksum } = await verifyCfrSource(payload, actor, pin, rate)
+  return { rate, frameCount, checksum }
+}
+
+export async function verifyCfrSource(
   payload: Payload,
   actor: SubmissionActor,
   pin: Dependency,
@@ -48,14 +64,27 @@ export async function verifySlipSource(
     actor,
     pin,
     rate,
+    true,
     unsupported,
-    ({ video, ticks, num, den }) => {
+    ({ video, ticks, num, den, audio }) => {
       if (video.avg_frame_rate !== `${rate.num}/${rate.den}`) throw unsupported()
       for (let i = 1; i < ticks.length; i++) {
         if ((ticks[i] - ticks[i - 1]) * num * BigInt(rate.num) !== den * BigInt(rate.den))
           throw unsupported()
       }
-      return { rate, frameCount: ticks.length, checksum: pin.checksum }
+      const expectedSamples = Math.round((ticks.length * rate.den * 48_000) / rate.num)
+      if (
+        audio &&
+        (ticks[0] !== 0n ||
+          video.start_pts !== 0 ||
+          audio.start_pts !== 0 ||
+          audio.time_base !== '1/48000' ||
+          !Number.isSafeInteger(audio.duration_ts) ||
+          audio.duration_ts! <= 0 ||
+          Math.abs(audio.duration_ts! - expectedSamples) > 1024)
+      )
+        throw unsupported()
+      return { frameCount: ticks.length, checksum: pin.checksum, audioChannels: audio?.channels }
     },
   )
 }
@@ -70,7 +99,7 @@ export async function readOwnedVfrConform(
   pin: Dependency,
   rate: Rate,
 ) {
-  return withOwnedPictureTiming(payload, actor, pin, rate, unsupportedVfr, (timing) => {
+  return withOwnedPictureTiming(payload, actor, pin, rate, false, unsupportedVfr, (timing) => {
     const { video, ticks, num, den, lastDuration } = timing
     if (
       !Number.isSafeInteger(video.start_pts) ||
@@ -108,6 +137,7 @@ async function withOwnedPictureTiming<T>(
   actor: SubmissionActor,
   pin: Dependency,
   rate: Rate,
+  allowAudio: boolean,
   unsupported: () => Error,
   inspect: (timing: PictureTiming) => T,
 ): Promise<T> {
@@ -122,7 +152,7 @@ async function withOwnedPictureTiming<T>(
   )
     throw unsupported()
   const proof = await tryWithExecutionLock(payload, 'creator-video-slip-source-probe', () =>
-    probeOwnedPicture(payload, actor, pin, unsupported, inspect),
+    probeOwnedPicture(payload, actor, pin, allowAudio, unsupported, inspect),
   )
   if (!proof.acquired) throw editConflict('Another video source is being checked. Retry shortly.')
   return proof.value
@@ -132,6 +162,7 @@ async function probeOwnedPicture<T>(
   payload: Payload,
   actor: SubmissionActor,
   pin: Dependency,
+  allowAudio: boolean,
   unsupported: () => Error,
   inspect: (timing: PictureTiming) => T,
 ) {
@@ -177,12 +208,19 @@ async function probeOwnedPicture<T>(
     const { streams } = (await probe([
       '-show_streams',
       '-show_entries',
-      'stream=codec_type,codec_name,width,height,duration,start_pts,duration_ts,avg_frame_rate,time_base',
+      'stream=codec_type,codec_name,profile,channels,sample_rate,width,height,duration,start_pts,duration_ts,avg_frame_rate,time_base',
     ])) as { streams?: Stream[] }
-    const video = streams?.[0]
+    const video = streams?.find(({ codec_type }) => codec_type === 'video')
+    const audio = streams?.find(({ codec_type }) => codec_type === 'audio')
     if (
-      streams?.length !== 1 ||
-      video?.codec_type !== 'video' ||
+      streams?.length !== (audio ? 2 : 1) ||
+      (audio &&
+        (!allowAudio ||
+          audio.codec_name !== 'aac' ||
+          audio.profile !== 'LC' ||
+          audio.sample_rate !== '48000' ||
+          (audio.channels !== 1 && audio.channels !== 2))) ||
+      !video ||
       video.codec_name !== 'h264' ||
       !video.width ||
       !video.height ||
@@ -198,6 +236,8 @@ async function probeOwnedPicture<T>(
     const [num, den] = video.time_base!.split('/').map(BigInt)
     if (num <= 0n) throw unsupported()
     const { frames } = (await probe([
+      '-select_streams',
+      'v:0',
       '-show_frames',
       '-show_entries',
       'frame=best_effort_timestamp,duration',
@@ -208,7 +248,42 @@ async function probeOwnedPicture<T>(
       return BigInt(stamp)
     })
     if (ticks.some((tick, i) => i > 0 && tick <= ticks[i - 1])) throw unsupported()
-    return inspect({ video, ticks, num, den, lastDuration: frames[frames.length - 1].duration })
+    if (audio) {
+      // Container duration alone cannot prove that decoding preserves the clock.
+      const decoded = (await probe([
+        '-select_streams',
+        'a:0',
+        '-show_frames',
+        '-show_entries',
+        'frame=best_effort_timestamp,nb_samples,channels',
+      ])) as {
+        frames?: { best_effort_timestamp?: number; nb_samples?: number; channels?: number }[]
+      }
+      if (!decoded.frames?.length || decoded.frames.length > 1500) throw unsupported()
+      let next = 0
+      for (const frame of decoded.frames) {
+        const count = frame.nb_samples
+        if (
+          frame.best_effort_timestamp !== next ||
+          frame.channels !== audio.channels ||
+          !Number.isSafeInteger(count) ||
+          count! < 1 ||
+          count! > 1024
+        )
+          throw unsupported()
+        next += count!
+      }
+      if (!Number.isSafeInteger(audio.duration_ts) || Math.abs(next - audio.duration_ts!) > 1024)
+        throw unsupported()
+    }
+    return inspect({
+      video,
+      ticks,
+      num,
+      den,
+      audio,
+      lastDuration: frames[frames.length - 1].duration,
+    })
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

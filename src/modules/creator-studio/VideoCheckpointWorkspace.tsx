@@ -273,8 +273,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     <section className="max-w-xl space-y-4">
       <p>
         Create a private v2 timeline and edit clips by frame. Export short still timelines or one
-        supported silent MP4 clip. Preview plays one trimmed clip at a time. Existing projects stay
-        in the media editor.
+        supported MP4 clip. Preview plays one trimmed clip at a time. Existing projects stay in the
+        media editor.
       </p>
       {loading && <p role="status">Opening timeline…</p>}
       {(!projectId || project) && (
@@ -395,7 +395,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                 </select>
               </label>
               <p className="text-sm">
-                A short, private, silent MP4 at this timeline’s frame rate can be added and saved.
+                Use a short private H.264 MP4 at this timeline’s frame rate, silent or with one
+                aligned 48 kHz AAC-LC track.
                 {dirty && ' Save your other changes first.'}
               </p>
               <button

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { chromium, expect } from '@playwright/test'
 import { getPayload } from 'payload'
 import sharp from 'sharp'
@@ -46,7 +46,7 @@ try {
       creatorPolicy: {
         enabled: true,
         selfServiceSpaces: true,
-        quotas: { bytes: 10_000_000, uploadCount: 4, exportJobs: 2, processingMinutes: 1 },
+        quotas: { bytes: 10_000_000, uploadCount: 5, exportJobs: 3, processingMinutes: 1 },
       },
     },
   })
@@ -121,6 +121,55 @@ try {
         body: new Uint8Array(content),
       }),
     )
+    for (const [title, audioTracks] of [
+      ['Private camera with sound', 1],
+      ['Unsupported multiple audio tracks', 2],
+    ] as const) {
+      const withSound = join(videoDir, `camera-${audioTracks}-audio.mp4`)
+      await promisify(execFile)(resolveFfmpegBinary(), [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc2=s=64x64:r=30:d=0.8',
+        '-f',
+        'lavfi',
+        '-i',
+        'aevalsrc=if(lt(t\\,1/6)\\,0\\,0.16*sin(2*PI*1000*t)):s=48000:d=0.8',
+        '-map',
+        '0:v:0',
+        '-map',
+        '1:a:0',
+        ...(audioTracks === 2 ? ['-map', '1:a:0'] : []),
+        '-c:v',
+        'libx264',
+        '-threads:v',
+        '1',
+        '-c:a',
+        'aac',
+        '-movflags',
+        '+faststart',
+        withSound,
+      ])
+      const bytes = await readFile(withSound)
+      const params = new URLSearchParams({ title, alt: title })
+      if (audioTracks === 2) {
+        // Ordinary upload intentionally remuxes to its first audio track.
+        // The checksum-verified restore path retains the exact original.
+        params.set('checksum', 'sha256:' + createHash('sha256').update(bytes).digest('hex'))
+        params.set('rights', 'confirmed')
+      }
+      await uploadPrivateStudioFile(
+        payload,
+        { siteId: site.id, memberId: member.id },
+        new Request(origin.origin + '/upload?' + params, {
+          method: 'POST',
+          headers: { 'content-type': 'video/mp4' },
+          body: new Uint8Array(bytes),
+        }),
+      )
+    }
   } finally {
     await rm(videoDir, { recursive: true, force: true })
   }
@@ -589,6 +638,129 @@ try {
     { codec_type: 'video', avg_frame_rate: '30/1', nb_read_frames: '19' },
   ])
 
+  const soundPage = await context.newPage()
+  await soundPage.goto(editorURL + '?format=video-project-v2')
+  await soundPage.getByLabel('Project title').fill('Trimmed picture and original sound')
+  await soundPage.getByRole('button', { name: 'Create timeline' }).click()
+  await expect(soundPage.getByText('Saved revision 1.', { exact: true })).toBeVisible()
+  const sourcePicker = soundPage.getByLabel('Your MP4 videos')
+  await sourcePicker.selectOption({ label: 'Unsupported multiple audio tracks' })
+  const unsupportedResponse = soundPage.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'source.append-cfr',
+  )
+  await soundPage.getByRole('button', { name: 'Check and add video' }).click()
+  expect((await unsupportedResponse).status()).toBe(409)
+  await expect(
+    soundPage.getByRole('alert').filter({ hasText: 'one aligned 48 kHz AAC-LC track' }),
+  ).toBeVisible()
+  await sourcePicker.selectOption({ label: 'Private camera with sound' })
+  await soundPage.getByRole('button', { name: 'Check and add video' }).click()
+  await expect(soundPage.getByText('Private camera with sound · Frame 0 · 24 frames')).toBeVisible()
+  const trimSound = soundPage.getByRole('form', { name: 'Trim video' })
+  await trimSound.getByLabel('Trim from').selectOption('head')
+  await trimSound.getByLabel('Frames to remove').fill('5')
+  await trimSound.getByRole('button', { name: 'Check, trim and save video' }).click()
+  await expect(soundPage.getByText('Saved revision 3.', { exact: true })).toBeVisible()
+  await soundPage.reload()
+  await expect(soundPage.getByText('Private camera with sound · Frame 5 · 19 frames')).toBeVisible()
+  await soundPage.getByRole('button', { name: 'Preview clip' }).click()
+  const soundPreview = soundPage.getByRole('region', { name: 'Source clip preview' })
+  const soundPicture = soundPreview.getByLabel('Trimmed source video')
+  const playSound = soundPreview.getByRole('button', { name: 'Play clip' })
+  await expect(playSound).toBeEnabled()
+  // Capture levels from the actual playing HTML video, not a second fixture player.
+  await playSound.evaluate((button) => {
+    const video = button.closest('section')!.querySelector('video')!
+    button.addEventListener(
+      'click',
+      () => {
+        const audio = new AudioContext()
+        const media = audio.createMediaElementSource(video)
+        const analyser = audio.createAnalyser()
+        const data = new Float32Array(analyser.fftSize)
+        media.connect(analyser)
+        analyser.connect(audio.destination)
+        void audio.resume()
+        video.addEventListener(
+          'playing',
+          () => {
+            const timer = setInterval(() => {
+              analyser.getFloatTimeDomainData(data)
+              if (data.some((x) => Math.abs(x) > 0.03)) {
+                video.dataset.audible = 'true'
+                clearInterval(timer)
+              } else if (video.paused) clearInterval(timer)
+            }, 15)
+          },
+          { once: true },
+        )
+      },
+      { once: true },
+    )
+  })
+  await playSound.click()
+  await expect(soundPicture).toHaveAttribute('data-audible', 'true')
+  const soundExports = soundPage.getByRole('region', { name: 'Private video export' })
+  const soundQueued = soundPage.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'export',
+  )
+  await soundExports.getByRole('button', { name: 'Export saved video MP4' }).click()
+  const soundResponse = await soundQueued
+  expect(soundResponse.status(), await soundResponse.text()).toBe(202)
+  const soundRow = await payload.findByID({
+    collection: 'media-edit-exports',
+    ...access,
+    id: (await soundResponse.json()).id,
+  })
+  await runQueueOnce(payload, {
+    queue: mediaEditQueue,
+    schedules: false,
+    limit: 1,
+    where: { id: { equals: soundRow.jobId } },
+  })
+  await soundExports.getByRole('button', { name: 'Refresh exports' }).click()
+  const soundLink = soundExports.getByRole('link', { name: 'Download revision 3 MP4' })
+  await expect(soundLink).toBeVisible({ timeout: 20_000 })
+  const soundDownloadPromise = soundPage.waitForEvent('download')
+  await soundLink.click()
+  const soundFile = (await (await soundDownloadPromise).path())!
+  const { stdout: soundProbe } = await promisify(execFile)(resolveFfprobeBinary(), [
+    '-v',
+    'error',
+    '-count_frames',
+    '-show_entries',
+    'stream=codec_type,nb_read_frames,start_time,duration,sample_rate',
+    '-of',
+    'json',
+    soundFile,
+  ])
+  expect(JSON.parse(soundProbe).streams).toEqual([
+    { codec_type: 'video', start_time: '0.000000', duration: '0.800000', nb_read_frames: '24' },
+    expect.objectContaining({
+      codec_type: 'audio',
+      start_time: '0.000000',
+      duration: '0.800000',
+      sample_rate: '48000',
+    }),
+  ])
+  const { stdout: pcm } = await promisify(execFile)(
+    resolveFfmpegBinary(),
+    ['-v', 'error', '-i', soundFile, '-map', '0:a:0', '-f', 's16le', 'pipe:1'],
+    { encoding: 'buffer' },
+  )
+  let quietPeak = 0
+  let retainedPeak = 0
+  for (let sample = 200; sample < 7500; sample++)
+    quietPeak = Math.max(quietPeak, Math.abs(pcm.readInt16LE(sample * 2)))
+  for (let sample = 10560; sample < 14400; sample++)
+    retainedPeak = Math.max(retainedPeak, Math.abs(pcm.readInt16LE(sample * 2)))
+  expect(quietPeak).toBeLessThan(35)
+  expect(retainedPeak).toBeGreaterThan(1000)
+
   const legacy = await context.newPage()
   await legacy.goto(editorURL + '?project=' + recipe.id)
   await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
@@ -618,7 +790,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip single-clip playback, export, opt-in recipe copy, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, export, opt-in recipe copy, and signed-out denial',
   )
 } finally {
   await browser?.close()
