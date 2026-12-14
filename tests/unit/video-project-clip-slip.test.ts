@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { applyVideoClipTrim } from '../../src/modules/creator-studio/video-project/timeline-clip-trim'
 import { applyVideoClipSlip } from '../../src/modules/creator-studio/video-project/timeline-clip-slip'
 import {
   inspectVideoTimeline,
@@ -14,6 +15,7 @@ const timing = {
   mediaId: 'camera',
   rate,
   basis: 'cfr-silent-unit-speed',
+  frameCount: 30,
 } as const
 function project(clip: Partial<Clip> = {}, track: Partial<Track> = {}): VideoTimelineView {
   return {
@@ -98,6 +100,17 @@ describe('ordinary Video Studio clip slip', () => {
     expect(noOp.inverse.payload.deltaFrames).toBe(0)
   })
 
+  it('rejects unverified durations and retiming', () => {
+    expect(slip(project({ speed: { kind: 'constant' } }), 2)).toEqual({
+      ok: false,
+      reason: 'unsupported-source',
+    })
+    expect(slip({ ...project(), media: [{ mediaId: 'camera', durationFrames: 31 }] }, 2)).toEqual({
+      ok: false,
+      reason: 'unsupported-source',
+    })
+  })
+
   it('refuses locked tracks, groups, linked clips and transitions', () => {
     expect(slip(project({}, { locked: true }), 2)).toEqual({ ok: false, reason: 'locked-track' })
     for (const doc of [project({ groupId: 'a' }), project({ linkedGroupId: 'a' })]) {
@@ -137,5 +150,60 @@ describe('ordinary Video Studio clip slip', () => {
     ]) {
       expect(slip(unsupported, 2)).toEqual({ ok: false, reason: 'unsupported-source' })
     }
+  })
+})
+
+describe('ordinary Video Studio clip trim', () => {
+  const trim = (doc: VideoTimelineView, edge: 'head' | 'tail', deltaFrames: number) =>
+    applyVideoClipTrim(
+      doc,
+      'primary',
+      { type: 'clip.trim', payload: { clipId: 'target', edge, deltaFrames, mode: 'trim' } },
+      timing,
+    )
+
+  it('trims each edge without shifting the other and reverses byte-for-byte', () => {
+    const before = project()
+    const doc = { ...before, sequences: [{ ...before.sequences[0], markers: [] }] }
+    const head = trim(doc, 'head', 4)
+    const tail = trim(doc, 'tail', -4)
+    if (!head.ok || !tail.ok) throw new Error('Both trims should apply')
+    expect(target(head.document)).toMatchObject({
+      timelineStartFrame: 14,
+      durationFrames: 6,
+      mediaRef: { sourceInFrame: 6, sourceOutFrame: 12 },
+    })
+    expect(head.document.sequences[0].durationFrames).toBe(20)
+    expect(target(tail.document)).toMatchObject({
+      timelineStartFrame: 10,
+      durationFrames: 6,
+      mediaRef: { sourceInFrame: 2, sourceOutFrame: 8 },
+    })
+    expect(tail.document.sequences[0].durationFrames).toBe(16)
+    for (const change of [head, tail]) {
+      const undo = applyVideoClipTrim(change.document, 'primary', change.inverse, timing)
+      if (!undo.ok) throw new Error(undo.reason)
+      expect(JSON.stringify(undo.document)).toBe(JSON.stringify(doc))
+    }
+  })
+
+  it('refuses overlap, marker reflow, absent handles, and unverified timing', () => {
+    const before = project()
+    expect(trim(before, 'head', -3)).toMatchObject({ reason: 'insufficient-handles' })
+    expect(trim(before, 'head', 10)).toMatchObject({ reason: 'insufficient-handles' })
+    expect(trim(before, 'tail', -1)).toMatchObject({ reason: 'compound-edit-required' })
+    expect(trim(project({ groupId: 'group' }), 'head', 1)).toMatchObject({
+      reason: 'compound-edit-required',
+    })
+    expect(trim(project({}, { locked: true }), 'head', 1)).toMatchObject({
+      reason: 'invalid-placement',
+    })
+    const clip = target(before)
+    const blocked = project({}, { clips: [clip, { ...clip, id: 'next', timelineStartFrame: 20 }] })
+    const doc = { ...blocked, sequences: [{ ...blocked.sequences[0], durationFrames: 30 }] }
+    expect(trim(doc, 'tail', 1)).toMatchObject({ reason: 'invalid-placement' })
+    expect(
+      trim({ ...before, media: [{ mediaId: 'camera', durationFrames: 31 }] }, 'head', 1),
+    ).toMatchObject({ reason: 'unsupported-source' })
   })
 })

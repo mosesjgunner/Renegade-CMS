@@ -606,6 +606,7 @@ export interface Config {
       'operations-queue-depth-sample': TaskOperationsQueueDepthSample;
       'operations-audit-retention': TaskOperationsAuditRetention;
       'creator-media-export': TaskCreatorMediaExport;
+      'creator-edit-proxy': TaskCreatorEditProxy;
       'creator-transcript-assist': TaskCreatorTranscriptAssist;
       'creator-synthetic-dub': TaskCreatorSyntheticDub;
       'editorial-publish': TaskEditorialPublish;
@@ -3989,6 +3990,7 @@ export interface PayloadJob {
           | 'operations-queue-depth-sample'
           | 'operations-audit-retention'
           | 'creator-media-export'
+          | 'creator-edit-proxy'
           | 'creator-transcript-assist'
           | 'creator-synthetic-dub'
           | 'editorial-publish'
@@ -4074,6 +4076,7 @@ export interface PayloadJob {
         | 'operations-queue-depth-sample'
         | 'operations-audit-retention'
         | 'creator-media-export'
+        | 'creator-edit-proxy'
         | 'creator-transcript-assist'
         | 'creator-synthetic-dub'
         | 'editorial-publish'
@@ -7152,6 +7155,8 @@ export interface MediaEditProject {
   id: string;
   site: string | Site;
   owner: string | Member;
+  format: string;
+  conversionKey?: string | null;
   title: string;
   revision: number;
   history:
@@ -15791,6 +15796,8 @@ export interface CreatorProjectsSelect<T extends boolean = true> {
 export interface MediaEditProjectsSelect<T extends boolean = true> {
   site?: T;
   owner?: T;
+  format?: T;
+  conversionKey?: T;
   title?: T;
   revision?: T;
   history?: T;
@@ -19430,6 +19437,18 @@ export interface TaskCreatorMediaExport {
   };
   output: {
     verified: boolean;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskCreator-edit-proxy".
+ */
+export interface TaskCreatorEditProxy {
+  input: {
+    proxyId: string;
+  };
+  output: {
+    ready: boolean;
   };
 }
 /**

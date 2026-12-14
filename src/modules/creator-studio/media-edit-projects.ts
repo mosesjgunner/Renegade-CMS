@@ -56,7 +56,12 @@ export async function requireEdit(payload: Payload, actor: SubmissionActor) {
   }
 }
 
-export async function ownEditProject(payload: Payload, actor: SubmissionActor, id: string) {
+export async function ownEditProject(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  format: 'recipe-v1' | 'video-project-v2' = 'recipe-v1',
+) {
   if (!uuid.test(id)) throw editNotFound()
   const project = await payload.findByID({
     collection: 'media-edit-projects',
@@ -66,6 +71,7 @@ export async function ownEditProject(payload: Payload, actor: SubmissionActor, i
   })
   if (
     !project ||
+    project.format !== format ||
     relationId(project.site) !== actor.siteId ||
     relationId(project.owner) !== actor.memberId
   )
@@ -91,7 +97,13 @@ export async function listEditProjects(payload: Payload, actor: SubmissionActor)
     ...editAccessOptions,
     sort: '-updatedAt',
     limit: 100,
-    where: { and: [{ site: { equals: actor.siteId } }, { owner: { equals: actor.memberId } }] },
+    where: {
+      and: [
+        { site: { equals: actor.siteId } },
+        { owner: { equals: actor.memberId } },
+        { format: { equals: 'recipe-v1' } },
+      ],
+    },
   })
   return docs.map(({ id, title }) => ({ id, title }))
 }
@@ -249,6 +261,7 @@ export async function createEditProject(
         data: {
           site: actor.siteId,
           owner: actor.memberId,
+          format: 'recipe-v1',
           title: first.recipe.title,
           revision: 1,
           history: { cursor: 0, versions: [first] },

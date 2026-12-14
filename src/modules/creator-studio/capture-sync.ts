@@ -12,11 +12,21 @@ import { deleteLocalTake, readLocalChunk, writeLocalTake } from './capture-local
 export const captureEndpoint = '/api/creator/capture-sessions'
 export const captureURL = (id: string) => captureEndpoint + '?id=' + encodeURIComponent(id)
 
+export class CreatorRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}
+
 export async function captureRequest<T>(
   url: string,
   method = 'GET',
   body?: object | Blob,
   extra?: HeadersInit,
+  signal?: AbortSignal,
 ) {
   const headers = new Headers(extra)
   if (method !== 'GET') {
@@ -30,19 +40,30 @@ export async function captureRequest<T>(
   const controller = new AbortController()
   const timeout = setTimeout(
     () => controller.abort(),
-    method === 'POST' && body && 'reviewed' in body ? 90_000 : 15_000,
+    method === 'POST' && body && 'reviewed' in body
+      ? 90_000
+      : method === 'POST' &&
+          body &&
+          'action' in body &&
+          (body.action === 'picture-in-picture.add' || body.action === 'source.append-edit-window')
+        ? 30_000
+        : 15_000,
   )
   try {
     const response = await fetch(url, {
       method,
       headers,
       cache: 'no-store',
-      signal: controller.signal,
+      signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
       body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
     })
     if (response.status === 204) return undefined as T
     const data = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(data.error || 'Server recording storage is unavailable.')
+    if (!response.ok)
+      throw new CreatorRequestError(
+        data.error || 'Server recording storage is unavailable.',
+        response.status,
+      )
     return data as T
   } finally {
     clearTimeout(timeout)

@@ -9,6 +9,7 @@ type VideoTimelineClip = Readonly<{
   durationFrames: number
   linkedGroupId?: string
   groupId?: string
+  speed?: unknown
   mediaRef?: FrameRange & { mediaId: string }
   sequenceRef?: FrameRange & { sequenceId: string }
   audio?: Readonly<{
@@ -29,7 +30,13 @@ type VideoTimelineSequence = Readonly<{
     clips: readonly VideoTimelineClip[]
   }>[]
   transitions?: readonly Readonly<{ leftClipId: string; rightClipId: string }>[]
-  markers?: readonly Readonly<{ startFrame: number }>[]
+  markers?: readonly Readonly<{
+    id?: string
+    kind?: string
+    title?: string
+    startFrame: number
+    durationFrames?: number
+  }>[]
 }>
 export type VideoTimelineView = Readonly<{
   activeSequenceId: string

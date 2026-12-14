@@ -10,6 +10,8 @@ import { cleanupProgramFilters, VOICE_CLEANUP_PRESET } from '../podcast-studio/i
 import { sourceFormats, type Dependency } from './media-edit-projects'
 import { timelineDuration, type EditRecipe, type ExportProfile } from './media-edit-recipe'
 
+export { segmentsToSrt }
+
 export const renderRecipeVersion = 2
 export const renderDeadlineMs = 8 * 60_000
 const profiles = { landscape: [1280, 720], vertical: [720, 1280] }

@@ -1114,6 +1114,26 @@ export const migrations = [
     down: v129ServiceBookingHolds.down,
     name: '20261212_220000_v129_service_booking_holds',
   },
+  {
+    up: videoProjectFormat.up,
+    down: videoProjectFormat.down,
+    name: '20261213_100000_video_project_format',
+  },
+  {
+    up: videoRecipeConversion.up,
+    down: videoRecipeConversion.down,
+    name: '20261213_130000_video_recipe_conversion',
+  },
+  {
+    up: videoProxyJobs.up,
+    down: videoProxyJobs.down,
+    name: '20261214_130000_video_edit_proxy_jobs',
+  },
+  {
+    up: videoProxyIndex.up,
+    down: videoProxyIndex.down,
+    name: '20261214_140000_video_edit_proxy_index',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1157,3 +1177,7 @@ import * as hard06DataIntegrity from './20261209_120000_hard06_data_integrity'
 import * as hard07JobsRetentionTask from './20261209_120000_hard07_jobs_retention_task'
 import * as hard12ObservabilityIr from './20261210_180000_hard12_observability_ir'
 import * as v129ServiceBookingHolds from './20261212_220000_v129_service_booking_holds'
+import * as videoProjectFormat from './20261213_100000_video_project_format'
+import * as videoRecipeConversion from './20261213_130000_video_recipe_conversion'
+import * as videoProxyJobs from './20261214_130000_video_edit_proxy_jobs'
+import * as videoProxyIndex from './20261214_140000_video_edit_proxy_index'

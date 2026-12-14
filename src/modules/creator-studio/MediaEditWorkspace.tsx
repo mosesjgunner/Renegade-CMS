@@ -17,6 +17,7 @@ import {
   type EditRecipe,
   type ExportProfile,
 } from './media-edit-recipe'
+import { RecipeTimelineCopy } from './RecipeTimelineCopy'
 import { ProjectExportFiles } from './ProjectExportFiles'
 import type { EditProjectView, EditSource } from './media-edit-projects'
 import {
@@ -815,6 +816,13 @@ export function MediaEditWorkspace({
       {recipe && project && (
         <>
           <TextField name="Project title" value={recipe.title} set={(title) => update({ title })} />
+          <RecipeTimelineCopy
+            key={project.id + ':' + project.revision}
+            id={project.id}
+            revision={project.revision}
+            disabled={busy || dirty || !recipe.clips.length}
+            buttonClass={button}
+          />
           <section className={panel} aria-label="Clip arrangement">
             <div className="flex flex-wrap items-end gap-2">
               <AssetSelect

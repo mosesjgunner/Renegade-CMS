@@ -2883,6 +2883,12 @@
       "justification": "Raw adapter pool access for a query or lock the Payload local API cannot express (spot-checked: pg advisory lock in presentation/layout-write-lock, aggregate over adapter tables in creator-studio); runs inside a server-side module service behind its route/task gate."
     },
     {
+      "file": "src/modules/creator-studio/edit-proxy-jobs.ts",
+      "class": "payloadDb",
+      "count": 12,
+      "justification": "Private Video Studio edit-copy service: the authorized owner's exact master pin and quotas are checked before a PostgreSQL advisory transaction writes the private receipt and its Payload job atomically. Ready reads and worker publication recheck the owner and source pin; parameterized queries address only internal proxy receipts and their linked task. Recovery and expiry are worker-only and run under the scoped advisory lock. See VIDEO-EDIT-PROXY-JOBS.md for real PostgreSQL rollback, recovery, access-denial and quota evidence."
+    },
+    {
       "file": "src/modules/creator-studio/external-video.ts",
       "class": "payloadDb",
       "count": 3,
