@@ -17,6 +17,7 @@ import { readVideoProjectDocument } from './project-document'
 import { materializeEditSources } from '../media-edit-sources'
 import type { SubmissionActor } from '../submission-targets'
 import { readSavedVideoRenderInput } from './video-project-store'
+import { captureEditProxyMaster, inspectPrivateEditProxyWindow } from './edit-proxy-worker'
 import { verifyCfrSource } from './slip-source-proof'
 import { readSoundtrackPcm, requireSoundtrackPin, unsupportedSoundtrack } from './soundtrack-proof'
 
@@ -331,6 +332,36 @@ export async function renderNativeStillSnapshot(
   if (pip) assets.add(pip.inset.assetId)
   const pinned = dependencies.filter(({ id }) => assets.has(id))
   if (pinned.length !== assets.size) throw refuse()
+  // One original-backed 4K cut only. Keep the ordinary moving-source, composed
+  // and PIP decoder caps untouched. Snapshot labels alone never raise a cap:
+  // the server re-probes the owned pinned original before choosing the input.
+  const [only] = movingClips
+  const firstMedia = document.media[0]
+  const candidate4k =
+    width === 1280 &&
+    height === 720 &&
+    rate.num === 30 &&
+    rate.den === 1 &&
+    !pip &&
+    !soundtrack &&
+    !chapters.length &&
+    !subtitleText &&
+    movingClips.length === 1 &&
+    segments.length === 1 &&
+    only.leading === 0 &&
+    only.to - only.from === frames &&
+    frames <= 60 &&
+    document.media.length === 1 &&
+    firstMedia &&
+    'assetId' in firstMedia &&
+    firstMedia.assetId === only.assetId &&
+    'width' in firstMedia &&
+    firstMedia.width === 3840 &&
+    'height' in firstMedia &&
+    firstMedia.height === 2160
+      ? only
+      : undefined
+  let proven4kAsset: string | undefined
   const channelCounts = new Map<string, number | undefined>()
   for (const clip of movingClips) {
     if (channelCounts.has(clip.assetId)) continue
@@ -338,6 +369,24 @@ export async function renderNativeStillSnapshot(
     const pin = pinned.find(({ id }) => id === clip.assetId)
     if (!pin || source.asset.publicPolicy !== 'private') throw refuse()
     deadline.throwIfAborted()
+    if (candidate4k?.assetId === clip.assetId) {
+      const master = await captureEditProxyMaster(payload, actor, clip.assetId, {
+        start: clip.from,
+        end: clip.to,
+      })
+      if (editHash(master.dependency) !== editHash(pin)) throw refuse()
+      const proof = await inspectPrivateEditProxyWindow(payload, config, actor, master, deadline)
+      if (
+        proof.width !== 3840 ||
+        proof.height !== 2160 ||
+        proof.frameCount !== firstMedia.durationFrames ||
+        proof.checksum !== pin.checksum
+      )
+        throw refuse()
+      proven4kAsset = clip.assetId
+      channelCounts.set(clip.assetId, undefined)
+      continue
+    }
     const proof = await verifyCfrSource(payload, actor, pin, rate)
     if (pip) {
       const layer = clip.assetId === pip.base.assetId ? pip.base : pip.inset
@@ -389,7 +438,9 @@ export async function renderNativeStillSnapshot(
       '-threads',
       '1',
       '-max_pixels',
-      '2073600',
+      // H.264 may decode a 2160-line display frame with macroblock padding.
+      assetId === proven4kAsset ? '8355840' : '2073600',
+      ...(assetId === proven4kAsset ? ['-max_alloc', '67108864'] : []),
       '-i',
       path.join(directory, source.filename),
     ]
@@ -600,6 +651,9 @@ export async function renderNativeStillSnapshot(
             `tpad=start=${moving.leading}:stop=${frames - moving.leading - (moving.to - moving.from)}:color=black`,
             // Assign every decoded frame and gap the exact timeline tick.
             timestamps,
+            ...(proven4kAsset
+              ? ['setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709']
+              : []),
           ].join(','),
           '-r',
           fps,
@@ -615,6 +669,7 @@ export async function renderNativeStillSnapshot(
       '-loglevel',
       'error',
       '-n',
+      ...(proven4kAsset ? ['-xerror'] : []),
       ...pictureInputs,
       ...(chapters.length
         ? ['-protocol_whitelist', 'file', '-f', 'ffmetadata', '-i', chapterFile]
@@ -666,7 +721,7 @@ export async function renderNativeStillSnapshot(
       'libx264',
       '-pix_fmt',
       'yuv420p',
-      ...(pip
+      ...(pip || proven4kAsset
         ? [
             '-colorspace',
             'bt709',
@@ -784,10 +839,22 @@ export async function renderNativeStillSnapshot(
     if (decoded.trimEnd() !== subtitleText.trimEnd())
       throw editConflict('The native render could not verify the caption text and timing.')
   } else if (subtitles.length) throw refuse()
+  const exactDuration = () => {
+    if (
+      !stream ||
+      !Number.isSafeInteger(stream.duration_ts) ||
+      typeof stream.time_base !== 'string' ||
+      !/^[1-9]\d{0,8}\/[1-9]\d{0,8}$/.test(stream.time_base)
+    )
+      return false
+    const [numerator, denominator] = stream.time_base.split('/').map(BigInt)
+    return BigInt(stream.duration_ts!) * numerator * 30n === BigInt(frames) * denominator
+  }
   const chapterEvidence = evidence.chapters ?? []
   if (
     !soundVerified ||
-    (pip &&
+    Boolean(proven4kAsset && (streams.length !== 1 || !exactDuration())) ||
+    ((pip || proven4kAsset) &&
       (stream?.start_pts !== 0 ||
         stream.pix_fmt !== 'yuv420p' ||
         stream.color_range !== 'tv' ||

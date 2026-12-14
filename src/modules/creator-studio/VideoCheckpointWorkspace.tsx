@@ -662,7 +662,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                 <p className="text-sm">
                   For the video selected above: take up to two seconds from a short, silent 30 fps
                   H.264 MP4, up to 4K. This saves the cut against your original; use an editing copy
-                  to preview it. This high-resolution profile is not a 4K export option.
+                  to preview it. A matching 3840×2160 cut can export to 720p from the original.
                 </p>
                 <fieldset
                   className="flex flex-wrap items-end gap-2"

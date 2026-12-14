@@ -568,6 +568,90 @@ try {
     404,
   )
   assert.equal((await (await get('status')).json()).state, 'ready')
+  async function renderExports() {
+    return runQueueOnce(payload, {
+      queue: 'media-heavy',
+      schedules: false,
+      sequential: true,
+      limit: 1,
+      where: { taskSlug: { equals: 'creator-media-export' } },
+    })
+  }
+  const requestExport = { action: 'export', revision: saved.revision, profile: 'native-still-v2' }
+  // A successful export with no usable editing copy must have consumed the original.
+  if (page) await page.getByRole('button', { name: 'Close editing copy' }).click()
+  await storage.remove(copy)
+  assert.equal(await storage.exists(copy), false)
+  assert.equal((await get('video')).status, 409)
+  let exportId: string
+  if (page) {
+    const submitted = page.waitForResponse(
+      (r) => r.url() === route && r.request().method() === 'POST',
+    )
+    await page.getByRole('button', { name: 'Export saved video MP4' }).click()
+    const exportResponse = await submitted
+    assert.equal(exportResponse.status(), 202, await exportResponse.text())
+    exportId = (await exportResponse.json()).id
+  } else {
+    const exportResponse = await post(route, requestExport)
+    assert.equal(exportResponse.status, 202, await exportResponse.clone().text())
+    exportId = (await exportResponse.json()).id
+  }
+  assert(exportId)
+  await renderExports()
+  const completed = await payload.findByID({
+    collection: 'media-edit-exports',
+    id: exportId,
+    ...access,
+  })
+  assert.equal(completed.state, 'ready', completed.error ?? 'worker did not publish')
+  const downloadUrl = route + '&exportDownload=' + exportId
+  const renderedFile = join(dir, 'exported-original.mp4')
+  if (page) {
+    await page.getByRole('button', { name: 'Refresh exports' }).click()
+    const download = page.waitForEvent('download')
+    await page.getByRole('link', { name: 'Download revision ' + saved.revision + ' MP4' }).click()
+    await (await download).saveAs(renderedFile)
+  } else {
+    const downloaded = await GET(new Request(downloadUrl, { headers: auth }))
+    assert.equal(downloaded.status, 200)
+    await writeFile(renderedFile, new Uint8Array(await downloaded.arrayBuffer()))
+  }
+  const exported = await exec(
+    resolveFfmpegBinary(),
+    [
+      '-v',
+      'error',
+      '-i',
+      renderedFile,
+      '-vf',
+      'crop=2:2:64:64,scale=in_color_matrix=bt709',
+      '-pix_fmt',
+      'rgb24',
+      '-threads:v',
+      '1',
+      '-f',
+      'rawvideo',
+      'pipe:1',
+    ],
+    { encoding: 'buffer' },
+  )
+  assert.deepEqual(
+    completed.report && typeof completed.report === 'object' && 'width' in completed.report
+      ? completed.report.width
+      : undefined,
+    1280,
+  )
+  assert.equal(exported.stdout.length, 60 * 12)
+  for (let n = 0; n < 60; n++) {
+    assert(exported.stdout[n * 12 + (n < 24 ? 0 : 2)] > 200, 'source frame ' + (196 + n))
+    assert(exported.stdout[n * 12 + (n < 24 ? 2 : 0)] < 40)
+  }
+  assert.equal((await GET(new Request(downloadUrl, { headers: otherAuth }))).status, 404)
+  assert.deepEqual(await storage.get(stored.key), storedOriginal)
+  console.log(
+    'PASS signed-in original-backed 720p download after deleting the copy, all 60 source-frame identities checked',
+  )
   const newer = await post(route, {
     action: 'save',
     revision: saved.revision,
@@ -576,6 +660,27 @@ try {
   assert.equal(newer.status, 200, await newer.clone().text())
   assert.equal((await get('video')).status, 409)
   assert.equal((await post(route, prepare)).status, 409)
+  const nextSaved = await newer.json()
+  const damagedJob = await post(route, { ...requestExport, revision: nextSaved.revision })
+  assert.equal(damagedJob.status, 202, await damagedJob.clone().text())
+  const damagedId = (await damagedJob.json()).id
+  try {
+    await storage.put(stored.key, altered, 'video/mp4')
+    await renderExports()
+    const refused = await payload.findByID({
+      collection: 'media-edit-exports',
+      id: damagedId,
+      ...access,
+    })
+    assert.equal(refused.state, 'failed', 'a changed original must not publish a derivative')
+    assert.equal(
+      (await GET(new Request(route + '&exportDownload=' + damagedId, { headers: auth }))).status,
+      404,
+    )
+  } finally {
+    await storage.put(stored.key, storedOriginal, 'video/mp4')
+  }
+  console.log('PASS export worker rejected changed original bytes and made no download')
   console.log(
     'PASS authenticated Studio route: clip-pinned dedup, media/range/no-store, owner, CSRF, origin, and stale-revision checks',
   )

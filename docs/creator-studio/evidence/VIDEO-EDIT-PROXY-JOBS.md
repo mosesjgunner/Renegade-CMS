@@ -100,3 +100,27 @@ unchanged. This is the bounded first-cut workflow for short, silent 30 fps
 sources, not full 4K authoring, a native 4K export profile, or a long-form
 editing benchmark. Existing ordinary CFR authoring and export limits were not
 raised.
+
+## Export from the original at 720p
+
+**Tested locally in signed-in Chromium with the actual export worker.** After
+deleting the editing copy, the author queued and downloaded a private 1280×720
+MP4 of the saved 4K cut. Independent FFmpeg decoding checked the expected
+color identity on all 60 output frames. The worker checked exactly two
+seconds at 30 fps, one video stream, and BT.709 tags. The original bytes were
+unchanged; another member could not fetch the download.
+
+For a second export, the test altered a byte of the stored original after
+queueing. The worker rejected the digest mismatch and published no download.
+It did not attempt to use a proxy, even though the input is eligible for one.
+
+This specific render branch verifies a single, unmodified 3840×2160 silent
+AVC source, pinned to its original bytes, on a 1280×720 timeline. It permits
+one zero-offset segment of at most 60 frames without layers, chapters,
+captions, or soundtrack. The renderer does not raise decoder limits for
+other inputs. This is not an export at 4K, universal color parity, or
+long-form qualification.
+
+The existing full Studio browser journey also passed on a separate fresh
+database, including recipe conversion, still exports, standard CFR cuts,
+mixed still/video, independent soundtrack, and selectable caption exports.
