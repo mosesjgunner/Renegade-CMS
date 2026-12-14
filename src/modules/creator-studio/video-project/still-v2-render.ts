@@ -21,7 +21,8 @@ type MovingClip = { assetId: string; from: number; to: number; leading: number }
 const exec = promisify(execFile)
 const plainKeys = (object: object, keys: string) =>
   Object.keys(object).every((key) => keys.split(' ').includes(key))
-const refuse = () => editConflict('Export one short still track or one verified short MP4 clip.')
+const refuse = () =>
+  editConflict('Export one short still track or up to two verified short MP4 clips on one track.')
 
 function plan(document: SavedDocument) {
   if (
@@ -89,7 +90,7 @@ function plan(document: SavedDocument) {
   )
     throw refuse()
   const segments: Segment[] = []
-  let moving: MovingClip | undefined
+  const movingClips: MovingClip[] = []
   let cursor = 0
   for (const clip of track.clips) {
     if (
@@ -110,15 +111,12 @@ function plan(document: SavedDocument) {
     const gap = clip.timelineStartFrame - cursor
     if (gap < 0) throw refuse()
     if (media.kind === 'video') {
-      // The existing still graph is unchanged. A separate bounded path may
-      // render only one ordinary moving clip, never drop other tracks/edits.
-      if (track.clips.length !== 1 || sequence.markers?.length) throw refuse()
-      moving = {
+      movingClips.push({
         assetId: media.assetId,
         from: clip.mediaRef.sourceInFrame,
         to: clip.mediaRef.sourceOutFrame,
         leading: clip.timelineStartFrame,
-      }
+      })
     }
     if (gap) segments.push({ frames: gap })
     segments.push({ frames: clip.durationFrames, assetId: media.assetId })
@@ -128,6 +126,12 @@ function plan(document: SavedDocument) {
   if (frames < cursor || frames > 240) throw refuse()
   if (frames > cursor) segments.push({ frames: frames - cursor })
   const markers = sequence.markers ?? []
+  // No mixed tracks or metadata that this composition path would drop.
+  if (
+    movingClips.length &&
+    (movingClips.length !== track.clips.length || movingClips.length > 2 || markers.length)
+  )
+    throw refuse()
   if (markers.length > 24 || (markers.length && (rate.num !== 30 || rate.den !== 1))) throw refuse()
   const milliseconds = (frame: number) => Math.round((frame * 1000) / 30)
   const chapters = markers.map((marker, index) => {
@@ -153,7 +157,7 @@ function plan(document: SavedDocument) {
       end: milliseconds(markers[index + 1]?.startFrame ?? frames),
     }
   })
-  return { segments, width, height, rate, frames, chapters, moving }
+  return { segments, width, height, rate, frames, chapters, movingClips }
 }
 
 // Preserve the original private queue/profile identifier for saved still exports.
@@ -237,23 +241,46 @@ export async function renderNativeStillSnapshot(
   signal?: AbortSignal,
 ) {
   const deadline = AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])])
-  const { segments, width, height, rate, frames, chapters, moving } = plan(document)
+  const { segments, width, height, rate, frames, chapters, movingClips } = plan(document)
   const assets = new Set(segments.flatMap(({ assetId }) => (assetId ? [assetId] : [])))
   const pinned = dependencies.filter(({ id }) => assets.has(id))
   if (pinned.length !== assets.size) throw refuse()
-  let audioChannels: number | undefined
-  if (moving) {
-    const source = await ownedEditSource(payload, actor, moving.assetId)
-    const pin = pinned.find(({ id }) => id === moving.assetId)
+  const channelCounts = new Map<string, number | undefined>()
+  for (const clip of movingClips) {
+    if (channelCounts.has(clip.assetId)) continue
+    const source = await ownedEditSource(payload, actor, clip.assetId)
+    const pin = pinned.find(({ id }) => id === clip.assetId)
     if (!pin || source.asset.publicPolicy !== 'private') throw refuse()
     deadline.throwIfAborted()
     const proof = await verifyCfrSource(payload, actor, pin, rate)
-    audioChannels = proof.audioChannels
-    if (moving.to > proof.frameCount) throw editConflict('The saved clip exceeds its source.')
+    channelCounts.set(clip.assetId, proof.audioChannels)
+    if (movingClips.some(({ assetId, to }) => assetId === clip.assetId && to > proof.frameCount))
+      throw editConflict('The saved clip exceeds its source.')
   }
+  const moving = movingClips.length === 1 ? movingClips[0] : undefined
+  const composed = movingClips.length === 2
+  const audioChannels = Math.max(0, ...Array.from(channelCounts.values(), (count) => count ?? 0))
   const files = await materializeEditSources(payload, config, actor, pinned, directory, deadline)
-  const movingSource = moving ? files.get(moving.assetId) : undefined
-  if (moving && (!movingSource || movingSource.mimeType !== 'video/mp4')) throw refuse()
+  const mp4Inputs = movingClips.flatMap(({ assetId }) => {
+    const source = files.get(assetId)
+    if (!source || source.mimeType !== 'video/mp4') throw refuse()
+    return [
+      '-protocol_whitelist',
+      'file',
+      '-enable_drefs',
+      '0',
+      '-use_absolute_path',
+      '0',
+      '-f',
+      'mov',
+      '-threads',
+      '1',
+      '-max_pixels',
+      '2073600',
+      '-i',
+      path.join(directory, source.filename),
+    ]
+  })
   const black = Buffer.alloc(width * height * 3)
   async function* rgbFrames() {
     for (const { assetId, frames } of segments) {
@@ -285,10 +312,48 @@ export async function renderNativeStillSnapshot(
     }
   }
 
-  const output = path.join(directory, moving ? 'native-clip.mp4' : 'native-still.mp4')
+  const output = path.join(directory, movingClips.length ? 'native-clip.mp4' : 'native-still.mp4')
   const fps = `${rate.num}/${rate.den}`
   const samples = (frame: number) => Math.round((frame * rate.den * 48_000) / rate.num)
   const outputSamples = samples(frames)
+  const fit = [
+    `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
+    `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:black`,
+    'setsar=1',
+  ].join(',')
+  const timestamps = `settb=expr=${rate.den}/${rate.num},setpts=N`
+  const graph = []
+  if (composed) {
+    const layout = audioChannels === 2 ? 'stereo' : 'mono'
+    const labels: string[] = []
+    let start = 0
+    let input = 0
+    for (const { assetId, frames: length } of segments) {
+      const index = labels.length
+      const clip = assetId ? movingClips[input] : undefined
+      const video = clip
+        ? `[${input}:v:0]trim=start_frame=${clip.from}:end_frame=${clip.to},${fit}`
+        : `color=c=black:s=${width}x${height}:r=${fps},trim=end_frame=${length}`
+      graph.push(`${video},format=yuv420p,${timestamps}[v${index}]`)
+      if (audioChannels) {
+        const lengthSamples = samples(start + length) - samples(start)
+        const inputAudio =
+          clip && channelCounts.get(clip.assetId)
+            ? `[${input}:a:0]aresample=48000:first_pts=0,atrim=start_sample=${samples(clip.from)}:end_sample=${samples(clip.to)},asetpts=N/SR/TB,apad=whole_len=${lengthSamples}`
+            : `anullsrc=r=48000:cl=${layout}`
+        graph.push(
+          `${inputAudio},atrim=end_sample=${lengthSamples},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=${layout},asetpts=N/SR/TB[a${index}]`,
+        )
+      }
+      labels.push(`[v${index}]${audioChannels ? `[a${index}]` : ''}`)
+      if (clip) input++
+      start += length
+    }
+    graph.push(
+      `${labels.join('')}concat=n=${labels.length}:v=1:a=${audioChannels ? 1 : 0}[sequence]${audioChannels ? '[sound]' : ''}`,
+      `[sequence]${timestamps}[picture]`,
+    )
+  }
   const chapterFile = path.join(directory, 'native-chapters.txt')
   if (chapters.length)
     await writeFile(
@@ -310,82 +375,80 @@ export async function renderNativeStillSnapshot(
       '-loglevel',
       'error',
       '-n',
-      ...(moving && movingSource
+      ...(composed
         ? [
-            '-protocol_whitelist',
-            'file',
-            '-enable_drefs',
-            '0',
-            '-use_absolute_path',
-            '0',
-            '-f',
-            'mov',
-            '-threads',
+            ...mp4Inputs,
+            '-filter_complex_threads',
             '1',
-            '-max_pixels',
-            '2073600',
-            '-i',
-            path.join(directory, movingSource.filename),
-            '-filter_threads',
-            '1',
-            '-vf',
-            [
-              `trim=start_frame=${moving.from}:end_frame=${moving.to}`,
-              'setpts=PTS-STARTPTS',
-              `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
-              `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:black`,
-              'setsar=1',
-              `tpad=start=${moving.leading}:stop=${frames - moving.leading - (moving.to - moving.from)}:color=black`,
-              // The decoded source is verified CFR. Assign every output frame
-              // its exact timeline tick, including generated gap frames.
-              `settb=expr=${rate.den}/${rate.num}`,
-              'setpts=N',
-            ].join(','),
+            '-filter_complex',
+            graph.join(';'),
             '-r',
             fps,
             '-fps_mode',
             'cfr',
           ]
-        : [
-            '-f',
-            'rawvideo',
-            '-pix_fmt',
-            'rgb24',
-            '-video_size',
-            `${width}x${height}`,
-            '-framerate',
-            fps,
-            '-i',
-            'pipe:0',
-          ]),
+        : moving
+          ? [
+              ...mp4Inputs,
+              '-filter_threads',
+              '1',
+              '-vf',
+              [
+                `trim=start_frame=${moving.from}:end_frame=${moving.to}`,
+                'setpts=PTS-STARTPTS',
+                fit,
+                `tpad=start=${moving.leading}:stop=${frames - moving.leading - (moving.to - moving.from)}:color=black`,
+                // The decoded source is verified CFR. Assign every output frame
+                // its exact timeline tick, including generated gap frames.
+                timestamps,
+              ].join(','),
+              '-r',
+              fps,
+              '-fps_mode',
+              'cfr',
+            ]
+          : [
+              '-f',
+              'rawvideo',
+              '-pix_fmt',
+              'rgb24',
+              '-video_size',
+              `${width}x${height}`,
+              '-framerate',
+              fps,
+              '-i',
+              'pipe:0',
+            ]),
       ...(chapters.length
         ? ['-protocol_whitelist', 'file', '-f', 'ffmetadata', '-i', chapterFile]
         : []),
       '-map',
-      '0:v:0',
+      composed ? '[picture]' : '0:v:0',
       '-map_metadata',
       chapters.length ? '1' : '-1',
       '-map_chapters',
       chapters.length ? '1' : '-1',
-      ...(moving && audioChannels
-        ? [
-            '-map',
-            '0:a:0',
-            '-af',
-            [
-              'aresample=48000:first_pts=0',
-              `atrim=start_sample=${samples(moving.from)}:end_sample=${samples(moving.to)}`,
-              'asetpts=N/SR/TB',
-              `adelay=${samples(moving.leading)}S:all=1`,
-              `apad=whole_len=${outputSamples}`,
-              `atrim=end_sample=${outputSamples}`,
-            ].join(','),
-            '-c:a',
-            'aac',
-            '-ar',
-            '48000',
-          ]
-        : ['-an']),
+      ...(composed && audioChannels
+        ? ['-map', '[sound]', '-c:a', 'aac', '-ar', '48000']
+        : moving && audioChannels
+          ? [
+              '-map',
+              '0:a:0',
+              '-af',
+              [
+                'aresample=48000:first_pts=0',
+                `atrim=start_sample=${samples(moving.from)}:end_sample=${samples(moving.to)}`,
+                'asetpts=N/SR/TB',
+                `adelay=${samples(moving.leading)}S:all=1`,
+                `apad=whole_len=${outputSamples}`,
+                `atrim=end_sample=${outputSamples}`,
+              ].join(','),
+              '-c:a',
+              'aac',
+              '-ar',
+              '48000',
+            ]
+          : ['-an']),
       '-c:v',
       'libx264',
       '-pix_fmt',
@@ -397,7 +460,7 @@ export async function renderNativeStillSnapshot(
       '+faststart',
       output,
     ],
-    { stdio: [moving ? 'ignore' : 'pipe', 'ignore', 'pipe'], signal: deadline },
+    { stdio: [movingClips.length ? 'ignore' : 'pipe', 'ignore', 'pipe'], signal: deadline },
   )
   encoder.stderr?.resume()
   const exited = new Promise<void>((resolve, reject) => {
@@ -407,7 +470,7 @@ export async function renderNativeStillSnapshot(
     )
   })
   try {
-    if (moving) await exited
+    if (movingClips.length) await exited
     else {
       if (!encoder.stdin) throw refuse()
       await Promise.all([

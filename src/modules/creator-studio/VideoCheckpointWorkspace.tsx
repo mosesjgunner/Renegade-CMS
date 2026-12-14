@@ -84,14 +84,21 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   const videos = sources?.filter(
     ({ kind, mimeType }) => kind === 'video' && mimeType === 'video/mp4',
   )
-  const hasMovingFootage = active?.tracks.some((track) =>
-    track.clips.some((clip) =>
-      timeline?.media.some(
-        (item) =>
-          item.mediaId === clip.mediaRef?.mediaId && 'kind' in item && item.kind === 'video',
-      ),
-    ),
-  )
+  const movingClipCount =
+    active?.tracks
+      .flatMap((track) => track.clips)
+      .filter((clip) =>
+        timeline?.media.some(
+          (item) =>
+            item.mediaId === clip.mediaRef?.mediaId && 'kind' in item && item.kind === 'video',
+        ),
+      ).length ?? 0
+  const hasMovingFootage = movingClipCount > 0
+  const supportsMovingExport =
+    active?.tracks.length === 1 &&
+    active.tracks[0].kind === 'video' &&
+    active.tracks[0].clips.length === movingClipCount &&
+    movingClipCount <= 2
   const ready = Boolean(project)
   useEffect(() => {
     if (!ready) return
@@ -272,9 +279,9 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   return (
     <section className="max-w-xl space-y-4">
       <p>
-        Create a private v2 timeline and edit clips by frame. Export short still timelines or one
-        supported MP4 clip. Preview plays one trimmed clip at a time. Existing projects stay in the
-        media editor.
+        Create a private v2 timeline and edit clips by frame. Export short still timelines or up to
+        two supported MP4 clips on one track. Preview plays one trimmed clip at a time. Existing
+        projects stay in the media editor.
       </p>
       {loading && <p role="status">Opening timeline…</p>}
       {(!projectId || project) && (
@@ -712,23 +719,21 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           {clipNotice && <p role="status">{clipNotice}</p>}
         </section>
       )}
-      {hasMovingFootage && (active?.tracks.length !== 1 || active.tracks[0].clips.length !== 1) && (
-        <p>Moving video export is limited to one clip on one track.</p>
+      {hasMovingFootage && !supportsMovingExport && (
+        <p>Export up to two MP4 clips on one track, without still images.</p>
       )}
-      {project &&
-        (!hasMovingFootage ||
-          (active?.tracks.length === 1 && active.tracks[0].clips.length === 1)) && (
-          <VideoStillExports
-            moving={hasMovingFootage}
-            key={project.id}
-            url={projectURL(project.id)}
-            revision={project.revision}
-            disabled={
-              dirty || saving || conflict || !active?.tracks.some((track) => track.clips.length)
-            }
-            buttonClass={button}
-          />
-        )}
+      {project && (!hasMovingFootage || supportsMovingExport) && (
+        <VideoStillExports
+          moving={hasMovingFootage}
+          key={project.id}
+          url={projectURL(project.id)}
+          revision={project.revision}
+          disabled={
+            dirty || saving || conflict || !active?.tracks.some((track) => track.clips.length)
+          }
+          buttonClass={button}
+        />
+      )}
       {error && <p role="alert">{error}</p>}
       {conflict && project && (
         <a

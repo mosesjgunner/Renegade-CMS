@@ -46,7 +46,7 @@ try {
       creatorPolicy: {
         enabled: true,
         selfServiceSpaces: true,
-        quotas: { bytes: 10_000_000, uploadCount: 5, exportJobs: 3, processingMinutes: 1 },
+        quotas: { bytes: 10_000_000, uploadCount: 6, exportJobs: 4, processingMinutes: 1 },
       },
     },
   })
@@ -121,22 +121,23 @@ try {
         body: new Uint8Array(content),
       }),
     )
-    for (const [title, audioTracks] of [
-      ['Private camera with sound', 1],
-      ['Unsupported multiple audio tracks', 2],
+    for (const [title, audioTracks, color, tone] of [
+      ['Private camera with sound', 1, 'red', 1000],
+      ['Second camera with sound', 1, 'lime', 1700],
+      ['Unsupported multiple audio tracks', 2, 'blue', 1000],
     ] as const) {
-      const withSound = join(videoDir, `camera-${audioTracks}-audio.mp4`)
+      const withSound = join(videoDir, `camera-${tone}-${audioTracks}-audio.mp4`)
       await promisify(execFile)(resolveFfmpegBinary(), [
         '-v',
         'error',
         '-f',
         'lavfi',
         '-i',
-        'testsrc2=s=64x64:r=30:d=0.8',
+        `color=c=${color}:s=64x64:r=30:d=0.8`,
         '-f',
         'lavfi',
         '-i',
-        'aevalsrc=if(lt(t\\,1/6)\\,0\\,0.16*sin(2*PI*1000*t)):s=48000:d=0.8',
+        `aevalsrc=if(lt(t\\,1/6)\\,0\\,0.16*sin(2*PI*${tone}*t)):s=48000:d=0.8`,
         '-map',
         '0:v:0',
         '-map',
@@ -398,7 +399,7 @@ try {
   const camera = reopened.getByText('Private camera · Frame 105 · 24 frames')
   await expect(camera).toBeVisible()
   await expect(
-    reopened.getByText('Moving video export is limited to one clip on one track.'),
+    reopened.getByText('Export up to two MP4 clips on one track, without still images.'),
   ).toBeVisible()
   await expect(reopened.getByRole('button', { name: 'Export saved still MP4' })).toHaveCount(0)
   await reopened.getByRole('button', { name: 'Undo last save' }).press('Enter')
@@ -761,6 +762,139 @@ try {
   expect(quietPeak).toBeLessThan(35)
   expect(retainedPeak).toBeGreaterThan(1000)
 
+  // Keep the same project: export the original revision before testing composition.
+  const firstCut = soundPage
+    .getByRole('listitem')
+    .filter({ hasText: 'Private camera with sound ·' })
+  const secondCut = soundPage
+    .getByRole('listitem')
+    .filter({ hasText: 'Second camera with sound ·' })
+  async function cutClip(
+    clip: ReturnType<typeof soundPage.getByRole>,
+    edge: 'head' | 'tail',
+    frames: string,
+    revision: number,
+  ) {
+    const form = clip.getByRole('form', { name: 'Trim video' })
+    await form.getByLabel('Trim from').selectOption(edge)
+    await form.getByLabel('Frames to remove').fill(frames)
+    await form.getByRole('button', { name: 'Check, trim and save video' }).click()
+    await expect(
+      soundPage.getByText('Saved revision ' + revision + '.', { exact: true }),
+    ).toBeVisible()
+  }
+  await cutClip(firstCut, 'tail', '11', 4)
+  await sourcePicker.selectOption({ label: 'Second camera with sound' })
+  await soundPage.getByRole('button', { name: 'Check and add video' }).click()
+  await expect(secondCut).toContainText('Frame 13 · 24 frames')
+  await cutClip(secondCut, 'head', '5', 6)
+  await cutClip(secondCut, 'tail', '13', 7)
+  await secondCut.getByLabel('Start frame').fill('16')
+  await secondCut.getByRole('button', { name: 'Move clip' }).click()
+  await soundPage.getByRole('button', { name: 'Save timeline' }).click()
+  await expect(soundPage.getByText('Saved revision 8.', { exact: true })).toBeVisible()
+  await soundPage.reload()
+  await expect(firstCut).toContainText('Frame 5 · 8 frames')
+  await expect(secondCut).toContainText('Frame 16 · 6 frames')
+
+  const compositionQueued = soundPage.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'export',
+  )
+  await soundExports.getByRole('button', { name: 'Export saved video MP4' }).click()
+  const compositionResponse = await compositionQueued
+  expect(compositionResponse.status(), await compositionResponse.text()).toBe(202)
+  const compositionRow = await payload.findByID({
+    collection: 'media-edit-exports',
+    ...access,
+    id: (await compositionResponse.json()).id,
+  })
+  await runQueueOnce(payload, {
+    queue: mediaEditQueue,
+    schedules: false,
+    limit: 1,
+    where: { id: { equals: compositionRow.jobId } },
+  })
+  await soundExports.getByRole('button', { name: 'Refresh exports' }).click()
+  const compositionLink = soundExports.getByRole('link', { name: 'Download revision 8 MP4' })
+  await expect(compositionLink).toBeVisible({ timeout: 20_000 })
+  const compositionDownload = soundPage.waitForEvent('download')
+  await compositionLink.click()
+  const compositionFile = (await (await compositionDownload).path())!
+  const { stdout: pixels } = await promisify(execFile)(
+    resolveFfmpegBinary(),
+    [
+      '-v',
+      'error',
+      '-i',
+      compositionFile,
+      '-map',
+      '0:v:0',
+      '-vf',
+      'crop=2:2:(in_w-2)/2:(in_h-2)/2',
+      '-pix_fmt',
+      'rgb24',
+      '-threads:v',
+      '1',
+      '-f',
+      'rawvideo',
+      'pipe:1',
+    ],
+    { encoding: 'buffer' },
+  )
+  expect(pixels.length).toBe(22 * 12)
+  for (let frame = 0; frame < 22; frame++) {
+    const [red, green, blue] = pixels.subarray(frame * 12, frame * 12 + 3)
+    if (frame >= 5 && frame < 13) {
+      expect(red).toBeGreaterThan(220)
+      expect(Math.max(green, blue)).toBeLessThan(25)
+    } else if (frame >= 16) {
+      expect(green).toBeGreaterThan(220)
+      expect(Math.max(red, blue)).toBeLessThan(25)
+    } else expect(Math.max(red, green, blue)).toBeLessThan(20)
+  }
+  const { stdout: joinedSound } = await promisify(execFile)(
+    resolveFfmpegBinary(),
+    ['-v', 'error', '-i', compositionFile, '-map', '0:a:0', '-f', 's16le', 'pipe:1'],
+    { encoding: 'buffer' },
+  )
+  function signalAt(from: number, to: number) {
+    let upwardCrossings = 0
+    let peak = 0
+    for (let sample = from; sample < to; sample++) {
+      const value = joinedSound.readInt16LE(sample * 2)
+      if (value > 0 && joinedSound.readInt16LE((sample - 1) * 2) <= 0) upwardCrossings++
+      peak = Math.max(peak, Math.abs(value))
+    }
+    return { frequency: (upwardCrossings * 48_000) / (to - from), peak }
+  }
+  expect(signalAt(10_000, 16_000).frequency).toBeCloseTo(1000, -2)
+  expect(signalAt(22_000, 24_000).peak).toBeLessThan(50)
+  expect(signalAt(27_500, 33_500).frequency).toBeCloseTo(1700, -2)
+  expect(
+    await fetch(new URL((await compositionLink.getAttribute('href'))!, origin)).then(
+      (r) => r.status,
+    ),
+  ).toBe(401)
+
+  await soundPage.getByLabel('Your images').selectOption({ label: 'Blue still' })
+  await soundPage.getByRole('button', { name: 'Add image to timeline' }).click()
+  await soundPage.getByRole('button', { name: 'Save timeline' }).click()
+  await expect(soundPage.getByText('Saved revision 9.', { exact: true })).toBeVisible()
+  await expect(
+    soundPage.getByText('Export up to two MP4 clips on one track, without still images.'),
+  ).toBeVisible()
+  await expect(soundExports).toHaveCount(0)
+  const mixed = await context.request.post(compositionResponse.url(), {
+    data: { action: 'export', revision: 9, profile: 'native-still-v2' },
+    headers: {
+      Origin: origin.origin,
+      'x-member-csrf': (await compositionResponse.request().headerValue('x-member-csrf'))!,
+    },
+  })
+  expect(mixed.status(), await mixed.text()).toBe(409)
+
   const legacy = await context.newPage()
   await legacy.goto(editorURL + '?project=' + recipe.id)
   await expect(legacy.getByLabel('Project title')).toHaveValue('Original still recipe')
@@ -790,7 +924,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, export, opt-in recipe copy, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip worker export with picture and sound gaps, opt-in recipe copy, and signed-out denial',
   )
 } finally {
   await browser?.close()
