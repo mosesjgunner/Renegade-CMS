@@ -1349,6 +1349,97 @@ try {
   await expect(visibleCue).toHaveText('Revised café intro')
   await captionPreview.getByRole('button', { name: 'Close timeline preview' }).click()
 
+  const timedCue = savedCaptionDocument.captionTracks[0].cues[0]
+  const timingEditor = legacy.getByRole('form', { name: 'Edit caption timing' })
+  const startInput = timingEditor.getByLabel('Caption start frame', { exact: true })
+  const endInput = timingEditor.getByLabel('Caption end frame (exclusive)', { exact: true })
+  const saveTiming = timingEditor.getByRole('button', { name: 'Save timing' })
+  await expect(startInput).toHaveValue('1')
+  await expect(endInput).toHaveValue('5')
+  await startInput.fill('2')
+  await endInput.fill('8')
+  await saveTiming.click()
+  await expect(timingEditor.getByRole('alert')).toContainText('without overlapping')
+  expect((await (await context.request.get(captionApi)).json()).revision).toBe(4)
+  for (const operation of [
+    { cueId: timedCue.id, startFrame: 2, endFrame: 8 },
+    { cueId: timedCue.id, startFrame: 2, endFrame: 13 },
+    { cueId: timedCue.id, startFrame: 2.5, endFrame: 6 },
+    { cueId: timedCue.id, startFrame: 2, endFrame: 6, text: 'Not a text edit' },
+  ]) {
+    const rejected = await context.request.post(captionApi, {
+      data: { action: 'caption.timing', revision: 4, operation },
+      headers: { Origin: origin.origin, 'x-member-csrf': auth },
+    })
+    expect(rejected.status(), await rejected.text()).toBe(400)
+  }
+
+  await endInput.fill('6')
+  const timingSaved = legacy.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.action === 'caption.timing',
+  )
+  await saveTiming.click()
+  const timingResponse = await timingSaved
+  expect(timingResponse.status(), await timingResponse.text()).toBe(200)
+  const timedDocument = await timingResponse.json()
+  expect(timedDocument.revision).toBe(5)
+  expect(timedDocument.media).toEqual(savedCaptionDocument.media)
+  expect(timedDocument.sequences).toEqual(savedCaptionDocument.sequences)
+  expect(timedDocument.captionTracks).toEqual([
+    {
+      ...savedCaptionDocument.captionTracks[0],
+      cues: [
+        { ...timedCue, startFrame: 2, endFrame: 6 },
+        savedCaptionDocument.captionTracks[0].cues[1],
+      ],
+    },
+  ])
+  await expect(legacy.getByText('Saved revision 5.', { exact: true })).toBeVisible()
+  const sameTiming = { cueId: timedCue.id, startFrame: 2, endFrame: 6 }
+  const staleTiming = await context.request.post(captionApi, {
+    data: { action: 'caption.timing', revision: 4, operation: { ...sameTiming, startFrame: 3 } },
+    headers: { Origin: origin.origin, 'x-member-csrf': auth },
+  })
+  expect(staleTiming.status()).toBe(409)
+  const noTimingChange = await context.request.post(captionApi, {
+    data: { action: 'caption.timing', revision: 5, operation: sameTiming },
+    headers: { Origin: origin.origin, 'x-member-csrf': auth },
+  })
+  expect(noTimingChange.status(), await noTimingChange.text()).toBe(200)
+  expect((await noTimingChange.json()).revision).toBe(5)
+  await legacy.reload()
+  await expect(startInput).toHaveValue('2')
+  await expect(endInput).toHaveValue('6')
+  await legacy.getByRole('button', { name: 'Undo last save' }).click()
+  await expect(legacy.getByText('Saved revision 6.', { exact: true })).toBeVisible()
+  await expect(startInput).toHaveValue('1')
+  await expect(endInput).toHaveValue('5')
+  await legacy.getByRole('button', { name: 'Redo last save' }).click()
+  await expect(legacy.getByText('Saved revision 7.', { exact: true })).toBeVisible()
+  await expect(startInput).toHaveValue('2')
+  await expect(endInput).toHaveValue('6')
+  await expect(captionField).toHaveValue('Revised café intro')
+
+  await legacy.getByRole('button', { name: 'Open timeline preview' }).click()
+  await expect(captionSlider).toBeEnabled()
+  await captionSlider.press('ArrowRight')
+  await expect(captionSlider).toHaveValue('1')
+  await expect(visibleCue).toHaveCount(0)
+  await captionSlider.press('ArrowRight')
+  await expect(captionSlider).toHaveValue('2')
+  await expect(visibleCue).toHaveText('Revised café intro')
+  for (let i = 0; i < 3; i++) await captionSlider.press('ArrowRight')
+  await expect(captionSlider).toHaveValue('5')
+  await expect(visibleCue).toHaveText('Revised café intro')
+  await captionSlider.press('ArrowRight')
+  await expect(captionSlider).toHaveValue('6')
+  await expect(visibleCue).toHaveCount(0)
+  await captionSlider.press('ArrowRight')
+  await expect(visibleCue).toHaveText('Second cue')
+  await captionPreview.getByRole('button', { name: 'Close timeline preview' }).click()
+
   const captionExport = legacy.getByRole('region', { name: 'Private still exports' })
   const captionQueued = legacy.waitForResponse(
     (response) =>
@@ -1370,7 +1461,7 @@ try {
     where: { id: { equals: captionRow.jobId } },
   })
   await captionExport.getByRole('button', { name: 'Refresh exports' }).click()
-  const captionLink = captionExport.getByRole('link', { name: 'Download revision 4 MP4' })
+  const captionLink = captionExport.getByRole('link', { name: 'Download revision 7 MP4' })
   await expect(captionLink).toBeVisible({ timeout: 20_000 })
   const captionDownload = legacy.waitForEvent('download')
   await captionLink.click()
@@ -1389,7 +1480,7 @@ try {
     'pipe:1',
   ])
   expect(captionSrt.trim()).toBe(
-    '1\n00:00:00,033 --> 00:00:00,167\nRevised café intro\n\n2\n00:00:00,233 --> 00:00:00,367\nSecond cue',
+    '1\n00:00:00,067 --> 00:00:00,200\nRevised café intro\n\n2\n00:00:00,233 --> 00:00:00,367\nSecond cue',
   )
   const { stdout: captionEvidence } = await promisify(execFile)(resolveFfprobeBinary(), [
     '-v',
@@ -1487,7 +1578,7 @@ try {
   expect(movingHref).toBeTruthy()
   expect((await anonymous.request.get(new URL(movingHref!, origin).href)).status()).toBe(401)
   console.log(
-    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked text edits, undo/redo and selectable export with chapters, and signed-out denial',
+    'PASS opt-in v2 create, still placement/move/split, overlap rejection, explicit journaled save, mixed save, undo/redo, reopen, stale conflict, private still MP4 export/download, verified CFR MP4 placement, split, trim, slip, single-clip playback, audio preservation, two-clip browser playback and worker export with picture and sound gaps, private mixed still/MP4 playback and worker export, opt-in recipe copy with keyboard-seek captions, revision-checked text and timing edits, undo/redo and selectable export with chapters, and signed-out denial',
   )
 } finally {
   await browser?.close()

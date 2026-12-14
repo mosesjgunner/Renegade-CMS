@@ -18,7 +18,11 @@ import {
 import type { SubmissionActor } from '../submission-targets'
 import { prepareVideoCheckpoint, type VideoCheckpoint } from './video-checkpoint'
 import { inspectVideoTimeline } from './timeline-invariants'
-import { convertedStillCaptionCues, isPlainStillCaptionText } from './still-captions'
+import {
+  canExportPlainStillCaptionCues,
+  convertedStillCaptionCues,
+  isPlainStillCaptionText,
+} from './still-captions'
 import { readVideoProjectDocument } from './project-document'
 import {
   mapStillRecipe,
@@ -336,20 +340,39 @@ const captionTextEdit = z.strictObject({
   text: z.string().min(1).max(500),
 })
 
-/** Edit text on one bound cue. A whole checkpoint supports undo without
- * treating a caption as a media/geometry operation. */
-export async function editSavedStillCaptionText(
+const captionTimingEdit = z.strictObject({
+  cueId: z.string().min(1).max(128),
+  startFrame: z.number().int().min(0).max(240),
+  endFrame: z.number().int().min(0).max(240),
+})
+
+type BoundCaptionEdit =
+  | ({ action: 'caption.text' } & z.infer<typeof captionTextEdit>)
+  | ({ action: 'caption.timing' } & z.infer<typeof captionTimingEdit>)
+
+/** Commit a whole checkpoint so either edit can undo without pretending to be
+ * a media or geometry operation. Cue order, source pins, and binding stay fixed. */
+export async function editSavedStillCaption(
   payload: Payload,
   actor: SubmissionActor,
   id: string,
   expectedRevision: unknown,
+  action: BoundCaptionEdit['action'],
   input: unknown,
 ) {
   await requireEdit(payload, actor)
-  const parsed = captionTextEdit.safeParse(input)
-  if (!parsed.success || !isPlainStillCaptionText(parsed.data.text))
-    throw new MediaWorkflowError('Enter plain caption text on one line, without markup.')
-  const { cueId, text } = parsed.data
+  let edit: BoundCaptionEdit
+  if (action === 'caption.text') {
+    const parsed = captionTextEdit.safeParse(input)
+    if (!parsed.success || !isPlainStillCaptionText(parsed.data.text))
+      throw new MediaWorkflowError('Enter plain caption text on one line, without markup.')
+    edit = { action, ...parsed.data }
+  } else {
+    const parsed = captionTimingEdit.safeParse(input)
+    if (!parsed.success)
+      throw new MediaWorkflowError('Enter whole start and end frames for one caption.')
+    edit = { action, ...parsed.data }
+  }
   return withUploadLock(payload, `creator-edit:${id}`, async () => {
     const row = await ownEditProject(payload, actor, id, format)
     if (expectedRevision !== row.revision)
@@ -360,12 +383,27 @@ export async function editSavedStillCaptionText(
       (end, clip) => Math.max(end, clip.timelineStartFrame + clip.durationFrames),
       0,
     )
-    const cues = convertedStillCaptionCues(current, sequence?.durationFrames ?? pictureEnd ?? 0)
+    const frames = sequence?.durationFrames ?? pictureEnd ?? 0
+    const cues = convertedStillCaptionCues(current, frames)
     if (!cues) throw editConflict('This timeline does not have an editable still caption span.')
-    const target = cues.find((cue) => cue.id === cueId)
-    if (!target || cues.filter((cue) => cue.id === cueId).length !== 1)
+    const target = cues.find((cue) => cue.id === edit.cueId)
+    if (!target || cues.filter((cue) => cue.id === edit.cueId).length !== 1)
       throw new MediaWorkflowError('Choose one existing caption.')
-    if (target.text === text) return current
+    const updated =
+      edit.action === 'caption.text'
+        ? { ...target, text: edit.text }
+        : { ...target, startFrame: edit.startFrame, endFrame: edit.endFrame }
+    const nextCues = cues.map((cue) => (cue === target ? updated : cue))
+    if (!canExportPlainStillCaptionCues(nextCues, frames))
+      throw new MediaWorkflowError(
+        'Caption timing must stay inside the timeline without overlapping or reordering cues.',
+      )
+    if (
+      target.text === updated.text &&
+      target.startFrame === updated.startFrame &&
+      target.endFrame === updated.endFrame
+    )
+      return current
     const prior = historyOf(row)
     const { dependencies } = verifiedCheckpoint(row, actor)
     return releaseTransaction(payload, async (tx) => {
@@ -377,7 +415,7 @@ export async function editSavedStillCaptionText(
               id: 'legacy-captions',
               language: 'en',
               source: 'manual',
-              cues: cues.map((cue) => (cue.id === cueId ? { ...cue, text } : cue)),
+              cues: nextCues,
             },
           ],
         },

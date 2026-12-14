@@ -33,6 +33,7 @@ type EditIntent =
 type VerifiedVideoChange =
   | { action: 'source.append-cfr'; operation: { assetId: string } }
   | { action: 'caption.text'; operation: { cueId: string; text: string } }
+  | { action: 'caption.timing'; operation: { cueId: string; startFrame: number; endFrame: number } }
   | Extract<EditIntent, { action: 'clip.split' }>
   | { action: 'clip.slip'; operation: ClipTarget & { deltaFrames: number } }
   | {
@@ -828,11 +829,18 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
         <StillCaptionTextEditor
           key={project.id + ':' + project.revision}
           cues={previewCaptions}
+          frames={previewFrames}
           disabled={dirty || saving || conflict}
           onSave={(cueId, text) =>
             saveVerifiedVideoChange({
               action: 'caption.text',
               operation: { cueId, text },
+            })
+          }
+          onSaveTiming={(cueId, startFrame, endFrame) =>
+            saveVerifiedVideoChange({
+              action: 'caption.timing',
+              operation: { cueId, startFrame, endFrame },
             })
           }
         />
