@@ -19,9 +19,11 @@ import {
 import { materializeEditSources } from '../media-edit-sources'
 import type { SubmissionActor } from '../submission-targets'
 import {
+  isAuthenticLongEditSourceReceipt,
   qualifyLongEditProxySnapshot,
   readLongEditProxySnapshotWindow,
 } from './long-edit-proxy-snapshot'
+import { reuseLongEditSourceReceipt } from './long-edit-proxy-receipts'
 import { longEditProxyMaxSourceBytes } from './long-edit-proxy-window'
 import { pipMaxInputBytes, readPipAvcDescription, readPipPackets } from './picture-in-picture-index'
 import { readPipDecodeWindows } from './picture-in-picture-window'
@@ -450,8 +452,10 @@ async function captureLongLocalEditSource(
   }
 }
 
-/** Internal local-worker boundary: one verified backing read, then probe and
- * attest common private snapshot bytes. Does not save a capability or queue. */
+/**
+ * Internal worker boundary. A cold source uses one verified backing read.
+ * A warm source reuses the authenticated map; range reads still verify bytes.
+ */
 export async function qualifyOwnedLongLocalEditSource(
   payload: Payload,
   config: AppConfig,
@@ -461,33 +465,48 @@ export async function qualifyOwnedLongLocalEditSource(
 ) {
   const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(30_000)])
   signal.throwIfAborted()
-  const source = await captureLongLocalEditSource(payload, config, actor, id)
   const attempt = await tryWithExecutionLock(payload, workerLock, async () => {
-    const directory = await mkdtemp(path.join(tmpdir(), 'renegade-edit-proxy-'))
-    try {
-      const files = await materializeEditSources(
-        payload,
-        config,
-        actor,
-        [source.dependency],
-        directory,
-        signal,
-      )
-      const file = files.get(id)
-      if (!file) throw unavailable()
-      const receipt = await qualifyLongEditProxySnapshot(
-        path.join(directory, file.filename),
-        source.pin,
-        config.payloadSecret,
-        signal,
-      )
+    const source = await captureLongLocalEditSource(payload, config, actor, id)
+    const checkCurrent = async () => {
       const after = await captureLongLocalEditSource(payload, config, actor, id)
       if (after.pin.versionKey !== source.pin.versionKey) throw unavailable()
       signal.throwIfAborted()
-      return receipt
-    } finally {
-      await rm(directory, { recursive: true, force: true })
     }
+    const receipt = await reuseLongEditSourceReceipt(
+      payload,
+      actor,
+      id,
+      source.pin.versionKey,
+      (candidate) => isAuthenticLongEditSourceReceipt(candidate, source.pin, config.payloadSecret),
+      async () => {
+        const directory = await mkdtemp(path.join(tmpdir(), 'renegade-edit-proxy-'))
+        try {
+          const files = await materializeEditSources(
+            payload,
+            config,
+            actor,
+            [source.dependency],
+            directory,
+            signal,
+          )
+          const file = files.get(id)
+          if (!file) throw unavailable()
+          const minted = await qualifyLongEditProxySnapshot(
+            path.join(directory, file.filename),
+            source.pin,
+            config.payloadSecret,
+            signal,
+          )
+          await checkCurrent()
+          return minted
+        } finally {
+          await rm(directory, { recursive: true, force: true })
+        }
+      },
+      signal,
+    )
+    await checkCurrent()
+    return receipt
   })
   if (!attempt.acquired) throw unavailable()
   return attempt.value

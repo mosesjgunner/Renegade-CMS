@@ -1144,6 +1144,11 @@ export const migrations = [
     down: csi03ProviderVerification.down,
     name: '20261214_160000_csi03_provider_verification',
   },
+  {
+    up: videoLongSourceReceipts.up,
+    down: videoLongSourceReceipts.down,
+    name: '20261215_130000_video_long_source_receipts',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1193,3 +1198,4 @@ import * as videoProxyJobs from './20261214_130000_video_edit_proxy_jobs'
 import * as videoProxyIndex from './20261214_140000_video_edit_proxy_index'
 import * as csi02AnnouncementFlag from './20261214_150000_csi02_announcement_flag'
 import * as csi03ProviderVerification from './20261214_160000_csi03_provider_verification'
+import * as videoLongSourceReceipts from './20261215_130000_video_long_source_receipts'
