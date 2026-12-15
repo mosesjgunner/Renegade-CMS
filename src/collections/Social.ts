@@ -1,4 +1,9 @@
 import { youtubeUploadSettings } from '../modules/social/adapters/youtube'
+import {
+  ACQUISITION_DESTINATION_TYPES,
+  ACQUISITION_GOAL_KINDS,
+  ACQUISITION_PLACEMENTS,
+} from '../modules/social/acquisition'
 import { ValidationError, type CollectionConfig } from 'payload'
 
 import { ownerFields } from './canonical-shared'
@@ -160,6 +165,23 @@ export const SocialNetworkVariants: CollectionConfig = {
     },
     { name: 'label', type: 'text', required: true },
     { name: 'network', type: 'select', required: true, options: networks },
+    {
+      name: 'placement',
+      type: 'select',
+      options: [...ACQUISITION_PLACEMENTS],
+      admin: {
+        description:
+          'ACQ-01A: how a person can actually reach the destination from this account (charter §4). Unset means unassessed and is treated as unsupported; a placement is a claim about this account at the evidence time, never a global network assumption.',
+      },
+    },
+    {
+      name: 'placementEvidenceAt',
+      type: 'date',
+      admin: {
+        description:
+          'ACQ-01A: when the placement above was last evidenced for this account. Account capability changes require re-review (ACQ-01D).',
+      },
+    },
     { name: 'text', type: 'textarea', required: true },
     {
       name: 'aiDistributionProposals',
@@ -354,10 +376,54 @@ export const ExternalPosts: CollectionConfig = {
 }
 export const Campaigns: CollectionConfig = {
   ...base('campaigns', 'title'),
+  indexes: [{ fields: ['site', 'acquisitionKey'], unique: true }],
   fields: [
     ...ownerFields(),
     { name: 'title', type: 'text', required: true },
     { name: 'sourceContent', type: 'relationship', relationTo: 'content' },
+    {
+      name: 'goalKind',
+      type: 'select',
+      options: [...ACQUISITION_GOAL_KINDS],
+      admin: {
+        description:
+          'ACQ-01A: the trusted native event this campaign exists to produce (charter §4). Distinct from the fundraising `goal` amount below; a goal is evidenced only by the owning module’s trusted event, never by a client claim.',
+      },
+    },
+    {
+      name: 'destinationType',
+      type: 'select',
+      options: [...ACQUISITION_DESTINATION_TYPES],
+      admin: {
+        description:
+          'ACQ-01A: the kind of first-party destination this campaign sends its audience to. External destinations are not acquisition destinations.',
+      },
+    },
+    {
+      name: 'destinationRef',
+      type: 'text',
+      admin: {
+        description:
+          'ACQ-01A: the site-local path or record reference named by destinationType. Resolved server-side only; never a caller-supplied external URL.',
+      },
+    },
+    {
+      name: 'locale',
+      type: 'text',
+      admin: {
+        description:
+          'ACQ-01A: the locale this campaign’s destination and variants are written for.',
+      },
+    },
+    {
+      name: 'acquisitionKey',
+      type: 'text',
+      index: true,
+      admin: {
+        description:
+          'ACQ-01A: stable opaque key (acq_…) tying tracked first-party links back to this campaign. Carries no personal information; unique per site; resolution to the site-local target is server-side (ACQ-01C).',
+      },
+    },
     {
       name: 'status',
       type: 'select',
