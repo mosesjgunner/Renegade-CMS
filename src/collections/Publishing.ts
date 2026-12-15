@@ -1218,6 +1218,29 @@ export const Content: CollectionConfig = {
           // Deliveries are durable once queued; an unqueued transition
           // is visible in the network audit trail tooling, not here.
         }
+        // CSI-04: the `published-content` automation trigger. An
+        // active, approved distribution rule naming the article
+        // source enqueues a review-gated social draft through the
+        // CSI-01 contract; without a rule nothing happens, and a
+        // distribution failure never fails the content change.
+        try {
+          if (doc?.status === 'published' && currentSiteId) {
+            const { runPublishedContentTrigger } = await import(
+              '../modules/social/distribution-triggers'
+            )
+            await runPublishedContentTrigger(req.payload as never, {
+              siteId: String(currentSiteId),
+              sourceId: String(doc.id),
+              // Join this change's transaction: the enqueue's
+              // eligibility re-read must see the document being
+              // published, and the draft commits with it.
+              req,
+            })
+          }
+        } catch {
+          // Enqueue is idempotent per revision, so a missed firing
+          // converges on the next publish or an operator replay.
+        }
         if (operation !== 'update') return doc
         const fromPath =
           typeof previousDoc?.canonicalPath === 'string' ? previousDoc.canonicalPath : ''
