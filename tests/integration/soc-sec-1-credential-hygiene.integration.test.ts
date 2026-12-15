@@ -5,6 +5,26 @@ import { credentialsForSocialAccount } from '../../src/modules/social/provider-r
 import { runSocialCredentialScan } from '../../src/modules/social/credential-scan'
 import { encryptSecret } from '../../src/modules/social/security'
 
+// CSI-03: connection health is now earned by a live provider identity
+// check. This suite's contract is credential hygiene, not provider
+// reachability, so the verifier is doubled as confirmed; the
+// verification behavior itself is covered by the CSI-03 unit suite.
+vi.mock('@/modules/social/credential-verification', () => ({
+  verifySocialCredentials: vi.fn(async () => ({
+    outcome: 'verified',
+    route: 'test-double: provider identity confirmed',
+    providerAccountId: 'verified-1',
+  })),
+  credentialHealthForVerification: (result: { outcome: string }) =>
+    result.outcome === 'verified'
+      ? 'healthy'
+      : result.outcome === 'rejected'
+        ? 'revoked'
+        : result.outcome === 'unverifiable'
+          ? 'unverified'
+          : 'not-configured',
+}))
+
 /**
  * SOC-SEC-1 (Red F-1/F-3) contract suite.
  *

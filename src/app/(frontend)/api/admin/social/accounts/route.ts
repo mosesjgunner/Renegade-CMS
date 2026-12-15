@@ -54,7 +54,11 @@ export async function GET(request: Request) {
         const credentials = credentialsForSocialAccount(
           typeof account.connectionReference === 'string' ? account.connectionReference : null,
         )
-        const truth = getProviderCapabilityTruth(network, configuredMode(network, credentials))
+        const truth = getProviderCapabilityTruth(network, configuredMode(network, credentials), {
+          credentialHealth:
+            typeof account.credentialHealth === 'string' ? account.credentialHealth : null,
+          credentialsResolved: Boolean(credentials && Object.keys(credentials).length),
+        })
         return {
           ...view,
           capabilities: truth.capabilities,
@@ -77,7 +81,11 @@ import {
   socialProviderFor,
   credentialsForSocialAccount,
 } from '@/modules/social/provider-runtime'
-import { blueskyAdapter } from '@/modules/social/adapters/bluesky'
+import {
+  credentialHealthForVerification,
+  verifySocialCredentials,
+  type CredentialVerification,
+} from '@/modules/social/credential-verification'
 import { socialProviderMode } from '@/modules/social/dispatch-boundary'
 
 function configuredMode(network: string, credentials: { service?: string } | null | undefined) {
@@ -202,39 +210,29 @@ export async function POST(request: Request) {
       }
 
       const network = existing.network
-      const adapter = socialProviderFor(network)
       let resolvedCreds = credentialsForSocialAccount(existing.connectionReference)
       if (!resolvedCreds && body.credentials) {
         resolvedCreds = body.credentials
       }
 
-      let health: 'healthy' | 'revoked' | 'expired' | 'not-configured' = 'healthy'
-      let errorMessage: string | null = null
-
-      if (!resolvedCreds) {
-        health = 'not-configured'
-        errorMessage = 'No credentials found for account.'
-      } else if (network === 'bluesky') {
-        const identifier = resolvedCreds.identifier || resolvedCreds.handle
-        const password = resolvedCreds.appPassword || resolvedCreds.password
-        const service = resolvedCreds.service || 'https://bsky.social'
-        if (!identifier || !password) {
-          health = 'not-configured'
-          errorMessage = 'Bluesky identifier and appPassword are required.'
-        } else {
-          try {
-            await blueskyAdapter.createSession(service, identifier, password)
-            health = 'healthy'
-          } catch (err: unknown) {
-            health = 'revoked'
-            errorMessage = err instanceof Error ? err.message : String(err)
+      // CSI-03: a connection test is a real verification. Every
+      // network is proven against its provider's identity endpoint;
+      // nothing is marked healthy on stored credentials alone.
+      const verification: CredentialVerification = resolvedCreds
+        ? await verifySocialCredentials(network, resolvedCreds)
+        : {
+            outcome: 'not-configured',
+            route: null,
+            reason: 'No credentials found for account.',
           }
-        }
-      }
+      const health = credentialHealthForVerification(verification)
+      const errorMessage =
+        verification.outcome === 'verified' ? null : (verification.reason ?? null)
 
       const capabilityTruth = getProviderCapabilityTruth(
         network,
         configuredMode(network, resolvedCreds),
+        { credentialHealth: health, credentialsResolved: Boolean(resolvedCreds) },
       )
 
       const updated = await payload.update({
@@ -243,12 +241,22 @@ export async function POST(request: Request) {
         data: {
           credentialHealth: health,
           capabilityState: health === 'healthy' ? 'available' : 'unavailable',
-          lastVerifiedAt: new Date().toISOString(),
+          ...(verification.outcome === 'verified'
+            ? { lastVerifiedAt: new Date().toISOString() }
+            : {}),
           diagnostics: {
             mode: capabilityTruth.mode,
             testedAt: new Date().toISOString(),
             status: health,
             lastError: errorMessage ? sanitizeSocialLog(errorMessage) : null,
+            verification: {
+              outcome: verification.outcome,
+              route: verification.route,
+              reason: errorMessage ? sanitizeSocialLog(errorMessage) : null,
+              providerAccountId: verification.providerAccountId ?? null,
+              providerHandle: verification.providerHandle ?? null,
+              at: new Date().toISOString(),
+            },
           },
         } as never,
         overrideAccess: true,
@@ -257,6 +265,11 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: health === 'healthy',
         health,
+        verification: {
+          outcome: verification.outcome,
+          route: verification.route,
+          reason: errorMessage,
+        },
         account: toRedactedSocialAccountView(updated as Record<string, unknown>),
         capabilityTruth,
       })
@@ -297,59 +310,34 @@ export async function POST(request: Request) {
         { status: 400 },
       )
     }
-    let credentialHealth: 'healthy' | 'revoked' | 'expired' | 'not-configured' = 'not-configured'
-    let verificationError: string | null = null
-
+    // CSI-03: credentials are proven, not trusted. Whatever their
+    // source — freshly supplied or resolved from the stored
+    // reference — they are verified against the provider's identity
+    // endpoint before the connection may be called healthy.
+    let resolvedCredentials: Record<string, string> | null = null
     if (body.credentials) {
-      // Direct credentials provided; encrypt them into connectionReference envelope
-      const creds = body.credentials
-      if (network === 'bluesky') {
-        const identifier = creds.identifier
-        const password = creds.appPassword || creds.password
-        const service = creds.service || 'https://bsky.social'
-        if (!identifier || !password) {
-          credentialHealth = 'not-configured'
-          verificationError = 'Missing identifier or app password.'
-        } else {
-          try {
-            await blueskyAdapter.createSession(service, identifier, password)
-            credentialHealth = 'healthy'
-          } catch (err: unknown) {
-            credentialHealth = 'revoked'
-            verificationError = err instanceof Error ? err.message : String(err)
-          }
-        }
-      } else {
-        credentialHealth = 'healthy'
-      }
-
+      resolvedCredentials = body.credentials as Record<string, string>
       // Store ONLY encrypted secret reference
-      const serialized = JSON.stringify(creds)
-      connectionRef = `enc:${encryptSecret(serialized)}`
+      connectionRef = `enc:${encryptSecret(JSON.stringify(body.credentials))}`
     } else if (connectionRef) {
-      // Check existing connectionReference
-      const resolved = credentialsForSocialAccount(connectionRef)
-      if (resolved && network === 'bluesky') {
-        const identifier = resolved.identifier
-        const password = resolved.appPassword || resolved.password
-        const service = resolved.service || 'https://bsky.social'
-        try {
-          await blueskyAdapter.createSession(service, identifier, password)
-          credentialHealth = 'healthy'
-        } catch (err: unknown) {
-          credentialHealth = 'revoked'
-          verificationError = err instanceof Error ? err.message : String(err)
-        }
-      } else if (resolved) {
-        credentialHealth = 'healthy'
-      } else {
-        credentialHealth = 'not-configured'
-      }
+      resolvedCredentials = credentialsForSocialAccount(connectionRef)
     }
+
+    const verification: CredentialVerification = resolvedCredentials
+      ? await verifySocialCredentials(network, resolvedCredentials)
+      : {
+          outcome: 'not-configured',
+          route: null,
+          reason: 'No credentials were supplied for this connection.',
+        }
+    const credentialHealth = credentialHealthForVerification(verification)
+    const verificationError =
+      verification.outcome === 'verified' ? null : (verification.reason ?? null)
 
     const capabilityTruth = getProviderCapabilityTruth(
       network,
       configuredMode(network, body.credentials || credentialsForSocialAccount(connectionRef)),
+      { credentialHealth, credentialsResolved: Boolean(resolvedCredentials) },
     )
     const capabilityState =
       credentialHealth === 'healthy'
@@ -409,11 +397,22 @@ export async function POST(request: Request) {
     const diagnosticsPayload = {
       mode: capabilityTruth.mode,
       configuredAt: new Date().toISOString(),
-      lastVerifiedAt: new Date().toISOString(),
       status: credentialHealth,
       lastError: verificationError ? sanitizeSocialLog(verificationError) : null,
       scopes: capabilityTruth.capabilities.postTypes,
+      verification: {
+        outcome: verification.outcome,
+        route: verification.route,
+        reason: verificationError ? sanitizeSocialLog(verificationError) : null,
+        providerAccountId: verification.providerAccountId ?? null,
+        providerHandle: verification.providerHandle ?? null,
+        at: new Date().toISOString(),
+      },
     }
+    // lastVerifiedAt is a claim that verification happened; it is
+    // written only when the provider actually verified the credential.
+    const verifiedStamp =
+      verification.outcome === 'verified' ? { lastVerifiedAt: new Date().toISOString() } : {}
 
     let savedAccount: any
     if (existingDoc) {
@@ -427,7 +426,7 @@ export async function POST(request: Request) {
           capabilities: capabilityTruth.capabilities,
           credentialHealth,
           connectionReference: connectionRef,
-          lastVerifiedAt: new Date().toISOString(),
+          ...verifiedStamp,
           diagnostics: diagnosticsPayload,
         } as never,
         overrideAccess: true,
@@ -445,7 +444,7 @@ export async function POST(request: Request) {
           capabilities: capabilityTruth.capabilities,
           credentialHealth,
           connectionReference: connectionRef,
-          lastVerifiedAt: new Date().toISOString(),
+          ...verifiedStamp,
           diagnostics: diagnosticsPayload,
         } as never,
         overrideAccess: true,
@@ -454,6 +453,11 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: credentialHealth === 'healthy',
+      verification: {
+        outcome: verification.outcome,
+        route: verification.route,
+        reason: verificationError,
+      },
       account: toRedactedSocialAccountView(savedAccount as Record<string, unknown>),
       capabilityTruth,
     })

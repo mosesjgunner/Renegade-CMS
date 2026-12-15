@@ -274,7 +274,13 @@ export class FacebookAdapter implements SocialProviderAdapter {
           return {
             status: 'failed',
             error: normalizeProviderError({
-              kind: res.status >= 500 ? 'transient' : 'validation',
+              // CSI-03: 401/403 rejects the credential, not the content.
+              kind:
+                res.status === 401 || res.status === 403
+                  ? 'reconnect-required'
+                  : res.status >= 500
+                    ? 'transient'
+                    : 'validation',
               message: err?.error?.message || `Facebook returned HTTP ${res.status}`,
             }),
           }
