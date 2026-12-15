@@ -24,12 +24,13 @@ import {
   readLongEditProxySnapshotWindow,
 } from './long-edit-proxy-snapshot'
 import { reuseLongEditSourceReceipt } from './long-edit-proxy-receipts'
-import { longEditProxyMaxSourceBytes } from './long-edit-proxy-window'
+import { longEditProxyMaxFrames, longEditProxyMaxSourceBytes } from './long-edit-proxy-window'
 import { pipMaxInputBytes, readPipAvcDescription, readPipPackets } from './picture-in-picture-index'
 import { readPipDecodeWindows } from './picture-in-picture-window'
 
 const exec = promisify(execFile)
 const profile = 'creator-avc-idr6-cfr30-sdr-360p-v1'
+const longProfile = 'creator-avc-idr6-cfr30-sdr-360p-long-local-v1'
 const workerLock = 'creator-edit-proxy:engine'
 const maxFrames = 360
 const maxWindow = 60
@@ -68,14 +69,45 @@ export async function captureEditProxyMaster(
   return { site: actor.siteId, owner: actor.memberId, profile, dependency, window: { ...window } }
 }
 
-function checkWindow(window: Interval) {
+type LongMasterPin = Omit<MasterPin, 'profile'> &
+  Readonly<{
+    profile: typeof longProfile
+    versionKey: string
+  }>
+export type EditProxyMaster = MasterPin | LongMasterPin
+
+export function isLongEditProxyMaster(pin: EditProxyMaster): pin is LongMasterPin {
+  return pin.profile === longProfile
+}
+
+/** Metadata only: called at admission; no stream reads or FFmpeg on HTTP. */
+export async function captureLongEditProxyMaster(
+  payload: Payload,
+  config: AppConfig,
+  actor: SubmissionActor,
+  assetId: string,
+  window: Interval,
+): Promise<LongMasterPin> {
+  checkWindow(window, longEditProxyMaxFrames)
+  const { dependency, pin } = await captureLongLocalEditSource(payload, config, actor, assetId)
+  return {
+    site: actor.siteId,
+    owner: actor.memberId,
+    profile: longProfile,
+    dependency,
+    window: { ...window },
+    versionKey: pin.versionKey,
+  }
+}
+
+function checkWindow(window: Interval, frameLimit = maxFrames) {
   if (
     !window ||
     Object.keys(window).length !== 2 ||
     ![window.start, window.end].every(Number.isSafeInteger) ||
     window.start < 0 ||
     window.end <= window.start ||
-    window.end > maxFrames ||
+    window.end > frameLimit ||
     window.end - window.start > maxWindow
   )
     throw unavailable()
@@ -596,12 +628,13 @@ export function renderOwnedLongLocalEditWindow(
       try {
         const filename = path.join(directory, 'authenticated-window.h264')
         await writeFile(filename, prepared.annexB, { flag: 'wx', mode: 0o600, signal })
-        return await encodeVerifiedEditProxy(
+        const rendered = await encodeVerifiedEditProxy(
           { kind: 'annex-b', file: filename },
           directory,
           { start: prepared.trimStart, end: prepared.trimEnd },
           signal,
         )
+        return { ...rendered, sourceFrames: prepared.sourceFrames }
       } finally {
         await rm(directory, { recursive: true, force: true })
       }

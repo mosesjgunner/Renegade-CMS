@@ -315,7 +315,7 @@ export async function readLongEditProxySnapshotWindow(
   signal.throwIfAborted()
   const body = openReceipt(receipt, pin, secret)
   const size = body.pin.size
-  return compileLongEditProxyWindow(
+  const compiled = await compileLongEditProxyWindow(
     body.map,
     window,
     async (ranges) => {
@@ -363,4 +363,5 @@ export async function readLongEditProxySnapshotWindow(
     },
     signal,
   )
+  return { ...compiled, sourceFrames: body.map.frames }
 }

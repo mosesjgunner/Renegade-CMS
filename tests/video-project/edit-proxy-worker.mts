@@ -102,7 +102,9 @@ try {
   }
   const actor = await createActor()
   const outsider = await createActor()
-  if (process.env.VIDEO_LONG_PROXY_FIXTURE) {
+  const longActor = process.env.VIDEO_LONG_PROXY_FIXTURE ? await createActor() : undefined
+  let longAsset: { id: string; checksum: string } | undefined
+  if (process.env.VIDEO_LONG_PROXY_FIXTURE && longActor) {
     const tagged = join(dir, 'long-tagged.mp4')
     await exec(resolveFfmpegBinary(), [
       '-v',
@@ -148,7 +150,7 @@ try {
     const bytes = await readFile(tagged)
     const longer = await uploadPrivateStudioFile(
       payload,
-      actor,
+      longActor,
       new Request('http://localhost/upload?title=Long+Acceptance&alt=Long+Acceptance', {
         method: 'POST',
         headers: { 'content-type': 'video/mp4' },
@@ -159,13 +161,24 @@ try {
     const before = await snapshotDirs()
     await assert.rejects(qualifyOwnedLongLocalEditSource(payload, app, outsider, longer.id, signal))
     await assert.rejects(
-      qualifyOwnedLongLocalEditSource(payload, app, actor, longer.id, AbortSignal.abort()),
+      qualifyOwnedLongLocalEditSource(payload, app, longActor, longer.id, AbortSignal.abort()),
     )
-    const receipt = await qualifyOwnedLongLocalEditSource(payload, app, actor, longer.id, signal)
-    const stored = await ownedEditSource(payload, actor, longer.id)
+    const receipt = await qualifyOwnedLongLocalEditSource(
+      payload,
+      app,
+      longActor,
+      longer.id,
+      signal,
+    )
+    const stored = await ownedEditSource(payload, longActor, longer.id)
     const originalStorage = mediaStorage(app)
     const storedOriginal = await originalStorage.get(stored.key)
     assert(storedOriginal)
+    // Ingestion can normalize the uploaded container. Editing must preserve
+    // the governed original that Media Studio actually stored.
+    const originalDigest = 'sha256:' + createHash('sha256').update(storedOriginal).digest('hex')
+    assert.equal(stored.dependency.checksum, originalDigest)
+    longAsset = { id: longer.id, checksum: originalDigest }
     const cached = await payload.db.pool.query(
       'SELECT body, seal, expires_at FROM creator_long_edit_source_receipts WHERE asset_id=$1',
       [longer.id],
@@ -178,7 +191,7 @@ try {
     await originalStorage.remove(stored.key)
     try {
       assert.deepEqual(
-        await qualifyOwnedLongLocalEditSource(payload, app, actor, longer.id, signal),
+        await qualifyOwnedLongLocalEditSource(payload, app, longActor, longer.id, signal),
         receipt,
       )
       await assert.rejects(
@@ -190,7 +203,7 @@ try {
     const warmWindow = await compileOwnedLongLocalEditWindow(
       payload,
       app,
-      actor,
+      longActor,
       longer.id,
       receipt,
       { start: 61, end: 121 },
@@ -211,7 +224,7 @@ try {
       [longer.id],
     )
     assert.deepEqual(
-      await qualifyOwnedLongLocalEditSource(payload, app, actor, longer.id, signal),
+      await qualifyOwnedLongLocalEditSource(payload, app, longActor, longer.id, signal),
       receipt,
     )
     await payload.db.pool.query(
@@ -229,7 +242,7 @@ try {
       0,
     )
     assert.deepEqual(
-      await qualifyOwnedLongLocalEditSource(payload, app, actor, longer.id, signal),
+      await qualifyOwnedLongLocalEditSource(payload, app, longActor, longer.id, signal),
       receipt,
     )
     console.log(
@@ -237,17 +250,17 @@ try {
     )
 
     const compile = () =>
-      compileOwnedLongLocalEditWindow(payload, app, actor, longer.id, receipt, window, signal)
+      compileOwnedLongLocalEditWindow(payload, app, longActor, longer.id, receipt, window, signal)
     await assert.rejects(
       compileOwnedLongLocalEditWindow(payload, app, outsider, longer.id, receipt, window, signal),
     )
-    await assert.rejects(captureEditProxyMaster(payload, actor, longer.id, window))
+    await assert.rejects(captureEditProxyMaster(payload, longActor, longer.id, window))
     const first = await compile()
     assert.equal(first.decodeFrames, 120)
     assert.equal(first.trimStart, 59)
     assert.equal(first.trimEnd, 119)
     const render = () =>
-      renderOwnedLongLocalEditWindow(payload, app, actor, longer.id, receipt, window, signal)
+      renderOwnedLongLocalEditWindow(payload, app, longActor, longer.id, receipt, window, signal)
     await assert.rejects(
       renderOwnedLongLocalEditWindow(payload, app, outsider, longer.id, receipt, window, signal),
     )
@@ -1079,6 +1092,171 @@ try {
   console.log(
     'PASS 4K owned source, private bounded copy, decoded interval, concurrent lock, foreign/stale/canceled/out-of-range and changed bytes rejected; originals unchanged and temporary files cleaned',
   )
+  if (longAsset && longActor) {
+    const longAuth = await credentials(longActor.email)
+    const created = await post(
+      endpoint,
+      {
+        action: 'create',
+        document: {
+          ...blankDocument,
+          title: 'Near-end longer footage',
+        },
+      },
+      longAuth,
+    )
+    assert.equal(created.status, 201, await created.clone().text())
+    const longBlank = await created.json()
+    const target = endpoint + '&id=' + longBlank.id
+    const action = {
+      action: 'source.append-long-edit-window',
+      revision: longBlank.revision,
+      operation: { assetId: longAsset.id, startFrame: 1919, endFrame: 1979 },
+    }
+    assert.equal((await post(target, action, otherAuth)).status, 404)
+    assert.equal((await post(target, action, { Host: new URL(origin).host })).status, 403)
+    assert.equal(
+      (await post(target, { ...action, revision: longBlank.revision + 1 }, longAuth)).status,
+      409,
+    )
+    assert.equal(
+      (
+        await post(
+          target,
+          { ...action, operation: { ...action.operation, assetId: asset.id } },
+          longAuth,
+        )
+      ).status,
+      404,
+    )
+    let editor: Page | undefined
+    if (browser) {
+      const context = await browser.newContext()
+      await context.addCookies(
+        longAuth.Cookie.split('; ').map((cookie) => {
+          const split = cookie.indexOf('=')
+          return {
+            name: cookie.slice(0, split),
+            value: cookie.slice(split + 1),
+            url: origin,
+            httpOnly: cookie.startsWith('renegade-member='),
+          }
+        }),
+      )
+      await context.route(/^https?:/, (request) =>
+        new URL(request.request().url()).origin === origin ? request.continue() : request.abort(),
+      )
+      editor = await context.newPage()
+      editor.setDefaultTimeout(45_000)
+      await editor.goto(
+        origin + '/studio/media-edit?format=video-project-v2&project=' + longBlank.id,
+        { timeout: 120_000, waitUntil: 'domcontentloaded' },
+      )
+      await editor.getByRole('button', { name: 'Reject non-essential' }).click()
+      await editor.getByLabel('Your MP4 videos').selectOption({ label: 'Long Acceptance' })
+      await editor.getByLabel('Longer footage (preview only)').check()
+      await editor.getByLabel('Cut start frame').fill('1919')
+      await editor.getByLabel('Cut end frame (not included)').fill('1979')
+      const pending = editor.waitForResponse(
+        (r) => r.url() === target && r.request().method() === 'POST',
+      )
+      await editor.getByRole('button', { name: 'Check and add cut' }).click()
+      const response = await pending
+      assert.equal(response.status(), 202, await response.text())
+      await expect(editor.getByText('Preparing the editing copy.', { exact: false })).toBeVisible()
+    } else {
+      const pending = await post(target, action, longAuth)
+      assert.equal(pending.status, 202, await pending.clone().text())
+      assert.deepEqual(await pending.json(), { preparation: 'queued' })
+    }
+    const again = await post(target, action, longAuth)
+    assert.equal(again.status, 202)
+    const jobRows = await payload.db.pool.query(
+      'SELECT id, job_id FROM creator_edit_proxy_jobs WHERE owner_id=$1',
+      [longActor.memberId],
+    )
+    assert.equal(jobRows.rowCount, 1)
+    const jobId = jobRows.rows[0].job_id
+    await runQueueOnce(payload, {
+      queue: 'media-heavy',
+      schedules: false,
+      where: { id: { equals: jobId } },
+      limit: 1,
+      sequential: true,
+    })
+    let cut
+    if (editor) {
+      const completed = editor.waitForResponse(
+        (r) => r.url() === target && r.request().method() === 'POST',
+      )
+      await editor.getByRole('button', { name: 'Check and add cut' }).click()
+      const response = await completed
+      assert.equal(response.status(), 200, await response.text())
+      cut = await response.json()
+    } else {
+      const added = await post(target, action, longAuth)
+      assert.equal(added.status, 200, await added.clone().text())
+      cut = await added.json()
+    }
+    assert.equal(cut.revision, longBlank.revision + 1)
+    assert.equal(cut.media[0].checksum, longAsset.checksum)
+    assert.equal(cut.media[0].durationFrames, 1980)
+    assert.equal(cut.media[0].proxyAssetId, undefined)
+    const clip = cut.sequences[0].tracks[0].clips[0]
+    const indexUrl = target + '&editCopy=index&revision=' + cut.revision + '&clip=' + clip.id
+    const indexResponse = await GET(new Request(indexUrl, { headers: longAuth }))
+    assert.equal(indexResponse.status, 200, await indexResponse.clone().text())
+    const indexProof = await indexResponse.json()
+    assert.equal(indexProof.sourceStartFrame, 1919)
+    assert.equal(indexProof.frames, 60)
+    assert.equal(indexProof.sourceFrames, undefined)
+    assert.equal(indexProof.body, undefined)
+    assert.equal((await GET(new Request(indexUrl, { headers: otherAuth }))).status, 404)
+    assert.equal(
+      (await GET(new Request(indexUrl, { headers: { Host: new URL(origin).host } }))).status,
+      401,
+    )
+    assert.equal((await post(target, action, longAuth)).status, 409)
+    const checkedSource = await ownedEditSource(payload, longActor, longAsset.id)
+    const persistedMaster = await mediaStorage(app).get(checkedSource.key)
+    assert(persistedMaster)
+    assert.equal(
+      'sha256:' + createHash('sha256').update(persistedMaster).digest('hex'),
+      longAsset.checksum,
+    )
+    if (editor) {
+      await editor.reload({ timeout: 120_000, waitUntil: 'domcontentloaded' })
+      await editor.getByRole('button', { name: 'Open editing copy' }).click()
+      await editor.getByRole('button', { name: 'Scrub by frame' }).click()
+      const slider = editor.getByRole('slider', { name: 'Editing-copy frame' })
+      const canvas = editor.getByLabel('Exact editing-copy picture')
+      await expect(editor.getByText('Showing source frame 1919', { exact: true })).toBeVisible()
+      await slider.press('End')
+      for (let offset = 59; offset >= 0; offset--) {
+        if (offset !== 59) await slider.press('ArrowLeft')
+        await expect(
+          editor.getByText('Showing source frame ' + (1919 + offset), { exact: true }),
+        ).toBeVisible()
+        const visualFrame = await canvas.evaluate((node: HTMLCanvasElement) => {
+          const pixels = node.getContext('2d')!
+          let value = 0
+          for (let bit = 0; bit < 12; bit++) {
+            const [r, g, b] = pixels.getImageData(bit * 4 + 2, 5, 1, 1).data
+            if (r + g + b > 384) value |= 1 << bit
+          }
+          return value
+        })
+        assert.equal(visualFrame, 1919 + offset)
+      }
+      await editor.context().close()
+      console.log(
+        'PASS mounted Studio Chrome: exact 60/60 near-end frames from a privately queued longer cut',
+      )
+    }
+    console.log(
+      'PASS signed-in longer cut: one durable job, original pinned, stale and foreign access refused, private index ready',
+    )
+  }
 } finally {
   await browser?.close()
   await payload.destroy()

@@ -7,7 +7,11 @@ import {
 } from '../edit-proxy-jobs'
 import { editConflict, editHash, editNotFound } from '../media-edit-projects'
 import type { SubmissionActor } from '../submission-targets'
-import { captureEditProxyMaster } from './edit-proxy-worker'
+import {
+  captureEditProxyMaster,
+  captureLongEditProxyMaster,
+  isLongEditProxyMaster,
+} from './edit-proxy-worker'
 import { readSavedVideoRenderInput } from './video-project-store'
 
 const unsupported = () =>
@@ -74,10 +78,18 @@ async function savedSelection(
     throw unsupported()
   const dependency = dependencies.find(({ id }) => id === media.assetId)
   if (!dependency) throw editNotFound()
-  const pin = await captureEditProxyMaster(payload, actor, media.assetId, {
-    start: ref.sourceInFrame,
-    end: ref.sourceOutFrame,
-  })
+  const window = { start: ref.sourceInFrame, end: ref.sourceOutFrame }
+  const long =
+    'durationFrames' in media &&
+    typeof media.durationFrames === 'number' &&
+    media.durationFrames > 360 &&
+    'width' in media &&
+    media.width === 1280 &&
+    'height' in media &&
+    media.height === 720
+  const pin = long
+    ? await captureLongEditProxyMaster(payload, loadConfig(), actor, media.assetId, window)
+    : await captureEditProxyMaster(payload, actor, media.assetId, window)
   if (editHash(pin.dependency) !== editHash(dependency)) throw editNotFound()
   return { pin, revision, timelineStartFrame: clip.timelineStartFrame }
 }
@@ -96,6 +108,7 @@ export async function queueSavedEditProxy(
     pin.dependency.id,
     pin.window,
     editHash(pin),
+    isLongEditProxyMaster(pin) ? 'long' : 'short',
   )
   await readSavedVideoRenderInput(payload, actor, project, saved)
   return { state: result.state }

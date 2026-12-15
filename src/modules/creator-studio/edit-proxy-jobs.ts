@@ -9,14 +9,20 @@ import { mediaEditQueue } from './media-edit-recipe'
 import { uuid, type SubmissionActor } from './submission-targets'
 import {
   captureEditProxyMaster,
+  captureLongEditProxyMaster,
+  isLongEditProxyMaster,
+  qualifyOwnedLongLocalEditSource,
+  renderOwnedLongLocalEditWindow,
+  type EditProxyMaster,
   renderPrivateEditProxyWindow,
 } from './video-project/edit-proxy-worker'
+import { longEditProxyMaxFrames } from './video-project/long-edit-proxy-window'
 import { readEditProxyIndex } from './video-project/edit-proxy-index'
 import { cleanupExpiredLongEditSourceReceipts } from './video-project/long-edit-proxy-receipts'
 import { pipMaxInputBytes } from './video-project/picture-in-picture-index'
 
 const task = 'creator-edit-proxy'
-type Pin = Awaited<ReturnType<typeof captureEditProxyMaster>>
+type Pin = EditProxyMaster
 type ProxyJob = {
   id: string
   site_id: string
@@ -43,12 +49,11 @@ async function activeRow(payload: Payload, id: string): Promise<ProxyJob | undef
 
 async function verifyPin(payload: Payload, actor: SubmissionActor, row: ProxyJob) {
   if (row.site_id !== actor.siteId || row.owner_id !== actor.memberId) throw editNotFound()
-  const current = await captureEditProxyMaster(
-    payload,
-    actor,
-    row.pin.dependency.id,
-    row.pin.window,
-  )
+  const asset = row.pin.dependency.id
+  const window = row.pin.window
+  const current = isLongEditProxyMaster(row.pin)
+    ? await captureLongEditProxyMaster(payload, loadConfig(), actor, asset, window)
+    : await captureEditProxyMaster(payload, actor, asset, window)
   if (editHash(current) !== row.pin_key || editHash(row.pin) !== row.pin_key) throw unavailable()
 }
 
@@ -58,8 +63,12 @@ export async function queuePrivateEditProxy(
   assetId: string,
   window: Pin['window'],
   expectedKey?: string,
+  mode: 'short' | 'long' = 'short',
 ) {
-  const pin = await captureEditProxyMaster(payload, actor, assetId, window)
+  const pin =
+    mode === 'long'
+      ? await captureLongEditProxyMaster(payload, loadConfig(), actor, assetId, window)
+      : await captureEditProxyMaster(payload, actor, assetId, window)
   const pinKey = editHash(pin)
   if (expectedKey !== undefined && pinKey !== expectedKey) throw unavailable()
   const { quota } = await requireEdit(payload, actor)
@@ -210,9 +219,30 @@ function verifiedDecodeIndex(row: ProxyJob, bytes: Uint8Array) {
     !row.checksum
   )
     return null
-  if (editHash({ pin: row.pin_key, checksum: row.checksum, index: sealed.index }) !== sealed.seal)
+  const sourceFrames = 'sourceFrames' in sealed ? sealed.sourceFrames : undefined
+  if (
+    isLongEditProxyMaster(row.pin) &&
+    (typeof sourceFrames !== 'number' ||
+      !Number.isInteger(sourceFrames) ||
+      sourceFrames <= 360 ||
+      sourceFrames > longEditProxyMaxFrames ||
+      sourceFrames < row.pin.window.end)
+  )
     return null
-  return readEditProxyIndex(sealed.index, bytes, row.pin.window.end - row.pin.window.start) ?? null
+  if (!isLongEditProxyMaster(row.pin) && sourceFrames !== undefined) return null
+  if (
+    editHash({
+      pin: row.pin_key,
+      checksum: row.checksum,
+      index: sealed.index,
+      ...(sourceFrames === undefined ? {} : { sourceFrames }),
+    }) !== sealed.seal
+  )
+    return null
+  const index = readEditProxyIndex(sealed.index, bytes, row.pin.window.end - row.pin.window.start)
+  return index
+    ? { index, sourceFrames: typeof sourceFrames === 'number' ? sourceFrames : undefined }
+    : null
 }
 
 /** Internal only. Never issue a public asset ID or treat this copy as export input. */
@@ -229,11 +259,15 @@ export async function readReadyPrivateEditProxy(
   const bytes = await checkedBytes(mediaStorage(config), row.id, row.size, row.checksum)
   if (!(await activeRow(payload, id))) throw editNotFound()
   await verifyPin(payload, actor, row)
+  const proof =
+    includeIndex || isLongEditProxyMaster(row.pin) ? verifiedDecodeIndex(row, bytes) : null
+  if (isLongEditProxyMaster(row.pin) && !proof) throw unavailable()
   return {
     bytes,
+    sourceFrames: proof?.sourceFrames,
     window: row.pin.window,
     checksum: row.checksum,
-    index: includeIndex ? verifiedDecodeIndex(row, bytes) : null,
+    index: includeIndex ? (proof?.index ?? null) : null,
   }
 }
 
@@ -260,14 +294,27 @@ export const creatorEditProxyTask: TaskConfig<ProxyTask> = {
         await checkedBytes(storage, id, row.size, row.checksum)
         return true
       }
-      const { bytes, receipt } = await renderPrivateEditProxyWindow(
-        payload,
-        config,
-        actor,
-        row.pin,
-        req.signal ?? new AbortController().signal,
-      )
-      if (receipt.key !== row.pin_key) throw unavailable()
+      const signal = req.signal ?? new AbortController().signal
+      const rendered = isLongEditProxyMaster(row.pin)
+        ? await renderOwnedLongLocalEditWindow(
+            payload,
+            config,
+            actor,
+            row.pin.dependency.id,
+            await qualifyOwnedLongLocalEditSource(
+              payload,
+              config,
+              actor,
+              row.pin.dependency.id,
+              signal,
+            ),
+            row.pin.window,
+            signal,
+          )
+        : await renderPrivateEditProxyWindow(payload, config, actor, row.pin, signal)
+      const { bytes, receipt } = rendered
+      if ('key' in receipt && receipt.key !== row.pin_key) throw unavailable()
+      const witness = 'sourceFrames' in rendered ? { sourceFrames: rendered.sourceFrames } : {}
       // A retry of an interrupted publication overwrites the same PRIVATE
       // object. A reader cannot see it unless the verified receipt commits.
       req.signal?.throwIfAborted()
@@ -278,7 +325,13 @@ export const creatorEditProxyTask: TaskConfig<ProxyTask> = {
       if (!readEditProxyIndex(receipt.index, bytes, receipt.frames)) throw unavailable()
       const sealed = {
         index: receipt.index,
-        seal: editHash({ pin: row.pin_key, checksum: receipt.checksum, index: receipt.index }),
+        ...witness,
+        seal: editHash({
+          pin: row.pin_key,
+          checksum: receipt.checksum,
+          index: receipt.index,
+          ...witness,
+        }),
       }
       const result = await payload.db.pool.query(
         'UPDATE creator_edit_proxy_jobs SET size=$2, checksum=$3, decode_index=$4::jsonb WHERE id=$1 AND expires_at>now() AND size IS NULL',
