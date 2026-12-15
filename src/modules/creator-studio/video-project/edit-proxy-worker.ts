@@ -1,3 +1,4 @@
+import { longEditSamplesPerFrame } from './long-edit-audio-clock'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
@@ -325,8 +326,9 @@ async function encodeVerifiedEditProxy(
   directory: string,
   { start, end }: Interval,
   signal: AbortSignal,
+  audio?: { file: string; start: number; end: number; channels: 1 | 2 },
 ) {
-  const output = path.join(directory, 'edit-proxy.mp4')
+  let output = path.join(directory, 'edit-proxy.mp4')
   const render = await exec(
     resolveFfmpegBinary(),
     [
@@ -349,7 +351,7 @@ async function encodeVerifiedEditProxy(
       '-filter_threads',
       '1',
       '-vf',
-      `trim=start_frame=${start}:end_frame=${end},setpts=N/(30*TB),scale=640:360:flags=bilinear,setsar=1,${colour}`,
+      `trim=start_frame=${start}:end_frame=${end},settb=1/30,setpts=N,scale=640:360:flags=bilinear,setsar=1,${colour}`,
       '-r',
       '30',
       '-fps_mode',
@@ -394,17 +396,102 @@ async function encodeVerifiedEditProxy(
     ],
     { signal, maxBuffer: 128 * 1024 },
   )
-  const info = await stat(output)
-  if (render.stderr.trim() || !info.isFile() || info.size < 1 || info.size > pipMaxInputBytes)
-    throw unavailable()
-  const out = await probe(output, ['-show_streams', '-show_data', '-show_entries', fields], signal)
+  const checkCopyFile = async (filename: string, stderr: string) => {
+    const info = await stat(filename)
+    if (stderr.trim() || !info.isFile() || info.size < 1 || info.size > pipMaxInputBytes)
+      throw unavailable()
+  }
+  await checkCopyFile(output, render.stderr)
+  if (audio) {
+    const withSound = path.join(directory, 'edit-proxy-sound.mp4')
+    const first = audio.start * longEditSamplesPerFrame
+    const last = audio.end * longEditSamplesPerFrame
+    const mux = await exec(
+      resolveFfmpegBinary(),
+      [
+        '-nostdin',
+        '-v',
+        'error',
+        '-xerror',
+        ...inputArgs,
+        '-i',
+        output,
+        ...inputArgs,
+        '-i',
+        audio.file,
+        '-map',
+        '0:v:0',
+        '-map',
+        '1:a:0',
+        '-sn',
+        '-dn',
+        '-map_metadata',
+        '-1',
+        '-map_chapters',
+        '-1',
+        '-c:v',
+        'copy',
+        '-af',
+        `atrim=start_sample=${first}:end_sample=${last},asetpts=N/SR/TB`,
+        '-c:a',
+        'aac',
+        '-ar',
+        '48000',
+        '-movie_timescale',
+        '48000',
+        '-movflags',
+        '+faststart+write_colr',
+        '-fs',
+        String(pipMaxInputBytes),
+        '-f',
+        'mp4',
+        withSound,
+      ],
+      { signal, maxBuffer: 128 * 1024 },
+    )
+    await checkCopyFile(withSound, mux.stderr)
+    output = withSound
+    const result = await probe(
+      output,
+      [
+        '-show_streams',
+        '-show_entries',
+        'stream=codec_type,codec_name,channels,sample_rate,time_base,start_pts,duration_ts',
+      ],
+      signal,
+    )
+    if (!Array.isArray(result.streams) || result.streams.length !== 2) throw unavailable()
+    const sound = result.streams.find(
+      (item: { codec_type?: string }) => item.codec_type === 'audio',
+    )
+    if (
+      sound?.codec_name !== 'aac' ||
+      sound.channels !== audio.channels ||
+      sound.sample_rate !== '48000' ||
+      sound.start_pts !== 0 ||
+      sound.time_base !== '1/48000' ||
+      sound.duration_ts !== last - first
+    )
+      throw unavailable()
+  }
+  const out = await probe(
+    output,
+    [
+      ...(audio ? ['-select_streams', 'v:0'] : []),
+      '-show_streams',
+      '-show_data',
+      '-show_entries',
+      fields,
+    ],
+    signal,
+  )
   const stream = readStream(out.streams, 640, 360)
   const avc = readPipAvcDescription(stream.extradata)
   if (stream.frames !== end - start || !avc || avc.description.length !== stream.extradata_size)
     throw unavailable()
   const index = await probe(
     output,
-    ['-show_packets', '-show_entries', 'packet=pts,dts,pos,size,flags'],
+    ['-select_streams', 'v:0', '-show_packets', '-show_entries', 'packet=pts,dts,pos,size,flags'],
     signal,
   )
   const bytes = await readFile(output, { signal })
@@ -557,6 +644,7 @@ async function withOwnedLongLocalEditWindow<T>(
   consume: (
     prepared: Awaited<ReturnType<typeof readLongEditProxySnapshotWindow>>,
     signal: AbortSignal,
+    dependency: Dependency,
   ) => Promise<T>,
 ) {
   const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(15_000)])
@@ -572,7 +660,7 @@ async function withOwnedLongLocalEditWindow<T>(
       (start, end) => storage.open(source.key, start, end),
       signal,
     )
-    const result = await consume(prepared, signal)
+    const result = await consume(prepared, signal, source.dependency)
     const after = await captureLongLocalEditSource(payload, config, actor, id)
     if (after.pin.versionKey !== source.pin.versionKey) throw unavailable()
     signal.throwIfAborted()
@@ -623,16 +711,37 @@ export function renderOwnedLongLocalEditWindow(
     receipt,
     window,
     parentSignal,
-    async (prepared, signal) => {
+    async (prepared, signal, dependency) => {
       const directory = await mkdtemp(path.join(tmpdir(), 'renegade-edit-proxy-'))
       try {
         const filename = path.join(directory, 'authenticated-window.h264')
         await writeFile(filename, prepared.annexB, { flag: 'wx', mode: 0o600, signal })
+        let audio: { file: string; start: number; end: number; channels: 1 | 2 } | undefined
+        if (prepared.audioChannels) {
+          // Read the bounded original only in the audio branch. The materializer
+          // checks the full content hash against the receipt’s exact dependency.
+          const files = await materializeEditSources(
+            payload,
+            config,
+            actor,
+            [dependency],
+            directory,
+            signal,
+          )
+          const original = files.get(id)
+          if (original?.mimeType !== 'video/mp4') throw unavailable()
+          audio = {
+            file: path.join(directory, original.filename),
+            ...window,
+            channels: prepared.audioChannels,
+          }
+        }
         const rendered = await encodeVerifiedEditProxy(
           { kind: 'annex-b', file: filename },
           directory,
           { start: prepared.trimStart, end: prepared.trimEnd },
           signal,
+          audio,
         )
         return { ...rendered, sourceFrames: prepared.sourceFrames }
       } finally {

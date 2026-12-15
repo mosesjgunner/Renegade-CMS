@@ -10,6 +10,7 @@ import {
   longEditProxyMaxSourceBytes,
   normalizeLongEditProxyMap,
 } from './long-edit-proxy-window'
+import { qualifyLongEditAudioClock } from './long-edit-audio-clock'
 import { readPipAvcDescription } from './picture-in-picture-index'
 
 const run = promisify(execFile)
@@ -24,6 +25,7 @@ type OpenRange = (start: number, end: number) => Promise<ReadableStream<Uint8Arr
 type ReceiptBody = {
   profile: typeof profile
   pin: SourcePin
+  audioChannels?: 1 | 2
   chunkHashes: string[]
   map: ReturnType<typeof normalizeLongEditProxyMap>
 }
@@ -105,8 +107,9 @@ async function checkSnapshot(filename: string, signal: AbortSignal) {
     ],
     signal,
   )
-  if (!Array.isArray(streams) || streams.length !== 1) throw issue()
-  const [video] = streams
+  if (!Array.isArray(streams) || streams.length < 1 || streams.length > 2) throw issue()
+  const [video, audio] = streams
+  if (audio && audio.codec_type !== 'audio') throw issue()
   const frames = Number(video?.nb_frames)
   if (
     video?.codec_type !== 'video' ||
@@ -134,10 +137,27 @@ async function checkSnapshot(filename: string, signal: AbortSignal) {
   if (!avc || video.extradata_size !== avc.description.length) throw issue()
   const { packets } = await probe(
     filename,
-    ['-show_packets', '-show_entries', 'packet=pts,dts,pos,size,flags'],
+    ['-select_streams', 'v:0', '-show_packets', '-show_entries', 'packet=pts,dts,pos,size,flags'],
     signal,
   )
-  return { frames, packets, timeBase: video.time_base, description: avc.description }
+  let audioChannels: 1 | 2 | undefined
+  if (audio) {
+    const clock = await probe(
+      filename,
+      [
+        '-select_streams',
+        'a:0',
+        '-show_streams',
+        '-show_packets',
+        '-show_entries',
+        'stream=codec_type,codec_name,profile,codec_tag_string,channels,channel_layout,sample_rate,time_base,start_pts,duration_ts,nb_frames:packet=pts,dts,duration,flags:packet_side_data=side_data_type,skip_samples,discard_padding',
+      ],
+      signal,
+    )
+    audioChannels = qualifyLongEditAudioClock(clock, frames)
+    if (!audioChannels) throw issue()
+  }
+  return { audioChannels, frames, packets, timeBase: video.time_base, description: avc.description }
 }
 
 async function scan(filename: string, pin: SourcePin, signal: AbortSignal) {
@@ -200,7 +220,13 @@ export async function qualifyLongEditProxySnapshot(
   )
     throw issue()
   signal.throwIfAborted()
-  const body = JSON.stringify({ profile, pin: snapshotPin, chunkHashes, map } satisfies ReceiptBody)
+  const body = JSON.stringify({
+    profile,
+    pin: snapshotPin,
+    audioChannels: source.audioChannels,
+    chunkHashes,
+    map,
+  } satisfies ReceiptBody)
   if (body.length > maxReceiptLength) throw issue()
   return { body, seal: tag(secret, body) }
 }
@@ -229,7 +255,7 @@ function openReceipt(receipt: LongEditSourceReceipt, pin: SourcePin, secret: str
 }
 
 /** Same exact original-file qualification used by the preview worker, but
- * return only the frame count for the original-backed export path. */
+ * return the verified picture and audio profile for original-backed export. */
 export async function verifyLongEditExportSource(
   filename: string,
   pin: SourcePin,
@@ -237,7 +263,8 @@ export async function verifyLongEditExportSource(
   signal: AbortSignal,
 ) {
   const receipt = await qualifyLongEditProxySnapshot(filename, pin, secret, signal)
-  return openReceipt(receipt, pin, secret).map.frames
+  const { map, audioChannels } = openReceipt(receipt, pin, secret)
+  return { frames: map.frames, audioChannels }
 }
 
 export function isAuthenticLongEditSourceReceipt(
@@ -375,5 +402,5 @@ export async function readLongEditProxySnapshotWindow(
     },
     signal,
   )
-  return { ...compiled, sourceFrames: body.map.frames }
+  return { ...compiled, sourceFrames: body.map.frames, audioChannels: body.audioChannels }
 }

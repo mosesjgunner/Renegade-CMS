@@ -716,9 +716,9 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                   For the video selected above: take up to two seconds from a short, silent 30 fps
                   H.264 MP4, up to 4K. This saves the cut against your original; use an editing copy
                   to preview it. A matching 3840×2160 cut can export to 720p from the original. For
-                  longer clips, an editing copy works with silent local 720p H.264 MP4 footage at a
-                  constant 30 fps, up to 72 seconds. A single cut can export to 720p from the
-                  original.
+                  longer clips, use local 720p H.264 MP4 at a constant 30 fps, up to 72 seconds.
+                  Footage can be silent or have one aligned 48 kHz AAC-LC track. A single cut can
+                  export to 720p from the original.
                 </p>
                 <fieldset
                   className="flex flex-wrap items-end gap-2"
