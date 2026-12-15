@@ -93,7 +93,7 @@ export function StudioEditCopyPreview({
   return (
     <section aria-label="Lightweight clip preview" className="space-y-2" aria-busy={busy}>
       <p className="text-sm">
-        This lightweight preview is for short, silent MP4 clips. Your original stays unchanged.
+        Preview this cut using a smaller copy. Your original stays unchanged.
       </p>
       {busy && <p role="status">Checking editing copy…</p>}
       {error && <p role="alert">{error}</p>}
@@ -147,7 +147,6 @@ export function StudioEditCopyPreview({
               aria-label="Lightweight saved clip"
               className="aspect-video w-full max-w-xl rounded bg-black object-contain"
               controls
-              muted
               playsInline
               preload="metadata"
               src={selection + '&editCopy=video'}

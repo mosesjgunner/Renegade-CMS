@@ -102,6 +102,23 @@ try {
   }
   const actor = await createActor()
   const outsider = await createActor()
+  const includeLongSound = process.env.VIDEO_LONG_PROXY_AUDIO === '1'
+  const assertLongSound = async (file: string) => {
+    const { stdout } = await exec(
+      resolveFfmpegBinary(),
+      ['-v', 'error', '-i', file, '-map', '0:a:0', '-f', 's16le', 'pipe:1'],
+      { encoding: 'buffer', maxBuffer: 256 * 1024 },
+    )
+    const bins: number[] = []
+    for (let start = 0; start + 192 <= Math.min(96_000, stdout.length / 2); start += 192) {
+      let energy = 0
+      for (let j = start; j < start + 192; j++) energy += stdout.readInt16LE(j * 2) ** 2
+      if (energy > 192 * 3000 ** 2) bins.push(start)
+    }
+    const cues = bins.filter((value, i) => !i || value - bins[i - 1] > 192)
+    assert.equal(cues.length, 2)
+    for (const [i, cue] of cues.entries()) assert(Math.abs(cue - [12800, 60800][i]) <= 192)
+  }
   const longActor = process.env.VIDEO_LONG_PROXY_FIXTURE ? await createActor() : undefined
   let longAsset: { id: string; checksum: string } | undefined
   if (process.env.VIDEO_LONG_PROXY_FIXTURE && longActor) {
@@ -111,6 +128,22 @@ try {
       'error',
       '-i',
       process.env.VIDEO_LONG_PROXY_FIXTURE,
+      ...(includeLongSound
+        ? [
+            '-f',
+            'lavfi',
+            '-i',
+            "aevalsrc='if(between(n,3083200,3087999),0.6*sin(2*PI*440*t),if(between(n,3131200,3135999),0.6*sin(2*PI*880*t),0))':s=48000:d=66",
+            '-map',
+            '1:a:0',
+            '-c:a',
+            'aac',
+            '-ar',
+            '48000',
+            '-movie_timescale',
+            '48000',
+          ]
+        : []),
       '-map',
       '0:v:0',
       '-c:v',
@@ -1227,6 +1260,38 @@ try {
     if (editor) {
       await editor.reload({ timeout: 120_000, waitUntil: 'domcontentloaded' })
       await editor.getByRole('button', { name: 'Open editing copy' }).click()
+      if (includeLongSound) {
+        const player = editor.getByLabel('Lightweight saved clip')
+        const decoded = await player.evaluate(async (video: HTMLVideoElement) => {
+          const ctx = new AudioContext({ sampleRate: 48000 })
+          try {
+            const response = await fetch(video.currentSrc || video.src, {
+              credentials: 'same-origin',
+            })
+            if (!response.ok) throw new Error('Private playback copy not available')
+            const audio = await ctx.decodeAudioData(await response.arrayBuffer())
+            const channel = audio.getChannelData(0)
+            const cues: number[] = []
+            let previous = -1000
+            for (let start = 0; start + 192 <= channel.length; start += 192) {
+              let energy = 0
+              for (let j = start; j < start + 192; j++) energy += channel[j] ** 2
+              if (energy > 192 * (3000 / 32768) ** 2) {
+                if (start - previous > 192) cues.push(start)
+                previous = start
+              }
+            }
+            return { cues, channels: audio.numberOfChannels, muted: video.muted }
+          } finally {
+            await ctx.close()
+          }
+        })
+        assert.equal(decoded.muted, false)
+        assert.equal(decoded.channels, 1)
+        assert.equal(decoded.cues.length, 2)
+        for (const [i, cue] of decoded.cues.entries())
+          assert(Math.abs(cue - [12800, 60800][i]) <= 192)
+      }
       await editor.getByRole('button', { name: 'Scrub by frame' }).click()
       const slider = editor.getByRole('slider', { name: 'Editing-copy frame' })
       const canvas = editor.getByLabel('Exact editing-copy picture')
@@ -1327,6 +1392,7 @@ try {
       }
       assert.equal(marker, 1919 + frame)
     }
+    if (includeLongSound) await assertLongSound(longFile)
     assert.equal((await GET(new Request(longDownload, { headers: otherAuth }))).status, 404)
     assert.deepEqual(await mediaStorage(app).get(checkedSource.key), persistedMaster)
     console.log(

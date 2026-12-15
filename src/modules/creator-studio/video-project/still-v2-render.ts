@@ -443,16 +443,11 @@ export async function renderNativeStillSnapshot(
     Boolean(soundtrack || pip) ||
     (movingClips.length > 0 && segments.filter(({ assetId }) => assetId).length === 2)
   const moving = movingClips.length === 1 && !composed ? movingClips[0] : undefined
-  const pictureAudioChannels = Math.max(
-    0,
-    ...Array.from(channelCounts.values(), (count) => count ?? 0),
-  )
-  const audioChannels = Math.max(pictureAudioChannels, soundtrack ? 1 : 0)
   const files = await materializeEditSources(payload, config, actor, pinned, directory, deadline)
   if (longMaster) {
     const original = files.get(longMaster.dependency.id)
     if (!original || original.mimeType !== 'video/mp4') throw refuse()
-    const count = await verifyLongEditExportSource(
+    const proof = await verifyLongEditExportSource(
       path.join(directory, original.filename),
       {
         versionKey: longMaster.versionKey,
@@ -462,8 +457,15 @@ export async function renderNativeStillSnapshot(
       config.payloadSecret,
       deadline,
     )
-    if (count !== firstMedia.durationFrames || count < longMaster.window.end) throw refuse()
+    if (proof.frames !== firstMedia.durationFrames || proof.frames < longMaster.window.end)
+      throw refuse()
+    channelCounts.set(longMaster.dependency.id, proof.audioChannels)
   }
+  const pictureAudioChannels = Math.max(
+    0,
+    ...Array.from(channelCounts.values(), (count) => count ?? 0),
+  )
+  const audioChannels = Math.max(pictureAudioChannels, soundtrack ? 1 : 0)
   function mp4Input(assetId: string) {
     const source = files.get(assetId)
     if (!source || source.mimeType !== 'video/mp4') throw refuse()
@@ -896,7 +898,10 @@ export async function renderNativeStillSnapshot(
   const chapterEvidence = evidence.chapters ?? []
   if (
     !soundVerified ||
-    Boolean((proven4kAsset || longMaster) && (streams.length !== 1 || !exactDuration())) ||
+    Boolean(
+      (proven4kAsset || longMaster) &&
+        (streams.length !== 1 + (audioChannels ? 1 : 0) || !exactDuration()),
+    ) ||
     ((pip || proven4kAsset || longMaster) &&
       (stream?.start_pts !== 0 ||
         stream.pix_fmt !== 'yuv420p' ||
