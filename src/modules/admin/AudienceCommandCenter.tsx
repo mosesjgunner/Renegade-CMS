@@ -2075,6 +2075,8 @@ export default function AudienceCommandCenter() {
                           'form-connected',
                           'membership-connected',
                           'purchase-connected',
+                          'content-connected',
+                          'community-connected',
                         ].includes(a.sourceStatus ?? '')
                           ? '#6ee7b7'
                           : '#94a3b8',

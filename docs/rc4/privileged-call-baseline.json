@@ -2691,10 +2691,28 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/social/digest.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "CSI-04 digest runner: one server-side read of automation-definitions (status-only query) to enumerate active digest rules across sites. No request user exists in the scheduled task context; rule discipline (active + approved, per distribution-triggers) is enforced by the service itself before any enqueue, and the enqueue re-checks eligibility and tenant-binds every destination account."
+    },
+    {
+      "file": "src/modules/social/distribution-triggers.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "CSI-04 distribution-rule lookup: one server-side read of automation-definitions for the claimed site. The service runs inside publish hooks/producers with no request user; a definition only fires when it is active and approved, and the CSI-01 enqueue it feeds enforces source-site equality, destination tenant checks (TA-P1-1) and the eligibility recheck before any row is written."
+    },
+    {
       "file": "src/modules/social/enqueue.ts",
       "class": "overrideAccess",
       "count": 7,
       "justification": "CSI-01 enqueue service, in the established podcast-promotion/youtube-post producer pattern: a server-side module service with no request user. The social-drafts/social-network-variants status fields are server-only (collection access create/update false), so producers write with overrideAccess and stop at 'draft'/requiresReview; authorization is enforced by the service itself before any write (adapter-resolved source site must equal the claimed site, every destination account tenant-checked per TA-P1-1, eligibility recheck refuses unpublished/non-public/moderation-held sources with zero rows)."
+    },
+    {
+      "file": "src/modules/social/group-post-distribution.ts",
+      "class": "overrideAccess",
+      "count": 6,
+      "justification": "CSI-04 group-post withdrawal, mirroring announcement-withdrawal.ts: server-side reads/writes over social-drafts/social-network-variants/social-queue-items with overrideAccess because those status fields are server-only. It only cancels unsent work for provenance-matched drafts of the named recap+site; published receipts are never rewritten and manual-handoff items are left untouched. The producer half writes nothing itself (it calls the CSI-01 enqueue service, whose baseline entry carries the write justification)."
     },
     {
       "file": "src/modules/social/release-distribution.ts",
@@ -2705,8 +2723,8 @@
     {
       "file": "src/modules/social/source-adapters.ts",
       "class": "overrideAccess",
-      "count": 3,
-      "justification": "CSI-01 article source adapter plus the CSI-02 community-announcement adapter: server-side reads only (findByID/find) resolving the canonical source record for distribution. No write occurs in an adapter; site binding is enforced by the resolution plus the enqueue service's source-site equality check before any distribution row is created."
+      "count": 5,
+      "justification": "CSI-01 article source adapter plus the CSI-02 community-announcement adapter: server-side reads only (findByID/find) resolving the canonical source record for distribution. No write occurs in an adapter; site binding is enforced by the resolution plus the enqueue service's source-site equality check before any distribution row is created. CSI-04 raised the count 3 -> 5 for the community-digest adapter's two reads (the window's discussions and each candidate's first post, same read-only discipline). The CSI-04 group-post adapter adds no overrideAccess call here: recaps are raw-SQL tables and it resolves through the community domain's executeDbQuery leaf."
     },
     {
       "file": "src/modules/social/tasks.ts",
