@@ -228,6 +228,18 @@ function openReceipt(receipt: LongEditSourceReceipt, pin: SourcePin, secret: str
   return body
 }
 
+/** Same exact original-file qualification used by the preview worker, but
+ * return only the frame count for the original-backed export path. */
+export async function verifyLongEditExportSource(
+  filename: string,
+  pin: SourcePin,
+  secret: string,
+  signal: AbortSignal,
+) {
+  const receipt = await qualifyLongEditProxySnapshot(filename, pin, secret, signal)
+  return openReceipt(receipt, pin, secret).map.frames
+}
+
 export function isAuthenticLongEditSourceReceipt(
   receipt: LongEditSourceReceipt,
   pin: SourcePin,
@@ -315,7 +327,7 @@ export async function readLongEditProxySnapshotWindow(
   signal.throwIfAborted()
   const body = openReceipt(receipt, pin, secret)
   const size = body.pin.size
-  return compileLongEditProxyWindow(
+  const compiled = await compileLongEditProxyWindow(
     body.map,
     window,
     async (ranges) => {
@@ -363,4 +375,5 @@ export async function readLongEditProxySnapshotWindow(
     },
     signal,
   )
+  return { ...compiled, sourceFrames: body.map.frames }
 }

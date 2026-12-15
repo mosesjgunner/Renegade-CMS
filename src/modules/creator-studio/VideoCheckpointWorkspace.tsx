@@ -42,7 +42,7 @@ type EditIntent =
 type VerifiedVideoChange =
   | { action: 'source.append-cfr'; operation: { assetId: string } }
   | {
-      action: 'source.append-edit-window'
+      action: 'source.append-edit-window' | 'source.append-long-edit-window'
       operation: { assetId: string; startFrame: number; endFrame: number }
     }
   | { action: 'picture-in-picture.add'; operation: InsetPlacement }
@@ -123,6 +123,23 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
         ),
       ).length ?? 0
   const hasMovingFootage = movingClipCount > 0
+  const hasLongPreviewSource = active?.tracks.some(({ clips }) =>
+    clips.some(({ mediaRef }) =>
+      timeline?.media.some(
+        (item) =>
+          item.mediaId === mediaRef?.mediaId &&
+          'kind' in item &&
+          item.kind === 'video' &&
+          'durationFrames' in item &&
+          typeof item.durationFrames === 'number' &&
+          item.durationFrames > 360 &&
+          'width' in item &&
+          item.width === 1280 &&
+          'height' in item &&
+          item.height === 720,
+      ),
+    ),
+  )
   const hasSoundtrack = active?.tracks.some((track) => track.kind === 'audio') ?? false
   const singleSoundtrack =
     active?.tracks.length === 2 &&
@@ -147,6 +164,23 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
       Array.isArray(timeline.captionTracks) &&
       timeline.captionTracks.length,
   )
+  const canExportLongCut =
+    hasLongPreviewSource &&
+    active &&
+    'width' in active &&
+    active.width === 1280 &&
+    'height' in active &&
+    active.height === 720 &&
+    active.rate.num === 30 &&
+    active.rate.den === 1 &&
+    active.tracks.length === 1 &&
+    active.tracks[0].kind === 'video' &&
+    active.tracks[0].clips.length === 1 &&
+    !active.markers?.length &&
+    active.tracks[0].clips[0].timelineStartFrame === 0 &&
+    active.tracks[0].clips[0].durationFrames <= 60 &&
+    timeline?.media.length === 1 &&
+    timeline.sequences.length === 1
   const movingPreview =
     supportsMovingExport &&
     hasMovingFootage &&
@@ -392,14 +426,31 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     setClipNotice('')
     setNotice('')
     try {
-      const next = await captureRequest<Document>(projectURL(project.id), 'POST', {
-        ...change,
-        revision: project.revision,
-      })
+      const next = await captureRequest<Document | { preparation: 'queued' | 'failed' }>(
+        projectURL(project.id),
+        'POST',
+        {
+          ...change,
+          revision: project.revision,
+        },
+      )
+      if ('preparation' in next) {
+        if (next.preparation === 'queued')
+          setClipNotice('Preparing the editing copy. Choose Check and add cut again in a moment.')
+        else
+          setClipError(
+            'Could not prepare this cut. Check that the source matches the supported format.',
+          )
+        return
+      }
       setProject(next)
       setTitle(next.title)
       setSequence(sequenceName(next))
-      if (change.action === 'source.append-cfr' || change.action === 'source.append-edit-window')
+      if (
+        change.action === 'source.append-cfr' ||
+        change.action === 'source.append-edit-window' ||
+        change.action === 'source.append-long-edit-window'
+      )
         setVideoId('')
       setNotice(`Saved revision ${next.revision}.`)
     } catch (cause) {
@@ -641,12 +692,14 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                   const fields = new FormData(event.currentTarget)
                   const rawStart = String(fields.get('highResStart') ?? '')
                   const rawEnd = String(fields.get('highResEnd') ?? '')
+                  const longer = fields.get('longerSource') === 'on'
                   const startFrame = Number(rawStart)
                   const endFrame = Number(rawEnd)
                   if (
                     !videos?.some(({ id }) => id === videoId) ||
-                    !/^\d{1,3}$/.test(rawStart) ||
-                    !/^\d{1,3}$/.test(rawEnd) ||
+                    !/^\d{1,4}$/.test(rawStart) ||
+                    !/^\d{1,4}$/.test(rawEnd) ||
+                    endFrame > (longer ? 2160 : 360) ||
                     endFrame <= startFrame ||
                     endFrame - startFrame > 60
                   ) {
@@ -654,7 +707,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                     return
                   }
                   void saveVerifiedVideoChange({
-                    action: 'source.append-edit-window',
+                    action: longer ? 'source.append-long-edit-window' : 'source.append-edit-window',
                     operation: { assetId: videoId, startFrame, endFrame },
                   })
                 }}
@@ -662,19 +715,26 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                 <p className="text-sm">
                   For the video selected above: take up to two seconds from a short, silent 30 fps
                   H.264 MP4, up to 4K. This saves the cut against your original; use an editing copy
-                  to preview it. A matching 3840×2160 cut can export to 720p from the original.
+                  to preview it. A matching 3840×2160 cut can export to 720p from the original. For
+                  longer clips, an editing copy works with silent local 720p H.264 MP4 footage at a
+                  constant 30 fps, up to 72 seconds. A single cut can export to 720p from the
+                  original.
                 </p>
                 <fieldset
                   className="flex flex-wrap items-end gap-2"
                   disabled={!videoId || saving || dirty || conflict}
                 >
+                  <label className="flex items-center gap-2">
+                    <input name="longerSource" type="checkbox" />
+                    Longer footage
+                  </label>
                   <label className="flex flex-col gap-1">
                     Cut start frame
                     <input
                       name="highResStart"
                       type="number"
                       min={0}
-                      max={359}
+                      max={2159}
                       step={1}
                       defaultValue={0}
                       required
@@ -687,7 +747,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                       name="highResEnd"
                       type="number"
                       min={1}
-                      max={360}
+                      max={2160}
                       step={1}
                       defaultValue={60}
                       required
@@ -1238,22 +1298,29 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             : 'The soundtrack mix is available in the exported MP4. In-editor mix playback is not available for this timeline.'}
         </p>
       )}
-      {hasMovingFootage && !supportsMovingExport && !pipExport && (
+      {hasLongPreviewSource && !canExportLongCut && (
+        <p>
+          Longer-source cuts can be previewed here. Export is not available for this preview mode.
+        </p>
+      )}
+      {!hasLongPreviewSource && hasMovingFootage && !supportsMovingExport && !pipExport && (
         <p>Timelines with video can export at most two clips on one picture track.</p>
       )}
-      {project && (!hasMovingFootage || supportsMovingExport || pipExport) && (
-        <VideoStillExports
-          moving={hasMovingFootage || hasSoundtrack}
-          pictureInPicture={Boolean(pipExport)}
-          key={project.id}
-          url={projectURL(project.id)}
-          revision={project.revision}
-          disabled={
-            dirty || saving || conflict || !active?.tracks.some((track) => track.clips.length)
-          }
-          buttonClass={button}
-        />
-      )}
+      {project &&
+        (canExportLongCut ||
+          (!hasLongPreviewSource && (!hasMovingFootage || supportsMovingExport || pipExport))) && (
+          <VideoStillExports
+            moving={hasMovingFootage || hasSoundtrack}
+            pictureInPicture={Boolean(pipExport)}
+            key={project.id}
+            url={projectURL(project.id)}
+            revision={project.revision}
+            disabled={
+              dirty || saving || conflict || !active?.tracks.some((track) => track.clips.length)
+            }
+            buttonClass={button}
+          />
+        )}
       {error && <p role="alert">{error}</p>}
       {conflict && project && (
         <a

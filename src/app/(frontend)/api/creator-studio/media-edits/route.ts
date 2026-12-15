@@ -238,6 +238,22 @@ export async function POST(request: Request) {
           ),
         )
       }
+      if (id && action === 'source.append-long-edit-window') {
+        if (Object.keys(input).some((key) => !['action', 'revision', 'operation'].includes(key)))
+          throw editNotFound()
+        const { appendSavedLongProxyWindow } = await import(
+          '@/modules/creator-studio/video-project-server'
+        )
+        const result = await appendSavedLongProxyWindow(
+          payload,
+          actor,
+          id,
+          input.revision,
+          input.operation,
+          request.signal,
+        )
+        return json(result, 'preparation' in result ? 202 : 200)
+      }
       if (id && action === 'edit-copy.prepare') {
         if (Object.keys(input).some((key) => !['action', 'revision', 'clipId'].includes(key)))
           throw editNotFound()

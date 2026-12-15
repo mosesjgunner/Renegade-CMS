@@ -10,6 +10,7 @@ import {
   editAccessOptions,
   editConflict,
   editHash,
+  editNotFound,
   editUsage,
   ownedEditSource,
   ownEditProject,
@@ -37,7 +38,13 @@ import {
   stillConverterVersion,
   unsupportedRecipe,
 } from './recipe-conversion'
-import { captureEditProxyMaster, inspectPrivateEditProxyWindow } from './edit-proxy-worker'
+import {
+  captureEditProxyMaster,
+  captureLongEditProxyMaster,
+  inspectPrivateEditProxyWindow,
+} from './edit-proxy-worker'
+import { queuePrivateEditProxy, readReadyPrivateEditProxy } from '../edit-proxy-jobs'
+import { longEditProxyMaxFrames } from './long-edit-proxy-window'
 import { verifyCfrSource, verifySlipSource } from './slip-source-proof'
 import {
   insetCornerTransform,
@@ -896,13 +903,85 @@ export async function appendSavedProxySourceWindow(
   })
 }
 
+const longProxySourceWindow = verifiedVideo.extend({
+  startFrame: z
+    .number()
+    .int()
+    .min(0)
+    .max(longEditProxyMaxFrames - 1),
+  endFrame: z.number().int().min(1).max(longEditProxyMaxFrames),
+})
+
+/** Stage an owned cut in the existing queue. Only a ready, checked worker
+ * result can authorize appending it; HTTP never probes the longer source. */
+export async function appendSavedLongProxyWindow(
+  payload: Payload,
+  actor: SubmissionActor,
+  id: string,
+  expectedRevision: unknown,
+  input: unknown,
+  signal: AbortSignal,
+) {
+  await requireEdit(payload, actor)
+  const parsed = longProxySourceWindow.safeParse(input)
+  if (
+    !parsed.success ||
+    parsed.data.endFrame <= parsed.data.startFrame ||
+    parsed.data.endFrame - parsed.data.startFrame > 60
+  )
+    throw new MediaWorkflowError('Select a silent MP4 and a range of one to 60 source frames.')
+  const row = await ownEditProject(payload, actor, id, format)
+  if (expectedRevision !== row.revision)
+    throw editConflict('This project was changed elsewhere. Reload before saving.')
+  const current = reopen(row, actor)
+  const active = current.sequences.find((sequence) => sequence.id === current.activeSequenceId)
+  const track = active?.tracks[0]
+  if (
+    !active ||
+    current.sequences.length !== 1 ||
+    active.rate.num !== 30 ||
+    active.rate.den !== 1 ||
+    active.tracks.length !== 1 ||
+    active.markers?.length ||
+    !track ||
+    track.kind !== 'video' ||
+    track.locked ||
+    track.clips.length
+  )
+    throw editConflict('Start with a blank 30 fps timeline for this longer-source cut.')
+  const { assetId, startFrame, endFrame } = parsed.data
+  const config = loadConfig()
+  const window = { start: startFrame, end: endFrame }
+  const pin = await captureLongEditProxyMaster(payload, config, actor, assetId, window)
+  signal.throwIfAborted()
+  const job = await queuePrivateEditProxy(payload, actor, assetId, window, editHash(pin), 'long')
+  if (job.state !== 'ready') {
+    const fresh = await ownEditProject(payload, actor, id, format)
+    if (fresh.revision !== expectedRevision)
+      throw editConflict('This project was changed elsewhere. Reload before saving.')
+    return { preparation: job.state }
+  }
+  const ready = await readReadyPrivateEditProxy(payload, config, actor, job.id, true)
+  if (!ready.index || ready.sourceFrames === undefined) throw editNotFound()
+  return appendOwnedCfrVideo(payload, actor, id, expectedRevision, assetId, {
+    ...window,
+    signal,
+    long: { pinKey: editHash(pin), frameCount: ready.sourceFrames },
+  })
+}
+
 async function appendOwnedCfrVideo(
   payload: Payload,
   actor: SubmissionActor,
   id: string,
   expectedRevision: unknown,
   assetId: string,
-  window?: { start: number; end: number; signal: AbortSignal },
+  window?: {
+    start: number
+    end: number
+    signal: AbortSignal
+    long?: { pinKey: string; frameCount: number }
+  },
 ) {
   return withUploadLock(payload, `creator-edit:${id}`, async () => {
     const row = await ownEditProject(payload, actor, id, format)
@@ -925,23 +1004,34 @@ async function appendOwnedCfrVideo(
         track.clips.length !== 0)
     )
       throw editConflict('Start with a blank 30 fps timeline for this high-resolution cut.')
+    const config = window ? loadConfig() : undefined
     const windowPin =
       window &&
-      (await captureEditProxyMaster(payload, actor, assetId, {
-        start: window.start,
-        end: window.end,
-      }))
-    if (windowPin && editHash(windowPin.dependency) !== editHash(dependency))
+      (window.long
+        ? await captureLongEditProxyMaster(payload, config!, actor, assetId, {
+            start: window.start,
+            end: window.end,
+          })
+        : await captureEditProxyMaster(payload, actor, assetId, {
+            start: window.start,
+            end: window.end,
+          }))
+    if (
+      windowPin &&
+      (editHash(windowPin.dependency) !== editHash(dependency) ||
+        (window?.long && editHash(windowPin) !== window.long.pinKey))
+    )
       throw editConflict('That source changed while it was checked. Select it again.')
-    const proof =
-      window && windowPin
-        ? await inspectPrivateEditProxyWindow(
-            payload,
-            loadConfig(),
-            actor,
-            windowPin,
-            window.signal,
-          )
+    const proof = window?.long
+      ? {
+          frameCount: window.long.frameCount,
+          rate: { num: 30, den: 1 },
+          checksum: dependency.checksum,
+          width: 1280,
+          height: 720,
+        }
+      : window && windowPin && !('versionKey' in windowPin)
+        ? await inspectPrivateEditProxyWindow(payload, config!, actor, windowPin, window.signal)
         : undefined
     const proven = proof ?? (await verifySlipSource(payload, actor, dependency, sequence.rate))
     const start = inspectVideoTimeline(current).durations.get(sequence.id) ?? 0
@@ -1004,6 +1094,16 @@ async function appendOwnedCfrVideo(
           if (
             fresh.asset.publicPolicy !== 'private' ||
             editHash(fresh.dependency) !== editHash(dependency)
+          )
+            throw editConflict('That source changed while it was checked. Select it again.')
+          if (
+            window?.long &&
+            editHash(
+              await captureLongEditProxyMaster(tx, config!, actor, sourceId, {
+                start: window.start,
+                end: window.end,
+              }),
+            ) !== window.long.pinKey
           )
             throw editConflict('That source changed while it was checked. Select it again.')
           return { kind: fresh.asset.kind, dependency: fresh.dependency }
