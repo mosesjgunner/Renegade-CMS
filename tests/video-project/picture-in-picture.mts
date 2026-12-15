@@ -475,8 +475,8 @@ try {
   })
   expect(blocked.status(), await blocked.text()).toBe(409)
   if (process.env.VIDEO_PIP_SOUNDTRACK === '1') {
-    // Known mono PCM source. Only source frames 5–10 contain a tone.
-    const count = 24 * 1600
+    // Known mono PCM source. Only source frames 2–7 contain a tone.
+    const count = 12 * 1600
     const wav = Buffer.alloc(44 + count * 2)
     wav.write('RIFF', 0)
     wav.writeUInt32LE(wav.length - 8, 4)
@@ -490,7 +490,7 @@ try {
     wav.writeUInt16LE(16, 34)
     wav.write('data', 36)
     wav.writeUInt32LE(count * 2, 40)
-    for (let sample = 5 * 1600; sample < 11 * 1600; sample++) {
+    for (let sample = 2 * 1600; sample < 8 * 1600; sample++) {
       wav.writeInt16LE(Math.round(9000 * Math.sin((2 * Math.PI * sample) / 96)), 44 + sample * 2)
     }
     const uploaded = await uploadPrivateStudioFile(
@@ -502,47 +502,48 @@ try {
         body: new Uint8Array(wav),
       }),
     )
-    const sound = {
-      ...document,
-      title: 'Two moving pictures with a soundtrack',
-      media: [
-        ...document.media,
-        {
-          mediaId: 'dialogue',
-          assetId: uploaded.id,
-          kind: 'audio',
-          durationFrames: 24,
-          durationSamples: count,
-          audioChannels: 1,
-        },
-      ],
-      sequences: document.sequences.map((sequence) => ({
-        ...sequence,
-        tracks: [
-          ...sequence.tracks,
-          {
-            id: 'dialogue',
-            kind: 'audio',
-            clips: [
-              {
-                id: 'dialogue-cut',
-                timelineStartFrame: 5,
-                durationFrames: 12,
-                mediaRef: { mediaId: 'dialogue', sourceInFrame: 3, sourceOutFrame: 15 },
-              },
-            ],
-          },
-        ],
-      })),
+    const soundProject = project
+    const tooLate = await http.post(soundProject, {
+      data: {
+        action: 'soundtrack.add',
+        revision: 1,
+        operation: { assetId: uploaded.id, startFrame: 13 },
+      },
+    })
+    expect(tooLate.status(), await tooLate.text()).toBe(409)
+    await page.reload()
+    const form = page.getByRole('form', { name: 'Add soundtrack' })
+    await form.getByLabel('Soundtrack WAV').selectOption(uploaded.id)
+    await form.getByLabel('Soundtrack start frame').fill('5')
+    await form.getByRole('button', { name: 'Check and add soundtrack' }).click()
+    await expect(page.getByText('Saved revision 2.', { exact: true })).toBeVisible()
+    const tracks = async () => {
+      const response = await http!.get(soundProject)
+      expect(response.status()).toBe(200)
+      return (await response.json()).sequences[0].tracks
     }
-    const createdSound = await http.post(endpoint, { data: { action: 'create', document: sound } })
-    expect(createdSound.status(), await createdSound.text()).toBe(201)
-    const soundId = (await createdSound.json()).id
-    const soundProject = endpoint + '&id=' + soundId
-    const savedSound = await http.get(soundProject)
-    expect(savedSound.status(), await savedSound.text()).toBe(200)
-    expect((await savedSound.json()).sequences[0].tracks).toHaveLength(3)
-    await page.goto(origin.origin + '/studio/media-edit?format=video-project-v2&project=' + soundId)
+    const attached = await tracks()
+    expect(attached.slice(0, 2)).toEqual(saved.sequences[0].tracks)
+    expect(attached[2]).toMatchObject({
+      kind: 'audio',
+      clips: [{ timelineStartFrame: 5, durationFrames: 12 }],
+    })
+    const staleSound = await http.post(soundProject, {
+      data: {
+        action: 'soundtrack.add',
+        revision: 1,
+        operation: { assetId: uploaded.id, startFrame: 0 },
+      },
+    })
+    expect(staleSound.status()).toBe(409)
+    await page.reload()
+    await expect(
+      page.getByText('In-editor mix playback is not available', { exact: false }),
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Undo last save' }).click()
+    await expect(page.getByRole('form', { name: 'Add soundtrack' })).toBeVisible()
+    expect(await tracks()).toEqual(saved.sequences[0].tracks)
+    await page.getByRole('button', { name: 'Redo last save' }).click()
     await expect(
       page.getByText('In-editor mix playback is not available', { exact: false }),
     ).toBeVisible()
@@ -627,7 +628,7 @@ try {
     expect(rms(8, 11)).toBeGreaterThan(4000)
     expect(rms(15, 19)).toBeLessThan(100)
     console.log(
-      'PASS private saved PIP soundtrack original-backed MP4, picture unchanged, trimmed cue in time',
+      'PASS Studio PIP soundtrack add, reopen, undo/redo, original-backed MP4 and correctly timed cue',
     )
   }
   console.log(

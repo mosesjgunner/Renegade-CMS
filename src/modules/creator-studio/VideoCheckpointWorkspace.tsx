@@ -193,14 +193,15 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     !hasCaptions &&
     !hasSoundtrack
   const canAddSoundtrack =
-    active?.tracks.length === 1 &&
-    active.tracks[0].kind === 'video' &&
-    active.tracks[0].clips.length > 0 &&
-    active.tracks[0].clips.length <= 2 &&
-    active.rate.num === 30 &&
-    active.rate.den === 1 &&
-    !active.markers?.length &&
-    !hasCaptions
+    Boolean(pipExport) ||
+    (active?.tracks.length === 1 &&
+      active.tracks[0].kind === 'video' &&
+      active.tracks[0].clips.length > 0 &&
+      active.tracks[0].clips.length <= 2 &&
+      active.rate.num === 30 &&
+      active.rate.den === 1 &&
+      !active.markers?.length &&
+      !hasCaptions)
   const stillCaptionPreview =
     !hasMovingFootage &&
     hasCaptions &&
