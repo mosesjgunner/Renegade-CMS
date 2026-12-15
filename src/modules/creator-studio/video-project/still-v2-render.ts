@@ -17,7 +17,12 @@ import { readVideoProjectDocument } from './project-document'
 import { materializeEditSources } from '../media-edit-sources'
 import type { SubmissionActor } from '../submission-targets'
 import { readSavedVideoRenderInput } from './video-project-store'
-import { captureEditProxyMaster, inspectPrivateEditProxyWindow } from './edit-proxy-worker'
+import {
+  captureEditProxyMaster,
+  captureLongEditProxyMaster,
+  inspectPrivateEditProxyWindow,
+} from './edit-proxy-worker'
+import { verifyLongEditExportSource } from './long-edit-proxy-snapshot'
 import { verifyCfrSource } from './slip-source-proof'
 import { readSoundtrackPcm, requireSoundtrackPin, unsupportedSoundtrack } from './soundtrack-proof'
 
@@ -332,12 +337,12 @@ export async function renderNativeStillSnapshot(
   if (pip) assets.add(pip.inset.assetId)
   const pinned = dependencies.filter(({ id }) => assets.has(id))
   if (pinned.length !== assets.size) throw refuse()
-  // One original-backed 4K cut only. Keep the ordinary moving-source, composed
+  // Bounded original-backed cuts only. Keep the ordinary moving, composed
   // and PIP decoder caps untouched. Snapshot labels alone never raise a cap:
   // the server re-probes the owned pinned original before choosing the input.
   const [only] = movingClips
   const firstMedia = document.media[0]
-  const candidate4k =
+  const boundedOriginalCut =
     width === 1280 &&
     height === 720 &&
     rate.num === 30 &&
@@ -356,11 +361,22 @@ export async function renderNativeStillSnapshot(
     'assetId' in firstMedia &&
     firstMedia.assetId === only.assetId &&
     'width' in firstMedia &&
-    firstMedia.width === 3840 &&
-    'height' in firstMedia &&
-    firstMedia.height === 2160
+    'height' in firstMedia
       ? only
       : undefined
+  const candidate4k =
+    boundedOriginalCut && firstMedia.width === 3840 && firstMedia.height === 2160
+      ? boundedOriginalCut
+      : undefined
+  const candidateLong =
+    boundedOriginalCut &&
+    firstMedia.width === 1280 &&
+    firstMedia.height === 720 &&
+    typeof firstMedia.durationFrames === 'number' &&
+    firstMedia.durationFrames > 30 * 30
+      ? boundedOriginalCut
+      : undefined
+  let longMaster: Awaited<ReturnType<typeof captureLongEditProxyMaster>> | undefined
   let proven4kAsset: string | undefined
   const channelCounts = new Map<string, number | undefined>()
   for (const clip of movingClips) {
@@ -384,6 +400,15 @@ export async function renderNativeStillSnapshot(
       )
         throw refuse()
       proven4kAsset = clip.assetId
+      channelCounts.set(clip.assetId, undefined)
+      continue
+    }
+    if (candidateLong?.assetId === clip.assetId) {
+      longMaster = await captureLongEditProxyMaster(payload, config, actor, clip.assetId, {
+        start: clip.from,
+        end: clip.to,
+      })
+      if (editHash(longMaster.dependency) !== editHash(pin)) throw refuse()
       channelCounts.set(clip.assetId, undefined)
       continue
     }
@@ -423,6 +448,21 @@ export async function renderNativeStillSnapshot(
   )
   const audioChannels = Math.max(pictureAudioChannels, soundtrack ? 1 : 0)
   const files = await materializeEditSources(payload, config, actor, pinned, directory, deadline)
+  if (longMaster) {
+    const original = files.get(longMaster.dependency.id)
+    if (!original || original.mimeType !== 'video/mp4') throw refuse()
+    const count = await verifyLongEditExportSource(
+      path.join(directory, original.filename),
+      {
+        versionKey: longMaster.versionKey,
+        checksum: longMaster.dependency.checksum,
+        size: longMaster.dependency.size,
+      },
+      config.payloadSecret,
+      deadline,
+    )
+    if (count !== firstMedia.durationFrames || count < longMaster.window.end) throw refuse()
+  }
   function mp4Input(assetId: string) {
     const source = files.get(assetId)
     if (!source || source.mimeType !== 'video/mp4') throw refuse()
@@ -440,7 +480,9 @@ export async function renderNativeStillSnapshot(
       '-max_pixels',
       // H.264 may decode a 2160-line display frame with macroblock padding.
       assetId === proven4kAsset ? '8355840' : '2073600',
-      ...(assetId === proven4kAsset ? ['-max_alloc', '67108864'] : []),
+      ...(assetId === proven4kAsset || assetId === longMaster?.dependency.id
+        ? ['-max_alloc', '67108864']
+        : []),
       '-i',
       path.join(directory, source.filename),
     ]
@@ -651,7 +693,7 @@ export async function renderNativeStillSnapshot(
             `tpad=start=${moving.leading}:stop=${frames - moving.leading - (moving.to - moving.from)}:color=black`,
             // Assign every decoded frame and gap the exact timeline tick.
             timestamps,
-            ...(proven4kAsset
+            ...(proven4kAsset || longMaster
               ? ['setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709']
               : []),
           ].join(','),
@@ -669,7 +711,7 @@ export async function renderNativeStillSnapshot(
       '-loglevel',
       'error',
       '-n',
-      ...(proven4kAsset ? ['-xerror'] : []),
+      ...(proven4kAsset || longMaster ? ['-xerror'] : []),
       ...pictureInputs,
       ...(chapters.length
         ? ['-protocol_whitelist', 'file', '-f', 'ffmetadata', '-i', chapterFile]
@@ -721,7 +763,7 @@ export async function renderNativeStillSnapshot(
       'libx264',
       '-pix_fmt',
       'yuv420p',
-      ...(pip || proven4kAsset
+      ...(pip || proven4kAsset || longMaster
         ? [
             '-colorspace',
             'bt709',
@@ -853,8 +895,8 @@ export async function renderNativeStillSnapshot(
   const chapterEvidence = evidence.chapters ?? []
   if (
     !soundVerified ||
-    Boolean(proven4kAsset && (streams.length !== 1 || !exactDuration())) ||
-    ((pip || proven4kAsset) &&
+    Boolean((proven4kAsset || longMaster) && (streams.length !== 1 || !exactDuration())) ||
+    ((pip || proven4kAsset || longMaster) &&
       (stream?.start_pts !== 0 ||
         stream.pix_fmt !== 'yuv420p' ||
         stream.color_range !== 'tv' ||
@@ -877,5 +919,16 @@ export async function renderNativeStillSnapshot(
     })
   )
     throw editConflict('The native render did not verify against the saved timeline.')
+  if (longMaster) {
+    const current = await captureLongEditProxyMaster(
+      payload,
+      config,
+      actor,
+      longMaster.dependency.id,
+      longMaster.window,
+    )
+    if (editHash(current) !== editHash(longMaster)) throw refuse()
+    deadline.throwIfAborted()
+  }
   return { output, frames, width, height, fps }
 }

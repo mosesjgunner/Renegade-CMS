@@ -164,6 +164,20 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
       Array.isArray(timeline.captionTracks) &&
       timeline.captionTracks.length,
   )
+  const canExportLongCut =
+    hasLongPreviewSource &&
+    active?.width === 1280 &&
+    active.height === 720 &&
+    active.rate.num === 30 &&
+    active.rate.den === 1 &&
+    active.tracks.length === 1 &&
+    active.tracks[0].kind === 'video' &&
+    active.tracks[0].clips.length === 1 &&
+    !active.markers?.length &&
+    active.tracks[0].clips[0].timelineStartFrame === 0 &&
+    active.tracks[0].clips[0].durationFrames <= 60 &&
+    timeline?.media.length === 1 &&
+    timeline.sequences.length === 1
   const movingPreview =
     supportsMovingExport &&
     hasMovingFootage &&
@@ -700,7 +714,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                   H.264 MP4, up to 4K. This saves the cut against your original; use an editing copy
                   to preview it. A matching 3840×2160 cut can export to 720p from the original. For
                   longer clips, an editing copy works with silent local 720p H.264 MP4 footage at a
-                  constant 30 fps, up to 72 seconds. This longer-source mode is preview-only.
+                  constant 30 fps, up to 72 seconds. A single cut can export to 720p from the
+                  original.
                 </p>
                 <fieldset
                   className="flex flex-wrap items-end gap-2"
@@ -708,7 +723,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
                 >
                   <label className="flex items-center gap-2">
                     <input name="longerSource" type="checkbox" />
-                    Longer footage (preview only)
+                    Longer footage
                   </label>
                   <label className="flex flex-col gap-1">
                     Cut start frame
@@ -1280,7 +1295,7 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
             : 'The soundtrack mix is available in the exported MP4. In-editor mix playback is not available for this timeline.'}
         </p>
       )}
-      {hasLongPreviewSource && (
+      {hasLongPreviewSource && !canExportLongCut && (
         <p>
           Longer-source cuts can be previewed here. Export is not available for this preview mode.
         </p>
@@ -1289,8 +1304,8 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
         <p>Timelines with video can export at most two clips on one picture track.</p>
       )}
       {project &&
-        !hasLongPreviewSource &&
-        (!hasMovingFootage || supportsMovingExport || pipExport) && (
+        (canExportLongCut ||
+          (!hasLongPreviewSource && (!hasMovingFootage || supportsMovingExport || pipExport))) && (
           <VideoStillExports
             moving={hasMovingFootage || hasSoundtrack}
             pictureInPicture={Boolean(pipExport)}

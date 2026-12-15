@@ -45,8 +45,7 @@ production load, remote storage, or original-quality long-export proof.
 
 ### Trying the longer-source editor path
 
-In a blank 30 fps timeline, select an owned MP4, check **Longer footage
-(preview only)**, enter a range of one to 60 frames, and choose **Check and add
+In a blank 30 fps timeline, select an owned MP4, check **Longer footage**, enter a range of one to 60 frames, and choose **Check and add
 cut**. The first request queues the private editing copy. Once the worker
 finishes, the same action adds the verified range to the still-current saved
 revision. Reopen the timeline and choose **Open editing copy → Scrub by frame**.
@@ -54,8 +53,17 @@ The project keeps its original media reference, not the preview object.
 
 This first mounted path is local-storage only: silent 720p H.264 MP4 with a
 constant 30 fps, supported SDR metadata and a compatible keyframe structure,
-up to 72 seconds and 64 MiB subject to the installation's upload cap. It does
-not support original-quality export of longer sources, long-audio playback,
-or the complete editing commission. Short preview and export still use their
-existing profile. Run the acceptance script above with `VIDEO_EDIT_PROXY_BROWSER=1`
+up to 72 seconds and 64 MiB subject to the installation's upload cap. For one two-second-or-shorter cut on a matching 720p timeline, the existing
+export worker can verify and render the pinned original independently of the
+editing copy. It checks output dimensions, frame count, exact duration and SDR
+color tags. Long-audio playback and wider timeline exports remain out of scope
+for this slice. Short preview and export still use their existing profile. Run the acceptance script above with `VIDEO_EDIT_PROXY_BROWSER=1`
 and a local Next.js server to test the visible frame pixels in Chromium.
+
+**Isolated audio clock proof, not enabled in the editor:** run
+`python tests/video-project/prototypes/long-av-cut-clock.py /path/to/66s-cfr-avc.mp4`
+with the same synthetic fixture. A near-end FFmpeg cut compared every video
+frame and placed two AAC sound markers within one 4 ms measurement bin of the
+intended frame boundaries. The decoded output reported a zero start and an
+exact 96,000-sample, two-second audio stream. This does not exercise private
+ingest, browser playback or application-level audio export.

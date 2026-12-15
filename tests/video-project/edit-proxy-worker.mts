@@ -1154,7 +1154,7 @@ try {
       )
       await editor.getByRole('button', { name: 'Reject non-essential' }).click()
       await editor.getByLabel('Your MP4 videos').selectOption({ label: 'Long Acceptance' })
-      await editor.getByLabel('Longer footage (preview only)').check()
+      await editor.getByLabel('Longer footage', { exact: true }).check()
       await editor.getByLabel('Cut start frame').fill('1919')
       await editor.getByLabel('Cut end frame (not included)').fill('1979')
       const pending = editor.waitForResponse(
@@ -1248,11 +1248,90 @@ try {
         })
         assert.equal(visualFrame, 1919 + offset)
       }
-      await editor.context().close()
+      await editor.getByRole('button', { name: 'Close editing copy' }).click()
       console.log(
         'PASS mounted Studio Chrome: exact 60/60 near-end frames from a privately queued longer cut',
       )
     }
+    const privateCopy = 'private-edit-proxies/' + jobRows.rows[0].id + '.mp4'
+    await mediaStorage(app).remove(privateCopy)
+    assert.equal(await mediaStorage(app).exists(privateCopy), false)
+    let longExportId: string
+    if (editor) {
+      const pending = editor.waitForResponse(
+        (r) => r.url() === target && r.request().method() === 'POST',
+      )
+      await editor.getByRole('button', { name: 'Export saved video MP4' }).click()
+      const res = await pending
+      assert.equal(res.status(), 202, await res.text())
+      longExportId = (await res.json()).id
+    } else {
+      const res = await post(
+        target,
+        { action: 'export', revision: cut.revision, profile: 'native-still-v2' },
+        longAuth,
+      )
+      assert.equal(res.status, 202, await res.clone().text())
+      longExportId = (await res.json()).id
+    }
+    await renderExports()
+    const longExport = await payload.findByID({
+      collection: 'media-edit-exports',
+      id: longExportId,
+      ...access,
+    })
+    assert.equal(
+      longExport.state,
+      'ready',
+      longExport.error ?? 'long original export did not finish',
+    )
+    const longDownload = target + '&exportDownload=' + longExportId
+    const longFile = join(dir, 'long-original-cut.mp4')
+    if (editor) {
+      await editor.getByRole('button', { name: 'Refresh exports' }).click()
+      const event = editor.waitForEvent('download')
+      await editor.getByRole('link', { name: 'Download revision ' + cut.revision + ' MP4' }).click()
+      await (await event).saveAs(longFile)
+      await editor.context().close()
+    } else {
+      const res = await GET(new Request(longDownload, { headers: longAuth }))
+      assert.equal(res.status, 200)
+      await writeFile(longFile, new Uint8Array(await res.arrayBuffer()))
+    }
+    const { stdout: renderedFrames } = await exec(
+      resolveFfmpegBinary(),
+      [
+        '-v',
+        'error',
+        '-threads',
+        '2',
+        '-i',
+        longFile,
+        '-vf',
+        'crop=96:20:0:0,format=gray',
+        '-filter_threads',
+        '1',
+        '-threads',
+        '1',
+        '-f',
+        'rawvideo',
+        'pipe:1',
+      ],
+      { encoding: 'buffer', maxBuffer: 256 * 1024 },
+    )
+    assert.equal(renderedFrames.byteLength, 60 * 1920)
+    for (let frame = 0; frame < 60; frame++) {
+      let marker = 0
+      for (let bit = 0; bit < 12; bit++) {
+        if (renderedFrames[frame * 1920 + 10 * 96 + bit * 8 + 4] > 128) marker |= 1 << bit
+      }
+      assert.equal(marker, 1919 + frame)
+    }
+    assert.equal((await GET(new Request(longDownload, { headers: otherAuth }))).status, 404)
+    assert.deepEqual(await mediaStorage(app).get(checkedSource.key), persistedMaster)
+    console.log(
+      'PASS longer original-backed 720p download with editing copy removed; 60/60 visible frame identities',
+    )
     console.log(
       'PASS signed-in longer cut: one durable job, original pinned, stale and foreign access refused, private index ready',
     )
