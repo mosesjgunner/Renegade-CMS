@@ -10,8 +10,12 @@ import type { AppConfig } from '../../core/config'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
 import { segmentsToSrt } from '../media-edit-render'
 import { editConflict, editHash, ownedEditSource, type Dependency } from '../media-edit-projects'
+import { buildFramePlan } from './frame-plan'
 import { compilePipFrameClock } from './pip-frame-clock'
-import { readPictureInPictureLayout } from './picture-in-picture-layout'
+import {
+  readPictureInPictureLayout,
+  readPictureInPictureSoundtrack,
+} from './picture-in-picture-layout'
 import { nativeCaptionLayout } from './native-captions'
 import { convertedStillCaptionCues } from './still-captions'
 import { readVideoProjectDocument } from './project-document'
@@ -44,7 +48,6 @@ function plan(document: SavedDocument) {
       ? document.captionTracks
       : []
   const hasCaptions = captions.length > 0
-  const pip = readPictureInPictureLayout(document)
 
   if (
     document.sequences.length !== 1 ||
@@ -56,6 +59,8 @@ function plan(document: SavedDocument) {
     throw refuse()
   const sequence = document.sequences[0]
   const { rate, tracks } = sequence
+  const pipSound = readPictureInPictureSoundtrack(document)
+  const pip = pipSound?.picture ?? readPictureInPictureLayout(document)
   const soundLane = !hasCaptions && tracks[1]?.kind === 'audio' ? tracks[1] : undefined
   const presets =
     'renderPresets' in document && Array.isArray(document.renderPresets)
@@ -66,7 +71,7 @@ function plan(document: SavedDocument) {
   const height = 'height' in sequence ? Number(sequence.height) : 0
   if (
     !plainKeys(sequence, 'id name rate width height durationFrames tracks markers') ||
-    tracks.length !== (hasCaptions || soundLane || pip ? 2 : 1) ||
+    tracks.length !== (pipSound ? 3 : hasCaptions || soundLane || pip ? 2 : 1) ||
     !preset ||
     (presets.length !== 1 &&
       !(
@@ -139,7 +144,8 @@ function plan(document: SavedDocument) {
   if (frames < cursor || frames > 240) throw refuse()
   if (frames > cursor) segments.push({ frames: frames - cursor })
   const markers = sequence.markers ?? []
-  let soundtrack: { assetId: string; start: number; from: number; to: number } | undefined
+  let soundtrack: { assetId: string; start: number; from: number; to: number } | undefined =
+    pipSound?.soundtrack
   if (soundLane) {
     const clip = soundLane.clips[0]
     const ref = clip?.mediaRef
@@ -604,38 +610,55 @@ export async function renderNativeStillSnapshot(
       `${labels.join('')}concat=n=${labels.length}:v=1:a=${pictureAudioChannels ? 1 : 0}[sequence]${pictureAudioChannels ? (soundtrack ? '[picture-sound]' : '[sound]') : ''}`,
       `[sequence]${timestamps}[picture]`,
     )
-    if (soundtrack) {
-      const materialized = files.get(soundtrack.assetId)
-      if (!materialized) throw unsupportedSoundtrack()
-      const { frames: sourceFrames, pcm } = await readSoundtrackPcm(
-        path.join(directory, materialized.filename),
-        deadline,
-      )
-      if (soundtrack.to > sourceFrames) throw unsupportedSoundtrack()
-      const raw = path.join(directory, 'native-soundtrack.pcm')
-      await writeFile(raw, pcm, { flag: 'wx', mode: 0o600, signal: deadline })
-      composedInputs.push(
-        '-protocol_whitelist',
-        'file',
-        '-f',
-        's16le',
-        '-ar',
-        '48000',
-        '-ac',
-        '1',
-        '-i',
-        raw,
-      )
+  }
+  if (soundtrack) {
+    const layout = audioChannels === 2 ? 'stereo' : 'mono'
+    const materialized = files.get(soundtrack.assetId)
+    if (!materialized) throw unsupportedSoundtrack()
+    const { frames: sourceFrames, pcm } = await readSoundtrackPcm(
+      path.join(directory, materialized.filename),
+      deadline,
+    )
+    if (soundtrack.to > sourceFrames) throw unsupportedSoundtrack()
+    const [sound] = buildFramePlan({ numerator: 30n, denominator: 1n }, BigInt(frames), [
+      {
+        id: 'soundtrack',
+        kind: 'sound',
+        clips: [
+          {
+            id: 'soundtrack',
+            mediaId: soundtrack.assetId,
+            start: BigInt(soundtrack.start),
+            end: BigInt(soundtrack.start + soundtrack.to - soundtrack.from),
+            sourceIn: BigInt(soundtrack.from),
+            sourceFrames: BigInt(sourceFrames),
+          },
+        ],
+      },
+    ]).audioBetween(0n, BigInt(frames))
+    const raw = path.join(directory, 'native-soundtrack.pcm')
+    await writeFile(raw, pcm, { flag: 'wx', mode: 0o600, signal: deadline })
+    composedInputs.push(
+      '-protocol_whitelist',
+      'file',
+      '-f',
+      's16le',
+      '-ar',
+      '48000',
+      '-ac',
+      '1',
+      '-i',
+      raw,
+    )
+    graph.push(
+      `[${composedInputCount}:a:0]atrim=start_sample=${sound.source.start}:end_sample=${sound.source.end},asetpts=N/SR/TB,adelay=${sound.output.start}S:all=1,apad=whole_len=${outputSamples},atrim=end_sample=${outputSamples},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=${layout},asetpts=N/SR/TB${pictureAudioChannels ? '[soundtrack]' : '[sound]'}`,
+    )
+    composedInputCount++
+    if (pictureAudioChannels)
       graph.push(
-        `[${composedInputCount}:a:0]atrim=start_sample=${samples(soundtrack.from)}:end_sample=${samples(soundtrack.to)},asetpts=N/SR/TB,adelay=${samples(soundtrack.start)}S:all=1,apad=whole_len=${outputSamples},atrim=end_sample=${outputSamples},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=${layout},asetpts=N/SR/TB${pictureAudioChannels ? '[soundtrack]' : '[sound]'}`,
+        // Fixed equal headroom avoids clipping with two full-scale inputs.
+        `[picture-sound][soundtrack]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,volume=0.5,atrim=end_sample=${outputSamples},asetpts=N/SR/TB[sound]`,
       )
-      composedInputCount++
-      if (pictureAudioChannels)
-        graph.push(
-          // Fixed equal headroom avoids clipping with two full-scale inputs.
-          `[picture-sound][soundtrack]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,volume=0.5,atrim=end_sample=${outputSamples},asetpts=N/SR/TB[sound]`,
-        )
-    }
   }
   const chapterFile = path.join(directory, 'native-chapters.txt')
   if (chapters.length)

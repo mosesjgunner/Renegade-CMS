@@ -16,6 +16,7 @@ import { soundtrackSamplesPerFrame } from './video-project/soundtrack-wav'
 import {
   readInsetCandidate,
   readPictureInPictureLayout,
+  readPictureInPictureSoundtrack,
 } from './video-project/picture-in-picture-layout'
 import { nativeCaptionLayout } from './video-project/native-captions'
 import { convertedStillCaptionCues } from './video-project/still-captions'
@@ -147,6 +148,10 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     active.tracks[1].clips.length === 1
   const pipExport = useMemo(
     () => (timeline ? readPictureInPictureLayout(timeline) : undefined),
+    [timeline],
+  )
+  const pipSoundExport = useMemo(
+    () => (timeline ? readPictureInPictureSoundtrack(timeline) : undefined),
     [timeline],
   )
   const insetCandidate = timeline ? readInsetCandidate(timeline) : undefined
@@ -1303,15 +1308,20 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           Longer-source cuts can be previewed here. Export is not available for this preview mode.
         </p>
       )}
-      {!hasLongPreviewSource && hasMovingFootage && !supportsMovingExport && !pipExport && (
-        <p>Timelines with video can export at most two clips on one picture track.</p>
-      )}
+      {!hasLongPreviewSource &&
+        hasMovingFootage &&
+        !supportsMovingExport &&
+        !pipExport &&
+        !pipSoundExport && (
+          <p>Timelines with video can export at most two clips on one picture track.</p>
+        )}
       {project &&
         (canExportLongCut ||
-          (!hasLongPreviewSource && (!hasMovingFootage || supportsMovingExport || pipExport))) && (
+          (!hasLongPreviewSource &&
+            (!hasMovingFootage || supportsMovingExport || pipExport || pipSoundExport))) && (
           <VideoStillExports
             moving={hasMovingFootage || hasSoundtrack}
-            pictureInPicture={Boolean(pipExport)}
+            pictureInPicture={Boolean(pipExport || pipSoundExport)}
             key={project.id}
             url={projectURL(project.id)}
             revision={project.revision}

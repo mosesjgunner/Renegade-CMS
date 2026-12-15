@@ -14,6 +14,10 @@
 
 The existing authenticated picture-in-picture browser window seeker and painter now select source frames through the shared clock. Its FFmpeg worker uses the matching trim and overlay spans. The local PostgreSQL-backed `tests/video-project/picture-in-picture.mts` journey saved and reopened a real two-source Studio project, verified all 24 preview frames against the downloaded MP4, exercised the live layer changes, and preserved the private-source, stale-project and malformed-transform checks. The fixture is silent; this does not introduce multitrack sound to Studio.
 
+## One saved soundtrack in the worker export
+
+An export-only variant accepts a bounded third lane with one mono 48 kHz PCM WAV clip. Studio lets the owner export the saved timeline while explicitly saying the in-editor mix is not available. The actual worker reads the pinned originals and derives the audio trim and offset from the shared sample clock. The optional `VIDEO_PIP_SOUNDTRACK=1` mounted test saved and reopened the three-lane fixture, clicked Export in Chromium, downloaded the MP4, decoded both streams, and confirmed the picture was unchanged and the trimmed cue landed between the expected silent spans. The silent preview and export test passes in the same run. The existing add-soundtrack UI still does not author this PIP shape.
+
 ## Reproduce
 
 Requires the repository dependencies, FFmpeg/FFprobe and Chromium. Set CHROME to a Chromium executable when using a custom Chromium installation.
@@ -27,4 +31,4 @@ node --import tsx tests/video-project/prototypes/shared-frame-plan-roundtrip.mjs
 
 ## Not verified
 
-The canonical sound projection has no production caller, and does not check asset rights or probe originals. The saved Studio picture journey is silent. Combined audio/video export, persisted Studio linked undo, ripple edits, fractional-rate audio resampling policy, and full legacy recipe journey parity are still unverified.
+The canonical sound projection has no production caller, and does not check asset rights or probe originals. The picture preview is still silent. In-editor playback with sound, multiple sound lanes in a native export, persisted Studio linked undo, ripple edits, fractional-rate audio resampling policy, and full legacy recipe journey parity are still unverified.
