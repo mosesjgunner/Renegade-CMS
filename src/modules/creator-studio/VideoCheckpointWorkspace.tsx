@@ -166,7 +166,10 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
   )
   const canExportLongCut =
     hasLongPreviewSource &&
-    active?.width === 1280 &&
+    active &&
+    'width' in active &&
+    active.width === 1280 &&
+    'height' in active &&
     active.height === 720 &&
     active.rate.num === 30 &&
     active.rate.den === 1 &&

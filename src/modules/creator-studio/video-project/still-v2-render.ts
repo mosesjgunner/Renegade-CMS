@@ -342,6 +342,9 @@ export async function renderNativeStillSnapshot(
   // the server re-probes the owned pinned original before choosing the input.
   const [only] = movingClips
   const firstMedia = document.media[0]
+  const sourceWidth = firstMedia && 'width' in firstMedia ? firstMedia.width : undefined
+  const sourceHeight = firstMedia && 'height' in firstMedia ? firstMedia.height : undefined
+  const sourceDuration = firstMedia?.durationFrames
   const boundedOriginalCut =
     width === 1280 &&
     height === 720 &&
@@ -359,21 +362,19 @@ export async function renderNativeStillSnapshot(
     document.media.length === 1 &&
     firstMedia &&
     'assetId' in firstMedia &&
-    firstMedia.assetId === only.assetId &&
-    'width' in firstMedia &&
-    'height' in firstMedia
+    firstMedia.assetId === only.assetId
       ? only
       : undefined
   const candidate4k =
-    boundedOriginalCut && firstMedia.width === 3840 && firstMedia.height === 2160
+    boundedOriginalCut && sourceWidth === 3840 && sourceHeight === 2160
       ? boundedOriginalCut
       : undefined
   const candidateLong =
     boundedOriginalCut &&
-    firstMedia.width === 1280 &&
-    firstMedia.height === 720 &&
-    typeof firstMedia.durationFrames === 'number' &&
-    firstMedia.durationFrames > 30 * 30
+    sourceWidth === 1280 &&
+    sourceHeight === 720 &&
+    typeof sourceDuration === 'number' &&
+    sourceDuration > 30 * 30
       ? boundedOriginalCut
       : undefined
   let longMaster: Awaited<ReturnType<typeof captureLongEditProxyMaster>> | undefined
