@@ -1164,6 +1164,11 @@ export const migrations = [
     down: csi04JobsTaskSlug.down,
     name: '20261215_140000_csi04_jobs_task_slug',
   },
+  {
+    up: acq01aAcquisitionContract.up,
+    down: acq01aAcquisitionContract.down,
+    name: '20261215_150000_acq01a_acquisition_contract',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1217,3 +1222,4 @@ import * as videoLongSourceReceipts from './20261215_130000_video_long_source_re
 import * as csi05aMigrationFoundation from './20261214_120000_csi05a_migration_foundation'
 import * as csi05aJobsTaskSlug from './20261214_130000_csi05a_jobs_task_slug'
 import * as csi04JobsTaskSlug from './20261215_140000_csi04_jobs_task_slug'
+import * as acq01aAcquisitionContract from './20261215_150000_acq01a_acquisition_contract'

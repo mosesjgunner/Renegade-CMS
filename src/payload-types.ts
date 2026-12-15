@@ -6277,6 +6277,37 @@ export interface Campaign {
   owner?: (string | null) | Member;
   title: string;
   sourceContent?: (string | null) | Content;
+  /**
+   * ACQ-01A: the trusted native event this campaign exists to produce (charter §4). Distinct from the fundraising `goal` amount below; a goal is evidenced only by the owning module’s trusted event, never by a client claim.
+   */
+  goalKind?:
+    | (
+        | 'member-signup'
+        | 'newsletter-confirmation'
+        | 'qualified-participation'
+        | 'event-registration'
+        | 'lead-submission'
+        | 'commerce-completion'
+      )
+    | null;
+  /**
+   * ACQ-01A: the kind of first-party destination this campaign sends its audience to. External destinations are not acquisition destinations.
+   */
+  destinationType?:
+    | ('canonical-source' | 'landing-page' | 'link-hub' | 'form' | 'product' | 'event' | 'custom-path')
+    | null;
+  /**
+   * ACQ-01A: the site-local path or record reference named by destinationType. Resolved server-side only; never a caller-supplied external URL.
+   */
+  destinationRef?: string | null;
+  /**
+   * ACQ-01A: the locale this campaign’s destination and variants are written for.
+   */
+  locale?: string | null;
+  /**
+   * ACQ-01A: stable opaque key (acq_…) tying tracked first-party links back to this campaign. Carries no personal information; unique per site; resolution to the site-local target is server-side (ACQ-01C).
+   */
+  acquisitionKey?: string | null;
   status:
     | 'draft'
     | 'review'
@@ -6735,6 +6766,24 @@ export interface SocialNetworkVariant {
     | 'telegram'
     | 'discord'
     | 'manual';
+  /**
+   * ACQ-01A: how a person can actually reach the destination from this account (charter §4). Unset means unassessed and is treated as unsupported; a placement is a claim about this account at the evidence time, never a global network assumption.
+   */
+  placement?:
+    | (
+        | 'direct-link'
+        | 'bio-hub'
+        | 'story-link-assisted'
+        | 'related-video'
+        | 'profile-link'
+        | 'manual-instructions'
+        | 'unsupported'
+      )
+    | null;
+  /**
+   * ACQ-01A: when the placement above was last evidenced for this account. Account capability changes require re-review (ACQ-01D).
+   */
+  placementEvidenceAt?: string | null;
   text: string;
   linkUrl?: string | null;
   attachments?: (string | MediaAsset)[] | null;
@@ -15456,6 +15505,8 @@ export interface SocialNetworkVariantsSelect<T extends boolean = true> {
   account?: T;
   label?: T;
   network?: T;
+  placement?: T;
+  placementEvidenceAt?: T;
   text?: T;
   linkUrl?: T;
   attachments?: T;
@@ -15538,6 +15589,11 @@ export interface CampaignsSelect<T extends boolean = true> {
   owner?: T;
   title?: T;
   sourceContent?: T;
+  goalKind?: T;
+  destinationType?: T;
+  destinationRef?: T;
+  locale?: T;
+  acquisitionKey?: T;
   status?: T;
   visibility?: T;
   launchAt?: T;
