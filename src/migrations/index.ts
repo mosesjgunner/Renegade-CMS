@@ -1135,6 +1135,21 @@ export const migrations = [
     name: '20261214_140000_video_edit_proxy_index',
   },
   {
+    up: csi02AnnouncementFlag.up,
+    down: csi02AnnouncementFlag.down,
+    name: '20261214_150000_csi02_announcement_flag',
+  },
+  {
+    up: csi03ProviderVerification.up,
+    down: csi03ProviderVerification.down,
+    name: '20261214_160000_csi03_provider_verification',
+  },
+  {
+    up: videoLongSourceReceipts.up,
+    down: videoLongSourceReceipts.down,
+    name: '20261215_130000_video_long_source_receipts',
+  },
+  {
     up: csi05aMigrationFoundation.up,
     down: csi05aMigrationFoundation.down,
     name: '20261214_120000_csi05a_migration_foundation',
@@ -1191,5 +1206,8 @@ import * as videoProjectFormat from './20261213_100000_video_project_format'
 import * as videoRecipeConversion from './20261213_130000_video_recipe_conversion'
 import * as videoProxyJobs from './20261214_130000_video_edit_proxy_jobs'
 import * as videoProxyIndex from './20261214_140000_video_edit_proxy_index'
+import * as csi02AnnouncementFlag from './20261214_150000_csi02_announcement_flag'
+import * as csi03ProviderVerification from './20261214_160000_csi03_provider_verification'
+import * as videoLongSourceReceipts from './20261215_130000_video_long_source_receipts'
 import * as csi05aMigrationFoundation from './20261214_120000_csi05a_migration_foundation'
 import * as csi05aJobsTaskSlug from './20261214_130000_csi05a_jobs_task_slug'
