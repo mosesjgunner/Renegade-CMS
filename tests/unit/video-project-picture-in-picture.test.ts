@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   pictureInPictureRect,
   readPictureInPictureLayout,
+  readPictureInPictureSoundtrack,
 } from '@/modules/creator-studio/video-project/picture-in-picture-layout'
 
 const canvas = { width: 160, height: 96 }
@@ -120,5 +121,48 @@ describe('bounded picture-in-picture layout', () => {
     const unpinned = project()
     unpinned.media[1].checksum = 'not-pinned'
     expect(readPictureInPictureLayout(unpinned)).toBeUndefined()
+  })
+})
+
+describe('picture-in-picture soundtrack export shape', () => {
+  const withSound = () => {
+    const base = project()
+    const sequence = base.sequences[0]
+    const sound = {
+      id: 'dialogue',
+      kind: 'audio',
+      clips: [
+        {
+          id: 'sound-cut',
+          timelineStartFrame: 5,
+          durationFrames: 12,
+          mediaRef: { mediaId: 'sound', sourceInFrame: 3, sourceOutFrame: 15 },
+        },
+      ],
+    }
+    return {
+      input: {
+        ...base,
+        media: [...base.media, { mediaId: 'sound', kind: 'audio', assetId: 'owned-wav' }],
+        sequences: [{ ...sequence, tracks: [...sequence.tracks, sound] }],
+      },
+      sound,
+    }
+  }
+  it('accepts one bounded soundtrack for export without allowing silent preview', () => {
+    const { input } = withSound()
+    expect(readPictureInPictureLayout(input)).toBeUndefined()
+    expect(readPictureInPictureSoundtrack(input)).toMatchObject({
+      picture: { frames: 24 },
+      soundtrack: { assetId: 'owned-wav', start: 5, from: 3, to: 15 },
+    })
+  })
+  it('refuses overrun or extra audio rather than exporting incomplete sound', () => {
+    const overrun = withSound()
+    overrun.sound.clips[0].timelineStartFrame = 13
+    expect(readPictureInPictureSoundtrack(overrun.input)).toBeUndefined()
+    const extra = withSound()
+    extra.input.sequences[0].tracks.push({ ...extra.sound, id: 'second' })
+    expect(readPictureInPictureSoundtrack(extra.input)).toBeUndefined()
   })
 })
