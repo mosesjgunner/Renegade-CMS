@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { buildFramePlan } from './shared-frame-plan.ts'
+import { buildFramePlan } from '../../../src/modules/creator-studio/video-project/frame-plan.ts'
 import { pictureInPictureRect } from '../../../src/modules/creator-studio/video-project/picture-in-picture-layout.ts'
 const require = createRequire(
   path.join(fileURLToPath(new URL('../../../', import.meta.url)), 'package.json'),

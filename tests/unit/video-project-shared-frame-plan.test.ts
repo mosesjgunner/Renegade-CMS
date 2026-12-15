@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildFramePlan } from '../video-project/prototypes/shared-frame-plan'
+import { buildFramePlan } from '../../src/modules/creator-studio/video-project/frame-plan'
 
 const clip = (id: string, start: bigint, end: bigint, sourceIn: bigint) => ({
   id,

@@ -6,14 +6,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { recoverTimelineJournal } from '../../../src/modules/creator-studio/video-project/journal.ts'
-import { readVideoProjectDocument } from '../../../src/modules/creator-studio/video-project/project-document.ts'
+import { compileCfr30FramePlan } from '../../../src/modules/creator-studio/video-project/canonical-frame-plan.ts'
 import { splitLinkedFixture } from './shared-frame-plan-linked-cut.ts'
-import { buildFramePlan } from './shared-frame-plan.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'renegade-plan-audio-'))
 const file = (name) => join(dir, name)
 const rate = { num: 30, den: 1 }
-const clock = { numerator: 30n, denominator: 1n }
 const duration = 24
 const step = 1600
 const date = '2026-12-15T00:00:00Z'
@@ -32,7 +30,9 @@ const project = {
     assetId: '55fba181-84d6-4a64-8067-00000000000' + (i + 1),
     kind: i < 2 ? 'video' : 'audio',
     durationFrames: 30,
-    ...(i < 2 ? { sourceRate: rate } : { audioChannels: 1, durationSamples: 30 * step }),
+    ...(i < 2
+      ? { sourceRate: rate, sourceTimebase: { kind: 'cfr', nominalRate: rate } }
+      : { audioChannels: 1, durationSamples: 30 * step }),
   })),
   sequences: [
     {
@@ -73,31 +73,19 @@ const project = {
     versions: [{ revision: 1, hash: 'fixture', createdAt: date, snapshot: {} }],
   },
 }
+// These descriptors are the known exact lengths and clocks of the synthetic fixtures.
+const verifiedSources = new Map(
+  ids.map((id, i) => [
+    id,
+    i < 2
+      ? { kind: 'picture', rate, frameCount: 30, hasSound: false }
+      : { kind: 'sound', sampleRate: 48000, channelCount: 1, sampleCount: 30 * step },
+  ]),
+)
 function fixturePlan(json) {
-  // This projection is restricted to the exact fixture, not a production policy or compiler.
-  const read = readVideoProjectDocument(json)
-  assert(read.ok, JSON.stringify(read.issues))
-  const sequence = read.document.sequences[0]
-  assert.deepEqual(sequence.rate, rate)
-  return buildFramePlan(
-    clock,
-    BigInt(sequence.durationFrames),
-    sequence.tracks.map((track) => ({
-      id: track.id,
-      kind: track.kind === 'audio' ? 'sound' : 'picture',
-      clips: track.clips.map((clip) => ({
-        id: clip.id,
-        mediaId: clip.mediaRef.mediaId,
-        start: BigInt(clip.timelineStartFrame),
-        end: BigInt(clip.timelineStartFrame + clip.durationFrames),
-        sourceIn: BigInt(clip.mediaRef.sourceInFrame),
-        sourceFrames: BigInt(
-          read.document.media.find((media) => media.mediaId === clip.mediaRef.mediaId)
-            .durationFrames,
-        ),
-      })),
-    })),
-  )
+  const result = compileCfr30FramePlan(json, verifiedSources)
+  assert(result.ok, JSON.stringify(result))
+  return result.plan
 }
 
 let browser
@@ -108,6 +96,34 @@ try {
     { clipId: 'base-clip', rightId: 'base-right' },
     { clipId: 'dialogue-clip', rightId: 'dialogue-right' },
   ]
+  const missing = new Map(verifiedSources)
+  missing.delete('dialogue')
+  assert.deepEqual(compileCfr30FramePlan(project, missing), {
+    ok: false,
+    reason: 'source',
+    id: 'dialogue',
+  })
+  const shorter = new Map(verifiedSources)
+  shorter.set('dialogue', { ...shorter.get('dialogue'), sampleCount: step })
+  assert.deepEqual(compileCfr30FramePlan(project, shorter), {
+    ok: false,
+    reason: 'source',
+    id: 'dialogue',
+  })
+  const muted = structuredClone(project)
+  muted.sequences[0].tracks[2].muted = true
+  assert.deepEqual(compileCfr30FramePlan(muted, verifiedSources), {
+    ok: false,
+    reason: 'track',
+    id: 'dialogue',
+  })
+  const scaled = structuredClone(project)
+  scaled.sequences[0].tracks[1].clips[0].transform = { opacityTenThousandths: 3000 }
+  assert.deepEqual(compileCfr30FramePlan(scaled, verifiedSources), {
+    ok: false,
+    reason: 'clip',
+    id: 'inset-clip',
+  })
   const checkpoint = JSON.stringify(project)
   const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
   const cut = splitLinkedFixture(project, 10, targets, 'av-right')

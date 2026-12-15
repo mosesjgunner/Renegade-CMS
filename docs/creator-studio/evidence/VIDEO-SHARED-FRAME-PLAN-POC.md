@@ -8,6 +8,8 @@
 
 - The same fixture splits a linked picture and dialogue pair at frame 10, reopens the saved cut, replays the same operation from a journal, and checks that undo restores the exact original SHA-256. It refuses partial selections, locked tracks, clip ID collisions, invalid boundaries, and stale undo. The split and reopened audio windows are fed to both engines; all 38,400 samples still match the unsplit reference.
 
+- The audio fixture now exercises the reusable canonical project projection instead of fixture-owned timeline math. The compiler requires caller-verified original-source descriptors and refuses missing or truncated source evidence, unsupported muting and clip transforms. The fixture uses a 30 fps unit-speed sequence and separate mono 48 kHz sound lanes.
+
 ## Reproduce
 
 Requires the repository dependencies, FFmpeg/FFprobe and Chromium. Set CHROME to a Chromium executable when using a custom Chromium installation.
@@ -21,4 +23,4 @@ node --import tsx tests/video-project/prototypes/shared-frame-plan-roundtrip.mjs
 
 ## Not verified
 
-This is not a Studio save/reopen or integrated audio/video export. Picture and sound are separate proofs. The project-to-plan projection is fixture-only; it does not check asset rights or support arbitrary project features. There is no production editor, worker or storage integration, persisted Studio undo, ripple edits, fractional-rate audio resampling policy, or new evidence of legacy recipe parity here.
+This is not a Studio save/reopen or integrated audio/video export. Picture and sound are separate proofs. The reusable projection is only exercised through the fixture. It does not check asset rights, probe originals, or support arbitrary project features. The existing authenticated PIP path is not yet a consumer. There is no production editor, worker or storage integration, persisted Studio undo, ripple edits, fractional-rate audio resampling policy, or new evidence of legacy recipe parity here.

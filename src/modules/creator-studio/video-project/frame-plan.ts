@@ -1,9 +1,5 @@
-// Spike: caller supplies ordered, validated, local CFR unit-speed lanes.
-// No conversion from the canonical document or asset authorization happens here.
-import {
-  frameBoundaryToAudioSample,
-  type RationalFrameRate,
-} from '../../../src/modules/creator-studio/video-project/time'
+// A sparse frame and sample clock. Callers provide already-qualified, unit-speed lanes.
+import { frameBoundaryToAudioSample, type RationalFrameRate } from './time'
 
 type Clip = Readonly<{
   id: string
@@ -13,13 +9,21 @@ type Clip = Readonly<{
   sourceIn: bigint
   sourceFrames: bigint
 }>
-type Lane = Readonly<{ id: string; kind: 'picture' | 'sound'; clips: readonly Clip[] }>
+export type FramePlanLane = Readonly<{
+  id: string
+  kind: 'picture' | 'sound'
+  clips: readonly Clip[]
+}>
 const audioRange = (start: bigint, end: bigint, rate: RationalFrameRate) => ({
   start: frameBoundaryToAudioSample(start, rate),
   end: frameBoundaryToAudioSample(end, rate),
 })
 
-export function buildFramePlan(rate: RationalFrameRate, duration: bigint, input: readonly Lane[]) {
+export function buildFramePlan(
+  rate: RationalFrameRate,
+  duration: bigint,
+  input: readonly FramePlanLane[],
+) {
   if (duration <= 0n) throw new RangeError('Expected a nonempty sequence')
   const clock = { ...rate }
   frameBoundaryToAudioSample(0n, clock)
