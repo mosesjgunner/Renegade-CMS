@@ -243,3 +243,41 @@ justifications, in the same commit; no baseline was regenerated wholesale:
   scheduler/queue/worker, no auto-approval anywhere.
 - No public group landing route (G-2) and no outbox writes in group/room raw-SQL paths
   (G-1) — both named, neither smuggled.
+
+## CI failure and fix (Dec 15, 2026)
+
+PR #331's first CI run failed at `verify:release [integration]` (run
+49587379834): `rc415-jobs-webhooks-faults` and `rc1-cart-worker-schema`
+hit PostgreSQL 22P02 (`enum_in`) — a `payload_jobs` query filtering
+`task_slug` over the full registered slug list, which includes CSI-04's
+new `social-digest`, against a database whose
+`enum_payload_jobs_task_slug` did not contain that value.
+
+**Cause:** CSI-04 registered the `social-digest` job task in code but
+shipped no migration extending the jobs task-slug enums — the exact
+step CSI-05A had needed its `csi05a_jobs_task_slug` migration for
+(`migration-import-run`). Local integration never caught it because the
+suites that ran locally were not the ones exercising the full slug
+list against a migrations-built database; CI's gauntlet builds its
+integration database from migrations only.
+
+**Reproduction (before the fix):** on a fresh migrations-only database
+(205 migrations from empty + fixture seed), both convicted files failed
+— rc415 with the verbatim 22P02 on `"social-digest"`, and
+rc1-cart-worker-schema with `enum_payload_jobs_task_slug missing
+registered tasks: [ 'social-digest' ]`.
+
+**Fix:** migration `20261215_140000_csi04_jobs_task_slug`, authored to
+the `csi05a_jobs_task_slug` pattern (additive `ALTER TYPE … ADD VALUE
+IF NOT EXISTS`, down() throws): adds `'social-digest'` to both
+`enum_payload_jobs_task_slug` and `enum_payload_jobs_log_task_slug`,
+registered at the tail of `src/migrations/index.ts`.
+
+**Re-verification (migrations-only database unless noted):** fresh
+`payload migrate` from empty applies 206/206, exit 0; the two convicted
+files pass 10/10; CSI-04 integration 4/4, CSI-01 5/5 + CSI-02 4/4,
+CSI-03 7/7; `check:regression` PASS (no new ratchet entries needed);
+full unit suite 551 files, 4,939/4,939; typecheck, lint, and
+repo-wide `format:check` clean. (One mid-verification VM replacement
+killed the first unit-suite attempt; the suite was re-run to a real
+completion afterward — the counts above are from the completed run.)
