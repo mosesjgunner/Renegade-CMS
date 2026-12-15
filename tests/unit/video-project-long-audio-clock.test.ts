@@ -61,7 +61,11 @@ describe('qualification of longer edit audio', () => {
     const extra = aligned(1)
     extra.streams.push(extra.streams[0])
     const priming = aligned(2)
-    priming.packets[0].side_data_list![0].skip_samples--
+    const firstPacket = priming.packets[0]
+    if (!('side_data_list' in firstPacket) || !firstPacket.side_data_list) {
+      throw new Error('Priming fixture is missing its skip-samples metadata')
+    }
+    firstPacket.side_data_list[0].skip_samples--
     expect(qualifyLongEditAudioClock(extra, frames)).toBeUndefined()
     expect(qualifyLongEditAudioClock(priming, frames)).toBeUndefined()
   })
