@@ -605,6 +605,7 @@ export interface Config {
       'operations-jobs-retention': TaskOperationsJobsRetention;
       'operations-queue-depth-sample': TaskOperationsQueueDepthSample;
       'operations-audit-retention': TaskOperationsAuditRetention;
+      'migration-import-run': TaskMigrationImportRun;
       'creator-media-export': TaskCreatorMediaExport;
       'creator-edit-proxy': TaskCreatorEditProxy;
       'creator-transcript-assist': TaskCreatorTranscriptAssist;
@@ -3989,6 +3990,7 @@ export interface PayloadJob {
           | 'operations-jobs-retention'
           | 'operations-queue-depth-sample'
           | 'operations-audit-retention'
+          | 'migration-import-run'
           | 'creator-media-export'
           | 'creator-edit-proxy'
           | 'creator-transcript-assist'
@@ -4075,6 +4077,7 @@ export interface PayloadJob {
         | 'operations-jobs-retention'
         | 'operations-queue-depth-sample'
         | 'operations-audit-retention'
+        | 'migration-import-run'
         | 'creator-media-export'
         | 'creator-edit-proxy'
         | 'creator-transcript-assist'
@@ -19438,6 +19441,19 @@ export interface TaskOperationsAuditRetention {
     identityDeleted: number;
     staffDeleted: number;
     observedAt: string;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskMigration-import-run".
+ */
+export interface TaskMigrationImportRun {
+  input: {
+    runId: string;
+  };
+  output: {
+    runId: string;
+    status: string;
   };
 }
 /**
