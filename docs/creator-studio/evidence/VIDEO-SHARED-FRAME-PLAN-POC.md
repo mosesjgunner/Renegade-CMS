@@ -6,6 +6,8 @@
 - The existing two-layer picture fixture uses the plan as an independent frame-identity oracle, not as the production compositor. Chromium and FFmpeg matched source-frame barcodes. Both stack orders and AVC decode-order variants passed. Each variant checked 48 stack frames and 2,448 RGB channels; maximum channel difference was 9 for no B-frames and 8 with B-frames.
 - A separate fixture saves a canonical v2 project to a temporary JSON file and reopens it through the project reader. Chromium OfflineAudioContext and an independent FFmpeg filter graph consume the reopened plan's two overlapping sound windows. All 38,400 samples in each output exactly match an independently calculated reference, including cut boundaries and the trailing silent gap.
 
+- The same fixture splits a linked picture and dialogue pair at frame 10, reopens the saved cut, replays the same operation from a journal, and checks that undo restores the exact original SHA-256. It refuses partial selections, locked tracks, clip ID collisions, invalid boundaries, and stale undo. The split and reopened audio windows are fed to both engines; all 38,400 samples still match the unsplit reference.
+
 ## Reproduce
 
 Requires the repository dependencies, FFmpeg/FFprobe and Chromium. Set CHROME to a Chromium executable when using a custom Chromium installation.
@@ -19,4 +21,4 @@ node --import tsx tests/video-project/prototypes/shared-frame-plan-roundtrip.mjs
 
 ## Not verified
 
-This is not a Studio save/reopen or integrated audio/video export. Picture and sound are separate proofs. The project-to-plan projection is fixture-only; it does not check asset rights or support arbitrary project features. There is no production editor, worker or storage integration, linked edit undo, fractional-rate audio resampling policy, or new evidence of legacy recipe parity here.
+This is not a Studio save/reopen or integrated audio/video export. Picture and sound are separate proofs. The project-to-plan projection is fixture-only; it does not check asset rights or support arbitrary project features. There is no production editor, worker or storage integration, persisted Studio undo, ripple edits, fractional-rate audio resampling policy, or new evidence of legacy recipe parity here.

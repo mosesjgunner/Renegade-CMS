@@ -1,10 +1,13 @@
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
+import { recoverTimelineJournal } from '../../../src/modules/creator-studio/video-project/journal.ts'
 import { readVideoProjectDocument } from '../../../src/modules/creator-studio/video-project/project-document.ts'
+import { splitLinkedFixture } from './shared-frame-plan-linked-cut.ts'
 import { buildFramePlan } from './shared-frame-plan.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'renegade-plan-audio-'))
@@ -99,7 +102,64 @@ function fixturePlan(json) {
 
 let browser
 try {
+  for (const track of project.sequences[0].tracks)
+    if (track.id === 'base' || track.id === 'dialogue') track.clips[0].linkedGroupId = 'av-pair'
+  const targets = [
+    { clipId: 'base-clip', rightId: 'base-right' },
+    { clipId: 'dialogue-clip', rightId: 'dialogue-right' },
+  ]
+  const checkpoint = JSON.stringify(project)
+  const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+  const cut = splitLinkedFixture(project, 10, targets, 'av-right')
+  assert.equal(checkpoint, JSON.stringify(project))
+  assert.equal(digest(cut.undo(JSON.parse(JSON.stringify(cut.project)))), digest(project))
+  const inspect = fixturePlan(cut.project)
   const first = fixturePlan(project)
+  for (let i = 0n; i < BigInt(duration); i++) {
+    assert.deepEqual(
+      inspect.pictureAt(i).map((layer) => [layer.mediaId, layer.sourceFrame]),
+      first.pictureAt(i).map((layer) => [layer.mediaId, layer.sourceFrame]),
+    )
+  }
+  assert.throws(() => splitLinkedFixture(project, 10, targets.slice(0, 1), 'av-right'))
+  assert.throws(() => splitLinkedFixture(project, 16, targets, 'av-right'))
+  assert.throws(() =>
+    splitLinkedFixture(
+      project,
+      10,
+      targets.map((t) => ({ ...t, rightId: 'collision' })),
+      'av-right',
+    ),
+  )
+  const locked = structuredClone(project)
+  locked.sequences[0].tracks.find(({ id }) => id === 'dialogue').locked = true
+  assert.throws(() => splitLinkedFixture(locked, 10, targets, 'av-right'))
+  assert.throws(() => cut.undo({ ...cut.project, title: 'Newer edit' }))
+  writeFileSync(file('linked-cut.json'), JSON.stringify(cut.project))
+  writeFileSync(
+    file('changes.jsonl'),
+    JSON.stringify({
+      baseRevision: 1,
+      revision: 2,
+      operation: { frame: 10, targets, rightGroupId: 'av-right' },
+    }) + '\n',
+  )
+  const replayed = recoverTimelineJournal({
+    checkpoint: { revision: 1, state: JSON.parse(checkpoint) },
+    journal: readFileSync(file('changes.jsonl'), 'utf8'),
+    decode: (op) => {
+      assert.deepEqual(op, { frame: 10, targets, rightGroupId: 'av-right' })
+      return op
+    },
+    apply: (state, op) => splitLinkedFixture(state, op.frame, op.targets, op.rightGroupId).project,
+  })
+  assert.equal(replayed.revision, 2)
+  assert.equal(digest(replayed.state), digest(cut.project))
+  const reopenedCut = fixturePlan(JSON.parse(readFileSync(file('linked-cut.json'), 'utf8')))
+  for (let f = 0n; f < BigInt(duration); f++) {
+    const asRanges = (plan) => plan.audioBetween(f, f + 1n).map(({ clipId: _, ...rest }) => rest)
+    assert.deepEqual(asRanges(reopenedCut), asRanges(first))
+  }
   writeFileSync(file('project.json'), JSON.stringify(project))
   const reopened = fixturePlan(JSON.parse(readFileSync(file('project.json'), 'utf8')))
   const windows = reopened.audioBetween(0n, BigInt(duration))
@@ -126,7 +186,9 @@ try {
   )
   const args = ['-nostdin', '-v', 'error']
   const filters = []
-  const schedule = windows.map((w, i) => {
+  const cutWindows = reopenedCut.audioBetween(0n, BigInt(duration))
+  const sourceIndex = new Map(windows.map(({ mediaId }, i) => [mediaId, i]))
+  const schedule = cutWindows.map((w, i) => {
     const { output, source } = w
     const start = Number(output.start)
     const end = Number(output.end)
@@ -136,9 +198,11 @@ try {
     filters.push(
       `[${i}:a]atrim=start_sample=${sourceStart}:end_sample=${sourceEnd},asetpts=PTS-STARTPTS,adelay=${start}S[a${i}]`,
     )
-    return { start, end, sourceStart }
+    return { start, end, sourceStart, input: sourceIndex.get(w.mediaId) }
   })
-  filters.push(`[a0][a1]amix=inputs=2:normalize=0,apad,atrim=end_sample=${duration * step}[out]`)
+  filters.push(
+    `${cutWindows.map((_, i) => `[a${i}]`).join('')}amix=inputs=${cutWindows.length}:normalize=0,apad,atrim=end_sample=${duration * step}[out]`,
+  )
   const pcm = execFileSync('ffmpeg', [
     ...args,
     '-filter_complex',
@@ -155,11 +219,13 @@ try {
   const rendered = await page.evaluate(
     async ({ sources, schedule, frames }) => {
       const context = new OfflineAudioContext(1, frames, 48000)
-      for (const [i, window] of schedule.entries()) {
+      for (const window of schedule) {
         const count = window.end - window.start
         const buffer = context.createBuffer(1, count, 48000)
         buffer.copyToChannel(
-          Float32Array.from(sources[i].slice(window.sourceStart, window.sourceStart + count)),
+          Float32Array.from(
+            sources[window.input].slice(window.sourceStart, window.sourceStart + count),
+          ),
           0,
         )
         const node = context.createBufferSource()
@@ -183,6 +249,7 @@ try {
   console.log(
     JSON.stringify({
       reopened: true,
+      linkedCutUndoHashExact: true,
       pictureLayersAtFrame10: 2,
       exactAudioSamples: rendered.length,
       maxDelta,
