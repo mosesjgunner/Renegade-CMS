@@ -94,10 +94,13 @@ const seed = (content: any[] = [article()], accounts: any[] | null = null) => ({
 describe('CSI-01 source adapter registry', () => {
   it('registers the article adapter, with all capabilities declared', () => {
     // CSI-01 registered the article alone; CSI-02 added the community
-    // announcement. The registry grows only by a written adapter.
+    // announcement; CSI-04 added the group post and the community
+    // digest. The registry grows only by a written adapter.
     expect(listSocialSourceAdapters().map((a) => a.sourceType)).toEqual([
       'article',
       'community-announcement',
+      'group-post',
+      'community-digest',
     ])
     const adapter = getSocialSourceAdapter('article')
     expect(adapter?.capabilities).toEqual({

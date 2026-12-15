@@ -21,6 +21,7 @@ import {
   type SocialVariant,
 } from './contracts'
 import { credentialsForSocialAccount, socialProviderFor } from './provider-runtime'
+import { runCommunityDigestTriggers } from './digest'
 
 export const MAX_PROVIDER_ATTEMPTS = 3
 export const socialRecordId = (value: any): string => String(value?.id ?? value ?? '')
@@ -858,7 +859,27 @@ export const socialPublishTask = {
   handler: async ({ input, req }: { input: SocialDispatchInput; req: { payload: Payload } }) =>
     executeSocialQueueItem(req.payload, input),
 } as unknown as TaskConfig
-export const socialTasks = [socialPublishTask]
+
+/**
+ * CSI-04: the recurring community-digest tick. Every active,
+ * approved digest rule enqueues its site's current closed window
+ * as a review-gated social draft; the deterministic intent key
+ * makes repeated ticks converge (see ./digest.ts).
+ */
+export const socialDigestTask = {
+  slug: 'social-digest',
+  label: 'Social community digest',
+  inputSchema: [],
+  outputSchema: [],
+  retries: { attempts: 3, backoff: { delay: 1000, type: 'exponential' } },
+  concurrency: () => 'social.digest',
+  schedule: [{ cron: '0 0 * * * *', queue: 'operations' }],
+  handler: async ({ req }: { req: { payload: Payload } }) => {
+    await runCommunityDigestTriggers(req.payload as never)
+    return { output: {} }
+  },
+} as unknown as TaskConfig
+export const socialTasks = [socialPublishTask, socialDigestTask]
 
 /** Durable outbox sweep also recovers work whose job process died mid-delivery. */
 export async function recoverSocialOutbox(payload: Payload) {

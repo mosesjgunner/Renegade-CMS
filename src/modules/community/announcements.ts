@@ -31,6 +31,10 @@
  *       a social draft with requiresReview — approval lives where
  *       it already exists, on the social-draft side (audit C-6);
  *       native community content gains no pre-publication hold.
+ *       CSI-04 wired the standing-rule path: with no explicit
+ *       `distribute` choice, an active, approved `community-event`
+ *       automation rule runs the same producer (see
+ *       `social/distribution-triggers.ts`).
  *
  * Withdrawal (charter §10 A06): when an announcement stops being
  * eligible after enqueue — visibility narrowed, moderation held,
@@ -49,6 +53,7 @@
 import type { Payload } from 'payload'
 
 import { enqueueSocialDistribution, type EnqueueSocialDistributionResult } from '../social/enqueue'
+import { COMMUNITY_EVENT_TRIGGER, findDistributionRule } from '../social/distribution-triggers'
 import type { SocialSourceStore } from '../social/source-adapters'
 import { ANNOUNCEMENT_SOURCE_TYPE } from './announcement-source'
 import type { CommunityPolicyContext, CreateThreadInput } from './contracts'
@@ -73,6 +78,13 @@ export type PublishCommunityAnnouncementInput = CreateThreadInput & {
    * Absent/false: the announcement is published and its durable
    * event recorded, but nothing is enqueued — distribution is
    * off by default and the producer can be run later (or drained).
+   *
+   * CSI-04 refines "absent": when no explicit choice is passed,
+   * an active, approved `community-event` distribution rule for
+   * the announcement event is the operator's standing share
+   * configuration and the producer runs against it. An explicit
+   * `false` still means never; with no rule configured, behavior
+   * is exactly the CSI-02 default.
    */
   distribute?: boolean | { accountIds?: string[]; createdById?: string }
 }
@@ -199,6 +211,29 @@ export async function publishCommunityAnnouncement(
         accountIds: options.accountIds,
         createdById: options.createdById,
       })
+    } catch (error) {
+      result.distributionError = error instanceof Error ? error.message : String(error)
+    }
+  } else if (input.distribute === undefined) {
+    // CSI-04 automation wiring: no explicit choice — an active,
+    // approved community-event rule naming this event/source is
+    // the operator's standing distribution configuration. The
+    // producer still requires the durable event written above,
+    // and every enqueue guarantee applies unchanged.
+    try {
+      const rule = await findDistributionRule(payload as unknown as SocialSourceStore, {
+        siteId: input.siteId,
+        triggerType: COMMUNITY_EVENT_TRIGGER,
+        sourceType: ANNOUNCEMENT_SOURCE_TYPE,
+        event: ANNOUNCEMENT_PUBLISHED_EVENT,
+      })
+      if (rule) {
+        result.distribution = await distributeCommunityAnnouncement(payload, {
+          siteId: input.siteId,
+          discussionId,
+          accountIds: rule.accountIds,
+        })
+      }
     } catch (error) {
       result.distributionError = error instanceof Error ? error.message : String(error)
     }

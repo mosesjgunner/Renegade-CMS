@@ -227,7 +227,7 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'external-posts',
       'campaigns',
     ],
-    tasks: ['social-publish'],
+    tasks: ['social-publish', 'social-digest'],
   },
   {
     id: 'network',

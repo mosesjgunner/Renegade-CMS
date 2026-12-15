@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
@@ -474,6 +474,163 @@ try {
     data: { action: 'export', revision: 1, profile: 'native-still-v2' },
   })
   expect(blocked.status(), await blocked.text()).toBe(409)
+  if (process.env.VIDEO_PIP_SOUNDTRACK === '1') {
+    // Known mono PCM source. Only source frames 2–7 contain a tone.
+    const count = 12 * 1600
+    const wav = Buffer.alloc(44 + count * 2)
+    wav.write('RIFF', 0)
+    wav.writeUInt32LE(wav.length - 8, 4)
+    wav.write('WAVEfmt ', 8)
+    wav.writeUInt32LE(16, 16)
+    wav.writeUInt16LE(1, 20)
+    wav.writeUInt16LE(1, 22)
+    wav.writeUInt32LE(48000, 24)
+    wav.writeUInt32LE(96000, 28)
+    wav.writeUInt16LE(2, 32)
+    wav.writeUInt16LE(16, 34)
+    wav.write('data', 36)
+    wav.writeUInt32LE(count * 2, 40)
+    for (let sample = 2 * 1600; sample < 8 * 1600; sample++) {
+      wav.writeInt16LE(Math.round(9000 * Math.sin((2 * Math.PI * sample) / 96)), 44 + sample * 2)
+    }
+    const uploaded = await uploadPrivateStudioFile(
+      payload,
+      { siteId: site.id, memberId: member.id },
+      new Request(origin.origin + '/upload?title=dialogue&alt=dialogue', {
+        method: 'POST',
+        headers: { 'content-type': 'audio/wav' },
+        body: new Uint8Array(wav),
+      }),
+    )
+    const soundProject = project
+    const tooLate = await http.post(soundProject, {
+      data: {
+        action: 'soundtrack.add',
+        revision: 1,
+        operation: { assetId: uploaded.id, startFrame: 13 },
+      },
+    })
+    expect(tooLate.status(), await tooLate.text()).toBe(409)
+    await page.reload()
+    const form = page.getByRole('form', { name: 'Add soundtrack' })
+    await form.getByLabel('Soundtrack WAV').selectOption(uploaded.id)
+    await form.getByLabel('Soundtrack start frame').fill('5')
+    await form.getByRole('button', { name: 'Check and add soundtrack' }).click()
+    await expect(page.getByText('Saved revision 2.', { exact: true })).toBeVisible()
+    const tracks = async () => {
+      const response = await http!.get(soundProject)
+      expect(response.status()).toBe(200)
+      return (await response.json()).sequences[0].tracks
+    }
+    const attached = await tracks()
+    expect(attached.slice(0, 2)).toEqual(saved.sequences[0].tracks)
+    expect(attached[2]).toMatchObject({
+      kind: 'audio',
+      clips: [{ timelineStartFrame: 5, durationFrames: 12 }],
+    })
+    const staleSound = await http.post(soundProject, {
+      data: {
+        action: 'soundtrack.add',
+        revision: 1,
+        operation: { assetId: uploaded.id, startFrame: 0 },
+      },
+    })
+    expect(staleSound.status()).toBe(409)
+    await page.reload()
+    await expect(
+      page.getByText('In-editor mix playback is not available', { exact: false }),
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Undo last save' }).click()
+    await expect(page.getByRole('form', { name: 'Add soundtrack' })).toBeVisible()
+    expect(await tracks()).toEqual(saved.sequences[0].tracks)
+    await page.getByRole('button', { name: 'Redo last save' }).click()
+    await expect(
+      page.getByText('In-editor mix playback is not available', { exact: false }),
+    ).toBeVisible()
+    const nextExport = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        response.request().postDataJSON()?.action === 'export',
+    )
+    await page
+      .getByRole('region', { name: 'Private video export' })
+      .getByRole('button', { name: 'Export saved video MP4' })
+      .click()
+    const enqueued = await nextExport
+    expect(enqueued.status(), await enqueued.text()).toBe(202)
+    const soundRow = await payload.findByID({
+      collection: 'media-edit-exports',
+      ...access,
+      id: (await enqueued.json()).id,
+    })
+    await runQueueOnce(payload, {
+      queue: mediaEditQueue,
+      schedules: false,
+      limit: 1,
+      where: { id: { equals: soundRow.jobId } },
+    })
+    const soundExport = await payload.findByID({
+      collection: 'media-edit-exports',
+      ...access,
+      id: soundRow.id,
+    })
+    expect(soundExport.state, soundExport.error ?? 'sound worker result').toBe('ready')
+    const download = await http.get(soundProject + '&exportDownload=' + soundRow.id)
+    expect(download.status()).toBe(200)
+    const output = join(directory, 'sound-picture.mp4')
+    await writeFile(output, await download.body())
+    const { stdout: soundPixels } = await exec(
+      resolveFfmpegBinary(),
+      [
+        '-v',
+        'error',
+        '-i',
+        output,
+        '-map',
+        '0:v:0',
+        '-vf',
+        'scale=in_color_matrix=bt709',
+        '-pix_fmt',
+        'rgb24',
+        '-threads',
+        '1',
+        '-f',
+        'rawvideo',
+        'pipe:1',
+      ],
+      { encoding: 'buffer', maxBuffer: 2 * 1024 * 1024 },
+    )
+    expect(soundPixels.equals(decoded)).toBe(true)
+    const { stdout: pcm } = await exec(
+      resolveFfmpegBinary(),
+      [
+        '-v',
+        'error',
+        '-i',
+        output,
+        '-map',
+        '0:a:0',
+        '-af',
+        'atrim=end_sample=38400',
+        '-f',
+        's16le',
+        'pipe:1',
+      ],
+      { encoding: 'buffer', maxBuffer: 200000 },
+    )
+    expect(pcm.length).toBe(38400 * 2)
+    const rms = (start: number, end: number) => {
+      let energy = 0
+      for (let n = start * 1600; n < end * 1600; n++) energy += pcm.readInt16LE(n * 2) ** 2
+      return Math.sqrt(energy / ((end - start) * 1600))
+    }
+    expect(rms(2, 4)).toBeLessThan(100)
+    expect(rms(8, 11)).toBeGreaterThan(4000)
+    expect(rms(15, 19)).toBeLessThan(100)
+    console.log(
+      'PASS Studio PIP soundtrack add, reopen, undo/redo, original-backed MP4 and correctly timed cue',
+    )
+  }
   console.log(
     'PASS native canonical picture-in-picture save/reopen, authenticated decode-order preflight, editor seek/play/pause/denial, worker download and preview parity, both independent color cuts and bounded overlap, protected download and malformed transform refusal',
   )

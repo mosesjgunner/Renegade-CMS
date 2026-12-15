@@ -337,3 +337,59 @@ export function readInsetCandidate(document: VideoTimelineView) {
     checksum: media.checksum,
   }
 }
+
+/** Export-only until the editor can audition the same sound. Authorization and
+ * actual WAV qualification remain the worker's responsibility. */
+export function readPictureInPictureSoundtrack(document: VideoTimelineView) {
+  if (document.sequences.length !== 1) return
+  const sequence = document.sequences[0]
+  const { tracks } = sequence
+  if (tracks.length !== 3) return
+  const sound = tracks[2]
+  if (
+    sound.kind !== 'audio' ||
+    sound.clips.length !== 1 ||
+    !onlyKeys(sound, 'id name kind locked clips')
+  )
+    return
+  const clip = sound.clips[0]
+  const ref = clip.mediaRef
+  if (
+    !ref ||
+    !onlyKeys(clip, 'id timelineStartFrame durationFrames mediaRef') ||
+    !onlyKeys(ref, 'mediaId sourceInFrame sourceOutFrame') ||
+    !Number.isSafeInteger(clip.timelineStartFrame) ||
+    clip.timelineStartFrame < 0 ||
+    !Number.isSafeInteger(clip.durationFrames) ||
+    clip.durationFrames < 1 ||
+    !Number.isSafeInteger(ref.sourceInFrame) ||
+    ref.sourceInFrame < 0 ||
+    !Number.isSafeInteger(ref.sourceOutFrame) ||
+    ref.sourceOutFrame - ref.sourceInFrame !== clip.durationFrames
+  )
+    return
+  const picture = readPictureInPictureLayout({
+    ...document,
+    sequences: [{ ...sequence, tracks: tracks.slice(0, 2) }],
+  })
+  if (!picture || clip.timelineStartFrame + clip.durationFrames > picture.frames) return
+  const media = document.media.find(({ mediaId }) => mediaId === ref.mediaId)
+  if (
+    !media ||
+    !('kind' in media) ||
+    media.kind !== 'audio' ||
+    !('assetId' in media) ||
+    typeof media.assetId !== 'string' ||
+    !media.assetId
+  )
+    return
+  return {
+    picture,
+    soundtrack: {
+      assetId: media.assetId,
+      start: clip.timelineStartFrame,
+      from: ref.sourceInFrame,
+      to: ref.sourceOutFrame,
+    },
+  }
+}

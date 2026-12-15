@@ -16,6 +16,7 @@ import { soundtrackSamplesPerFrame } from './video-project/soundtrack-wav'
 import {
   readInsetCandidate,
   readPictureInPictureLayout,
+  readPictureInPictureSoundtrack,
 } from './video-project/picture-in-picture-layout'
 import { nativeCaptionLayout } from './video-project/native-captions'
 import { convertedStillCaptionCues } from './video-project/still-captions'
@@ -149,6 +150,10 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     () => (timeline ? readPictureInPictureLayout(timeline) : undefined),
     [timeline],
   )
+  const pipSoundExport = useMemo(
+    () => (timeline ? readPictureInPictureSoundtrack(timeline) : undefined),
+    [timeline],
+  )
   const insetCandidate = timeline ? readInsetCandidate(timeline) : undefined
   const insetVideos = videos?.filter(({ id }) => id !== insetCandidate?.assetId)
   const nativeCaptions = timeline ? nativeCaptionLayout(timeline) : undefined
@@ -188,14 +193,15 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
     !hasCaptions &&
     !hasSoundtrack
   const canAddSoundtrack =
-    active?.tracks.length === 1 &&
-    active.tracks[0].kind === 'video' &&
-    active.tracks[0].clips.length > 0 &&
-    active.tracks[0].clips.length <= 2 &&
-    active.rate.num === 30 &&
-    active.rate.den === 1 &&
-    !active.markers?.length &&
-    !hasCaptions
+    Boolean(pipExport) ||
+    (active?.tracks.length === 1 &&
+      active.tracks[0].kind === 'video' &&
+      active.tracks[0].clips.length > 0 &&
+      active.tracks[0].clips.length <= 2 &&
+      active.rate.num === 30 &&
+      active.rate.den === 1 &&
+      !active.markers?.length &&
+      !hasCaptions)
   const stillCaptionPreview =
     !hasMovingFootage &&
     hasCaptions &&
@@ -1303,15 +1309,20 @@ export function VideoCheckpointWorkspace({ projectId }: { projectId?: string }) 
           Longer-source cuts can be previewed here. Export is not available for this preview mode.
         </p>
       )}
-      {!hasLongPreviewSource && hasMovingFootage && !supportsMovingExport && !pipExport && (
-        <p>Timelines with video can export at most two clips on one picture track.</p>
-      )}
+      {!hasLongPreviewSource &&
+        hasMovingFootage &&
+        !supportsMovingExport &&
+        !pipExport &&
+        !pipSoundExport && (
+          <p>Timelines with video can export at most two clips on one picture track.</p>
+        )}
       {project &&
         (canExportLongCut ||
-          (!hasLongPreviewSource && (!hasMovingFootage || supportsMovingExport || pipExport))) && (
+          (!hasLongPreviewSource &&
+            (!hasMovingFootage || supportsMovingExport || pipExport || pipSoundExport))) && (
           <VideoStillExports
             moving={hasMovingFootage || hasSoundtrack}
-            pictureInPicture={Boolean(pipExport)}
+            pictureInPicture={Boolean(pipExport || pipSoundExport)}
             key={project.id}
             url={projectURL(project.id)}
             revision={project.revision}

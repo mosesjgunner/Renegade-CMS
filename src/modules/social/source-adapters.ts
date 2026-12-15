@@ -22,10 +22,17 @@
  * wrapping the operator drafts route's behavior for `content`
  * documents) and the community announcement (CSI-02, a
  * forum discussion the operator designated with the `announcement`
- * flag — ordinary threads are never distributable).
+ * flag — ordinary threads are never distributable). CSI-04 added
+ * two more: the group post (a published room recap — see its own
+ * comment for the adapter decision and the substrate gaps it
+ * honestly reports) and the community digest (a closed activity
+ * window aggregated from public forum discussions).
  */
 import { createHash } from 'node:crypto'
 
+import type { Payload } from 'payload'
+
+import { executeDbQuery } from '../community/db-query'
 import { resolvePublicUrl } from '../public/semantic-url'
 
 /** The minimal Payload surface the adapters and the enqueue service use. */
@@ -336,10 +343,264 @@ export const communityAnnouncementSourceAdapter: SocialSourceAdapter = {
   },
 }
 
+/**
+ * The group-post adapter (CSI-04) — the adapter decision CSI-02
+ * deferred, made from substrate evidence (pass file has the full
+ * record). There is no group-post record in the codebase: groups
+ * are raw-SQL membership venues whose content is room chat, plus
+ * **room recaps** — approval-gated excerpt objects that quote
+ * messages by reference, require a group moderator or site staff
+ * approval, and publish to a destination group or site-wide. The
+ * recap is the only group-content object carrying an approval act,
+ * an author-written title/body and a published state, so it is the
+ * distributable unit this adapter resolves.
+ *
+ * What the substrate cannot honestly offer, the adapter does not
+ * claim: group content has no public canonical surface (no route
+ * kind, no permalink) and no anonymous audience — `room_audience`
+ * gates group-room reads on active membership (public-privacy
+ * groups add site-role guests), and recap reads require a member
+ * viewer in the destination audience. Capabilities therefore
+ * declare `project: false` and `stableLink: false`, the resolution
+ * reports `visibility: 'members'` and an empty canonical URL, and
+ * the CSI-01 eligibility evaluator refuses every group post today
+ * with named reasons and zero rows written. That refusal is the
+ * enforced, tested state of the substrate — the day a public
+ * group/recap landing route with an anonymous-readable projection
+ * exists, eligibility flips in this one adapter.
+ *
+ * The projection, for when it can ever be used, is the recap's own
+ * title + author-written body ONLY. Quotes are never projected:
+ * they are references into member chat that `getRecap` renders
+ * solely for audience members under history-floor checks; copying
+ * their text into an external post would leak member content.
+ * Resolution is raw SQL through the community domain's
+ * `executeDbQuery` leaf (the store is the Payload instance) —
+ * groups/recaps are plain tables, not Payload collections.
+ */
+export const groupPostSourceAdapter: SocialSourceAdapter = {
+  sourceType: 'group-post',
+  capabilities: { resolve: true, authorize: true, project: false, stableLink: false },
+  async resolveSource(store, ref) {
+    const rows = await executeDbQuery<Record<string, unknown>>(
+      store as unknown as Payload,
+      'SELECT * FROM room_recaps WHERE id=$1 AND site_id=$2',
+      [ref.sourceId, ref.siteId],
+    ).catch(() => [] as Record<string, unknown>[])
+    const recap = rows[0]
+    if (!recap) return null
+
+    const title = String(recap.title ?? '')
+    const body = typeof recap.body === 'string' ? recap.body.replace(/\s+/g, ' ').trim() : ''
+    const status = String(recap.status ?? '')
+    const revision = `sum:${createHash('sha256')
+      .update(`${title}\n${body}\n${status}\n${String(recap.published_at ?? '')}`)
+      .digest('hex')
+      .slice(0, 24)}`
+
+    return {
+      sourceType: 'group-post',
+      sourceId: String(recap.id),
+      siteId: String(recap.site_id),
+      revision,
+      canonicalUrl: '',
+      // Recap audiences are member sets on every read path the
+      // substrate has; nothing about a group post is anonymously
+      // public today (see the adapter comment).
+      visibility: 'members',
+      moderationState: status === 'blocked' ? 'removed' : 'clear',
+      published: status === 'published',
+      authorId: recap.author_member_id ? String(recap.author_member_id) : undefined,
+      projection: {
+        title,
+        text: [title, truncate(body, 500)].filter(Boolean).join('\n\n'),
+        linkUrl: '',
+        attachments: [],
+      },
+    }
+  },
+}
+
+/** The digest window a `community-digest` source id encodes. */
+export function parseDigestWindowSourceId(sourceId: string): { start: Date; end: Date } | null {
+  const match = /^digest:(.+)\.\.(.+)$/.exec(sourceId)
+  if (!match) return null
+  const start = new Date(match[1])
+  const end = new Date(match[2])
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return null
+  return { start, end }
+}
+
+export function digestWindowSourceId(window: { start: Date; end: Date }): string {
+  return `digest:${window.start.toISOString()}..${window.end.toISOString()}`
+}
+
+type DiscussionFacts = {
+  includable: boolean
+  announcement: boolean
+  id: string
+  title: string
+  canonicalUrl: string
+  contentDigest: string
+}
+
+/**
+ * The community-digest adapter (CSI-04) — the charter §3 source
+ * family "community milestone / weekly digest: approved highlights
+ * and community landing link", as a source in its own right. The
+ * source is a CLOSED activity window (the id encodes its bounds;
+ * the digest service in `./digest.ts` computes them in the rule's
+ * time zone, DST-correctly). Resolution aggregates the site's
+ * forum discussions created in the window and keeps only items
+ * that pass the announcement adapter's discipline — published,
+ * exactly public (first-post folded), moderation-clear, retained,
+ * stable canonical path, published first post. Designated
+ * announcements are listed as announcements; other public threads
+ * appear as highlights carrying title + link ONLY (member thread
+ * bodies are never projected — the digest draft's own operator
+ * review is the approval act for the highlight list).
+ *
+ * Revision is a digest of the included items (id + title + path):
+ * the same window with the same contents converges on the same
+ * intent (A07/A11 dedup); any change is a new intent. An empty
+ * window resolves as unpublished — no empty digest drafts.
+ */
+export const communityDigestSourceAdapter: SocialSourceAdapter = {
+  sourceType: 'community-digest',
+  capabilities: ALL_CAPABILITIES,
+  async resolveSource(store, ref) {
+    const window = parseDigestWindowSourceId(ref.sourceId)
+    if (!window) return null
+
+    const found = await store
+      .find({
+        collection: 'discussions',
+        where: {
+          and: [
+            { site: { equals: ref.siteId } },
+            { kind: { equals: 'thread' } },
+            { createdAt: { greater_than_equal: window.start.toISOString() } },
+            { createdAt: { less_than: window.end.toISOString() } },
+          ],
+        },
+        sort: 'createdAt',
+        limit: 200,
+        depth: 0,
+        overrideAccess: true,
+      } as never)
+      .catch(() => ({ docs: [] as any[] }))
+
+    const facts: DiscussionFacts[] = []
+    for (const doc of found.docs as any[]) {
+      const posts = await store
+        .find({
+          collection: 'discussion-posts',
+          where: { discussion: { equals: String(doc.id) } },
+          sort: 'displayOrder',
+          limit: 100,
+          depth: 0,
+          overrideAccess: true,
+        } as never)
+        .catch(() => ({ docs: [] as any[] }))
+      const firstPost = (posts.docs as any[])
+        .slice()
+        .sort((a, b) => Number(a.displayOrder ?? 0) - Number(b.displayOrder ?? 0))[0]
+
+      const canonicalUrl = typeof doc.canonicalPath === 'string' ? doc.canonicalPath : ''
+      const title = String(doc.title ?? '')
+      const retained = !['tombstone', 'manual-burn'].includes(String(doc.retentionMode ?? ''))
+      const firstPostPublished = Boolean(firstPost) && firstPost.status === 'published'
+      let moderationState = String(doc.moderationState ?? 'clear')
+      if (firstPost && String(firstPost.moderationState ?? 'clear') === 'removed')
+        moderationState = 'removed'
+      if (firstPost && firstPost.status === 'removed') moderationState = 'removed'
+      let visibility = String(doc.visibility ?? 'public')
+      if (visibility === 'public' && firstPost && typeof firstPost.visibility === 'string')
+        visibility = firstPost.visibility
+      const includable =
+        retained &&
+        firstPostPublished &&
+        String(doc.status ?? '') !== 'archived' &&
+        visibility === 'public' &&
+        moderationState === 'clear' &&
+        Boolean(canonicalUrl) &&
+        Boolean(title.trim())
+      facts.push({
+        includable,
+        announcement: doc.announcement === true,
+        id: String(doc.id),
+        title,
+        canonicalUrl,
+        contentDigest: createHash('sha256')
+          .update(`${title}\n${canonicalUrl}`)
+          .digest('hex')
+          .slice(0, 16),
+      })
+    }
+
+    const included = facts.filter((fact) => fact.includable)
+    const announcements = included.filter((fact) => fact.announcement)
+    const discussions = included.filter((fact) => !fact.announcement)
+    const revision = `sum:${createHash('sha256')
+      .update(
+        included
+          .map((fact) => `${fact.id}:${fact.contentDigest}`)
+          .sort()
+          .join('|'),
+      )
+      .digest('hex')
+      .slice(0, 24)}`
+
+    const dayLabel = (date: Date) =>
+      date.toLocaleDateString('en-US', {
+        timeZone: 'UTC',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    const windowLabel = `${dayLabel(window.start)} – ${dayLabel(new Date(window.end.getTime() - 1))}`
+    const title = `Community digest — ${windowLabel}`
+    const lines: string[] = [title, '']
+    if (announcements.length) {
+      lines.push('Announcements')
+      for (const fact of announcements.slice(0, 10))
+        lines.push(`• ${fact.title}`, fact.canonicalUrl)
+      if (announcements.length > 10) lines.push(`…and ${announcements.length - 10} more`)
+      lines.push('')
+    }
+    if (discussions.length) {
+      lines.push('Discussions')
+      for (const fact of discussions.slice(0, 10)) lines.push(`• ${fact.title}`, fact.canonicalUrl)
+      if (discussions.length > 10) lines.push(`…and ${discussions.length - 10} more`)
+      lines.push('')
+    }
+    lines.push('More from the community: /forums')
+
+    return {
+      sourceType: 'community-digest',
+      sourceId: ref.sourceId,
+      siteId: ref.siteId,
+      revision,
+      canonicalUrl: '/forums',
+      visibility: 'public',
+      moderationState: 'clear',
+      published: included.length > 0,
+      projection: {
+        title,
+        text: lines.join('\n'),
+        linkUrl: '/forums',
+        attachments: [],
+      },
+    }
+  },
+}
+
 /** The explicit registry. A source type not listed here does not exist. */
 export const SOCIAL_SOURCE_ADAPTERS: readonly SocialSourceAdapter[] = [
   articleSourceAdapter,
   communityAnnouncementSourceAdapter,
+  groupPostSourceAdapter,
+  communityDigestSourceAdapter,
 ]
 
 const ADAPTERS_BY_TYPE = new Map(

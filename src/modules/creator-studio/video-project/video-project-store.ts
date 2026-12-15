@@ -1302,6 +1302,7 @@ export async function addSavedSoundtrack(
     const current = reopen(row, actor)
     const sequence = current.sequences[0]
     const picture = sequence?.tracks[0]
+    const pip = readPictureInPictureLayout(current)
     const pictureEnd =
       picture?.clips.reduce(
         (end, clip) => Math.max(end, clip.timelineStartFrame + clip.durationFrames),
@@ -1314,20 +1315,23 @@ export async function addSavedSoundtrack(
       sequence.rate.den !== 1 ||
       sequence.markers?.length ||
       sequence.transitions?.length ||
-      sequence.tracks.length !== 1 ||
+      (!pip && sequence.tracks.length !== 1) ||
       picture.kind !== 'video' ||
       picture.clips.length > 2 ||
-      picture.clips.some(
-        (clip) =>
-          !clip.mediaRef ||
-          Object.keys(clip).some(
-            (key) => !['id', 'timelineStartFrame', 'durationFrames', 'mediaRef'].includes(key),
-          ),
-      ) ||
+      (!pip &&
+        picture.clips.some(
+          (clip) =>
+            !clip.mediaRef ||
+            Object.keys(clip).some(
+              (key) => !['id', 'timelineStartFrame', 'durationFrames', 'mediaRef'].includes(key),
+            ),
+        )) ||
       pictureEnd < 1 ||
       pictureEnd > 240
     )
-      throw editConflict('Choose an unlayered short 30 fps picture timeline without chapters.')
+      throw editConflict(
+        'Choose a supported short 30 fps picture timeline without chapters or another soundtrack.',
+      )
     const { asset, dependency } = await ownedEditSource(payload, actor, assetId)
     if (asset.kind !== 'audio' || asset.publicPolicy !== 'private') throw unsupportedSoundtrack()
     const { frames } = await verifySoundtrackSource(payload, actor, dependency)
@@ -1356,7 +1360,7 @@ export async function addSavedSoundtrack(
             {
               ...sequence,
               tracks: [
-                picture,
+                ...sequence.tracks,
                 {
                   id: randomUUID(),
                   kind: 'audio',

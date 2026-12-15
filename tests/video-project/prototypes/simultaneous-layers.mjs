@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildFramePlan } from '../../../src/modules/creator-studio/video-project/frame-plan.ts'
 import { pictureInPictureRect } from '../../../src/modules/creator-studio/video-project/picture-in-picture-layout.ts'
 const require = createRequire(
   path.join(fileURLToPath(new URL('../../../', import.meta.url)), 'package.json'),
@@ -49,6 +50,24 @@ const projects = {
     },
   },
 }
+const framePlan = buildFramePlan(
+  { numerator: 30n, denominator: 1n },
+  BigInt(N),
+  Object.entries(projects).map(([id, spec]) => ({
+    id,
+    kind: 'picture',
+    clips: [
+      {
+        id,
+        mediaId: id,
+        start: BigInt(spec.timelineStartFrame),
+        end: BigInt(spec.timelineStartFrame + spec.durationFrames),
+        sourceIn: BigInt(spec.sourceInFrame),
+        sourceFrames: BigInt(N),
+      },
+    ],
+  })),
+)
 const color = [
   '-colorspace',
   'bt709',
@@ -450,8 +469,10 @@ try {
     const insetBit = (samples) =>
       samples.slice(8, 13).reduce((id, [r], i) => id + (r > 128 ? 1 << i : 0), 0)
     for (let f = 0; f < N; f++) {
-      assert.equal(baseBit(frames[f]), f)
-      if (expectedLayer && f >= 5 && f < 17) assert.equal(insetBit(frames[f]), f - 2)
+      const layers = framePlan.pictureAt(BigInt(f))
+      assert.equal(baseBit(frames[f]), Number(layers[0].sourceFrame))
+      if (expectedLayer && layers[1])
+        assert.equal(insetBit(frames[f]), Number(layers[1].sourceFrame))
     }
   }
   let maxDelta = 0,
