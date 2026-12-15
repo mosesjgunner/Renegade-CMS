@@ -12,6 +12,7 @@ import {
   renderPrivateEditProxyWindow,
 } from './video-project/edit-proxy-worker'
 import { readEditProxyIndex } from './video-project/edit-proxy-index'
+import { cleanupExpiredLongEditSourceReceipts } from './video-project/long-edit-proxy-receipts'
 import { pipMaxInputBytes } from './video-project/picture-in-picture-index'
 
 const task = 'creator-edit-proxy'
@@ -292,6 +293,7 @@ export const creatorEditProxyTask: TaskConfig<ProxyTask> = {
 
 /** Expired rows retain the sole pointer to any interrupted write until cleanup succeeds. */
 export async function cleanupExpiredEditProxies(payload: Payload, config: AppConfig) {
+  await cleanupExpiredLongEditSourceReceipts(payload)
   const { rows } = await payload.db.pool.query<{ id: string }>(
     'SELECT id FROM creator_edit_proxy_jobs WHERE expires_at<=now() ORDER BY expires_at LIMIT 12',
   )

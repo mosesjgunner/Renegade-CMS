@@ -27,7 +27,7 @@ type ReceiptBody = {
   chunkHashes: string[]
   map: ReturnType<typeof normalizeLongEditProxyMap>
 }
-type Receipt = Readonly<{ body: string; seal: string }>
+export type LongEditSourceReceipt = Readonly<{ body: string; seal: string }>
 
 const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex')
 const validHash = (value: unknown): value is string =>
@@ -174,7 +174,7 @@ export async function qualifyLongEditProxySnapshot(
   pin: SourcePin,
   secret: string,
   parentSignal: AbortSignal,
-): Promise<Receipt> {
+): Promise<LongEditSourceReceipt> {
   checkPin(pin)
   const snapshotPin = { versionKey: pin.versionKey, checksum: pin.checksum, size: pin.size }
   const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(30_000)])
@@ -205,7 +205,7 @@ export async function qualifyLongEditProxySnapshot(
   return { body, seal: tag(secret, body) }
 }
 
-function openReceipt(receipt: Receipt, pin: SourcePin, secret: string) {
+function openReceipt(receipt: LongEditSourceReceipt, pin: SourcePin, secret: string) {
   checkPin(pin)
   if (
     !receipt ||
@@ -226,6 +226,19 @@ function openReceipt(receipt: Receipt, pin: SourcePin, secret: string) {
   )
     throw issue()
   return body
+}
+
+export function isAuthenticLongEditSourceReceipt(
+  receipt: LongEditSourceReceipt,
+  pin: SourcePin,
+  secret: string,
+): boolean {
+  try {
+    openReceipt(receipt, pin, secret)
+    return true
+  } catch {
+    return false
+  }
 }
 
 async function withAbort<T>(
@@ -291,7 +304,7 @@ async function readExact(open: OpenRange, start: number, end: number, signal: Ab
 /** Narrow local-worker contract. No browser or provider access; caller supplies
  * a private inclusive range opener already bound to the resolved asset. */
 export async function readLongEditProxySnapshotWindow(
-  receipt: Receipt,
+  receipt: LongEditSourceReceipt,
   pin: SourcePin,
   secret: string,
   window: Readonly<{ start: number; end: number }>,

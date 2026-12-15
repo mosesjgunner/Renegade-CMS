@@ -27,6 +27,21 @@ scrubber, owner denial, same-length original corruption, and scratch cleanup.
 The same fixture runs the short copy, route, and original-backed short export
 regressions.
 
-**Remaining:** bounded private receipt reuse and expiry, project authorization
-and queue integration, mounted longer-source browser seek proof, and any
+**Remaining:** project authorization and queue integration, mounted longer-source browser seek proof, and any
 longer original-based export or remote-provider support.
+
+### Reusing the source verification
+
+The worker keeps an authenticated packet map in a private PostgreSQL table
+for 24 hours, with no sliding expiry, a 256 KiB body limit, and hard limits of
+four sources per owner/site and 64 total. The cache is keyed by owner, site,
+asset and exact source version. Existing maintenance removes expired rows.
+A bad seal or a new source version does not authorize an old map.
+
+In the local PostgreSQL acceptance script, a warm qualification succeeded
+with the source file temporarily absent, proving it did not read the full file
+again. The same retained map prepared a second window, without extending its
+expiry. The test refused a foreign owner, rebuilt an invalid seal, and removed
+and rebuilt an expired row. The worker still rejected changed bytes in the
+range it actually read. This is a private worker proof, not an editor,
+production load, remote storage, or original-quality long-export proof.

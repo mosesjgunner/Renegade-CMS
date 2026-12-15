@@ -162,6 +162,80 @@ try {
       qualifyOwnedLongLocalEditSource(payload, app, actor, longer.id, AbortSignal.abort()),
     )
     const receipt = await qualifyOwnedLongLocalEditSource(payload, app, actor, longer.id, signal)
+    const stored = await ownedEditSource(payload, actor, longer.id)
+    const originalStorage = mediaStorage(app)
+    const storedOriginal = await originalStorage.get(stored.key)
+    assert(storedOriginal)
+    const cached = await payload.db.pool.query(
+      'SELECT body, seal, expires_at FROM creator_long_edit_source_receipts WHERE asset_id=$1',
+      [longer.id],
+    )
+    assert.equal(cached.rowCount, 1)
+    assert.equal(cached.rows[0].body, receipt.body)
+    assert.equal(cached.rows[0].seal, receipt.seal)
+    // A second qualification cannot be using the cold path: metadata still
+    // identifies the asset, but the actual file is temporarily absent.
+    await originalStorage.remove(stored.key)
+    try {
+      assert.deepEqual(
+        await qualifyOwnedLongLocalEditSource(payload, app, actor, longer.id, signal),
+        receipt,
+      )
+      await assert.rejects(
+        qualifyOwnedLongLocalEditSource(payload, app, outsider, longer.id, signal),
+      )
+    } finally {
+      await originalStorage.put(stored.key, storedOriginal, 'video/mp4')
+    }
+    const warmWindow = await compileOwnedLongLocalEditWindow(
+      payload,
+      app,
+      actor,
+      longer.id,
+      receipt,
+      { start: 61, end: 121 },
+      signal,
+    )
+    assert.equal(warmWindow.trimEnd - warmWindow.trimStart, 60)
+    assert.deepEqual(
+      (
+        await payload.db.pool.query(
+          'SELECT body, seal, expires_at FROM creator_long_edit_source_receipts WHERE asset_id=$1',
+          [longer.id],
+        )
+      ).rows,
+      cached.rows,
+    )
+    await payload.db.pool.query(
+      "UPDATE creator_long_edit_source_receipts SET seal=repeat('0',64) WHERE asset_id=$1",
+      [longer.id],
+    )
+    assert.deepEqual(
+      await qualifyOwnedLongLocalEditSource(payload, app, actor, longer.id, signal),
+      receipt,
+    )
+    await payload.db.pool.query(
+      "UPDATE creator_long_edit_source_receipts SET expires_at=now()-interval '1 second' WHERE asset_id=$1",
+      [longer.id],
+    )
+    await cleanupExpiredEditProxies(payload, app)
+    assert.equal(
+      (
+        await payload.db.pool.query(
+          'SELECT 1 FROM creator_long_edit_source_receipts WHERE asset_id=$1',
+          [longer.id],
+        )
+      ).rowCount,
+      0,
+    )
+    assert.deepEqual(
+      await qualifyOwnedLongLocalEditSource(payload, app, actor, longer.id, signal),
+      receipt,
+    )
+    console.log(
+      'long source cache: warm read with source absent; reused across two windows; owner denial, corrupt seal remint and expiry cleanup passed',
+    )
+
     const compile = () =>
       compileOwnedLongLocalEditWindow(payload, app, actor, longer.id, receipt, window, signal)
     await assert.rejects(
@@ -219,10 +293,6 @@ try {
         if (pixels[frame * 480 + 5 * 48 + b * 4 + 2] > 128) marker |= 1 << b
       assert.equal(marker, window.start + frame)
     }
-    const stored = await ownedEditSource(payload, actor, longer.id)
-    const originalStorage = mediaStorage(app)
-    const storedOriginal = await originalStorage.get(stored.key)
-    assert(storedOriginal)
     const sameSizeWrong = Buffer.from(storedOriginal)
     // The packet map is server-only. This test corrupts one of the window's
     // backing bytes on the isolated local storage path after it was attested.
