@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { captureRequest } from './capture-sync'
 import {
   pipFitsDecodedBudget,
@@ -16,6 +16,9 @@ import {
 } from './video-project/picture-in-picture-window'
 import type { PictureInPictureLayout } from './video-project/picture-in-picture-layout'
 
+import { compilePipFrameClock } from './video-project/pip-frame-clock'
+
+type Clock = ReturnType<typeof compilePipFrameClock>
 type Layer = PictureInPictureLayout['base']
 type Frames = Map<number, VideoFrame>
 type Loaded = { base: Frames; inset: Frames }
@@ -207,17 +210,17 @@ async function framesFromWindow(layer: SourceWindow, at: number, signal: AbortSi
 
 async function prepareWindowFrame(
   pair: WindowPair,
-  layout: PictureInPictureLayout,
+  clock: Clock,
   at: number,
   signal: AbortSignal,
 ): Promise<Loaded> {
   if (pair.closed) throw Error('Video sources are closed.')
-  const base = await framesFromWindow(pair.base, layout.base.from + at, signal)
-  const relative = at - layout.inset.start
+  const selected = clock.at(at)
+  const base = await framesFromWindow(pair.base, selected.base, signal)
   const inset =
-    relative >= 0 && relative < layout.inset.duration
-      ? await framesFromWindow(pair.inset, layout.inset.from + relative, signal)
-      : pair.inset.frames
+    selected.inset === undefined
+      ? pair.inset.frames
+      : await framesFromWindow(pair.inset, selected.inset, signal)
   signal.throwIfAborted()
   return { base, inset }
 }
@@ -226,15 +229,16 @@ function drawLayers(
   target: HTMLCanvasElement | null,
   source: Loaded | null,
   layout: PictureInPictureLayout,
+  clock: Clock,
   at: number,
 ) {
   const ctx = target?.getContext('2d')
   if (!target || !ctx || !source) return false
-  const { base, inset } = layout
-  const background = source.base.get(base.from + at)
-  const relative = at - inset.start
-  const needInset = relative >= 0 && relative < inset.duration
-  const foreground = needInset ? source.inset.get(inset.from + relative) : undefined
+  const { inset } = layout
+  const selected = clock.at(at)
+  const background = source.base.get(selected.base)
+  const needInset = selected.inset !== undefined
+  const foreground = selected.inset === undefined ? undefined : source.inset.get(selected.inset)
   ctx.clearRect(0, 0, layout.width, layout.height)
   delete target.dataset.layers
   delete target.dataset.frame
@@ -263,6 +267,7 @@ export function PictureInPicturePreview({
   revision: number
   onClose: () => void
 }) {
+  const clock = useMemo(() => compilePipFrameClock(layout), [layout])
   const canvas = useRef<HTMLCanvasElement>(null)
   const loaded = useRef<Loaded | null>(null)
   const windows = useRef<WindowPair | null>(null)
@@ -334,7 +339,7 @@ export function PictureInPicturePreview({
               )
               deadline.throwIfAborted()
               const verified = { base, inset }
-              if (!drawLayers(canvas.current, verified, active, 0))
+              if (!drawLayers(canvas.current, verified, active, clock, 0))
                 throw Error('Unable to paint both sources.')
               loaded.current = verified
             } else {
@@ -353,10 +358,10 @@ export function PictureInPicturePreview({
               pair = { base: first, inset: second, closed: false }
               // Even when frame zero is base-only, prove both sources can decode
               // before showing it. No missing or ineligible inset is presented as a base-only movie.
-              await framesFromWindow(pair.inset, active.inset.from, deadline)
-              const verified = await prepareWindowFrame(pair, active, 0, deadline)
+              await framesFromWindow(pair.inset, clock.inset.from, deadline)
+              const verified = await prepareWindowFrame(pair, clock, 0, deadline)
               deadline.throwIfAborted()
-              if (!drawLayers(canvas.current, verified, active, 0))
+              if (!drawLayers(canvas.current, verified, active, clock, 0))
                 throw Error('Unable to paint the verified sources.')
               windows.current = pair
             }
@@ -385,7 +390,7 @@ export function PictureInPicturePreview({
       closeFrames(inset)
       loaded.current = null
     }
-  }, [invalidatePlayback, layout, projectURL, revision])
+  }, [clock, invalidatePlayback, layout, projectURL, revision])
 
   useEffect(() => {
     const pauseWhenHidden = () => {
@@ -401,7 +406,7 @@ export function PictureInPicturePreview({
   }, [invalidatePlayback])
 
   function paint(at: number) {
-    if (!drawLayers(canvas.current, loaded.current, layout, at)) return false
+    if (!drawLayers(canvas.current, loaded.current, layout, clock, at)) return false
     position.current = at
     return true
   }
@@ -442,9 +447,9 @@ export function PictureInPicturePreview({
       if (flight.signal.aborted) return false
       try {
         const signal = AbortSignal.any([flight.signal, AbortSignal.timeout(5_000)])
-        const verified = await prepareWindowFrame(pair, layout, at, signal)
+        const verified = await prepareWindowFrame(pair, clock, at, signal)
         signal.throwIfAborted()
-        if (!drawLayers(canvas.current, verified, layout, at))
+        if (!drawLayers(canvas.current, verified, layout, clock, at))
           throw Error('Could not paint both private sources.')
         position.current = at
         setFrame(at)

@@ -10,6 +10,7 @@ import type { AppConfig } from '../../core/config'
 import { resolveFfmpegBinary, resolveFfprobeBinary } from '../../media/ffmpeg'
 import { segmentsToSrt } from '../media-edit-render'
 import { editConflict, editHash, ownedEditSource, type Dependency } from '../media-edit-projects'
+import { compilePipFrameClock } from './pip-frame-clock'
 import { readPictureInPictureLayout } from './picture-in-picture-layout'
 import { nativeCaptionLayout } from './native-captions'
 import { convertedStillCaptionCues } from './still-captions'
@@ -533,14 +534,15 @@ export async function renderNativeStillSnapshot(
   const composedInputs: string[] = []
   let composedInputCount = 0
   if (pip) {
-    const { base, inset, frames: length } = pip
-    const { x, y, width: w, height: h } = inset.rect
+    const { base, inset } = compilePipFrameClock(pip)
+    const { frames: length } = pip
+    const { x, y, width: w, height: h } = pip.inset.rect
     composedInputs.push(...mp4Input(base.assetId), ...mp4Input(inset.assetId))
     composedInputCount = 2
     graph.push(
       `[0:v:0]trim=start_frame=${base.from}:end_frame=${base.to},${timestamps},setsar=1[base]`,
       `[1:v:0]trim=start_frame=${inset.from}:end_frame=${inset.to},scale=${w}:${h}:flags=bilinear,${timestamps}+${inset.start},setsar=1[inset]`,
-      `[base][inset]overlay=x=${x}:y=${y}:eof_action=pass:repeatlast=0:enable='gte(n,${inset.start})*lt(n,${inset.start + inset.duration})',trim=end_frame=${length},${timestamps},setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709[picture]`,
+      `[base][inset]overlay=x=${x}:y=${y}:eof_action=pass:repeatlast=0:enable='gte(n,${inset.start})*lt(n,${inset.end})',trim=end_frame=${length},${timestamps},setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709[picture]`,
     )
   } else if (composed) {
     const layout = audioChannels === 2 ? 'stereo' : 'mono'

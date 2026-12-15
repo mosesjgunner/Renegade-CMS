@@ -10,6 +10,10 @@
 
 - The audio fixture now exercises the reusable canonical project projection instead of fixture-owned timeline math. The compiler requires caller-verified original-source descriptors and refuses missing or truncated source evidence, unsupported muting and clip transforms. The fixture uses a 30 fps unit-speed sequence and separate mono 48 kHz sound lanes.
 
+## Integrated silent picture timing
+
+The existing authenticated picture-in-picture browser window seeker and painter now select source frames through the shared clock. Its FFmpeg worker uses the matching trim and overlay spans. The local PostgreSQL-backed `tests/video-project/picture-in-picture.mts` journey saved and reopened a real two-source Studio project, verified all 24 preview frames against the downloaded MP4, exercised the live layer changes, and preserved the private-source, stale-project and malformed-transform checks. The fixture is silent; this does not introduce multitrack sound to Studio.
+
 ## Reproduce
 
 Requires the repository dependencies, FFmpeg/FFprobe and Chromium. Set CHROME to a Chromium executable when using a custom Chromium installation.
@@ -23,4 +27,4 @@ node --import tsx tests/video-project/prototypes/shared-frame-plan-roundtrip.mjs
 
 ## Not verified
 
-This is not a Studio save/reopen or integrated audio/video export. Picture and sound are separate proofs. The reusable projection is only exercised through the fixture. It does not check asset rights, probe originals, or support arbitrary project features. The existing authenticated PIP path is not yet a consumer. There is no production editor, worker or storage integration, persisted Studio undo, ripple edits, fractional-rate audio resampling policy, or new evidence of legacy recipe parity here.
+The canonical sound projection has no production caller, and does not check asset rights or probe originals. The saved Studio picture journey is silent. Combined audio/video export, persisted Studio linked undo, ripple edits, fractional-rate audio resampling policy, and full legacy recipe journey parity are still unverified.

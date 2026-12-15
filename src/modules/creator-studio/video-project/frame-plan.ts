@@ -91,5 +91,9 @@ export function buildFramePlan(
       })
     })
   }
-  return { pictureAt, audioBetween }
+  function pictureSpans(laneId: string) {
+    const lane = lanes.find(({ kind, id }) => kind === 'picture' && id === laneId)
+    return lane?.clips.map((clip) => ({ ...clip })) ?? []
+  }
+  return { pictureAt, pictureSpans, audioBetween }
 }
