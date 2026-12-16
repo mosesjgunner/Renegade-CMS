@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getMemberPasskey } from '@/modules/identity/member-passkey-browser'
+import { validateSignInReturnPath } from '@/modules/identity/sign-in-return'
 
 /** Public member entry point. It never reads or writes Payload admin credentials. */
 export default function MemberAuthPage() {
@@ -13,6 +14,12 @@ export default function MemberAuthPage() {
   const [message, setMessage] = useState('')
   const [recoveryCode, setRecoveryCode] = useState('')
   const [recoveryMessage, setRecoveryMessage] = useState('')
+  // ACQ-01E: preserve the visitor's intent — a validated same-site
+  // return path and, when they arrived through a member invite,
+  // the invite token — across sign-in, so joining returns them to
+  // the discussion/event/episode they came from, not a dashboard.
+  const [nextPath, setNextPath] = useState<string | null>(null)
+  const [inviteToken, setInviteToken] = useState<string | null>(null)
   useEffect(() => {
     setReady(true)
     // UXF-052: the magic-link completion route redirects here with
@@ -20,6 +27,9 @@ export default function MemberAuthPage() {
     // cannot sign the member in. Surface why, with the next action,
     // instead of landing on a silent sign-in form.
     const params = new URLSearchParams(window.location.search)
+    setNextPath(validateSignInReturnPath(params.get('next')))
+    const invite = params.get('invite')
+    if (invite && /^inv_[A-Za-z0-9_-]{40,64}$/.test(invite)) setInviteToken(invite)
     if (params.get('error') === 'invalid-token') {
       setMessage(
         'That sign-in link is invalid, has expired, or was already used. Request a new link below.',
@@ -50,7 +60,11 @@ export default function MemberAuthPage() {
     const response = await fetch('/api/member-auth/magic-link/request', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: value }),
+      body: JSON.stringify({
+        email: value,
+        ...(inviteToken ? { invite: inviteToken } : {}),
+        ...(nextPath ? { next: nextPath } : {}),
+      }),
     })
     const body = await response.json().catch(() => ({}))
     setMessage(body.status ?? body.error ?? 'Could not request a sign-in link.')
@@ -76,10 +90,10 @@ export default function MemberAuthPage() {
       const completeBody = await complete.json()
       setMessage(
         complete.ok
-          ? 'Signed in. Opening your settings…'
+          ? 'Signed in. Taking you back…'
           : (completeBody.error ?? 'Passkey sign-in failed.'),
       )
-      if (complete.ok) router.push('/members/settings')
+      if (complete.ok) router.push(nextPath ?? '/members/settings')
     } catch {
       setMessage(
         'Passkey sign-in was cancelled or could not be completed. You can try again, use the email sign-in link above, or use a recovery code below.',
@@ -111,8 +125,8 @@ export default function MemberAuthPage() {
       )
       return
     }
-    setRecoveryMessage('Signed in with your recovery code. Opening your settings…')
-    router.push('/members/settings')
+    setRecoveryMessage('Signed in with your recovery code. Taking you back…')
+    router.push(nextPath ?? '/members/settings')
   }
   return (
     <main className="max-w-xl mx-auto px-6 py-16">
@@ -120,6 +134,24 @@ export default function MemberAuthPage() {
       <p className="mt-3">
         Use your email to sign in or create a member account. This is not administrator access.
       </p>
+      <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
+        Joining creates a membership only — it does not subscribe you to any newsletter or marketing
+        list. Those are separate choices, confirmed from your own inbox.
+      </p>
+      {inviteToken ? (
+        <p className="mt-2 text-sm">
+          You arrived with a member invite. Joining with it simply lets the member who invited you
+          know their invite worked, in aggregate — they never see who joined.
+        </p>
+      ) : null}
+      {nextPath ? (
+        <p className="mt-2 text-sm">
+          <a className="underline font-semibold" href={nextPath}>
+            Browse first
+          </a>{' '}
+          — you can read without an account and join whenever you are ready.
+        </p>
+      ) : null}
       <form onSubmit={requestLink} className="mt-6 grid gap-4" noValidate>
         <label>
           Email address

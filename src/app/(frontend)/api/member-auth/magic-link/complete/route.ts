@@ -9,6 +9,30 @@ import {
 } from '@/modules/identity/member-identity'
 import { loadConfig } from '@/modules/core/config'
 import { communitySiteForHost } from '@/modules/community/site-scope'
+import { recordInviteJoin } from '@/modules/identity/member-invites'
+import { validateSignInReturnPath } from '@/modules/identity/sign-in-return'
+
+/**
+ * ACQ-01E: a confirmed join counts against an invite only when this
+ * registration actually created the member. Existing-member sign-ins
+ * and pending approvals count for nothing here.
+ */
+async function recordJoinIfNew(
+  payload: unknown,
+  result: {
+    memberId: string
+    createdMember?: boolean
+    pendingApproval?: boolean
+    invite?: { tokenHash: string; siteId: string }
+  },
+) {
+  if (!result.createdMember || result.pendingApproval || !result.invite) return
+  await recordInviteJoin(payload as never, {
+    siteId: result.invite.siteId,
+    tokenHash: result.invite.tokenHash,
+    memberId: result.memberId,
+  }).catch(() => false)
+}
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as { token?: string }
   const payload = await getPayload({ config })
@@ -25,10 +49,11 @@ export async function POST(request: Request) {
       status: 'pending-approval',
       message: 'Your registration is awaiting staff approval.',
     })
+  await recordJoinIfNew(payload, result)
   const secure = loadConfig().secureCookies
   const csrfToken = issueCsrfToken()
   return Response.json(
-    { status: 'ok' },
+    { status: 'ok', next: validateSignInReturnPath(result.nextPath) ?? '/members/settings' },
     {
       headers: [
         ['set-cookie', memberSessionCookie(result.sessionToken, secure)],
@@ -62,10 +87,11 @@ export async function GET(request: Request) {
   if (result.pendingApproval) {
     return redirectWithCookies(new URL('/member-auth?status=pending-approval', request.url), [])
   }
+  await recordJoinIfNew(payload, result)
   const secure = loadConfig().secureCookies
   const csrfToken = issueCsrfToken()
-  return redirectWithCookies(new URL('/members/settings', request.url), [
-    memberSessionCookie(result.sessionToken, secure),
-    csrfCookie(csrfToken, secure),
-  ])
+  return redirectWithCookies(
+    new URL(validateSignInReturnPath(result.nextPath) ?? '/members/settings', request.url),
+    [memberSessionCookie(result.sessionToken, secure), csrfCookie(csrfToken, secure)],
+  )
 }

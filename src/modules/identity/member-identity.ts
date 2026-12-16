@@ -6,6 +6,8 @@ import type { Payload } from 'payload'
 import { createLocalReq } from 'payload'
 import { sql } from '@payloadcms/db-postgres'
 import { transactionPayload } from '../core/transaction-payload'
+import { findLiveInviteByHash, inviteTokenHash, isInviteToken } from './member-invites'
+import { validateSignInReturnPath } from './sign-in-return'
 
 export const MEMBER_SESSION_COOKIE = 'renegade-member'
 export const MEMBER_CSRF_COOKIE = 'renegade-member-csrf'
@@ -283,6 +285,7 @@ export async function issueMagicLink(
   store: IdentityStore,
   emailInput: string,
   now = new Date(),
+  intent: { inviteToken?: string; siteId?: string; nextPath?: string } = {},
 ): Promise<{ token?: string; accepted: true }> {
   const email = normalizeEmail(emailInput)
   if (!email) return { accepted: true }
@@ -310,6 +313,23 @@ export async function issueMagicLink(
     limit: 1,
     overrideAccess: true,
   })
+  // ACQ-01E: carry the visitor's intent across the email round
+  // trip — a validated same-site return path and, when they arrived
+  // through a member invite, the invite's HASH (never the raw
+  // token) plus its site. Both are re-validated at consume time;
+  // a forged or stale value simply falls back to the defaults.
+  const nextPath = validateSignInReturnPath(intent.nextPath) ?? undefined
+  const inviteHash =
+    intent.siteId && isInviteToken(intent.inviteToken)
+      ? inviteTokenHash(intent.inviteToken)
+      : undefined
+  const metadata =
+    nextPath || inviteHash
+      ? {
+          ...(nextPath ? { nextPath } : {}),
+          ...(inviteHash ? { inviteTokenHash: inviteHash, inviteSiteId: intent.siteId } : {}),
+        }
+      : undefined
   await store.create({
     collection: 'identity-tokens',
     overrideAccess: true,
@@ -318,6 +338,7 @@ export async function issueMagicLink(
       tokenHash: digest(token),
       emailHash,
       ...(existing.docs[0] ? { member: existing.docs[0].id } : {}),
+      ...(metadata ? { metadata } : {}),
       expiresAt: new Date(now.getTime() + MAGIC_LINK_TTL_MS).toISOString(),
     },
   })
@@ -329,7 +350,14 @@ export async function consumeMagicLink(
   token: string,
   now = new Date(),
   registration: { policy?: RegistrationPolicy; hasInvite?: boolean } = {},
-): Promise<{ memberId: string; sessionToken: string; pendingApproval?: boolean } | null> {
+): Promise<{
+  memberId: string
+  sessionToken: string
+  pendingApproval?: boolean
+  createdMember?: boolean
+  nextPath?: string
+  invite?: { tokenHash: string; siteId: string }
+} | null> {
   const payload = store as unknown as Payload
   if (!payload.db?.beginTransaction)
     return consumeMagicLinkUnlocked(store, token, now, registration)
@@ -383,7 +411,14 @@ async function consumeMagicLinkUnlocked(
   now = new Date(),
   registration: { policy?: RegistrationPolicy; hasInvite?: boolean } = {},
   claimToken = consumeIdentityToken,
-): Promise<{ memberId: string; sessionToken: string; pendingApproval?: boolean } | null> {
+): Promise<{
+  memberId: string
+  sessionToken: string
+  pendingApproval?: boolean
+  createdMember?: boolean
+  nextPath?: string
+  invite?: { tokenHash: string; siteId: string }
+} | null> {
   const found = await store.find({
     collection: 'identity-tokens',
     where: { tokenHash: { equals: digest(token) } },
@@ -412,8 +447,15 @@ async function consumeMagicLinkUnlocked(
     limit: 1,
     overrideAccess: true,
   })
+  const metadata = (record.metadata ?? {}) as Record<string, unknown>
+  const nextPath = validateSignInReturnPath(metadata.nextPath) ?? undefined
+  const invite =
+    typeof metadata.inviteTokenHash === 'string' && typeof metadata.inviteSiteId === 'string'
+      ? { tokenHash: metadata.inviteTokenHash, siteId: metadata.inviteSiteId }
+      : undefined
   let memberId: string
   let pendingApproval = false
+  let createdMember = false
   if (identities.docs[0]) {
     const member = identities.docs[0].member
     memberId = typeof member === 'string' ? member : String((member as { id?: string }).id)
@@ -424,9 +466,16 @@ async function consumeMagicLinkUnlocked(
         : (record.member as { id?: string } | undefined)?.id
     if (existingMember) memberId = existingMember
     else {
+      // ACQ-01E: a live member invite for this site satisfies an
+      // invite-only registration policy. The invite is re-checked
+      // here, at consume time — a revoked or expired invite, or
+      // one minted on another site, satisfies nothing.
+      const inviteLive = invite
+        ? Boolean(await findLiveInviteByHash(store, invite).catch(() => null))
+        : false
       const decision = assertRegistrationAllowed(
         registration.policy ?? 'open',
-        Boolean(registration.hasInvite),
+        Boolean(registration.hasInvite) || inviteLive,
       )
       if (!decision.allowed) {
         await audit(store, undefined, 'member.registration_denied', { reason: decision.reason })
@@ -444,6 +493,18 @@ async function consumeMagicLinkUnlocked(
         },
       })
       memberId = member.id
+      createdMember = true
+      // ACQ-01E: membership consent is its own record, distinct
+      // from newsletter/marketing consent (which this join does
+      // not grant — no list membership is created here). The
+      // member asked for an account; that, and only that, is
+      // what this records.
+      await audit(store, memberId, 'member.membership_consent_recorded', {
+        basis: 'membership',
+        marketingConsent: false,
+        wordingVersion: 'membership-v1',
+        viaInvite: Boolean(invite),
+      })
     }
     const profiles = await store.find({
       collection: 'profiles',
@@ -485,7 +546,7 @@ async function consumeMagicLinkUnlocked(
   })
   if (member.status === 'pending') {
     await audit(store, memberId, 'member.magic_link_pending_approval')
-    return { memberId, sessionToken: '', pendingApproval: true }
+    return { memberId, sessionToken: '', pendingApproval: true, createdMember, nextPath, invite }
   }
   if (!memberMayAuthenticate(member)) {
     await audit(store, memberId, 'member.magic_link_rejected', { reason: 'member_not_active' })
@@ -504,7 +565,7 @@ async function consumeMagicLinkUnlocked(
     },
   })
   await audit(store, memberId, 'member.magic_link_consumed')
-  return { memberId, sessionToken }
+  return { memberId, sessionToken, createdMember, nextPath, invite }
 }
 
 export async function currentMember(

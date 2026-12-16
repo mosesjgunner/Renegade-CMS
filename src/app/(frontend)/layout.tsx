@@ -13,6 +13,7 @@ import { normalizeNavigation } from '@/modules/public/navigation'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { ConsentManager } from '@/modules/analytics/ConsentManager'
+import { InviteBanner } from '@/modules/identity/InviteBanner'
 
 import { resolveSiteSettings } from '@/modules/core/site-settings'
 import { canRenderPublic } from '@/modules/public/contracts'
@@ -176,6 +177,7 @@ export default async function FrontendLayout({ children }: { children: ReactNode
         style={{ ...themeStyle(theme), ...tokenStyle(themeConfiguration?.tokens ?? {}) }}
         className="min-h-screen flex flex-col font-sans antialiased"
       >
+        <InviteBanner />
         <StarterShell
           globalHeader={globalRegions.header}
           globalAnnouncement={globalRegions.announcement}

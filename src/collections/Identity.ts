@@ -280,6 +280,127 @@ export const LinkedIdentities: CollectionConfig = {
   ],
   indexes: [{ fields: ['providerKey', 'externalSubject'], unique: true }],
 }
+/**
+ * ACQ-01E — member invites (charter §8; owner ruling 2026-12-16).
+ *
+ * A member invite is its OWN system, deliberately separate from the
+ * commerce referral/affiliate machinery: invites are not affiliate
+ * links, carry no points, no commission and no payout, and share no
+ * code, vocabulary or storage with `commerce/referral-*`. The public
+ * token is random (`inv_…`, 256 bits), only its SHA-256 hash is
+ * stored, it is revocable per link by the inviting member or an
+ * operator, and it is scoped to one site inside this one install —
+ * it grants no cross-instance identity and no private-group bypass.
+ * Reporting is aggregate-only (`visitCount` / `joinCount`); the
+ * inviter never sees who joined (the dedupe ledger below is
+ * identity-store private). Invites exist only when a member
+ * explicitly creates one — there is no default tokenized link, no
+ * contact upload and no auto-invite.
+ */
+export const MemberInvites: CollectionConfig = {
+  slug: 'member-invites',
+  admin: { useAsTitle: 'label', group: 'Community' },
+  access: {
+    // Created and revoked only through the invite service
+    // (overrideAccess) or by an operator revoking in the admin.
+    create: () => false,
+    delete: () => false,
+    read: operatorSiteReadAccess,
+    update: operatorSiteUpdateAccess,
+  },
+  fields: [
+    { name: 'site', type: 'relationship', relationTo: 'sites', required: true, index: true },
+    {
+      name: 'inviter',
+      type: 'relationship',
+      relationTo: 'members',
+      required: true,
+      index: true,
+      admin: { description: 'The member who explicitly created this invite.' },
+    },
+    {
+      name: 'tokenHash',
+      type: 'text',
+      required: true,
+      unique: true,
+      admin: {
+        readOnly: true,
+        description:
+          'SHA-256 of the random invite token. The token itself is shown once at creation and never stored.',
+      },
+    },
+    {
+      name: 'label',
+      type: 'text',
+      admin: { description: 'The inviter’s own label for this link.' },
+    },
+    {
+      name: 'landingPath',
+      type: 'text',
+      required: true,
+      defaultValue: '/',
+      admin: {
+        description:
+          'Same-site path the invite lands on. Validated as a safe same-site path at creation and again at resolution.',
+      },
+    },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'active',
+      options: ['active', 'revoked'],
+      admin: { description: 'Revoked stops resolving immediately.' },
+    },
+    { name: 'expiresAt', type: 'date', admin: { description: 'Optional hard expiry.' } },
+    { name: 'revokedAt', type: 'date', admin: { readOnly: true } },
+    {
+      name: 'visitCount',
+      type: 'number',
+      defaultValue: 0,
+      admin: {
+        readOnly: true,
+        description: 'Countable human visits only. Aggregate; no visitor identifier is stored.',
+      },
+    },
+    {
+      name: 'joinCount',
+      type: 'number',
+      defaultValue: 0,
+      admin: {
+        readOnly: true,
+        description:
+          'Confirmed new-member joins attributed to this invite, deduplicated per member. Aggregate only — never who joined.',
+      },
+    },
+    { name: 'lastVisitAt', type: 'date', admin: { readOnly: true } },
+    { name: 'lastJoinAt', type: 'date', admin: { readOnly: true } },
+  ],
+}
+/**
+ * ACQ-01E — invite join dedupe ledger. One row per (invite, member)
+ * so a join is counted exactly once and self-invites never count.
+ * Identity-store private: neither the inviter nor operators read
+ * this through the admin; only the aggregate `joinCount` on the
+ * invite is ever reported.
+ */
+export const MemberInviteJoins: CollectionConfig = {
+  slug: 'member-invite-joins',
+  admin: { useAsTitle: 'id', group: 'Community', hidden: true },
+  access: identityStoreAccess,
+  indexes: [{ fields: ['invite', 'member'], unique: true }],
+  fields: [
+    {
+      name: 'invite',
+      type: 'relationship',
+      relationTo: 'member-invites' as never,
+      required: true,
+      index: true,
+    },
+    { name: 'member', type: 'relationship', relationTo: 'members', required: true, index: true },
+    { name: 'joinedAt', type: 'date', required: true },
+  ],
+}
 export const MemberSessions: CollectionConfig = {
   slug: 'member-sessions',
   admin: { useAsTitle: 'id', group: 'Community', hidden: true },

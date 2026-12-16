@@ -16,7 +16,8 @@ test('COMM-02 member can edit field visibility in the browser without exposing r
     expect(issued.token).toBeTruthy()
     await page.goto(`/member-auth/verify?token=${encodeURIComponent(issued.token!)}`)
     await expect(page.getByRole('status')).toHaveText('Signed in.')
-    await page.getByRole('link', { name: 'Member settings' }).click()
+    // ACQ-01E: the verify page's signed-in CTA is now "Continue".
+    await page.getByRole('link', { name: 'Continue' }).click()
     await expect(page.getByRole('heading', { name: 'Member settings' })).toBeVisible()
     const me = await page.request.get('/api/member-auth/me')
     expect(me.ok()).toBe(true)

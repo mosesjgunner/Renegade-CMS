@@ -394,12 +394,30 @@ export const WorkflowItems: CollectionConfig = {
 }
 export const AudienceLists: CollectionConfig = {
   ...scopedBase('audience-lists', 'name'),
+  hooks: {
+    beforeChange: [
+      // ACQ-01E: confirmation is not optional. The flag is pinned
+      // on so no admin edit can re-arm single-opt-in force
+      // activation; the subscribe service ignores `false` rows
+      // that predate this rule as well.
+      ({ data }) => ({ ...data, doubleOptIn: true }),
+    ],
+  },
   fields: [
     ...scope(),
     { name: 'name', type: 'text', required: true },
     { name: 'description', type: 'textarea' },
     status('status', ['active', 'archived'], 'active'),
-    { name: 'doubleOptIn', type: 'checkbox', defaultValue: true },
+    {
+      name: 'doubleOptIn',
+      type: 'checkbox',
+      defaultValue: true,
+      admin: {
+        readOnly: true,
+        description:
+          'Always on: a subscriber is only ever activated after confirming from their own inbox. There is no single-opt-in mode.',
+      },
+    },
     {
       name: 'provenance',
       type: 'json',
@@ -438,6 +456,25 @@ export const AudienceSegments: CollectionConfig = {
 }
 export const AudienceMemberships: CollectionConfig = {
   ...base('audience-memberships', 'id'),
+  hooks: {
+    beforeChange: [
+      // ACQ-01E: the admin-add shortcut is closed. Staff cannot
+      // hand-activate a list membership from the admin/API — an
+      // active membership is earned only by the address owner's
+      // own confirmation (the double-opt-in service, which writes
+      // without a staff user). Staff may still create a pending
+      // membership, which sends nothing until confirmed.
+      ({ data, originalDoc, req }) => {
+        const nextStatus = data.status ?? originalDoc?.status
+        if (req.user && nextStatus === 'active' && originalDoc?.status !== 'active')
+          throw new APIError(
+            'A membership cannot be activated by staff. The subscriber must confirm from their own inbox first.',
+            400,
+          )
+        return data
+      },
+    ],
+  },
   fields: [
     ref('subscriber', 'subscribers', true),
     ref('audienceList', 'audience-lists', true),

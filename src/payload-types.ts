@@ -86,6 +86,8 @@ export interface Config {
     'linked-identities': LinkedIdentity;
     'member-sessions': MemberSession;
     'identity-tokens': IdentityToken;
+    'member-invite-joins': MemberInviteJoin;
+    'member-invites': MemberInvite;
     'member-recovery-codes': MemberRecoveryCode;
     'identity-audit-events': IdentityAuditEvent;
     'enterprise-idp-connections': EnterpriseIdpConnection;
@@ -347,6 +349,8 @@ export interface Config {
     'linked-identities': LinkedIdentitiesSelect<false> | LinkedIdentitiesSelect<true>;
     'member-sessions': MemberSessionsSelect<false> | MemberSessionsSelect<true>;
     'identity-tokens': IdentityTokensSelect<false> | IdentityTokensSelect<true>;
+    'member-invite-joins': MemberInviteJoinsSelect<false> | MemberInviteJoinsSelect<true>;
+    'member-invites': MemberInvitesSelect<false> | MemberInvitesSelect<true>;
     'member-recovery-codes': MemberRecoveryCodesSelect<false> | MemberRecoveryCodesSelect<true>;
     'identity-audit-events': IdentityAuditEventsSelect<false> | IdentityAuditEventsSelect<true>;
     'enterprise-idp-connections': EnterpriseIdpConnectionsSelect<false> | EnterpriseIdpConnectionsSelect<true>;
@@ -2167,6 +2171,63 @@ export interface IdentityToken {
     | number
     | boolean
     | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "member-invite-joins".
+ */
+export interface MemberInviteJoin {
+  id: string;
+  invite: string | MemberInvite;
+  member: string | Member;
+  joinedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "member-invites".
+ */
+export interface MemberInvite {
+  id: string;
+  site: string | Site;
+  /**
+   * The member who explicitly created this invite.
+   */
+  inviter: string | Member;
+  /**
+   * SHA-256 of the random invite token. The token itself is shown once at creation and never stored.
+   */
+  tokenHash: string;
+  /**
+   * The inviter’s own label for this link.
+   */
+  label?: string | null;
+  /**
+   * Same-site path the invite lands on. Validated as a safe same-site path at creation and again at resolution.
+   */
+  landingPath: string;
+  /**
+   * Revoked stops resolving immediately.
+   */
+  status: 'active' | 'revoked';
+  /**
+   * Optional hard expiry.
+   */
+  expiresAt?: string | null;
+  revokedAt?: string | null;
+  /**
+   * Countable human visits only. Aggregate; no visitor identifier is stored.
+   */
+  visitCount?: number | null;
+  /**
+   * Confirmed new-member joins attributed to this invite, deduplicated per member. Aggregate only — never who joined.
+   */
+  joinCount?: number | null;
+  lastVisitAt?: string | null;
+  lastJoinAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -9092,6 +9153,9 @@ export interface AudienceList {
   name: string;
   description?: string | null;
   status: 'active' | 'archived';
+  /**
+   * Always on: a subscriber is only ever activated after confirming from their own inbox. There is no single-opt-in mode.
+   */
   doubleOptIn?: boolean | null;
   /**
    * Operator/import source and immutable audit reference. A list is never consent.
@@ -13400,6 +13464,14 @@ export interface PayloadLockedDocument {
         value: string | IdentityToken;
       } | null)
     | ({
+        relationTo: 'member-invite-joins';
+        value: string | MemberInviteJoin;
+      } | null)
+    | ({
+        relationTo: 'member-invites';
+        value: string | MemberInvite;
+      } | null)
+    | ({
         relationTo: 'member-recovery-codes';
         value: string | MemberRecoveryCode;
       } | null)
@@ -14043,6 +14115,37 @@ export interface IdentityTokensSelect<T extends boolean = true> {
   expiresAt?: T;
   consumedAt?: T;
   metadata?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "member-invite-joins_select".
+ */
+export interface MemberInviteJoinsSelect<T extends boolean = true> {
+  invite?: T;
+  member?: T;
+  joinedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "member-invites_select".
+ */
+export interface MemberInvitesSelect<T extends boolean = true> {
+  site?: T;
+  inviter?: T;
+  tokenHash?: T;
+  label?: T;
+  landingPath?: T;
+  status?: T;
+  expiresAt?: T;
+  revokedAt?: T;
+  visitCount?: T;
+  joinCount?: T;
+  lastVisitAt?: T;
+  lastJoinAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }

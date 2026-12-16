@@ -1607,8 +1607,8 @@
     {
       "file": "src/modules/audience/automation-executor.ts",
       "class": "overrideAccess",
-      "count": 38,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 40,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). ACQ-01E added two calls: the add-list consent gate reads consent-events for the target list and, absent consent, creates the membership pending instead of active — the gate only ever withholds activation."
     },
     {
       "file": "src/modules/audience/form-access.ts",
@@ -2119,6 +2119,12 @@
       "class": "overrideAccess",
       "count": 18,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/identity/member-invites.ts",
+      "class": "overrideAccess",
+      "count": 10,
+      "justification": "ACQ-01E member invite service (charter §8): server-side module service with no request user. Callers are the member-authenticated, CSRF-checked invites API (member and site resolved from session + host before the service runs), the public /invite resolver (host-resolved site scope; the caller supplies only the token, never a destination), and the magic-link completion path recording a confirmed join. Every read/write is scoped by site and, for member operations, by inviter equality; tokens are stored only as SHA-256 hashes, reporting is aggregate-only, and the join ledger is never returned."
     },
     {
       "file": "src/modules/identity/member-identity.ts",
