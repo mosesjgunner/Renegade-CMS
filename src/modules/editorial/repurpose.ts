@@ -454,6 +454,24 @@ export async function decideRepurposeDraft(
       409,
     )
   }
+  if (input.decision === 'approve') {
+    // ACQ-01B (charter §5 approval discipline; closes the RC4-07 #28
+    // gap this module's baseline recorded): the checksum staged with
+    // the draft is RE-CHECKED against the live source before the
+    // claim. A withdrawn or unpublished source refuses through
+    // loadSource's named errors; an edited source refuses as stale.
+    // Either way nothing is claimed and nothing materializes — the
+    // operator re-stages from the current source instead of
+    // approving a derivative of a revision that no longer exists.
+    const current = await loadSource(payload, draft.siteId, draft.sourceContentId)
+    if (repurposeSourceChecksum(current) !== draft.sourceChecksum) {
+      throw new RepurposeError(
+        'REPURPOSE_SOURCE_STALE',
+        'The source content changed after this draft was staged. Re-stage the draft from the current source before approving.',
+        409,
+      )
+    }
+  }
   const claimed = await poolOf(payload).query(
     `UPDATE content_repurpose_drafts
      SET status = $2, decided_by_member_id = $3, decided_at = now(), updated_at = now()

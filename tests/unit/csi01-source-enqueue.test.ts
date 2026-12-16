@@ -95,12 +95,15 @@ describe('CSI-01 source adapter registry', () => {
   it('registers the article adapter, with all capabilities declared', () => {
     // CSI-01 registered the article alone; CSI-02 added the community
     // announcement; CSI-04 added the group post and the community
-    // digest. The registry grows only by a written adapter.
+    // digest; ACQ-01B added the podcast episode and the public video.
+    // The registry grows only by a written adapter.
     expect(listSocialSourceAdapters().map((a) => a.sourceType)).toEqual([
       'article',
       'community-announcement',
       'group-post',
       'community-digest',
+      'podcast-episode',
+      'video',
     ])
     const adapter = getSocialSourceAdapter('article')
     expect(adapter?.capabilities).toEqual({
