@@ -1,5 +1,5 @@
 {
-  "description": "V1-PERF-02 registration golden snapshot: ordered collection/global/task slugs for the Lean (floor) and all-modules profiles, executed from the registry composition at candidate 76a47a3 (Worker A registration-snapshot.json). The parity gate in tests/unit/module-registry.test.ts compares the live composition against this file; a deliberate registry change updates it in the same change. Amended by HARD-12 (HC-117): +operations-queue-samples collection, +operations-queue-depth-sample and +operations-audit-retention tasks in both profiles.",
+  "description": "V1-PERF-02 registration golden snapshot: ordered collection/global/task slugs for the Lean (floor) and all-modules profiles, executed from the registry composition at candidate 76a47a3 (Worker A registration-snapshot.json). The parity gate in tests/unit/module-registry.test.ts compares the live composition against this file; a deliberate registry change updates it in the same change. Amended by HARD-12 (HC-117): +operations-queue-samples collection, +operations-queue-depth-sample and +operations-audit-retention tasks in both profiles. Amended by SOI-13A (2026-12-15): +social-work-items, +social-saved-queries, +social-api-spend collections in both profiles (assisted workbench bounded surfaces + spend ledger).",
   "candidate": "76a47a3cddc552a3a77c746e7fc3cb036fea8954",
   "lean": {
     "collections": [
@@ -57,6 +57,9 @@
       "podcast-signalling-messages",
       "podcast-feed-tokens",
       "calendar-entry-audits",
+      "social-work-items",
+      "social-saved-queries",
+      "social-api-spend",
       "albums",
       "creator-projects",
       "media-edit-projects",
@@ -218,6 +221,9 @@
       "external-posts",
       "campaigns",
       "calendar-entry-audits",
+      "social-work-items",
+      "social-saved-queries",
+      "social-api-spend",
       "events",
       "timelines",
       "timeline-memberships",
