@@ -8,6 +8,7 @@ import { canRenderPublic, type PublicState } from '@/modules/public/contracts'
 import { isRegisteredCollection } from '@/modules/public/registered-collections'
 import {
   addComment,
+  listDiscussionComments,
   editComment,
   deleteComment,
   discussionTarget,
@@ -17,9 +18,17 @@ import {
 
 export async function GET(request: Request) {
   const url = new URL(request.url)
+  const anchor = url.searchParams.get('anchor')
   const discussionId = url.searchParams.get('discussionId')
   const attachedToId = url.searchParams.get('attachedToId')
   const siteId = url.searchParams.get('siteId') ?? 'default'
+
+  if (
+    anchor !== null &&
+    (!attachedToId || discussionId || !/^comment-[1-9][0-9]{0,14}$/.test(anchor))
+  ) {
+    return Response.json({ error: 'Invalid comment anchor.' }, { status: 400 })
+  }
 
   if (!discussionId && !attachedToId) {
     return Response.json(
@@ -72,6 +81,22 @@ export async function GET(request: Request) {
           { headers: { 'cache-control': 'private, no-store' } },
         )
       }
+    }
+
+    if (anchor !== null) {
+      const comments = await listDiscussionComments(
+        payload,
+        targetDiscussionId!,
+        { siteId, actor },
+        {
+          anchor,
+          limit: 1,
+        },
+      )
+      return Response.json(
+        { comments: comments.filter((comment) => !comment.isTombstone) },
+        { headers: { 'cache-control': 'private, no-store' } },
+      )
     }
 
     const result = await discussionPostsPage(

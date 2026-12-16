@@ -22,6 +22,7 @@ type NotificationItem = {
   read?: boolean
   title?: string
   message?: string
+  replyHref?: string
 }
 
 export default function NotificationsPage() {
@@ -181,6 +182,11 @@ export default function NotificationsPage() {
                   <p className="mt-1 text-sm text-stone-800 dark:text-stone-200 line-clamp-2">
                     {text}
                   </p>
+                  {n.kind === 'comment.reply' && n.replyHref && (
+                    <Link href={n.replyHref} className="text-sm underline">
+                      View reply
+                    </Link>
+                  )}
                   {n.kind === 'creator.submission.reviewed' && (
                     <Link href="/studio/submissions" className="text-sm underline">
                       View submission

@@ -35,6 +35,7 @@ export async function GET(request: Request) {
         id: item.id,
         kind: event?.type,
         snapshot: event?.payload,
+        ...(typeof item.replyHref === 'string' ? { replyHref: item.replyHref } : {}),
         createdAt: item.createdAt,
         read: item.status === 'read',
       }
