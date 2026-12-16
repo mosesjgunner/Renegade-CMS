@@ -304,6 +304,12 @@ export async function getPlacedFeed(
   }
 
   if (placement.sources.includes('publications')) {
+    const values: unknown[] = [siteId, SEARCH_INDEX_VERSION]
+    let cursorClause = ''
+    if (cursor) {
+      values.push(cursor.createdAt, cursor.id)
+      cursorClause = 'AND (published_at, canonical_id COLLATE "C") < ($3, $4)'
+    }
     const rows = await queryDb<{
       canonical_id: string
       title: string
@@ -317,9 +323,10 @@ export async function getPlacedFeed(
        WHERE site_id = $1 AND visibility = 'public' AND index_version = $2
          AND collection = 'content'
          AND published_at IS NOT NULL
-       ORDER BY published_at DESC, canonical_id ASC
+         ${cursorClause}
+       ORDER BY published_at DESC, canonical_id COLLATE "C" DESC
        LIMIT ${limit + 1}`,
-      [siteId, SEARCH_INDEX_VERSION],
+      values,
     ).catch(() => ({
       rows: [] as {
         canonical_id: string

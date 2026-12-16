@@ -34,6 +34,7 @@ import { getReactionSummary } from '../../src/modules/community/reactions'
 import { searchCommunityPosts } from '../../src/modules/community/discussion-operations'
 import { purgeExpiredCommunityRecords } from '../../src/modules/community/retention'
 import { joinSite } from '../../src/modules/community/site-standing'
+import { SEARCH_INDEX_VERSION } from '../../src/modules/public/search-projection'
 
 /**
  * RC4-05 deciding journeys for the community overhaul: feed, XP,
@@ -274,6 +275,56 @@ describe('RC4-05: community overhaul journeys', () => {
     await setFeedPlacement(payload, staffCtx, { enabled: false })
     const after = await getPlacedFeed(payload, siteId)
     expect(after.entries).toEqual([])
+  })
+
+  it('placed feed pages through all public publications at the same publish time', async () => {
+    const ids = Array.from({ length: 8 }, (_, index) => `placed-${suffix}-${index}`)
+    const privateId = `placed-${suffix}-private`
+    const timestamp = '2070-01-01T12:00:00.000Z'
+    await setFeedPlacement(payload, staffCtx, {
+      enabled: true,
+      sources: ['publications'],
+      limit: 2,
+    })
+    try {
+      for (const id of [...ids, privateId]) {
+        await queryDb(
+          payload,
+          `INSERT INTO search_documents (
+             site_id, collection, canonical_id, canonical_url, path, content_type,
+             title, published_at, visibility, index_version
+           ) VALUES ($1, 'content', $2, $3, $4, 'article', $8, $5, $6, $7)`,
+          [
+            siteId,
+            id,
+            `https://example.test/${id}`,
+            `/${id}`,
+            timestamp,
+            id === privateId ? 'private' : 'public',
+            SEARCH_INDEX_VERSION,
+            id,
+          ],
+        )
+      }
+      let cursor: string | undefined
+      const seen: string[] = []
+      for (let index = 0; index < 4; index++) {
+        const page = await getPlacedFeed(payload, siteId, { cursor })
+        expect(page.entries).toHaveLength(2)
+        expect(page.entries.every((entry) => entry.source === 'publications')).toBe(true)
+        seen.push(...page.entries.map((entry) => entry.id))
+        if (index < 3) expect(page.nextCursor).toBeTruthy()
+        cursor = page.nextCursor ?? undefined
+      }
+      expect(seen).toEqual([...ids].reverse())
+    } finally {
+      await queryDb(
+        payload,
+        "DELETE FROM search_documents WHERE site_id = $1 AND collection = 'content' AND canonical_id = ANY($2::varchar[])",
+        [siteId, [...ids, privateId]],
+      )
+      await setFeedPlacement(payload, staffCtx, { enabled: false })
+    }
   })
 
   it('XP: replies and received reactions award; awards are idempotent; leaderboard ranks', async () => {
