@@ -506,6 +506,8 @@ describe('COMM-00: Canonical Community Domain Full Member Journey', () => {
           status: 'published',
           moderationState: 'clear',
           visibility: 'public',
+          retentionMode: 'permanent',
+          retentionHold: 'none',
         },
         overrideAccess: true,
       })
@@ -560,20 +562,15 @@ describe('COMM-00: Canonical Community Domain Full Member Journey', () => {
     expect((await focused.json()).comments).toMatchObject([
       { id: reply.id, discussion: discussionId },
     ])
-    await deleteComment(
-      payload,
-      { commentId: reply.id, siteId },
-      {
-        siteId,
-        actor: {
-          kind: 'member',
-          memberId: bobMemberId,
-          status: 'active',
-          isStaff: false,
-          isModerator: false,
-        },
-      },
-    )
+    const replyAuthor: CommunityActor = {
+      kind: 'member',
+      memberId: bobMemberId,
+      status: 'active',
+      isStaff: false,
+      isModerator: false,
+    }
+    const replyContext = { siteId, actor: replyAuthor }
+    await deleteComment(payload, { commentId: reply.id, ...replyContext }, replyContext)
     expect((await (await list(url.hash.slice(1))).json()).comments).toEqual([])
     expect(
       (await (await inbox()).json()).notifications.some(
