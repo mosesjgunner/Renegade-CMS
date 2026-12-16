@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { resolveOperatorGrantContext } from '@/modules/operations/operator-grants'
 import { SocialEnqueueError } from '@/modules/social/enqueue'
+import { assessDraftPlacements, type PlacementFormat } from '@/modules/social/placement'
 import { prepareRepurposeWorkbench, previewRepurposeWorkbench } from '@/modules/social/workbench'
 
 /**
@@ -16,6 +17,10 @@ import { prepareRepurposeWorkbench, previewRepurposeWorkbench } from '@/modules/
  *   POST { action: 'preview' | 'prepare', ... }   → preview, or the
  *        full prepare (campaign adoption/creation + canonical
  *        enqueue + candidate application)
+ *   POST { action: 'assess-draft', siteId, draftId } → ACQ-01D:
+ *        (re)assess every variant's placement for the draft and
+ *        persist the claim pair — the re-review action the dispatch
+ *        gate points operators at after an account change.
  *
  * Authorization mirrors the social drafts route: an operator grant
  * is required, and a scoped operator may only touch their own sites.
@@ -98,10 +103,12 @@ export async function POST(request: Request) {
     const gate = await authorize(request)
     if ('error' in gate) return NextResponse.json({ error: gate.error }, { status: gate.status })
     const body = (await request.json()) as {
-      action?: 'preview' | 'prepare'
+      action?: 'preview' | 'prepare' | 'assess-draft'
       siteId?: string
       sourceType?: string
       sourceId?: string
+      draftId?: string
+      format?: PlacementFormat
       accountIds?: string[]
       goalKind?: string
       destinationType?: string
@@ -109,6 +116,23 @@ export async function POST(request: Request) {
       locale?: string
     }
     const siteId = body.siteId || cookieSiteId(request)
+    if (body.action === 'assess-draft') {
+      if (!siteId || !body.draftId) {
+        return NextResponse.json({ error: 'siteId and draftId are required.' }, { status: 400 })
+      }
+      if (siteForbidden(gate.grant, siteId)) {
+        return NextResponse.json(
+          { error: 'Forbidden. You do not have operator access to this site.' },
+          { status: 403 },
+        )
+      }
+      const assessments = await assessDraftPlacements(gate.payload as never, {
+        siteId,
+        draftId: body.draftId,
+        format: body.format ?? null,
+      })
+      return NextResponse.json({ draftId: body.draftId, assessments })
+    }
     const sourceType = body.sourceType ?? ''
     const sourceId = body.sourceId ?? ''
     if (!siteId || !sourceType || !sourceId) {

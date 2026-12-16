@@ -21,6 +21,8 @@ import {
   type SocialVariant,
 } from './contracts'
 import { credentialsForSocialAccount, socialProviderFor } from './provider-runtime'
+import { effectivePlacement } from './acquisition'
+import { placementDispatchGate, placementInstructions } from './placement'
 import { runCommunityDigestTriggers } from './digest'
 
 export const MAX_PROVIDER_ATTEMPTS = 3
@@ -234,6 +236,46 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
       throw new Error(
         'Queue account, site or approved content no longer matches its authorization. No provider request was made.',
       )
+    // ACQ-01D (charter §7): a variant whose placement was evidenced is
+    // re-checked before any send. An unsupported assessment, an
+    // account that became unavailable, or any account record change
+    // after the evidence was taken blocks the job safely — no
+    // provider request, no handoff — and settles it as a terminal
+    // validation failure naming re-review. The operator re-runs the
+    // placement assessment (workbench) and retries the item.
+    // Reconciliation of an already-attempted item is not a send and
+    // is never blocked here.
+    const placementGate = placementDispatchGate(variant, account)
+    if (!recovery && placementGate.blocked) {
+      const error = normalizeProviderError({
+        kind: 'validation',
+        message: `Placement re-review required before dispatch: ${placementGate.reasons.join(' ')}`,
+      })
+      await atomic(payload, async (tx) => {
+        await tx.update({
+          collection: 'social-queue-items',
+          id: queue.id,
+          data: {
+            status: 'failed',
+            leaseOwner: null,
+            leaseUntil: null,
+            nextAttemptAt: null,
+            deadLetterReason: error,
+          },
+          overrideAccess: true,
+        })
+        await tx.update({
+          collection: 'social-network-variants',
+          id: variant.id,
+          data: { status: 'failed' },
+          overrideAccess: true,
+        })
+        await updateParent(tx, variant)
+      })
+      return {
+        output: { status: 'failed', placementBlocked: true, error },
+      }
+    }
     const credentials = credentialsForSocialAccount(account.connectionReference)
     // CSI-03 (owner scope update, 2026-12-14): the resolver promotes a
     // coded network to its live adapter only for a connection that has
@@ -257,7 +299,11 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
     // The handoff payload is built once: the parking branch below uses
     // it when a destination resolves to manual handoff, and the
     // send-time degradation reuses it when a promoted live connection
-    // is rejected by its provider mid-flight.
+    // is rejected by its provider mid-flight. ACQ-01D: when the
+    // variant's placement was assessed, the payload also carries the
+    // placement and its exact operator instructions (charter §7) —
+    // that recorded claim is the placement's exercise record for the
+    // handoff path.
     const handoff = {
       network: variant.network,
       accountId: id(account),
@@ -267,6 +313,15 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
       canonicalUrl: draft.canonicalUrl ?? null,
       attachments: attachments.map((row: any) => row.mediaAssetId),
       queuedAt: new Date().toISOString(),
+      ...(variant.placementEvidenceAt
+        ? {
+            placement: effectivePlacement(variant),
+            placementInstructions: placementInstructions(effectivePlacement(variant), {
+              network: variant.network,
+              destinationUrl: variant.linkUrl ?? draft.canonicalUrl ?? null,
+            }),
+          }
+        : {}),
     }
     // RC3-16: a manual-handoff destination is never "attempted" against a
     // provider. Park the item in its own actionable state carrying the
@@ -389,6 +444,10 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
               text: variant.text,
               attachments,
               approvalHash: hash,
+              // ACQ-01D: the placement claim exercised by this attempt,
+              // recorded on the attempt's own audit row.
+              placement: variant.placement ?? null,
+              placementEvidenceAt: variant.placementEvidenceAt ?? null,
             },
             startedAt,
           },
@@ -644,6 +703,11 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
               status: 'scheduled',
               approvalHash: variant.approvalHash,
               approvedAt: variant.approvedAt,
+              // ACQ-01D: the next occurrence carries the same placement
+              // claim; if the account changed in the meantime, the
+              // dispatch gate's evidence-freshness check catches it.
+              placement: variant.placement ?? undefined,
+              placementEvidenceAt: variant.placementEvidenceAt ?? undefined,
               idempotencyKey: `evergreen-variant:${queue.recurrenceSeriesKey}:${occurrence}`,
             },
             overrideAccess: true,

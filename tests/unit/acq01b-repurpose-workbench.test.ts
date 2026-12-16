@@ -326,9 +326,11 @@ describe('ACQ-01B workbench prepare (the first vertical)', () => {
       expect(variant.text).not.toBe(prepared.source.canonicalUrl)
       expect(variant.text.length).toBeGreaterThan(0)
     }
-    // The spec assembles; placement is the honest remaining gap.
-    expect(prepared.specValidation.complete).toBe(false)
-    expect(prepared.specValidation.missing).toEqual(['placement', 'placementEvidenceAt'])
+    // The spec assembles; ACQ-01D assesses placement per account at
+    // prepare — both seeded accounts are contract-proven direct-link
+    // destinations, so the spec now completes.
+    expect(prepared.specValidation.complete).toBe(true)
+    expect(prepared.specValidation.missing).toEqual([])
     expect(prepared.spec.goalKind).toBe('member-signup')
   })
 

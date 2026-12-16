@@ -2795,8 +2795,8 @@
     {
       "file": "src/modules/social/tasks.ts",
       "class": "overrideAccess",
-      "count": 38,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). CSI-03 added one call: the executor's send-time degradation settle corrects the account's credentialHealth to revoked inside the same transaction when a provider rejects a promoted connection's credential at send time."
+      "count": 40,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). CSI-03 added one call: the executor's send-time degradation settle corrects the account's credentialHealth to revoked inside the same transaction when a provider rejects a promoted connection's credential at send time. ACQ-01D added two calls: the placement dispatch gate's blocked settle (queue item + variant) inside the executor's existing transaction when an assessed placement fails re-review — no provider request is made on that path."
     },
     {
       "file": "src/modules/social/youtube-post.ts",
@@ -3973,6 +3973,12 @@
       "class": "overrideAccess",
       "count": 2,
       "justification": "SITE-02 PX-14 guided facts gatherer: two read-only, site-scoped finds (page-layouts, form-definitions) called only from the guided-setup admin route after its session auth and operator site-access gate resolve the site; the service aggregates counts/flags for the setup checklist and performs no writes."
+    },
+    {
+      "file": "src/modules/social/placement.ts",
+      "class": "overrideAccess",
+      "count": 5,
+      "justification": "Payload local-API calls with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). ACQ-01D's placement service reads the variant and its account, lists a draft's variants, checks the site's published link hub, and persists the assessed placement + evidence timestamp on the variant row."
     }
   ]
 }

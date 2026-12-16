@@ -9,8 +9,9 @@
  *     podcast episode and a published public video both prepare end
  *     to end — campaign persisted with the ACQ-01A contract fields,
  *     draft linked to the campaign, the deterministic candidate
- *     applied to the untouched variant, and the §4 spec reporting
- *     placement as its only missing family;
+ *     applied to the untouched variant, and the §4 spec complete
+ *     once ACQ-01D's per-account placement assessment lands on the
+ *     variant;
  *   - a members-only episode is refused with zero drafts written;
  *   - replaying prepare converges on the same campaign and draft;
  *   - the RC3-14 stale-source guard (charter §5 approval
@@ -123,7 +124,7 @@ afterAll(async () => {
 })
 
 describe('ACQ-01B workbench prepare (real Payload)', () => {
-  it('prepares an episode: campaign + draft + applied candidate + honest spec gaps', async () => {
+  it('prepares an episode: campaign + draft + applied candidate + assessed spec', async () => {
     const prepared = await prepareRepurposeWorkbench(payload as never, {
       siteId,
       sourceType: 'podcast-episode',
@@ -135,7 +136,8 @@ describe('ACQ-01B workbench prepare (real Payload)', () => {
     expect(prepared.acquisitionKey).toMatch(/^acq_[a-z2-9]{20}$/)
     expect(prepared.variants).toHaveLength(1)
     expect(prepared.variants[0].candidateApplied).toBe(true)
-    expect(prepared.specValidation.missing).toEqual(['placement', 'placementEvidenceAt'])
+    expect(prepared.specValidation.complete).toBe(true)
+    expect(prepared.specValidation.missing).toEqual([])
 
     const campaign = (await payload.findByID({
       collection: 'campaigns',
