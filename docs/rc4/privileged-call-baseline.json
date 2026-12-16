@@ -435,6 +435,18 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
+      "file": "src/app/(frontend)/api/admin/social/links/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "ACQ-01C first-party destinations mount (charter §6 operator surface). Admin API route: authenticates the operator in-handler (payload.auth plus operator grant checks, site-scoped, mirroring the ACQ-01B workbench route) before acting; all writes go through the ACQ-01C services (tracked-link creation/revocation, QR export, landing-preset materialization as draft layouts) — the route publishes nothing; inventoried so any new admin surface is a deliberate, reviewed addition."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/links/route.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "ACQ-01C links route: the two reads (the site's link list and the QR find-or-create lookup) run only after the operator grant + authorized-site check in the same handler, and are additionally scoped by a site equality filter; all mutations delegate to the tracked-link / landing-preset services, which re-derive site ownership from the loaded records."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/social/workbench/route.ts",
       "class": "adminRoute",
       "count": 1,
@@ -2761,6 +2773,24 @@
       "class": "overrideAccess",
       "count": 9,
       "justification": "ACQ-01B repurpose workbench service, in the established CSI-01 enqueue pattern: a server-side module service with no request user. Reads resolve the source (through the adapter registry) and the site's destination accounts with the same tenant discipline the enqueue service enforces (source-site equality, per-account site check, eligibility recheck with zero writes on refusal); writes are the campaign adoption/creation on the ACQ-01A-adopted campaigns record, the draft's campaign link + workbench provenance stamp, and candidate text applied ONLY to still-untouched draft variants (an operator-edited variant is never overwritten). The route gate (operator grant, site-scoped) authorizes before the service runs; the service itself creates no queue, approves nothing, and calls no provider — distribution writes proper happen inside the CSI-01 enqueue service under its own baseline entry."
+    },
+    {
+      "file": "src/modules/social/landing-presets.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "ACQ-01C landing presets service (charter §6.2): one write — materializing a preset as a DRAFT page-layouts document on the operator's site, invoked only from the grant-gated ACQ-01C admin route (site-scoped) and from tests. The pure builder performs no I/O; the write goes through the page-layouts collection's own beforeChange validation, and the layout is never published by this service."
+    },
+    {
+      "file": "src/modules/social/link-hub.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "ACQ-01C link hub service (charter §6.1): two reads only (the hub row and its tiles), both scoped by site equality plus the published/public serving filter, invoked from the public /links route after host-to-site resolution and from tests. No write occurs in this service; a draft or private hub returns null and is indistinguishable from no hub."
+    },
+    {
+      "file": "src/modules/social/tracked-links.ts",
+      "class": "overrideAccess",
+      "count": 7,
+      "justification": "ACQ-01C tracked-link service (charter §6.3): server-side module service with no request user, in the CSI-01 enqueue pattern. Callers are the public /go resolver (host-resolved site scope; the caller supplies only the key, never a destination) and the grant-gated ACQ-01C admin route. Every read and write is site-scoped: resolution queries filter by site + key, creation verifies the campaign belongs to the site before linking, status changes re-check the loaded row's site, and the visit counter increments only the resolved row. Targets are validated as safe same-site paths at creation and re-validated at resolution."
     },
     {
       "file": "src/modules/social/tasks.ts",

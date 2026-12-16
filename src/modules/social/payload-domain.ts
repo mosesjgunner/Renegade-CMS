@@ -1,6 +1,9 @@
 import {
+  AcquisitionLinks,
   Campaigns,
   ExternalPosts,
+  LinkHubs,
+  LinkHubTiles,
   SocialAccounts,
   SocialApiSpend,
   SocialCalendarEntries,
@@ -28,6 +31,9 @@ export const socialDomain: DomainDefinition = {
     SocialWorkItems,
     SocialSavedQueries,
     SocialApiSpend,
+    AcquisitionLinks,
+    LinkHubs,
+    LinkHubTiles,
   ],
   tasks: socialTasks,
 }

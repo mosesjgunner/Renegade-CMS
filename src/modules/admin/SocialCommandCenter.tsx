@@ -19,6 +19,7 @@ import { buildQueueRowLookups } from './social-queue-lookups'
 import { formatUtcSchedule, parseUtcSchedule, socialDispatchReceipt } from './communications-review'
 import YouTubePublishPanel from './YouTubePublishPanel'
 import RepurposeWorkbenchPanel from './RepurposeWorkbenchPanel'
+import TrackedLinksPanel from './TrackedLinksPanel'
 import AssistedWorkbench from './AssistedWorkbench'
 
 interface ConnectedAccountUI {
@@ -778,6 +779,9 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
 
       {/* ACQ-01B: the repurpose workbench (source → campaign → drafts) */}
       <RepurposeWorkbenchPanel />
+
+      {/* ACQ-01C: first-party tracked links, QR export, landing presets */}
+      <TrackedLinksPanel />
 
       {/* Connected Accounts Strip */}
       <div style={{ marginBottom: '24px' }}>

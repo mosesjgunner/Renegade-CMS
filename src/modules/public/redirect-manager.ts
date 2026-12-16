@@ -57,6 +57,16 @@ const safeSameSitePath = (path: string, pattern = false) => {
   }
 }
 
+/**
+ * ACQ-01C: the same-site path discipline above, exposed for the
+ * tracked-link and link-hub services, which store destination paths
+ * (never full redirect rules) and must refuse exactly the same
+ * shapes: external URLs, protocol-relative paths, encoded traversal,
+ * and query/fragment parts.
+ */
+export const isSafeSameSitePath = (path: unknown): path is string =>
+  typeof path === 'string' && path.length > 0 && safeSameSitePath(normalizePath(path))
+
 export function validateRedirectRuleInput(
   rule: RedirectRuleInput,
   existingRules: readonly RedirectRuleInput[] = [],
