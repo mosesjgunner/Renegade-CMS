@@ -3,7 +3,6 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
-import { loadConfig } from '@/modules/core/config'
 import { memberFeedPath, rotateToken } from '@/modules/podcast-studio/member-feeds'
 import {
   authorizeManagement,
@@ -11,6 +10,7 @@ import {
   entitlementGate,
   privateJson,
   resolveActor,
+  resolveMemberFeedOrigin,
   resolveShow,
 } from '../shared'
 
@@ -43,14 +43,12 @@ export async function POST(request: Request) {
   const gate = await entitlementGate(payload, show, targetMemberId)
   if (gate) return gate
 
+  const origin = await resolveMemberFeedOrigin(payload, show)
   const issued = await rotateToken(payload as never, {
     memberId: targetMemberId,
     showId: String(show.id),
   })
-  const feedUrl = new URL(
-    memberFeedPath(String(show.slug), issued.token),
-    loadConfig().appUrl,
-  ).toString()
+  const feedUrl = new URL(memberFeedPath(String(show.slug), issued.token), origin).toString()
   return privateJson({
     token: issued.token,
     feedUrl,
