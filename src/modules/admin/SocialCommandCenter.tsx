@@ -18,6 +18,7 @@ import { CommunicationsReviewDialog } from './CommunicationsReviewDialog'
 import { buildQueueRowLookups } from './social-queue-lookups'
 import { formatUtcSchedule, parseUtcSchedule, socialDispatchReceipt } from './communications-review'
 import YouTubePublishPanel from './YouTubePublishPanel'
+import AssistedWorkbench from './AssistedWorkbench'
 
 interface ConnectedAccountUI {
   id: string
@@ -2265,6 +2266,9 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
           </div>
         </div>
       </div>
+      {/* SOI-13A: assisted X workbench — a view inside this command
+          center, not another scheduler. */}
+      <AssistedWorkbench />
     </div>
   )
 }

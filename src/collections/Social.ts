@@ -113,6 +113,38 @@ export const SocialAccounts: CollectionConfig = {
     },
     { name: 'lastVerifiedAt', type: 'date' },
     {
+      name: 'deliveryTransport',
+      type: 'select',
+      defaultValue: 'assisted',
+      options: ['assisted', 'direct-api', 'managed-api'],
+      admin: {
+        description:
+          'SOI-13A: how actions reach the provider for this account. `assisted` (default) is the operator-performed handoff — zero provider API consumption, completions are operator-reported. `direct-api` is the CSI-03 verified-connection path and requires explicit consent below. `managed-api` is disabled until a commercial authorization exists; selecting it routes nothing.',
+      },
+    },
+    {
+      name: 'transportBudget',
+      type: 'json',
+      admin: {
+        description:
+          'SOI-13A.6: direct-api budget posture { monthlyCapUsd, emergencyStop }. Estimates are recorded in social-api-spend before use; the cap is enforced at routing time.',
+      },
+    },
+    {
+      name: 'directConsentAt',
+      type: 'date',
+      admin: {
+        description:
+          'SOI-13A.6: when an operator explicitly consented to automated direct-api actions for this account. Absent means direct routing refuses.',
+      },
+    },
+    {
+      name: 'directConsentBy',
+      type: 'relationship',
+      relationTo: 'users',
+      admin: { description: 'The operator who granted direct-api consent.' },
+    },
+    {
       name: 'diagnostics',
       type: 'json',
       admin: {
@@ -288,6 +320,14 @@ export const SocialQueueItems: CollectionConfig = {
       admin: {
         description:
           'Manual-handoff payload: the approved copy, link and destination an operator posts by hand, plus the operator completion receipt once recorded.',
+      },
+    },
+    {
+      name: 'assisted',
+      type: 'json',
+      admin: {
+        description:
+          'SOI-13A: assisted-transport session for this item — state (ready/opened/deferred/operator-reported-*), the share package projection, and the append-only action log. Every entry is operator-reported evidence; none of it is a provider receipt.',
       },
     },
   ],
@@ -528,5 +568,215 @@ export const SocialCalendarEntries: CollectionConfig = {
     { name: 'before', type: 'json' },
     { name: 'after', type: 'json' },
     { name: 'createdAt', type: 'date', required: true },
+  ],
+}
+
+/**
+ * SOI-13A.4 — the bounded manual work surface on the SOI-01 contract
+ * (§4 conversation/item, collapsed into one operator record until the
+ * SOI-02 inbound runtime ships the full projection). A work item
+ * holds a LINK, local notes and provenance — never fetched remote
+ * content — and is permanently distinguishable from a
+ * provider-synchronized conversation in the same UI.
+ */
+export const SocialWorkItems: CollectionConfig = {
+  ...base('social-work-items', 'sourceUrl'),
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      index: true,
+      admin: {
+        description: 'The intended account for this item, when the operator named one.',
+      },
+    },
+    {
+      name: 'campaign',
+      type: 'relationship',
+      relationTo: 'campaigns' as never,
+      index: true,
+      admin: {
+        description:
+          'Explicit operator-selected campaign link only — never an inferred match (SOI-13A.4).',
+      },
+    },
+    {
+      name: 'kind',
+      type: 'select',
+      required: true,
+      defaultValue: 'captured-post',
+      options: ['captured-post', 'reply-task'],
+    },
+    { name: 'network', type: 'select', required: true, defaultValue: 'x', options: networks },
+    {
+      name: 'sourceUrl',
+      type: 'text',
+      required: true,
+      admin: {
+        description: 'Canonical provider post URL, normalized at capture. Never fetched.',
+      },
+    },
+    {
+      name: 'remoteId',
+      type: 'text',
+      index: true,
+      admin: { description: 'Provider post ID as a decimal string, parsed from the URL.' },
+    },
+    { name: 'intendedHandle', type: 'text' },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'new',
+      options: ['new', 'assigned', 'open', 'pending', 'snoozed', 'resolved'],
+    },
+    { name: 'assignee', type: 'relationship', relationTo: 'users', index: true },
+    {
+      name: 'priority',
+      type: 'select',
+      required: true,
+      defaultValue: 'normal',
+      options: ['low', 'normal', 'high'],
+    },
+    { name: 'snoozedUntil', type: 'date' },
+    {
+      name: 'operatorNote',
+      type: 'textarea',
+      admin: { description: 'Local operator note. Local content, never provider data.' },
+    },
+    {
+      name: 'replyDraft',
+      type: 'textarea',
+      admin: {
+        description:
+          'A locally drafted reply. It is sent only by the operator, in the provider’s own surface, and its completion is operator-reported.',
+      },
+    },
+    {
+      name: 'dedupeKey',
+      type: 'text',
+      required: true,
+      unique: true,
+      admin: {
+        description:
+          'site + intended account + provider post ID + kind. Deliberate separate tasks use a distinct suffix chosen by the operator.',
+      },
+    },
+    {
+      name: 'provenance',
+      type: 'select',
+      required: true,
+      defaultValue: 'manual-capture',
+      options: ['manual-capture'],
+    },
+    {
+      name: 'evidenceLevel',
+      type: 'select',
+      required: true,
+      defaultValue: 'operator-reported',
+      options: ['operator-reported'],
+      admin: {
+        description:
+          'Manually captured work is operator-reported by construction — never provider-verified.',
+      },
+    },
+    { name: 'capturedBy', type: 'relationship', relationTo: 'users' },
+    { name: 'resolvedAt', type: 'date' },
+  ],
+}
+
+/**
+ * SOI-13A.5 — saved listening queries. A saved query is a launcher:
+ * the operator opens the provider's own search on demand. Renegade
+ * stores the definition, cadence and notes; it never fetches, counts
+ * or refreshes results, and shows no live-listening claim.
+ */
+export const SocialSavedQueries: CollectionConfig = {
+  ...base('social-saved-queries', 'label'),
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      index: true,
+    },
+    { name: 'label', type: 'text', required: true },
+    { name: 'network', type: 'select', required: true, defaultValue: 'x', options: networks },
+    {
+      name: 'kind',
+      type: 'select',
+      required: true,
+      defaultValue: 'brand-phrase',
+      options: ['mentions', 'account-replies', 'brand-phrase', 'topic', 'list', 'profile'],
+    },
+    { name: 'query', type: 'text', required: true },
+    {
+      name: 'cadence',
+      type: 'text',
+      admin: { description: 'Operator review cadence in words (e.g. "weekday mornings").' },
+    },
+    { name: 'operatorNotes', type: 'textarea' },
+    { name: 'lastOpenedAt', type: 'date' },
+  ],
+}
+
+/**
+ * SOI-13A.6 / SOI-01 CONTRACTS §9 (minimal ledger) — per-account
+ * external-API spend for direct-api actions. Written only by the
+ * routing/workbench services; uncertain outcomes are recorded
+ * `unknown` and charged at the estimate until reconciled — a retry
+ * may never double-spend an intent key.
+ */
+export const SocialApiSpend: CollectionConfig = {
+  slug: 'social-api-spend',
+  admin: { useAsTitle: 'intentKey', group: 'Social Studio' },
+  access: {
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+    read: operatorSiteReadAccess,
+  },
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      required: true,
+      index: true,
+    },
+    { name: 'network', type: 'select', required: true, defaultValue: 'x', options: networks },
+    {
+      name: 'actionCategory',
+      type: 'select',
+      required: true,
+      options: ['post', 'link-post', 'read', 'search', 'other'],
+    },
+    {
+      name: 'transport',
+      type: 'select',
+      required: true,
+      defaultValue: 'direct-api',
+      options: ['direct-api'],
+    },
+    { name: 'intentKey', type: 'text', required: true, unique: true },
+    { name: 'estimatedUsd', type: 'number', required: true },
+    { name: 'actualUsd', type: 'number' },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'reserved',
+      options: ['reserved', 'settled', 'unknown', 'waived'],
+    },
+    {
+      name: 'pricingAsOf',
+      type: 'text',
+      admin: { description: 'Date of the pricing record the estimate was sourced from.' },
+    },
+    { name: 'note', type: 'text' },
   ],
 }

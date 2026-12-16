@@ -3481,6 +3481,12 @@ export function discoveryToMetadata(doc: DiscoveryDocument): Metadata {
         }
       : undefined,
     openGraph: {
+      // SOI-13A-M4: og:type joins the existing OG/X card metadata so a
+      // public destination renders as a complete link card. Metadata
+      // is emitted only for eligible public content — the
+      // NON_PUBLIC_METADATA_REASONS gate above already returns a
+      // noindex, metadata-free response for anything else.
+      type: 'website',
       title: socialTitle,
       description: socialDescription,
       url: doc.canonicalUrl,

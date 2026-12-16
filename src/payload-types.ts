@@ -167,6 +167,9 @@ export interface Config {
     'external-posts': ExternalPost;
     campaigns: Campaign;
     'calendar-entry-audits': CalendarEntryAudit;
+    'social-work-items': SocialWorkItem;
+    'social-saved-queries': SocialSavedQuery;
+    'social-api-spend': SocialApiSpend;
     events: Event;
     timelines: Timeline;
     'timeline-memberships': TimelineMembership;
@@ -422,6 +425,9 @@ export interface Config {
     'external-posts': ExternalPostsSelect<false> | ExternalPostsSelect<true>;
     campaigns: CampaignsSelect<false> | CampaignsSelect<true>;
     'calendar-entry-audits': CalendarEntryAuditsSelect<false> | CalendarEntryAuditsSelect<true>;
+    'social-work-items': SocialWorkItemsSelect<false> | SocialWorkItemsSelect<true>;
+    'social-saved-queries': SocialSavedQueriesSelect<false> | SocialSavedQueriesSelect<true>;
+    'social-api-spend': SocialApiSpendSelect<false> | SocialApiSpendSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
     timelines: TimelinesSelect<false> | TimelinesSelect<true>;
     'timeline-memberships': TimelineMembershipsSelect<false> | TimelineMembershipsSelect<true>;
@@ -631,6 +637,7 @@ export interface Config {
       'media-peaks': TaskMediaPeaks;
       'audio-recipe-task': TaskAudioRecipeTask;
       'social-publish': TaskSocialPublish;
+      'social-digest': TaskSocialDigest;
       'network-delivery': TaskNetworkDelivery;
       'renegade-delivery': TaskRenegadeDelivery;
       'audience-email-delivery': TaskAudienceEmailDelivery;
@@ -4016,6 +4023,7 @@ export interface PayloadJob {
           | 'media-peaks'
           | 'audio-recipe-task'
           | 'social-publish'
+          | 'social-digest'
           | 'network-delivery'
           | 'renegade-delivery'
           | 'audience-email-delivery'
@@ -4103,6 +4111,7 @@ export interface PayloadJob {
         | 'media-peaks'
         | 'audio-recipe-task'
         | 'social-publish'
+        | 'social-digest'
         | 'network-delivery'
         | 'renegade-delivery'
         | 'audience-email-delivery'
@@ -6195,6 +6204,30 @@ export interface SocialAccount {
   connectionReference?: string | null;
   lastVerifiedAt?: string | null;
   /**
+   * SOI-13A: how actions reach the provider for this account. `assisted` (default) is the operator-performed handoff — zero provider API consumption, completions are operator-reported. `direct-api` is the CSI-03 verified-connection path and requires explicit consent below. `managed-api` is disabled until a commercial authorization exists; selecting it routes nothing.
+   */
+  deliveryTransport?: ('assisted' | 'direct-api' | 'managed-api') | null;
+  /**
+   * SOI-13A.6: direct-api budget posture { monthlyCapUsd, emergencyStop }. Estimates are recorded in social-api-spend before use; the cap is enforced at routing time.
+   */
+  transportBudget?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * SOI-13A.6: when an operator explicitly consented to automated direct-api actions for this account. Absent means direct routing refuses.
+   */
+  directConsentAt?: string | null;
+  /**
+   * The operator who granted direct-api consent.
+   */
+  directConsentBy?: (string | null) | User;
+  /**
    * Connection, credential, and provider diagnostics. Secrets are never stored here.
    */
   diagnostics?:
@@ -6894,6 +6927,18 @@ export interface SocialQueueItem {
     | number
     | boolean
     | null;
+  /**
+   * SOI-13A: assisted-transport session for this item — state (ready/opened/deferred/operator-reported-*), the share package projection, and the append-only action log. Every entry is operator-reported evidence; none of it is a provider receipt.
+   */
+  assisted?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -6990,6 +7035,171 @@ export interface CalendarEntryAudit {
     | null;
   createdAt: string;
   updatedAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-work-items".
+ */
+export interface SocialWorkItem {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  /**
+   * The intended account for this item, when the operator named one.
+   */
+  account?: (string | null) | SocialAccount;
+  /**
+   * Explicit operator-selected campaign link only — never an inferred match (SOI-13A.4).
+   */
+  campaign?: (string | null) | Campaign;
+  kind: 'captured-post' | 'reply-task';
+  network:
+    | 'activitypub'
+    | 'mastodon'
+    | 'bluesky'
+    | 'x'
+    | 'threads'
+    | 'facebook'
+    | 'instagram'
+    | 'linkedin'
+    | 'youtube'
+    | 'tiktok'
+    | 'pinterest'
+    | 'telegram'
+    | 'discord'
+    | 'manual';
+  /**
+   * Canonical provider post URL, normalized at capture. Never fetched.
+   */
+  sourceUrl: string;
+  /**
+   * Provider post ID as a decimal string, parsed from the URL.
+   */
+  remoteId?: string | null;
+  intendedHandle?: string | null;
+  status: 'new' | 'assigned' | 'open' | 'pending' | 'snoozed' | 'resolved';
+  assignee?: (string | null) | User;
+  priority: 'low' | 'normal' | 'high';
+  snoozedUntil?: string | null;
+  /**
+   * Local operator note. Local content, never provider data.
+   */
+  operatorNote?: string | null;
+  /**
+   * A locally drafted reply. It is sent only by the operator, in the provider’s own surface, and its completion is operator-reported.
+   */
+  replyDraft?: string | null;
+  /**
+   * site + intended account + provider post ID + kind. Deliberate separate tasks use a distinct suffix chosen by the operator.
+   */
+  dedupeKey: string;
+  provenance: 'manual-capture';
+  /**
+   * Manually captured work is operator-reported by construction — never provider-verified.
+   */
+  evidenceLevel: 'operator-reported';
+  capturedBy?: (string | null) | User;
+  resolvedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-saved-queries".
+ */
+export interface SocialSavedQuery {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  account?: (string | null) | SocialAccount;
+  label: string;
+  network:
+    | 'activitypub'
+    | 'mastodon'
+    | 'bluesky'
+    | 'x'
+    | 'threads'
+    | 'facebook'
+    | 'instagram'
+    | 'linkedin'
+    | 'youtube'
+    | 'tiktok'
+    | 'pinterest'
+    | 'telegram'
+    | 'discord'
+    | 'manual';
+  kind: 'mentions' | 'account-replies' | 'brand-phrase' | 'topic' | 'list' | 'profile';
+  query: string;
+  /**
+   * Operator review cadence in words (e.g. "weekday mornings").
+   */
+  cadence?: string | null;
+  operatorNotes?: string | null;
+  lastOpenedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-api-spend".
+ */
+export interface SocialApiSpend {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  account: string | SocialAccount;
+  network:
+    | 'activitypub'
+    | 'mastodon'
+    | 'bluesky'
+    | 'x'
+    | 'threads'
+    | 'facebook'
+    | 'instagram'
+    | 'linkedin'
+    | 'youtube'
+    | 'tiktok'
+    | 'pinterest'
+    | 'telegram'
+    | 'discord'
+    | 'manual';
+  actionCategory: 'post' | 'link-post' | 'read' | 'search' | 'other';
+  transport: 'direct-api';
+  intentKey: string;
+  estimatedUsd: number;
+  actualUsd?: number | null;
+  status: 'reserved' | 'settled' | 'unknown' | 'waived';
+  /**
+   * Date of the pricing record the estimate was sourced from.
+   */
+  pricingAsOf?: string | null;
+  note?: string | null;
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -13206,6 +13416,18 @@ export interface PayloadLockedDocument {
         value: string | CalendarEntryAudit;
       } | null)
     | ({
+        relationTo: 'social-work-items';
+        value: string | SocialWorkItem;
+      } | null)
+    | ({
+        relationTo: 'social-saved-queries';
+        value: string | SocialSavedQuery;
+      } | null)
+    | ({
+        relationTo: 'social-api-spend';
+        value: string | SocialApiSpend;
+      } | null)
+    | ({
         relationTo: 'albums';
         value: string | Album;
       } | null)
@@ -15471,6 +15693,10 @@ export interface SocialAccountsSelect<T extends boolean = true> {
   credentialExpiresAt?: T;
   connectionReference?: T;
   lastVerifiedAt?: T;
+  deliveryTransport?: T;
+  transportBudget?: T;
+  directConsentAt?: T;
+  directConsentBy?: T;
   diagnostics?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -15541,6 +15767,7 @@ export interface SocialQueueItemsSelect<T extends boolean = true> {
   recurrenceSeriesKey?: T;
   recurrenceOccurrence?: T;
   handoff?: T;
+  assisted?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -15627,6 +15854,78 @@ export interface CalendarEntryAuditsSelect<T extends boolean = true> {
   after?: T;
   createdAt?: T;
   updatedAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-work-items_select".
+ */
+export interface SocialWorkItemsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  account?: T;
+  campaign?: T;
+  kind?: T;
+  network?: T;
+  sourceUrl?: T;
+  remoteId?: T;
+  intendedHandle?: T;
+  status?: T;
+  assignee?: T;
+  priority?: T;
+  snoozedUntil?: T;
+  operatorNote?: T;
+  replyDraft?: T;
+  dedupeKey?: T;
+  provenance?: T;
+  evidenceLevel?: T;
+  capturedBy?: T;
+  resolvedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-saved-queries_select".
+ */
+export interface SocialSavedQueriesSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  account?: T;
+  label?: T;
+  network?: T;
+  kind?: T;
+  query?: T;
+  cadence?: T;
+  operatorNotes?: T;
+  lastOpenedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-api-spend_select".
+ */
+export interface SocialApiSpendSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  account?: T;
+  network?: T;
+  actionCategory?: T;
+  transport?: T;
+  intentKey?: T;
+  estimatedUsd?: T;
+  actualUsd?: T;
+  status?: T;
+  pricingAsOf?: T;
+  note?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -20004,6 +20303,14 @@ export interface TaskSocialPublish {
     workerId: string;
     mode?: ('dispatch' | 'retry' | 'reconcile') | null;
   };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocial-digest".
+ */
+export interface TaskSocialDigest {
+  input?: unknown;
   output?: unknown;
 }
 /**

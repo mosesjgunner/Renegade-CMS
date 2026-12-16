@@ -399,6 +399,18 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
+      "file": "src/app/(frontend)/api/admin/social/assisted/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/assisted/route.ts",
+      "class": "overrideAccess",
+      "count": 11,
+      "justification": "SOI-13A assisted workbench route: every call sits behind operatorFromRequest (operator grant) plus a per-record site-access check (assertSiteAccess / account and queue site equality) before any read or write; overrideAccess is used only after those checks, mirroring the social worker route pattern."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/social/dispatch/route.ts",
       "class": "adminRoute",
       "count": 1,
@@ -2683,6 +2695,12 @@
       "class": "overrideAccess",
       "count": 16,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/social/assisted-workbench.ts",
+      "class": "overrideAccess",
+      "count": 32,
+      "justification": "SOI-13A assisted workbench service layer (incl. SOI-13A-U slot assignment and transport-change preview): invoked only from the authenticated assisted admin route (operator grant + per-record site checks in the route) and from tests; every function re-derives site ownership from the loaded records before writing, and reported publication delegates to the existing completeManualHandoff writer."
     },
     {
       "file": "src/modules/social/credential-scan.ts",
