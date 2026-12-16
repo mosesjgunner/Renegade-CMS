@@ -151,11 +151,40 @@ test('COMM-03 community feed, poll, bookmarks and placed feed journeys', async (
       overrideAccess: true,
     } as never)
 
-    // 1. The reader's community home feed shows the followed thread.
+    // 1. The existing feed survives a temporary outage and a failed older-page request.
+    const feedUrl = '**/api/community/feed?*'
+    const olderCursor = 'browser-test-older-cursor'
+    const requestedCursors: (string | null)[] = []
+    await readerPage.route(feedUrl, async (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get('cursor')
+      requestedCursors.push(cursor)
+      if (requestedCursors.length === 1 || requestedCursors.length === 3) {
+        await route.fulfill({ status: 503 })
+      } else if (cursor === null) {
+        const response = await route.fetch()
+        expect(response.ok()).toBe(true)
+        await route.fulfill({
+          response,
+          json: { ...(await response.json()), nextCursor: olderCursor },
+        })
+      } else {
+        await route.fulfill({ json: { entries: [], nextCursor: null } })
+      }
+    })
     await readerPage.goto('/community')
+    await readerPage.getByRole('button', { name: 'Retry feed' }).click({ timeout: 90_000 })
     const feed = readerPage.getByTestId('community-feed')
-    await expect(feed).toBeVisible({ timeout: 90_000 })
-    await expect(feed.getByRole('link', { name: threadTitle })).toBeVisible({ timeout: 30_000 })
+    const threadLink = feed.getByRole('link', { name: threadTitle })
+    await expect(threadLink).toBeVisible({ timeout: 30_000 })
+    await feed.getByRole('button', { name: 'Load older posts' }).click()
+    await expect(feed.getByRole('alert')).toHaveText('Older posts could not be loaded.')
+    await expect(threadLink).toBeVisible()
+    await feed.getByRole('button', { name: 'Retry loading older posts' }).click()
+    await expect(feed.getByRole('alert')).toHaveCount(0)
+    await expect(feed.getByRole('button', { name: /older posts/ })).toHaveCount(0)
+    await expect(threadLink).toBeVisible()
+    expect(requestedCursors).toEqual([null, null, olderCursor, olderCursor])
+    await readerPage.unroute(feedUrl)
     await expect(readerPage.getByTestId('leaderboard')).toBeVisible({ timeout: 30_000 })
 
     // 2. On the thread page the reader votes in the poll.

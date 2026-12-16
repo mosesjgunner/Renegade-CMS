@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { FeedEntry, FeedPage } from '../feed'
 
@@ -16,14 +16,23 @@ interface CommunityFeedProps {
  * paged, no ranking — the order the server returns is the order
  * rendered, and the server only knows time.
  */
-export function CommunityFeed({ siteId, mode, emptyMessage }: CommunityFeedProps) {
+export function CommunityFeed(props: CommunityFeedProps) {
+  return <ScopedCommunityFeed key={JSON.stringify([props.siteId, props.mode])} {...props} />
+}
+
+function ScopedCommunityFeed({ siteId, mode, emptyMessage }: CommunityFeedProps) {
   const [entries, setEntries] = useState<FeedEntry[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const requestInFlight = useRef(false)
 
   const load = useCallback(
     async (nextCursor?: string) => {
+      if (requestInFlight.current) return
+      requestInFlight.current = true
+      setLoading(true)
+      setError('')
       try {
         const params = new URLSearchParams({ siteId, mode })
         if (nextCursor) params.set('cursor', nextCursor)
@@ -33,8 +42,9 @@ export function CommunityFeed({ siteId, mode, emptyMessage }: CommunityFeedProps
         setEntries((prev) => (nextCursor ? [...prev, ...page.entries] : page.entries))
         setCursor(page.nextCursor)
       } catch {
-        setError('The feed could not be loaded. Please retry.')
+        setError(nextCursor ? 'Older posts could not be loaded.' : 'The feed could not be loaded.')
       } finally {
+        requestInFlight.current = false
         setLoading(false)
       }
     },
@@ -45,9 +55,24 @@ export function CommunityFeed({ siteId, mode, emptyMessage }: CommunityFeedProps
     void load()
   }, [load])
 
-  if (loading)
+  if (loading && entries.length === 0)
     return <p className="text-sm text-stone-600 dark:text-stone-400">Loading the newest posts…</p>
-  if (error) return <p className="text-sm text-red-600">{error}</p>
+  if (error && entries.length === 0) {
+    return (
+      <div className="space-y-2">
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          {error}
+        </p>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="rounded border border-stone-200 px-3 py-2 text-sm dark:border-stone-800"
+        >
+          Retry feed
+        </button>
+      </div>
+    )
+  }
   if (entries.length === 0) {
     return (
       <p className="text-sm text-stone-600 dark:text-stone-400" data-testid="feed-empty">
@@ -87,13 +112,23 @@ export function CommunityFeed({ siteId, mode, emptyMessage }: CommunityFeedProps
           </p>
         </article>
       ))}
+      {error ? (
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      ) : null}
       {cursor ? (
         <button
           type="button"
           onClick={() => void load(cursor)}
+          disabled={loading}
           className="w-full rounded border border-stone-200 dark:border-stone-800 py-2 text-sm hover:bg-stone-50 dark:hover:bg-stone-900"
         >
-          Load older posts
+          {loading
+            ? 'Loading older posts…'
+            : error
+              ? 'Retry loading older posts'
+              : 'Load older posts'}
         </button>
       ) : null}
     </div>
