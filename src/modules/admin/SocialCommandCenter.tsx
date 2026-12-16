@@ -18,6 +18,7 @@ import { CommunicationsReviewDialog } from './CommunicationsReviewDialog'
 import { buildQueueRowLookups } from './social-queue-lookups'
 import { formatUtcSchedule, parseUtcSchedule, socialDispatchReceipt } from './communications-review'
 import YouTubePublishPanel from './YouTubePublishPanel'
+import RepurposeWorkbenchPanel from './RepurposeWorkbenchPanel'
 import AssistedWorkbench from './AssistedWorkbench'
 
 interface ConnectedAccountUI {
@@ -774,6 +775,9 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
           </button>
         </div>
       </div>
+
+      {/* ACQ-01B: the repurpose workbench (source → campaign → drafts) */}
+      <RepurposeWorkbenchPanel />
 
       {/* Connected Accounts Strip */}
       <div style={{ marginBottom: '24px' }}>

@@ -10,7 +10,10 @@
  * binding), project ONLY the permitted public content, and produce a
  * stable link. There is deliberately no arbitrary collection-name
  * dispatch and no generic serialization: a source type exists here
- * only because an adapter was written for it.
+ * only because an adapter was written for it. ACQ-01B added two
+ * more: the podcast episode and the public video, so the repurpose
+ * workbench can stage promotional drafts from every canonical
+ * public source family the charter names.
  *
  * Baseline facts this is built on (CSI-00 audit §8/§9): downstream of
  * the social draft everything is already source-blind (variants,
@@ -595,12 +598,186 @@ export const communityDigestSourceAdapter: SocialSourceAdapter = {
   },
 }
 
+/**
+ * The podcast-episode adapter (ACQ-01B) — baseline row 5/§5: episode
+ * promotion existed only as the bespoke POD-18 producer in
+ * `podcast-studio/promotion.ts`, whose provenance shape, absolute
+ * canonical URL and error codes are pinned by its own tests and by
+ * production records. This adapter is the convergence at the
+ * RESOLUTION layer: an episode is now a first-class canonical
+ * source for the enqueue service and the repurpose workbench,
+ * resolved with the registry's discipline (site binding, published +
+ * public + moderation eligibility, digest revision, permitted
+ * projection). The POD-18 publish-path producer keeps its own
+ * persistence shape — see the ACQ-01B pass file for why the producer
+ * itself was not replaced.
+ *
+ * Visibility folds the episode's own gates: a members-only episode
+ * (POD-03) is absent from the public feed and is never public here;
+ * a show whose feed visibility is anything but public makes its
+ * episodes members-only regardless of the episode flag (POD-03).
+ * The approved attachment is the episode artwork, else the show's —
+ * the POD-18 chapter-artwork rule. Revision is a digest of exactly
+ * the distributable content (title + description + canonical path +
+ * status), so an edit is a new intent and unrelated record churn is
+ * not.
+ */
+export const podcastEpisodeSourceAdapter: SocialSourceAdapter = {
+  sourceType: 'podcast-episode',
+  capabilities: ALL_CAPABILITIES,
+  async resolveSource(store, ref) {
+    const doc = await store
+      .findByID({
+        collection: 'podcast-episodes',
+        id: ref.sourceId,
+        depth: 0,
+        overrideAccess: true,
+      } as never)
+      .catch(() => null)
+    if (!doc) return null
+
+    const showId = relationId(doc.show)
+    const show = showId
+      ? await store
+          .findByID({
+            collection: 'podcast-shows',
+            id: showId,
+            depth: 0,
+            overrideAccess: true,
+          } as never)
+          .catch(() => null)
+      : null
+
+    let canonicalUrl = typeof doc.canonicalPath === 'string' ? doc.canonicalPath : ''
+    if (!canonicalUrl && doc.slug) {
+      try {
+        canonicalUrl = resolvePublicUrl({ kind: 'podcast-episode', slug: String(doc.slug) })
+      } catch {
+        canonicalUrl = ''
+      }
+    }
+
+    const title = String(doc.title ?? '')
+    const description =
+      typeof doc.description === 'string' ? doc.description.replace(/\s+/g, ' ').trim() : ''
+    const revision = `sum:${createHash('sha256')
+      .update(`${title}\n${description}\n${canonicalUrl}\n${String(doc.status ?? '')}`)
+      .digest('hex')
+      .slice(0, 24)}`
+
+    const showFeedVisibility =
+      show && typeof show.feedVisibility === 'string' ? show.feedVisibility : 'public'
+    const membersOnly = doc.membersOnly === true || showFeedVisibility !== 'public'
+    const artworkId = relationId(doc.artwork) || relationId(show?.artwork)
+
+    return {
+      sourceType: 'podcast-episode',
+      sourceId: String(doc.id),
+      siteId: relationId(doc.site),
+      revision,
+      canonicalUrl,
+      visibility: membersOnly ? 'members' : 'public',
+      moderationState: String(doc.moderationState ?? 'clear'),
+      published: ['published', 'updated'].includes(String(doc.status ?? '')),
+      authorId: relationId((doc.authors as any[])?.[0]) || undefined,
+      projection: {
+        title,
+        text: [title, truncate(description, 500), canonicalUrl].filter(Boolean).join('\n\n'),
+        linkUrl: canonicalUrl,
+        attachments: artworkId ? [artworkId] : [],
+      },
+    }
+  },
+}
+
+/**
+ * The video adapter (ACQ-01B) — baseline row 6: public video had NO
+ * source adapter; a `contentType: 'video'` document through the
+ * article adapter is an article-shaped page, not a video. The
+ * canonical public video record is the `videos` collection (Video
+ * Studio's published output surface): it carries its own site,
+ * canonical path, visibility, availability and poster/thumbnail
+ * media. This adapter resolves exactly that record.
+ *
+ * Publication requires BOTH a published status and
+ * `availability: 'available'` — a removed or unavailable video is
+ * not distributable even if its status field was never updated.
+ * The projection is the video's own title + description + canonical
+ * link; the approved attachments are its poster, then thumbnail —
+ * the stills an operator approved for the video's public page. The
+ * video file itself is never an attachment here: per-network media
+ * rendering (clips, aspect presets) goes through the existing
+ * editor/FFmpeg jobs, and the workbench marks automated clip
+ * candidates blocked when that dependency cannot render (charter
+ * §5) rather than attaching a raw source file.
+ */
+export const videoSourceAdapter: SocialSourceAdapter = {
+  sourceType: 'video',
+  capabilities: ALL_CAPABILITIES,
+  async resolveSource(store, ref) {
+    const doc = await store
+      .findByID({
+        collection: 'videos',
+        id: ref.sourceId,
+        depth: 0,
+        overrideAccess: true,
+      } as never)
+      .catch(() => null)
+    if (!doc) return null
+
+    let canonicalUrl = typeof doc.canonicalPath === 'string' ? doc.canonicalPath : ''
+    if (!canonicalUrl && doc.slug) {
+      try {
+        canonicalUrl = resolvePublicUrl({ kind: 'video', slug: String(doc.slug) })
+      } catch {
+        canonicalUrl = ''
+      }
+    }
+
+    const title = String(doc.title ?? '')
+    const rawText =
+      (typeof doc.description === 'string' && doc.description) ||
+      (typeof doc.body === 'string' && doc.body) ||
+      ''
+    const description = rawText.replace(/\s+/g, ' ').trim()
+    const revision = `sum:${createHash('sha256')
+      .update(
+        `${title}\n${description}\n${canonicalUrl}\n${String(doc.status ?? '')}\n${String(doc.availability ?? '')}`,
+      )
+      .digest('hex')
+      .slice(0, 24)}`
+    const attachments = [relationId(doc.poster), relationId(doc.thumbnail)].filter(Boolean)
+
+    return {
+      sourceType: 'video',
+      sourceId: String(doc.id),
+      siteId: relationId(doc.site),
+      revision,
+      canonicalUrl,
+      visibility: String(doc.visibility ?? 'public'),
+      moderationState: String(doc.moderationState ?? 'clear'),
+      published:
+        ['published', 'updated'].includes(String(doc.status ?? '')) &&
+        String(doc.availability ?? 'available') === 'available',
+      authorId: relationId((doc.creators as any[])?.[0]) || undefined,
+      projection: {
+        title,
+        text: [title, truncate(description, 500), canonicalUrl].filter(Boolean).join('\n\n'),
+        linkUrl: canonicalUrl,
+        attachments,
+      },
+    }
+  },
+}
+
 /** The explicit registry. A source type not listed here does not exist. */
 export const SOCIAL_SOURCE_ADAPTERS: readonly SocialSourceAdapter[] = [
   articleSourceAdapter,
   communityAnnouncementSourceAdapter,
   groupPostSourceAdapter,
   communityDigestSourceAdapter,
+  podcastEpisodeSourceAdapter,
+  videoSourceAdapter,
 ]
 
 const ADAPTERS_BY_TYPE = new Map(
