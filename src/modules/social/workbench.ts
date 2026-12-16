@@ -18,10 +18,11 @@
  *   editable per-network candidates → adopt-or-create the campaign
  *   (goal + destination + acquisition key) → enqueue through the
  *   canonical service → link the draft to the campaign → apply each
- *   network's candidate to its still-untouched variant → assemble
- *   the §4 acquisition spec and report exactly which fields remain
- *   unassessed (placement evidence is ACQ-01D's work, and the spec
- *   validator says so instead of the workbench inventing it).
+ *   network's candidate to its still-untouched variant → assess
+ *   each variant's placement per account (ACQ-01D, persisted on the
+ *   variant rows) → assemble the §4 acquisition spec and report
+ *   exactly which fields remain unassessed (the spec validator says
+ *   so instead of the workbench inventing it).
  *
  * Honesty rules (charter §3/§5):
  * - candidates are deterministic templates over the source's own
@@ -50,6 +51,12 @@ import {
   type AcquisitionSpec,
 } from './acquisition'
 import { validateForProvider, type SocialNetwork } from './contracts'
+import {
+  assessPlacement,
+  assessDraftPlacements,
+  siteHubPublished,
+  type PlacementAssessment,
+} from './placement'
 import {
   SocialEnqueueError,
   enqueueSocialDistribution,
@@ -88,10 +95,17 @@ export type WorkbenchLinkStrategy = {
   note: string
   /**
    * The placement actually assessed for the destination account, or
-   * 'unsupported' when unassessed. The workbench never promotes a
-   * plan into an assessment — evidence is ACQ-01D's work.
+   * 'unsupported' when unassessed. The pure candidate builder never
+   * assesses (a plan is not evidence); the preview/prepare services
+   * fill this in from ACQ-01D's per-account assessment.
    */
   assessed: AcquisitionPlacement
+  /**
+   * The ACQ-01D assessment behind `assessed` (basis, evidence kind,
+   * operator instructions), or null from the pure builder and for
+   * candidates with no destination account.
+   */
+  assessment: PlacementAssessment | null
 }
 
 export type WorkbenchClipCandidate = {
@@ -140,8 +154,8 @@ export type WorkbenchSourceView = {
 /**
  * The planned link strategy per network — charter §7's default
  * strategy table, expressed as a PLAN. Per-account validation of
- * these plans is ACQ-01D; nothing here is evidence about a specific
- * account.
+ * these plans is ACQ-01D's placement assessment (./placement.ts);
+ * nothing in the plan itself is evidence about a specific account.
  */
 export function plannedLinkStrategy(
   network: string,
@@ -321,7 +335,11 @@ export function buildRepurposeCandidates(
       quoteCard: quote ? { text: quote } : null,
       altText,
       suggestedHashtags: hashtags,
-      linkStrategy: { ...strategy, assessed: 'unsupported' as AcquisitionPlacement },
+      linkStrategy: {
+        ...strategy,
+        assessed: 'unsupported' as AcquisitionPlacement,
+        assessment: null,
+      },
       constraints: {
         textLimit,
         supportsImages: capabilities.media.images,
@@ -421,6 +439,10 @@ const sourceView = (resolution: SocialSourceResolution): WorkbenchSourceView => 
 /**
  * Preview: resolve the source and derive candidates for the site's
  * destination accounts (or the named accounts). Writes NOTHING.
+ * Each candidate with a destination account also carries the
+ * ACQ-01D placement assessment for that account (computed, not
+ * persisted — persistence happens in prepare and in the explicit
+ * re-review action).
  */
 export async function previewRepurposeWorkbench(
   store: SocialSourceStore,
@@ -435,8 +457,30 @@ export async function previewRepurposeWorkbench(
     resolution,
     accounts.map((account) => String(account.network)),
   )
+  const hubPublished = await siteHubPublished(store, input.siteId)
   accounts.forEach((account, index) => {
-    if (candidates[index]) candidates[index].accountId = String(account.id)
+    const candidate = candidates[index]
+    if (!candidate) return
+    candidate.accountId = String(account.id)
+    const adapter = getSocialAdapter(String(account.network) as SocialNetwork)
+    const assessment = assessPlacement({
+      network: String(account.network),
+      capabilities: adapter.capabilities,
+      account: {
+        capabilityState: account.capabilityState ?? null,
+        credentialHealth: account.credentialHealth ?? null,
+        deliveryTransport: account.deliveryTransport ?? null,
+        declaredCapabilities:
+          account.capabilities && typeof account.capabilities === 'object'
+            ? (account.capabilities as Record<string, unknown>)
+            : null,
+        updatedAt: account.updatedAt ?? null,
+      },
+      hubPublished,
+      destinationUrl: resolution.canonicalUrl,
+    })
+    candidate.linkStrategy.assessed = assessment.placement
+    candidate.linkStrategy.assessment = assessment
   })
   return { source: sourceView(resolution), candidates }
 }
@@ -611,6 +655,23 @@ export async function prepareRepurposeWorkbench(
     })
   }
 
+  // ACQ-01D: assess each variant's placement against its account and
+  // persist the claim pair on the variant rows. The candidate
+  // strategies report the assessment; the spec below reads the first
+  // variant's persisted claim, never the plan.
+  const assessments = await assessDraftPlacements(store, {
+    siteId: input.siteId,
+    draftId: enqueued.draftId,
+  })
+  const assessmentByVariant = new Map(assessments.map((row) => [row.variantId, row.assessment]))
+  for (const prepared of preparedVariants) {
+    const assessment = assessmentByVariant.get(prepared.variantId)
+    if (assessment && prepared.candidate?.linkStrategy) {
+      prepared.candidate.linkStrategy.assessed = assessment.placement
+      prepared.candidate.linkStrategy.assessment = assessment
+    }
+  }
+
   const first = preparedVariants[0]
   const spec: AcquisitionSpec = {
     siteId: input.siteId,
@@ -630,10 +691,16 @@ export async function prepareRepurposeWorkbench(
     placement: null,
     placementEvidenceAt: null,
   }
-  // Placement is read from the actual variant row, never planned:
-  // an unassessed variant stays 'unsupported' in the validation.
+  // Placement is read from the persisted ACQ-01D assessment, never
+  // planned: a variant whose assessment is 'unsupported' still names
+  // placement as the spec's gap, with the evidence timestamp of the
+  // assessment that found it so.
+  const firstAssessment = first ? assessmentByVariant.get(first.variantId) : undefined
   const firstVariantDoc = variantDocs[0]
-  if (firstVariantDoc) {
+  if (firstAssessment) {
+    spec.placement = firstAssessment.placement
+    spec.placementEvidenceAt = firstAssessment.assessedAt
+  } else if (firstVariantDoc) {
     spec.placement = firstVariantDoc.placement ? String(firstVariantDoc.placement) : null
     spec.placementEvidenceAt = firstVariantDoc.placementEvidenceAt
       ? String(firstVariantDoc.placementEvidenceAt)

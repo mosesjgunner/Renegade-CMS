@@ -23,7 +23,20 @@ type Candidate = {
   quoteCard: { text: string } | null
   altText: string | null
   suggestedHashtags: string[]
-  linkStrategy: { planned: string; note: string; assessed: string }
+  linkStrategy: {
+    planned: string
+    note: string
+    assessed: string
+    assessment: {
+      placement: string
+      supported: boolean
+      evidenceKind: string
+      basis: string[]
+      reasons: string[]
+      instructions: string
+      assessedAt: string
+    } | null
+  }
   constraints: { textLimit: number | null; maxAttachments: number | null }
   issues: string[]
   fits: boolean
@@ -245,7 +258,7 @@ export default function RepurposeWorkbenchPanel() {
           Campaign <code>{prepared.campaignId}</code> · key <code>{prepared.acquisitionKey}</code> ·
           draft <code>{prepared.draftId}</code>
           {!prepared.specValidation.complete &&
-            ` · Spec still missing: ${prepared.specValidation.missing.join(', ')} (placement evidence is assessed per account in ACQ-01D).`}
+            ` · Spec still missing: ${prepared.specValidation.missing.join(', ')} (placement was assessed per account in ACQ-01D; an unsupported assessment stays a gap until the account proves a route).`}
         </p>
       )}
 
@@ -294,6 +307,15 @@ export default function RepurposeWorkbenchPanel() {
               <p style={{ margin: '0 0 6px 0', fontSize: '12px', color: '#6b7280' }}>
                 Link strategy: {candidate.linkStrategy.planned} — {candidate.linkStrategy.note}
               </p>
+              {candidate.linkStrategy.assessment && (
+                <p style={{ margin: '0 0 6px 0', fontSize: '12px', color: '#374151' }}>
+                  Assessed placement: {candidate.linkStrategy.assessment.placement} (
+                  {candidate.linkStrategy.assessment.evidenceKind}) —{' '}
+                  {candidate.linkStrategy.assessment.instructions}
+                  {candidate.linkStrategy.assessment.reasons.length > 0 &&
+                    ` Downgraded because: ${candidate.linkStrategy.assessment.reasons.join(' ')}`}
+                </p>
+              )}
               {candidate.suggestedHashtags.length > 0 && (
                 <p style={{ margin: '0 0 6px 0', fontSize: '12px', color: '#6b7280' }}>
                   Suggested hashtags: {candidate.suggestedHashtags.join(' ')} (suggestions, not a
