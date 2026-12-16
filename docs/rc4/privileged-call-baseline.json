@@ -255,6 +255,12 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
+      "file": "src/app/(frontend)/api/admin/editorial/repurpose/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "ACQ-01B mount of the RC3-14 repurpose staging (baseline row 4: the workflow shipped with no route). Admin API route: authenticates the operator in-handler (payload.auth plus operator grant checks, site-scoped) before acting, and the repurpose service itself asserts the actor's community-manager standing from their linked member record before any stage/decide write; inventoried so any new admin surface is a deliberate, reviewed addition."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/fulfillment/route.ts",
       "class": "adminRoute",
       "count": 1,
@@ -399,6 +405,18 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
+      "file": "src/app/(frontend)/api/admin/social/assisted/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/assisted/route.ts",
+      "class": "overrideAccess",
+      "count": 11,
+      "justification": "SOI-13A assisted workbench route: every call sits behind operatorFromRequest (operator grant) plus a per-record site-access check (assertSiteAccess / account and queue site equality) before any read or write; overrideAccess is used only after those checks, mirroring the social worker route pattern."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/social/dispatch/route.ts",
       "class": "adminRoute",
       "count": 1,
@@ -415,6 +433,12 @@
       "class": "adminRoute",
       "count": 1,
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/workbench/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "ACQ-01B repurpose workbench mount (charter §5 operator action). Admin API route: authenticates the operator in-handler (payload.auth plus operator grant checks, site-scoped) before acting; all distribution writes go through the CSI-01 enqueue service — the route approves nothing and calls no provider; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/youtube-connect/route.ts",
@@ -2685,6 +2709,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/social/assisted-workbench.ts",
+      "class": "overrideAccess",
+      "count": 32,
+      "justification": "SOI-13A assisted workbench service layer (incl. SOI-13A-U slot assignment and transport-change preview): invoked only from the authenticated assisted admin route (operator grant + per-record site checks in the route) and from tests; every function re-derives site ownership from the loaded records before writing, and reported publication delegates to the existing completeManualHandoff writer."
+    },
+    {
       "file": "src/modules/social/credential-scan.ts",
       "class": "overrideAccess",
       "count": 2,
@@ -2723,8 +2753,14 @@
     {
       "file": "src/modules/social/source-adapters.ts",
       "class": "overrideAccess",
-      "count": 5,
-      "justification": "CSI-01 article source adapter plus the CSI-02 community-announcement adapter: server-side reads only (findByID/find) resolving the canonical source record for distribution. No write occurs in an adapter; site binding is enforced by the resolution plus the enqueue service's source-site equality check before any distribution row is created. CSI-04 raised the count 3 -> 5 for the community-digest adapter's two reads (the window's discussions and each candidate's first post, same read-only discipline). The CSI-04 group-post adapter adds no overrideAccess call here: recaps are raw-SQL tables and it resolves through the community domain's executeDbQuery leaf."
+      "count": 8,
+      "justification": "CSI-01 article source adapter plus the CSI-02 community-announcement adapter: server-side reads only (findByID/find) resolving the canonical source record for distribution. No write occurs in an adapter; site binding is enforced by the resolution plus the enqueue service's source-site equality check before any distribution row is created. CSI-04 raised the count 3 -> 5 for the community-digest adapter's two reads (the window's discussions and each candidate's first post, same read-only discipline). The CSI-04 group-post adapter adds no overrideAccess call here: recaps are raw-SQL tables and it resolves through the community domain's executeDbQuery leaf. ACQ-01B raised the count 5 -> 8 for the podcast-episode adapter's two reads (the episode and its show) and the video adapter's one read, same read-only discipline: no write occurs in an adapter, and members-only episodes / non-public or unavailable videos resolve into the eligibility refusal, never into a distribution row."
+    },
+    {
+      "file": "src/modules/social/workbench.ts",
+      "class": "overrideAccess",
+      "count": 9,
+      "justification": "ACQ-01B repurpose workbench service, in the established CSI-01 enqueue pattern: a server-side module service with no request user. Reads resolve the source (through the adapter registry) and the site's destination accounts with the same tenant discipline the enqueue service enforces (source-site equality, per-account site check, eligibility recheck with zero writes on refusal); writes are the campaign adoption/creation on the ACQ-01A-adopted campaigns record, the draft's campaign link + workbench provenance stamp, and candidate text applied ONLY to still-untouched draft variants (an operator-edited variant is never overwritten). The route gate (operator grant, site-scoped) authorizes before the service runs; the service itself creates no queue, approves nothing, and calls no provider — distribution writes proper happen inside the CSI-01 enqueue service under its own baseline entry."
     },
     {
       "file": "src/modules/social/tasks.ts",
