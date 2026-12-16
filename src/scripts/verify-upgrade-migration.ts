@@ -218,18 +218,41 @@ async function createHistoricalFixture(payload: Payload) {
       timestamp,
     ],
   )
-  await sentinel('account', 'social-accounts', {
-    id: ids.account,
-    site: ids.site,
-    publication: ids.publication,
-    space: ids.space,
-    owner: ids.member,
-    displayName: 'Upgrade Sentinel Bluesky',
-    network: 'bluesky',
-    actorType: 'publication',
-    externalAccountId: 'upgrade-sentinel',
-    capabilities: {},
-  })
+  // SOI-13A added the delivery-transport columns (delivery_transport,
+  // transport_budget, direct_consent_at, direct_consent_by_id) to
+  // social_accounts after the upgrade baseline; insert baseline-only
+  // columns directly, like the media and content sentinels above.
+  await insertRow(
+    'social_accounts',
+    [
+      'id',
+      'site_id',
+      'publication_id',
+      'space_id',
+      'owner_id',
+      'display_name',
+      'network',
+      'actor_type',
+      'external_account_id',
+      'capabilities',
+      'created_at',
+      'updated_at',
+    ],
+    [
+      ids.account,
+      ids.site,
+      ids.publication,
+      ids.space,
+      ids.member,
+      'Upgrade Sentinel Bluesky',
+      'bluesky',
+      'publication',
+      'upgrade-sentinel',
+      {},
+      timestamp,
+      timestamp,
+    ],
+  )
   await sentinel('draft', 'social-drafts', {
     id: ids.draft,
     site: ids.site,
