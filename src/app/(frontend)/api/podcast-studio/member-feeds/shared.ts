@@ -2,6 +2,9 @@
 import { NextResponse } from 'next/server'
 import type { Payload } from 'payload'
 
+import { loadConfig } from '@/modules/core/config'
+import { resolveSiteSettings } from '@/modules/core/site-settings'
+import { podcastFeedOrigin } from '@/modules/podcast-studio/feed-origin'
 import { currentMember, readMemberSession, verifyCsrf } from '@/modules/identity/member-identity'
 import { checkOperatorSiteAccess } from '@/modules/operations/operator-grants'
 import { memberHasPodcastEntitlement } from '@/modules/podcast-studio/member-feeds'
@@ -103,3 +106,9 @@ export async function entitlementGate(
 
 export const privateJson = (body: unknown, status = 200) =>
   NextResponse.json(body as any, { status, headers: { 'Cache-Control': 'private, no-store' } })
+
+/** Build links from the same canonical origin as the authorized show's RSS feed. */
+export async function resolveMemberFeedOrigin(payload: Payload, show: { site?: unknown }) {
+  const settings = await resolveSiteSettings(payload)
+  return podcastFeedOrigin(settings, relationId(show.site) || undefined, loadConfig().appUrl)
+}

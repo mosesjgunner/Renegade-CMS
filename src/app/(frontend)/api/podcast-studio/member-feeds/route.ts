@@ -3,7 +3,6 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
-import { loadConfig } from '@/modules/core/config'
 import {
   issueToken,
   memberFeedPath,
@@ -16,6 +15,7 @@ import {
   privateJson,
   relationId,
   resolveActor,
+  resolveMemberFeedOrigin,
   resolveShow,
 } from './shared'
 
@@ -91,14 +91,12 @@ export async function POST(request: Request) {
   const gate = await entitlementGate(payload, show, targetMemberId)
   if (gate) return gate
 
+  const origin = await resolveMemberFeedOrigin(payload, show)
   const issued = await issueToken(payload as never, {
     memberId: targetMemberId,
     showId: String(show.id),
   })
-  const feedUrl = new URL(
-    memberFeedPath(String(show.slug), issued.token),
-    loadConfig().appUrl,
-  ).toString()
+  const feedUrl = new URL(memberFeedPath(String(show.slug), issued.token), origin).toString()
   // The raw token appears exactly here, once. It is never stored or logged.
   return privateJson({
     token: issued.token,

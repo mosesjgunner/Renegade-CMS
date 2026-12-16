@@ -69,6 +69,7 @@ const wavBytes = (fill: number) => {
 let payload: Payload
 let testMediaDir: string
 let site: any
+let originalPodcastOrigins: Record<string, string> | undefined
 const runId = randomUUID().slice(0, 8)
 
 let membersShow: any
@@ -287,6 +288,12 @@ beforeAll(async () => {
 }, 120_000)
 
 afterAll(async () => {
+  if (payload && originalPodcastOrigins)
+    await payload.updateGlobal({
+      slug: 'site-settings',
+      data: { canonicalOriginsBySite: originalPodcastOrigins },
+      overrideAccess: true,
+    })
   if (testMediaDir) await rm(testMediaDir, { recursive: true, force: true }).catch(() => undefined)
   await payload?.db.destroy?.()
 })
@@ -481,6 +488,20 @@ describe('POD-03 private & member podcast feeds', () => {
     )
     expect(cross.status).toBe(403)
 
+    // A custom-domain show must issue its own URL, not the installation's APP_URL.
+    const creatorOrigin = `https://pod03-${runId}.example.com`
+    const settings = await payload.findGlobal({ slug: 'site-settings', overrideAccess: true })
+    originalPodcastOrigins = (settings.canonicalOriginsBySite ?? {}) as Record<string, string>
+    await payload.updateGlobal({
+      slug: 'site-settings',
+      data: { canonicalOriginsBySite: { ...originalPodcastOrigins, [site.id]: creatorOrigin } },
+      overrideAccess: true,
+    })
+    const fetchCopiedFeed = (url: string, token: string) =>
+      memberFeedGet(new Request(url), {
+        params: Promise.resolve({ slug: membersShow.slug, token }),
+      })
+
     // Issue for self: raw token returned once, and it works.
     const issuedRes = await apiIssueToken(
       new Request('http://localhost:3000/api/podcast-studio/member-feeds', {
@@ -493,7 +514,10 @@ describe('POD-03 private & member podcast feeds', () => {
     const issuedBody = await issuedRes.json()
     expect(typeof issuedBody.token).toBe('string')
     expect(issuedBody.feedUrl).toContain(`/member-feed/${issuedBody.token}`)
-    expect((await feedRequest(membersShow.slug, issuedBody.token)).status).toBe(200)
+    expect(new URL(issuedBody.feedUrl).origin).toBe(creatorOrigin)
+    const copiedFeed = await fetchCopiedFeed(issuedBody.feedUrl, issuedBody.token)
+    expect(copiedFeed.status).toBe(200)
+    expect(await copiedFeed.text()).toContain(creatorOrigin)
     // Issuing replaced the module-issued token from the earlier tests.
     expect((await feedRequest(membersShow.slug, tokenA)).status).toBe(404)
     tokenA = issuedBody.token
@@ -524,7 +548,8 @@ describe('POD-03 private & member podcast feeds', () => {
     const rotateBody = await rotateRes.json()
     expect(rotateBody.token).not.toBe(tokenA)
     expect((await feedRequest(membersShow.slug, tokenA)).status).toBe(404)
-    expect((await feedRequest(membersShow.slug, rotateBody.token)).status).toBe(200)
+    expect(new URL(rotateBody.feedUrl).origin).toBe(creatorOrigin)
+    expect((await fetchCopiedFeed(rotateBody.feedUrl, rotateBody.token)).status).toBe(200)
     tokenA = rotateBody.token
 
     // Revoke via API: feed + enclosure die immediately.
