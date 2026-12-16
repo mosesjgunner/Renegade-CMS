@@ -10,9 +10,14 @@ import {
 import { loadConfig } from '@/modules/core/config'
 import { audienceClientKey } from '@/modules/audience/public-rate-limit'
 import { boundaryFrom } from '@/modules/email/delivery'
+import { communitySiteForHost } from '@/modules/community/site-scope'
 import { dispatchEmailIntent, enqueueEmailIntent } from '@/modules/email/outbox'
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => ({}))) as { email?: string }
+  const body = (await request.json().catch(() => ({}))) as {
+    email?: string
+    invite?: string
+    next?: string
+  }
   const payload = await getPayload({ config })
   // RC4-12: declared-proxy-posture client key; raw x-forwarded-for is spoofable.
   // HARD-02: the throttle is database-backed (shared across processes) and
@@ -24,7 +29,12 @@ export async function POST(request: Request) {
       { status: 429, headers: { 'retry-after': String(throttle.retryAfter) } },
     )
   }
-  const result = await issueMagicLink(payload as never, body.email ?? '')
+  const siteId = await communitySiteForHost(payload, request.headers.get('host')).catch(() => null)
+  const result = await issueMagicLink(payload as never, body.email ?? '', new Date(), {
+    inviteToken: typeof body.invite === 'string' ? body.invite : undefined,
+    siteId: siteId ?? undefined,
+    nextPath: typeof body.next === 'string' ? body.next : undefined,
+  })
   const runtime = loadConfig()
   const accountFrom = boundaryFrom('account', runtime)
   if (result.token && accountFrom) {

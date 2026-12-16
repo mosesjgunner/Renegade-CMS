@@ -6,10 +6,21 @@ import Link from 'next/link'
 
 type VerifyState = 'working' | 'signed-in' | 'pending-approval' | 'failed'
 
+/** ACQ-01E: only a safe same-site path may be a post-sign-in destination. */
+function safeNext(value: unknown): string {
+  return typeof value === 'string' &&
+    value.startsWith('/') &&
+    !value.startsWith('//') &&
+    !value.includes('\\')
+    ? value
+    : '/members/settings'
+}
+
 export default function VerifyMemberLink() {
   const token = useSearchParams()?.get('token')
   const [message, setMessage] = useState('Signing you in…')
   const [state, setState] = useState<VerifyState>('working')
+  const [nextPath, setNextPath] = useState('/members/settings')
   const requested = useRef<string | null>(null)
   useEffect(() => {
     if (!token) {
@@ -34,6 +45,7 @@ export default function VerifyMemberLink() {
         setMessage(
           response.ok ? 'Signed in.' : (data.error ?? 'This sign-in link is invalid or expired.'),
         )
+        if (response.ok) setNextPath(safeNext(data.next))
         setState(response.ok ? 'signed-in' : 'failed')
       })
       .catch(() => {
@@ -54,8 +66,8 @@ export default function VerifyMemberLink() {
           registration explains that a new link is needed after
           approval instead of bouncing off the settings gate. */}
       {state === 'signed-in' ? (
-        <Link className="btn btn-primary mt-6 inline-block" href="/members/settings">
-          Member settings
+        <Link className="btn btn-primary mt-6 inline-block" href={nextPath}>
+          Continue
         </Link>
       ) : null}
       {state === 'failed' ? (

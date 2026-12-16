@@ -1374,7 +1374,20 @@ export async function processProviderSuppressionEvent(
   return delivery
 }
 
-/** Public signup only creates marketing consent from the explicit subscription action. */
+/**
+ * Public signup only creates marketing consent from the explicit
+ * subscription action — and only after the address confirms it.
+ *
+ * ACQ-01E (owner ruling 2026-12-16, "anything pertaining to spam
+ * gets killed asap"): the single-opt-in shortcut is closed
+ * globally. A list configured with `doubleOptIn: false` used to
+ * force-activate the subscriber and membership here without any
+ * confirmation from the address owner; that behaviour is gone for
+ * every list, not just ACQ flows. Every public signup now goes
+ * through the same double-opt-in confirmation, and the
+ * `doubleOptIn` flag no longer changes activation (the collection
+ * hook also pins it to true so the admin cannot re-arm it).
+ */
 export async function requestNewsletterSubscription(
   payload: Store,
   input: {
@@ -1407,66 +1420,7 @@ export async function requestNewsletterSubscription(
   )
   if (suppressionRecord && suppressionRecord.reason !== 'unsubscribe')
     throw new Error('This address cannot be subscribed.')
-  if (list.doubleOptIn !== false)
-    return { ...(await requestDoubleOptIn(payload, input)), status: 'pending' as const }
-  const result = await requestDoubleOptIn(payload, input)
-  const timestamp = now()
-  await payload.update({
-    collection: 'subscribers',
-    id: result.subscriber.id,
-    data: { status: 'active', verifiedAt: timestamp, globalUnsubscribedAt: null },
-    overrideAccess: true,
-  })
-  const memberships = await payload.find({
-    collection: 'audience-memberships',
-    where: { subscriber: { equals: result.subscriber.id }, audienceList: { equals: input.listId } },
-    limit: 1,
-    overrideAccess: true,
-  })
-  if (memberships.docs[0])
-    await payload.update({
-      collection: 'audience-memberships',
-      id: memberships.docs[0].id,
-      data: { status: 'active', confirmedAt: timestamp },
-      overrideAccess: true,
-    })
-  if (suppressionRecord?.reason === 'unsubscribe') {
-    const unsubSuppressions = await payload.find({
-      collection: 'suppressions',
-      where: {
-        and: [
-          { site: { equals: input.siteId } },
-          { emailHash: { equals: audienceDigest(email) } },
-          { reason: { equals: 'unsubscribe' } },
-        ],
-      },
-      overrideAccess: true,
-    })
-    for (const sup of unsubSuppressions.docs) {
-      await payload.delete({
-        collection: 'suppressions',
-        id: sup.id,
-        overrideAccess: true,
-      })
-    }
-  }
-  await payload.create({
-    collection: 'consent-events',
-    data: {
-      site: input.siteId,
-      subscriber: result.subscriber.id,
-      audienceList: input.listId,
-      event:
-        suppressionRecord?.reason === 'unsubscribe' ? 'resubscribe' : 'double-opt-in-confirmed',
-      basis: 'consent',
-      wording: input.consentWording,
-      locale: input.locale,
-      occurredAt: timestamp,
-      evidence: { source: input.source, doubleOptIn: false },
-    },
-    overrideAccess: true,
-  })
-  return { subscriber: result.subscriber, status: 'active' as const }
+  return { ...(await requestDoubleOptIn(payload, input)), status: 'pending' as const }
 }
 
 export async function updateAudiencePreferences(

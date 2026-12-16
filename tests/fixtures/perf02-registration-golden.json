@@ -1,5 +1,5 @@
 {
-  "description": "V1-PERF-02 registration golden snapshot: ordered collection/global/task slugs for the Lean (floor) and all-modules profiles, executed from the registry composition at candidate 76a47a3 (Worker A registration-snapshot.json). The parity gate in tests/unit/module-registry.test.ts compares the live composition against this file; a deliberate registry change updates it in the same change. Amended by HARD-12 (HC-117): +operations-queue-samples collection, +operations-queue-depth-sample and +operations-audit-retention tasks in both profiles. Amended by SOI-13A (2026-12-15): +social-work-items, +social-saved-queries, +social-api-spend collections in both profiles (assisted workbench bounded surfaces + spend ledger). Amended by ACQ-01C (2026-12-16): +acquisition-links, +link-hubs, +link-hub-tiles collections in both profiles (first-party destinations: tracked links + customer-domain link hub).",
+  "description": "V1-PERF-02 registration golden snapshot: ordered collection/global/task slugs for the Lean (floor) and all-modules profiles, executed from the registry composition at candidate 76a47a3 (Worker A registration-snapshot.json). The parity gate in tests/unit/module-registry.test.ts compares the live composition against this file; a deliberate registry change updates it in the same change. Amended by HARD-12 (HC-117): +operations-queue-samples collection, +operations-queue-depth-sample and +operations-audit-retention tasks in both profiles. Amended by SOI-13A (2026-12-15): +social-work-items, +social-saved-queries, +social-api-spend collections in both profiles (assisted workbench bounded surfaces + spend ledger). Amended by ACQ-01C (2026-12-16): +acquisition-links, +link-hubs, +link-hub-tiles collections in both profiles (first-party destinations: tracked links + customer-domain link hub). Amended by ACQ-01E (2026-12-16): +member-invites, +member-invite-joins collections in both profiles (member invites: separate random revocable token, aggregate-only reporting; invites are not affiliate links).",
   "candidate": "76a47a3cddc552a3a77c746e7fc3cb036fea8954",
   "lean": {
     "collections": [
@@ -16,6 +16,8 @@
       "linked-identities",
       "member-sessions",
       "identity-tokens",
+      "member-invite-joins",
+      "member-invites",
       "member-recovery-codes",
       "identity-audit-events",
       "enterprise-idp-connections",
@@ -143,6 +145,8 @@
       "linked-identities",
       "member-sessions",
       "identity-tokens",
+      "member-invite-joins",
+      "member-invites",
       "member-recovery-codes",
       "identity-audit-events",
       "enterprise-idp-connections",

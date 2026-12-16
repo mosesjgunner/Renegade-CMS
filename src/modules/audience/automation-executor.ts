@@ -25,7 +25,9 @@
  * when it requires approval — carries an approval timestamp. Sending
  * is gated again at the send step (subscriber active, on-site, not
  * suppressed). A suppressed membership is never resurrected by
- * add-list. Runs are idempotent on (definition, source event).
+ * add-list (ACQ-01E: add-list activates only with a consent event
+ * for that list; otherwise the membership stays pending). Runs are
+ * idempotent on (definition, source event).
  */
 import { createHash } from 'node:crypto'
 import { sql } from '@payloadcms/db-postgres'
@@ -228,15 +230,63 @@ async function applyList(
   if (mode === 'add') {
     if (membership?.status === 'suppressed')
       return { listId, result: 'skipped', reason: 'membership-suppressed' }
-    if (membership) {
-      if (membership.status !== 'active') {
-        await payload.update({
+    if (membership?.status === 'unsubscribed')
+      return { listId, result: 'skipped', reason: 'membership-unsubscribed' }
+    if (membership?.status === 'active')
+      return { listId, result: 'added', membershipId: String(membership.id) }
+    // ACQ-01E (owner ruling 2026-12-16): add-list no longer
+    // activates membership in a second list without a consent
+    // event for THAT list. Consent is per list: confirming list A
+    // never consents to list B. Without a recorded confirmation
+    // for this list the membership stays (or becomes) pending —
+    // which sends nothing — and the step reports honestly that it
+    // is waiting on the subscriber's own confirmation.
+    const consent = await payload.find({
+      collection: 'consent-events',
+      where: {
+        and: [
+          { subscriber: { equals: subscriber.id } },
+          { audienceList: { equals: listId } },
+          { event: { in: ['double-opt-in-confirmed', 'resubscribe', 'preference-granted'] } },
+        ],
+      },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    })
+    if (!consent.docs[0]) {
+      if (!membership) {
+        const created = (await payload.create({
           collection: 'audience-memberships',
-          id: membership.id,
-          data: { status: 'active', source: 'automation' },
+          data: {
+            subscriber: subscriber.id,
+            audienceList: listId,
+            status: 'pending',
+            source: 'automation',
+          },
           overrideAccess: true,
-        })
+        })) as Doc
+        return {
+          listId,
+          result: 'pending-consent',
+          reason: 'no-consent-event-for-list',
+          membershipId: String(created.id),
+        }
       }
+      return {
+        listId,
+        result: 'pending-consent',
+        reason: 'no-consent-event-for-list',
+        membershipId: String(membership.id),
+      }
+    }
+    if (membership) {
+      await payload.update({
+        collection: 'audience-memberships',
+        id: membership.id,
+        data: { status: 'active', source: 'automation' },
+        overrideAccess: true,
+      })
       return { listId, result: 'added', membershipId: String(membership.id) }
     }
     const created = (await payload.create({

@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { WalletLinkSettings } from '@/modules/identity/WalletLinkSettings'
+import { MemberInvitesPanel } from '@/modules/identity/MemberInvitesPanel'
 import { createMemberPasskey } from '@/modules/identity/member-passkey-browser'
 import { MemberRelationshipList } from '@/modules/community/MemberRelationshipList'
 import { NotificationPreferences } from '@/modules/community/NotificationPreferences'
@@ -777,6 +778,7 @@ export default function MemberSettingsPage() {
         )}
       </section>
       {profileLoaded && <MemberBilling />}
+      <MemberInvitesPanel csrf={csrfHeader} />
       <section className="mt-8 rounded border p-4" aria-label="Account lifecycle and data">
         <h2 className="text-xl font-semibold">Privacy, Data & Account</h2>
         <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">

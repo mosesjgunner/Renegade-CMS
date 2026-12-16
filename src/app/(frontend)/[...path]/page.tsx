@@ -50,6 +50,8 @@ import { currentMember, readMemberSession } from '@/modules/identity/member-iden
 import { canReadEvent } from '@/modules/events/public'
 import { isSafeSemanticRequestPath } from '@/modules/public/semantic-url'
 import { ComingSoonPage } from '@/modules/public/ComingSoonPage'
+import { ShareButton } from '@/modules/public/ShareButton'
+import { isShareablePublic } from '@/modules/public/share'
 import { loadPublicPublication } from '@/modules/public/publications'
 import { resolvePublicSiteAccess } from '@/modules/public/site-visibility'
 
@@ -326,6 +328,9 @@ export default async function CanonicalPublicPage({ params, searchParams }: Args
           trail={await publicContentHierarchyTrail(payload, siteId, editorialArticle.contentId)}
         />
         <EditorialArticleView themeId={settings.themeId} article={editorialArticle} />
+        <div className="mx-auto max-w-4xl px-6 pb-8">
+          <ShareButton title={editorialArticle.title} path={editorialArticle.canonicalPath} />
+        </div>
         <ContentArchiveLinks payload={payload} contentId={editorialArticle.contentId} />
         <SubmissionTargetLink
           payload={payload}
@@ -708,6 +713,7 @@ export default async function CanonicalPublicPage({ params, searchParams }: Args
             dangerouslySetInnerHTML={{ __html: serializeJsonLd(discovery.schema.jsonLd) }}
           />
           <ProductDetail product={record} />
+          {isShareablePublic(record) ? <ShareButton title={name} path={path} /> : null}
         </main>
       )
     }
@@ -811,6 +817,7 @@ export default async function CanonicalPublicPage({ params, searchParams }: Args
             </section>
           ) : null}
         </article>
+        {isShareablePublic(record) ? <ShareButton title={name} path={path} /> : null}
         {collection === 'content' || collection === 'albums' ? (
           <SubmissionTargetLink
             payload={payload}
