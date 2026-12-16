@@ -23,7 +23,10 @@ test('COMM-01 member browser journey keeps admin and member auth separate and su
 
     await page.goto(`/member-auth/verify?token=${encodeURIComponent(issued.token!)}`)
     await expect(page.getByRole('status')).toHaveText('Signed in.')
-    await expect(page.getByRole('link', { name: 'Member settings' })).toBeVisible()
+    // ACQ-01E: the verify page's signed-in CTA is now "Continue"
+    // (it returns the member to their validated next path, which
+    // defaults to member settings when there is none).
+    await expect(page.getByRole('link', { name: 'Continue' })).toBeVisible()
     const memberCookie = (await context.cookies()).find(
       (cookie) => cookie.name === 'renegade-member',
     )
@@ -45,7 +48,7 @@ test('COMM-01 member browser journey keeps admin and member auth separate and su
       },
     })
 
-    await page.getByRole('link', { name: 'Member settings' }).click()
+    await page.getByRole('link', { name: 'Continue' }).click()
     await expect(page.getByRole('heading', { name: 'Member settings' })).toBeVisible()
     await page.getByRole('button', { name: 'Add a passkey' }).click()
     await expect(

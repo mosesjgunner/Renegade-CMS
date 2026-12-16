@@ -58,7 +58,8 @@ test('COMM-02 three clean browsers enforce profile audiences, follows, blocks an
       expect(me.ok()).toBe(true)
       const account = await me.json()
       memberIds.push(account.memberId)
-      await page.getByRole('link', { name: 'Member settings' }).click()
+      // ACQ-01E: the verify page's signed-in CTA is now "Continue".
+      await page.getByRole('link', { name: 'Continue' }).click()
       await expect(page.getByRole('textbox', { name: 'Handle' })).toHaveValue(/^member-/)
       const handle = `comm02-${marker}-${index}`
       handles.push(handle)
