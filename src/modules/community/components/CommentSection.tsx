@@ -70,7 +70,12 @@ export function CommentSection({
   // PERF-09 (from PERF-08 B-F11): same memoization as ForumThreadView —
   // the O(n) discussion tree build was re-run in the render body on
   // every keystroke in the comment box.
-  const rows = useMemo(() => discussionRows(comments), [comments])
+  const [focusedReply, setFocusedReply] = useState<CommentItem | null>(null)
+  const [replyUnavailable, setReplyUnavailable] = useState(false)
+  const rows = useMemo(() => {
+    const extra = focusedReply && !comments.some((item) => item.id === focusedReply.id)
+    return discussionRows(extra ? [...comments, focusedReply] : comments)
+  }, [comments, focusedReply])
   const [loading, setLoading] = useState(initialComments === undefined)
   const [commentText, setCommentText] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -148,6 +153,48 @@ export function CommentSection({
     fetchComments()
   }, [fetchComments])
 
+  useEffect(() => {
+    let request: AbortController | undefined
+    async function openReply() {
+      request?.abort()
+      const controller = new AbortController()
+      request = controller
+      setFocusedReply(null)
+      setReplyUnavailable(false)
+      const anchor = window.location.hash.slice(1)
+      if (!/^comment-[1-9][0-9]{0,14}$/.test(anchor)) return
+      const query = new URLSearchParams({ attachedToId, attachedToCollection, siteId, anchor })
+      try {
+        const response = await fetch(`/api/community/comments?${query}`, {
+          signal: controller.signal,
+        })
+        const result = response.ok ? await response.json() : null
+        if (controller.signal.aborted) return
+        const reply = result?.comments?.find(
+          (item: CommentItem) => item.paginationAnchor === anchor,
+        )
+        setFocusedReply(reply ?? null)
+        setReplyUnavailable(!reply)
+      } catch {
+        if (!controller.signal.aborted) setReplyUnavailable(true)
+      }
+    }
+    void openReply()
+    window.addEventListener('hashchange', openReply)
+    return () => {
+      request?.abort()
+      window.removeEventListener('hashchange', openReply)
+    }
+  }, [attachedToId, attachedToCollection, siteId])
+
+  const focusedAnchor = focusedReply?.paginationAnchor
+  useEffect(() => {
+    if (loading || !focusedAnchor) return
+    const target = document.getElementById(focusedAnchor)
+    target?.closest('article')?.focus({ preventScroll: true })
+    target?.scrollIntoView()
+  }, [focusedAnchor, loading])
+
   const handleSubmit = async (e: React.FormEvent, parentPostId?: string) => {
     e.preventDefault()
     const text = parentPostId ? replyText.trim() : commentText.trim()
@@ -215,6 +262,11 @@ export function CommentSection({
       } else {
         setEditingCommentId(null)
         setEditingText('')
+        if (typeof data.comment?.body === 'string') {
+          setFocusedReply((item) =>
+            item?.id === commentId ? { ...item, body: data.comment.body } : item,
+          )
+        }
         fetchComments()
       }
     } catch {
@@ -246,6 +298,7 @@ export function CommentSection({
       if (!res.ok) {
         setError(data.error || 'Failed to delete comment')
       } else {
+        setFocusedReply((item) => (item?.id === commentId ? null : item))
         setSuccess('Comment deleted. A placeholder remains so replies keep their context.')
         fetchComments()
       }
@@ -401,12 +454,14 @@ export function CommentSection({
         <p className="text-sm text-stone-600 dark:text-stone-400">Checking sign-in status...</p>
       )}
 
+      {replyUnavailable && <p role="status">This reply is no longer available.</p>}
+
       {/* Comments listing */}
       {loading ? (
         <div className="text-center py-8 text-stone-600 dark:text-stone-400 text-sm">
           Loading discussion...
         </div>
-      ) : comments.length === 0 ? (
+      ) : rows.length === 0 ? (
         <div className="text-center py-8 text-stone-600 dark:text-stone-400 text-sm italic">
           No comments yet. Be the first to start the conversation!
         </div>
@@ -426,6 +481,7 @@ export function CommentSection({
               <article
                 key={comment.id}
                 id={`comment-${comment.id}`}
+                tabIndex={-1}
                 data-depth={depth}
                 style={{ marginLeft: `${Math.min(depth, 4) * 16}px` }}
                 className={`pt-4 first:pt-0 space-y-2 ${depth ? 'pl-4 border-l-2 border-stone-200 dark:border-stone-800' : ''}`}

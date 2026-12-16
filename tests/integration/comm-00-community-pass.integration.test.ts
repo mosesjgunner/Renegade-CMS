@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../src/payload.config'
+import { GET as commentsRoute } from '../../src/app/(frontend)/api/community/comments/route'
+import { GET as notificationsRoute } from '../../src/app/(frontend)/api/community/notifications/route'
 import { ensureRenegadePartyDemo, type DemoEnvironment } from '../helpers/renegadeparty-demo'
 import {
   issueMagicLink,
@@ -16,6 +18,7 @@ import {
   getPublicMemberProfile,
   updateMemberProfile,
   addComment,
+  deleteComment,
   listDiscussionComments,
   createForumThread,
   replyToForumThread,
@@ -443,6 +446,142 @@ describe('COMM-00: Canonical Community Domain Full Member Journey', () => {
   // ---------------------------------------------------------------------------
   // Step 6: Notification Dispatch & Recipient Isolation
   // ---------------------------------------------------------------------------
+  it('links an inbox reply beyond page one to its original article comment', async () => {
+    const slug = `reply-link-${suffix}`
+    const path = `/articles/${slug}`
+    const template = await payload.findByID({
+      collection: 'content',
+      id: demo.posts.declaration.id,
+      overrideAccess: true,
+    })
+    const article = await payload.create({
+      collection: 'content',
+      data: {
+        site: siteId,
+        body: template.body,
+        title: 'Reply link fixture',
+        slug,
+        contentType: 'article',
+        canonicalPath: path,
+        status: 'published',
+        visibility: 'public',
+        commentsPolicy: 'open',
+        publishedAt: new Date().toISOString(),
+      },
+      overrideAccess: true,
+    } as never)
+    const parent = await addComment(
+      payload,
+      {
+        siteId,
+        attachedToCollection: 'content',
+        attachedToId: article.id,
+        title: 'Reply link fixture',
+        canonicalPath: path,
+        authorMemberId: aliceMemberId,
+        body: 'An original article comment.',
+      },
+      {
+        siteId,
+        actor: {
+          kind: 'member',
+          memberId: aliceMemberId,
+          status: 'active',
+          isStaff: false,
+          isModerator: false,
+        },
+      },
+    )
+    const discussionId = parent.discussion
+    for (let i = 2; i <= 30; i++) {
+      await payload.create({
+        collection: 'discussion-posts',
+        data: {
+          discussion: discussionId,
+          authorMember: aliceMemberId,
+          body: 'Pagination fixture',
+          displayOrder: i,
+          permalink: path + '#comment-' + i,
+          paginationAnchor: 'comment-' + i,
+          status: 'published',
+          moderationState: 'clear',
+          visibility: 'public',
+        },
+        overrideAccess: true,
+      })
+    }
+    const reply = await addComment(
+      payload,
+      {
+        siteId,
+        attachedToCollection: 'content',
+        attachedToId: article.id,
+        title: 'Article discussion',
+        canonicalPath: path,
+        authorMemberId: bobMemberId,
+        parentPostId: parent.id,
+        body: 'A reply after the first page.',
+      },
+      {
+        siteId,
+        actor: {
+          kind: 'member',
+          memberId: bobMemberId,
+          status: 'active',
+          isStaff: false,
+          isModerator: false,
+        },
+      },
+    )
+    const headers = new Headers(aliceHeaders)
+    headers.set('host', 'localhost:3110')
+    const base = 'http://localhost:3110'
+    const inbox = () =>
+      notificationsRoute(
+        new Request(base + '/api/community/notifications?siteId=' + siteId, { headers }),
+      )
+    const response = await inbox()
+    expect(response.status).toBe(200)
+    const notification = (await response.json()).notifications.find(
+      (item: { replyHref?: string }) => item.replyHref === reply.permalink,
+    )
+    expect(notification).toMatchObject({ kind: 'comment.reply', replyHref: reply.permalink })
+    const url = new URL(notification.replyHref, base)
+    const list = (anchor?: string) => {
+      const query = new URLSearchParams({ siteId, attachedToId: article.id })
+      if (anchor) query.set('anchor', anchor)
+      return commentsRoute(new Request(base + '/api/community/comments?' + query, { headers }))
+    }
+    expect(
+      (await (await list()).json()).comments.some((item: { id: string }) => item.id === reply.id),
+    ).toBe(false)
+    const focused = await list(url.hash.slice(1))
+    expect(focused.status).toBe(200)
+    expect((await focused.json()).comments).toMatchObject([
+      { id: reply.id, discussion: discussionId },
+    ])
+    await deleteComment(
+      payload,
+      { commentId: reply.id, siteId },
+      {
+        siteId,
+        actor: {
+          kind: 'member',
+          memberId: bobMemberId,
+          status: 'active',
+          isStaff: false,
+          isModerator: false,
+        },
+      },
+    )
+    expect((await (await list(url.hash.slice(1))).json()).comments).toEqual([])
+    expect(
+      (await (await inbox()).json()).notifications.some(
+        (item: { replyHref?: string }) => item.replyHref === reply.permalink,
+      ),
+    ).toBe(false)
+  })
+
   it('6. Notifications are routed to recipients with unread tracking and isolation', async () => {
     // Alice checks her notifications
     const aliceActor: CommunityActor = {

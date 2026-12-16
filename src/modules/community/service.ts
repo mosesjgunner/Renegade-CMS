@@ -1040,7 +1040,7 @@ export async function listDiscussionComments(
   payload: Payload,
   discussionId: string,
   context: CommunityPolicyContext,
-  pagination?: { page?: number; limit?: number },
+  pagination?: { page?: number; limit?: number; anchor?: string },
 ): Promise<CommunityPostRecord[]> {
   const discussion = (await payload.findByID({
     collection: 'discussions',
@@ -1082,7 +1082,10 @@ export async function listDiscussionComments(
 
   const postsRes = await payload.find({
     collection: 'discussion-posts',
-    where: { discussion: { equals: discussionId } },
+    where: {
+      discussion: { equals: discussionId },
+      ...(pagination?.anchor ? { paginationAnchor: { equals: pagination.anchor } } : {}),
+    },
     sort: 'displayOrder',
     limit: Math.max(1, Math.min(100, pagination?.limit ?? 30)),
     page: Math.max(1, pagination?.page ?? 1),
@@ -2601,6 +2604,8 @@ export async function getMemberNotifications(
     // never reveal a reply or thread that is no longer accessible.
     const object = activity.object as { id?: unknown; discussionId?: unknown } | null
     let discussionId = typeof object?.discussionId === 'string' ? object.discussionId : ''
+    let replyHref: string | undefined
+    let replyAnchor: string | undefined
     if (['comment.reply', 'thread.reply'].includes(String(activity.type))) {
       if (typeof object?.id !== 'string') continue
       const post = (await payload
@@ -2614,6 +2619,14 @@ export async function getMemberNotifications(
       if (discussionId && discussionId !== postDiscussionId) continue
       discussionId = postDiscussionId
       if (!discussionId) continue
+      if (
+        activity.type === 'comment.reply' &&
+        post.visibility === 'public' &&
+        typeof post.paginationAnchor === 'string' &&
+        /^comment-[1-9][0-9]{0,14}$/.test(post.paginationAnchor)
+      ) {
+        replyAnchor = post.paginationAnchor
+      }
     }
     if (discussionId) {
       const discussion = (await payload
@@ -2650,12 +2663,18 @@ export async function getMemberNotifications(
         )
           continue
         try {
-          await discussionTarget(
+          const target = await discussionTarget(
             payload,
             context.siteId,
             attached!.relationTo as 'content' | 'media-assets' | 'albums',
             attachedId,
           )
+          if (replyAnchor && attached?.relationTo === 'content') {
+            const path = target.canonicalPath ?? discussion.canonicalPath
+            if (typeof path === 'string' && /^\/(?!\/)[^\\?#\s]*$/.test(path)) {
+              replyHref = path + '#' + replyAnchor
+            }
+          }
         } catch {
           continue
         }
@@ -2675,7 +2694,7 @@ export async function getMemberNotifications(
       }
       if (hidden) continue
     }
-    visible.push(notification)
+    visible.push(replyHref ? { ...notification, replyHref } : notification)
   }
   return visible
 }
