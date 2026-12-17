@@ -207,17 +207,6 @@ async function persistRefundEffects(
       }
     }
 
-    await payload.update({
-      collection: 'commerce-refunds',
-      id: refund.id,
-      data: {
-        providerEvidence: {
-          ...(refund.providerEvidence ?? {}),
-          localReconciliationRequired: true,
-        },
-      },
-      overrideAccess: true,
-    })
     await root.db.commitTransaction(transactionID)
   } catch (error) {
     await root.db.rollbackTransaction(transactionID)
@@ -228,9 +217,10 @@ async function persistRefundEffects(
   const pool = (root.db as { pool: Pool }).pool
   await reconcileCheckoutRefundPoints(pool, String(order.id))
   await reconcileOrderReferral(root, String(order.id))
-  await root.update({
+  return root.update({
     collection: 'commerce-refunds',
     id: refund.id,
+    depth: 0,
     data: {
       providerEvidence: {
         ...(refund.providerEvidence ?? {}),
@@ -280,7 +270,7 @@ export async function executeRefund(payload: any, refundId: string) {
   })
   const replaySucceeded = async (succeeded: any) => {
     try {
-      await persistRefundEffects(
+      const reconciled = await persistRefundEffects(
         payload,
         succeeded,
         succeeded.paymentAttempt,
@@ -288,18 +278,10 @@ export async function executeRefund(payload: any, refundId: string) {
         succeeded.correctionReceipt,
         succeeded.providerRefundReference,
       )
+      return NextResponse.json({ refund: reconciled, replay: true })
     } catch {
       return reconciliationPending(payload, succeeded.id)
     }
-    return NextResponse.json({
-      refund: await payload.findByID({
-        collection: 'commerce-refunds',
-        id: succeeded.id,
-        depth: 0,
-        overrideAccess: true,
-      }),
-      replay: true,
-    })
   }
   if (refund.state === 'succeeded') return replaySucceeded(refund)
   if (['processing', 'failed', 'unknown'].includes(refund.state))
@@ -380,26 +362,18 @@ export async function executeRefund(payload: any, refundId: string) {
       },
       overrideAccess: true,
     })
-    if (state === 'succeeded')
-      await persistRefundEffects(
-        payload,
-        updated,
-        attempt,
-        order,
-        correctionReceipt,
-        result.providerRefundReference,
-      )
-    return NextResponse.json({
-      refund:
-        state === 'succeeded'
-          ? await payload.findByID({
-              collection: 'commerce-refunds',
-              id: updated.id,
-              depth: 0,
-              overrideAccess: true,
-            })
-          : updated,
-    })
+    const reconciled =
+      state === 'succeeded'
+        ? await persistRefundEffects(
+            payload,
+            updated,
+            attempt,
+            order,
+            correctionReceipt,
+            result.providerRefundReference,
+          )
+        : updated
+    return NextResponse.json({ refund: reconciled })
   } catch (error) {
     if (providerSucceeded) return reconciliationPending(payload, refund.id)
     const unknown = error instanceof PaymentProviderError && !error.outcomeKnown

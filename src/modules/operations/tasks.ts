@@ -43,7 +43,7 @@ export const operationalHeartbeatTask: TaskConfig<HeartbeatTask> = {
   schedule: [{ cron: '*/5 * * * *', queue: OPERATIONS_QUEUE }],
   handler: async ({ req }) => {
     const observedAt = new Date().toISOString()
-    const version = process.env.APP_VERSION ?? '0.1.0-dev'
+    const version = process.env.APP_VERSION ?? '0.5.1-dev'
     req.payload.logger.info({ event: 'operations.job.heartbeat', observedAt, version })
     return { output: { observedAt, version } }
   },
