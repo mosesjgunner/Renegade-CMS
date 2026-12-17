@@ -1,3 +1,4 @@
+import type { Pool } from 'pg'
 import { createHmac, randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import config from '../../src/payload.config'
@@ -395,8 +396,33 @@ describe('RC3-20 shop journey (definition of done)', () => {
     ).docs[0]
     expect(event).toBeTruthy()
     const work = { req: { payload }, input: { webhookEventId: String(event.id) } }
-    await (processPaymentEventTask.handler as any)(work)
-    await (processPaymentEventTask.handler as any)(work)
+    const pool = (payload.db as typeof payload.db & { pool: Pool }).pool
+    const policyRevision = randomUUID()
+    const awards = async () =>
+      (
+        await pool.query(
+          'SELECT * FROM loyalty_checkout_earnings WHERE site_id=$1 AND member_id=$2',
+          [siteId, member.id],
+        )
+      ).rows
+    await pool.query(
+      `INSERT INTO loyalty_checkout_policies
+      (site_id,currency,revision,enabled,points_per_order,minimum_paid_minor)
+      VALUES ($1,'USD',$2,true,37,1)`,
+      [siteId, policyRevision],
+    )
+    try {
+      // A verified event alone is not a paid order until the real handler settles it.
+      expect(await awards()).toHaveLength(0)
+      await (processPaymentEventTask.handler as any)(work)
+      await pool.query(
+        'UPDATE loyalty_checkout_policies SET revision=$2, points_per_order=91 WHERE site_id=$1',
+        [siteId, randomUUID()],
+      )
+      await (processPaymentEventTask.handler as any)(work)
+    } finally {
+      await pool.query('DELETE FROM loyalty_checkout_policies WHERE site_id=$1', [siteId])
+    }
     const matching = (await jobs()).filter((job) => !before.has(job.id))
     expect(matching).toHaveLength(1)
     const [job] = matching
@@ -409,6 +435,23 @@ describe('RC3-20 shop journey (definition of done)', () => {
     })
     expect(order.state).toBe('paid')
     expect(String(order.checkoutSession)).toBe(String(checkout.sessionId))
+    expect(await awards()).toMatchObject([
+      {
+        order_id: orderId,
+        policy_revision: policyRevision,
+        captured_minor: order.amountMinor,
+        currency: 'USD',
+        points: 37,
+      },
+    ])
+    expect(
+      (
+        await pool.query(
+          'SELECT units FROM loyalty_point_awards WHERE site_id=$1 AND member_id=$2 AND source_key=$3',
+          [siteId, member.id, `checkout-order:${orderId}`],
+        )
+      ).rows,
+    ).toEqual([{ units: 37 }])
     const run = { req: { payload }, input: job.input }
     await (automationResumeTask.handler as any)(run)
     await (automationResumeTask.handler as any)(run)
@@ -852,15 +895,20 @@ describe('RC3-20 shop journey (definition of done)', () => {
       overrideAccess: true,
     })
     expect(inbox.docs).toHaveLength(1)
-    await (processPaymentEventTask.handler as any)({
-      input: { webhookEventId: String(inbox.docs[0].id) },
-      req: { payload },
-    })
-    // Worker replay must not duplicate the order.
-    await (processPaymentEventTask.handler as any)({
-      input: { webhookEventId: String(inbox.docs[0].id) },
-      req: { payload },
-    })
+    const pool = (payload.db as typeof payload.db & { pool: Pool }).pool
+    await pool.query(
+      `INSERT INTO loyalty_checkout_policies
+      (site_id,currency,revision,enabled,points_per_order,minimum_paid_minor)
+      VALUES ($1,'USD',$2,true,37,1)`,
+      [siteId, randomUUID()],
+    )
+    try {
+      const work = { input: { webhookEventId: String(inbox.docs[0].id) }, req: { payload } }
+      await (processPaymentEventTask.handler as any)(work)
+      await (processPaymentEventTask.handler as any)(work)
+    } finally {
+      await pool.query('DELETE FROM loyalty_checkout_policies WHERE site_id=$1', [siteId])
+    }
 
     const orders = await payload.find({
       collection: 'orders',
@@ -870,6 +918,13 @@ describe('RC3-20 shop journey (definition of done)', () => {
     expect(orders.docs).toHaveLength(1)
     expect(orders.docs[0].state).toBe('paid')
     expect((orders.docs[0].receipt as any)?.state).toBe('issued')
+    expect(
+      (
+        await pool.query('SELECT 1 FROM loyalty_checkout_earnings WHERE order_id=$1', [
+          orders.docs[0].id,
+        ])
+      ).rowCount,
+    ).toBe(0)
 
     // Confirmation: readable with the possession token, denied without it.
     const statusUrl = `http://localhost/api/commerce/checkout/status?session=${encodeURIComponent(checkout.sessionId)}`

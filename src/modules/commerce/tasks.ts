@@ -1,3 +1,4 @@
+import { recordCheckoutEarning } from './loyalty-checkout'
 import {
   BookingHoldUnavailable,
   confirmCheckoutSeats,
@@ -168,6 +169,18 @@ async function settleOrder(req: any, intent: any, session: any, attempt: any, in
         )
       },
     })
+    if (
+      !finalized.replay &&
+      finalized.purchaserMemberId &&
+      Array.isArray(finalized.order.items) &&
+      finalized.order.items.some((item: any) => item?.productId)
+    ) {
+      await recordCheckoutEarning(
+        commerceTransactionDb(payload, transactionID),
+        String(finalized.order.id),
+        finalized.purchaserMemberId,
+      )
+    }
     if (
       !finalized.replay &&
       finalized.purchaserMemberId &&
