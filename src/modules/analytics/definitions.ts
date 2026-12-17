@@ -143,6 +143,132 @@ export const TELEMETRY_METRIC_DEFINITIONS: Record<string, TelemetryMetricDefinit
     uncertaintyDisclosure:
       'Unconsented visitors open overlays too; those opens are unmeasured by design, not estimated.',
   },
+  api_deliveries: {
+    key: 'api_deliveries',
+    label: 'API Deliveries',
+    grain: 'External post (operational delivery record)',
+    formula:
+      'COUNT(external_posts WHERE deliveryMethod = "provider-api") per campaign, reached through variant → draft → campaign',
+    source: 'Social queue/delivery records (operational telemetry, not visitor analytics)',
+    definition:
+      'Unique provider-confirmed outbound publications. Operator-reported manual handoffs are counted separately as assisted deliveries, never merged into this figure.',
+    caveats: [
+      'Delivery telemetry is operational data; it is not consent-gated and carries no visitor identity.',
+      'A delivery whose variant → draft → campaign chain is broken is reported as unlinked, never guessed.',
+    ],
+    uncertaintyDisclosure:
+      'Counts the deliveries the system itself recorded. Provider-side reach or impressions are a different, separately-sourced quantity and are never inferred from deliveries.',
+  },
+  measured_arrivals: {
+    key: 'measured_arrivals',
+    label: 'Measured Arrivals',
+    grain: 'Raw event (analytics-events)',
+    formula:
+      'COUNT(page_view WHERE utm_campaign names a campaign key this site owns), grouped by campaign/source/content; distinct subjects counted separately',
+    source: 'First-party collect path with ACQ-01C tagged destinations',
+    definition:
+      'Consented page-view landings carrying a campaign key, excluding bots/prefetch (collect already refuses them). The measurement unit is the landing event; distinct consent subjects are reported alongside, never conflated.',
+    caveats: [
+      'Arrivals without a campaign key are reported as untagged/direct, never reassigned.',
+      'Provider impressions/clicks are not arrivals and are never mixed into this metric.',
+    ],
+    uncertaintyDisclosure:
+      'Unconsented arrivals are unmeasured by design. Bio-hub and related-video placements resolve more weakly than direct links; post-level causal attribution is not claimed where the touch chain is absent.',
+  },
+  confirmed_joins: {
+    key: 'confirmed_joins',
+    label: 'Confirmed Joins & Subscribers',
+    grain: 'Trusted outcome event reconciled against canonical record',
+    formula:
+      'COUNT(DISTINCT canonicalOutcomeId FROM trusted signup outcomes verified against members (joins) or subscribers (newsletter confirmations))',
+    source:
+      'recordBrowserOutcome at magic-link completion (members) and double opt-in confirmation (subscribers)',
+    definition:
+      'Distinct new verified members (joins) and confirmed newsletter subscribers, each backed by the canonical record. Existing members are counted separately from new joins; the two sources are never merged into one figure.',
+    caveats: [
+      'Pending-approval registrations are not joins until approved and completed.',
+      'Emitted only when the visitor holds current analytics consent; unconsented joins are unmeasured, not zero.',
+    ],
+    uncertaintyDisclosure:
+      'A trusted event whose canonical record cannot be found counts nothing. Client-side signup claims are never accepted.',
+  },
+  join_conversion: {
+    key: 'join_conversion',
+    label: 'Join Conversion',
+    grain: 'Calculated ratio (matched cohort)',
+    formula:
+      'Attributed joins (last-non-direct) / distinct arrival subjects for the same campaign; null when the denominator is zero',
+    source: 'ACQ-01F acquisition attribution over the operator report event set',
+    definition:
+      'The share of a campaign\u2019s measured arrival subjects who became confirmed joins credited to that campaign within the 30-day lookback. Numerator and denominator describe the same matched cohort.',
+    caveats: [
+      'Not a rate over all traffic: unconsented and untagged journeys are outside both sides of the ratio.',
+      'If the numerator cannot be matched to the cohort, the rate is suppressed rather than estimated.',
+    ],
+    uncertaintyDisclosure:
+      'Descriptive attribution over consented first-party paths, not proof of causation and not cross-device identity.',
+  },
+  activation_7d: {
+    key: 'activation_7d',
+    label: 'Activation (7 days)',
+    grain: 'Cohort of confirmed joins (consent subjects)',
+    formula:
+      'Joins with a trusted form/payment/registration outcome within 7 days of joining / joins at least 7 days old',
+    source: 'ACQ-01F cohort computation over trusted outcome events',
+    definition:
+      'New members who completed a predeclared meaningful action within 7 days of joining. Only matured cohorts enter the rate.',
+    caveats: [
+      'Immature joins are reported as immature, never as failures.',
+      'Automated notifications and mere logins are not activation activity.',
+    ],
+    uncertaintyDisclosure:
+      'Cohorts are consent subjects, not people; a member active without analytics consent is unmeasured.',
+  },
+  retention_d7_d30: {
+    key: 'retention_d7_d30',
+    label: 'D7 / D30 Retention',
+    grain: 'Cohort of confirmed joins (consent subjects), window-based',
+    formula:
+      'Joins with any return activity in [join+N-1d, join+N+1d) / joins at least N+1 days old, for N in {7, 30}',
+    source: 'ACQ-01F cohort computation over retained first-party events',
+    definition:
+      'Window-based return activity around day 7 and day 30 after joining, over matured cohorts only. The window basis is stated wherever the figure appears.',
+    caveats: [
+      'Raw events purge at 90 days; D30 is the deepest retention this evidence can honestly support.',
+      'Return activity is any retained consented event by the same subject, including a page view.',
+    ],
+    uncertaintyDisclosure:
+      'Subjects are site-scoped consent hashes; the same person on another browser is another subject.',
+  },
+  referral_joins: {
+    key: 'referral_joins',
+    label: 'Referral Joins',
+    grain: 'Canonical ledger row (member-invite-joins)',
+    formula: 'COUNT(member_invite_joins in window) for invites belonging to the site',
+    source: 'ACQ-01E invite ledger, written only at confirmed new-member registration',
+    definition:
+      'Deduplicated verified joins attributed to an authorized member invite, per the ledger\u2019s (invite, member) uniqueness. Share-sheet completions and visits are not referral joins.',
+    caveats: [
+      'Invites carry no campaign key, so referral joins are a site-level figure and never folded into a campaign funnel.',
+      'Self-invites never count; pending approvals count only when the join completes.',
+    ],
+    uncertaintyDisclosure:
+      'The ledger is a canonical business record; it measures recorded invite joins exactly and says nothing about unrecorded word of mouth.',
+  },
+  cost_per_acquired_member: {
+    key: 'cost_per_acquired_member',
+    label: 'Cost per Acquired / Activated Member',
+    grain: 'Calculated ratio (requires verified campaign cost)',
+    formula: 'Attributable verified campaign spend / matched confirmed (or activated) joins',
+    source: 'Unavailable until a campaign-linked verified cost record exists',
+    definition:
+      'Reported only where complete operator-supplied or provider-verified cost exists for the campaign. Otherwise the metric is unavailable — never zero, never estimated.',
+    caveats: [
+      'social-api-spend records per-action API spend, not campaign acquisition cost; dividing it by joins would fabricate a figure.',
+    ],
+    uncertaintyDisclosure:
+      'Unavailable is the truthful value today; the acquisition report states why wherever the metric would appear.',
+  },
   goal_funnels: {
     key: 'goal_funnels',
     label: 'Owner-Defined Goal Funnels',

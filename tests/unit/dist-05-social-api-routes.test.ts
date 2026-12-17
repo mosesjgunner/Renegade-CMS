@@ -119,19 +119,29 @@ describe('Social Distribution Admin API Routes', () => {
   })
 
   describe('GET /api/admin/social/analytics', () => {
-    it('aggregates analytics across tracked external posts', async () => {
+    // ACQ-01F: the previous test mocked `network` and `metrics` fields
+    // onto external-posts docs — fields the collection has never had
+    // and no writer has ever written. It encoded the SOI-01 defect
+    // (the route aggregated zeros from phantom fields) as expected
+    // behavior. The route now reports the delivery telemetry the
+    // records actually carry and marks provider metrics unavailable.
+    it('reports delivery telemetry and refuses to invent provider metrics', async () => {
       mockFindDocs = [
         {
           id: 'post-del-1',
-          network: 'bluesky',
           remoteId: 'at://did:plc:123/app.bsky.feed.post/abc',
-          metrics: { impressions: 500, likes: 25, comments: 5, shares: 10, clicks: 15 },
+          deliveryMethod: 'provider-api',
+          remoteState: 'published',
+          publishedAt: '2026-12-10T15:00:00.000Z',
+          variant: { network: 'bluesky' },
         },
         {
           id: 'post-del-2',
-          network: 'mastodon',
           remoteId: 'masto-status-999',
-          metrics: { impressions: 1500, likes: 75, comments: 15, shares: 30, clicks: 45 },
+          deliveryMethod: 'manual-handoff',
+          remoteState: 'published',
+          publishedAt: '2026-12-10T16:00:00.000Z',
+          variant: { network: 'mastodon' },
         },
       ]
 
@@ -143,13 +153,11 @@ describe('Social Distribution Admin API Routes', () => {
       const data = await res.json()
       expect(data.canonicalPostId).toBe('canon-1')
       expect(data.trackedDeliveriesCount).toBe(2)
-      expect(data.aggregate.totalImpressions).toBe(2000)
-      expect(data.aggregate.totalLikes).toBe(100)
-      expect(data.aggregate.totalComments).toBe(20)
-      expect(data.aggregate.totalShares).toBe(40)
-      expect(data.aggregate.totalClicks).toBe(60)
-      // Total engagements: 100 + 20 + 40 + 60 = 220 / 2000 * 100 = 11%
-      expect(data.aggregate.overallEngagementRate).toBe(11)
+      expect(data.deliveries[0].network).toBe('bluesky')
+      expect(data.deliveries[0].deliveryMethod).toBe('provider-api')
+      expect(data.deliveries[1].deliveryMethod).toBe('manual-handoff')
+      expect(data.providerMetrics.status).toBe('unavailable')
+      expect(data.aggregate).toBeNull()
     })
   })
 })

@@ -857,8 +857,8 @@
     {
       "file": "src/app/(frontend)/api/admin/social/analytics/route.ts",
       "class": "overrideAccess",
-      "count": 1,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "count": 4,
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs. ACQ-01F: the route was rewritten to report real delivery telemetry instead of aggregating provider-metric fields external posts never carried; the added overrideAccess reads (social accounts, variants, external posts) run only after the operator gate and stay site-scoped."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/drafts/route.ts",
@@ -1577,8 +1577,8 @@
     {
       "file": "src/modules/analytics/operator-report.ts",
       "class": "overrideAccess",
-      "count": 1,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 2,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). ACQ-01F: one added read loads members in the report window so trusted signup outcomes are verified against the canonical members collection before they count as conversions (members carry no site field; identity is installation-wide by the member-standing ruling)."
     },
     {
       "file": "src/modules/analytics/privacy.ts",
@@ -3985,6 +3985,18 @@
       "class": "overrideAccess",
       "count": 5,
       "justification": "Payload local-API calls with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). ACQ-01D's placement service reads the variant and its account, lists a draft's variants, checks the site's published link hub, and persists the assessed placement + evidence timestamp on the variant row."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/telemetry/acquisition/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition. ACQ-01F: serves the acquisition attribution report (JSON or aggregate CSV) behind the same operator gate as the telemetry dashboard."
+    },
+    {
+      "file": "src/modules/analytics/acquisition-attribution.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). ACQ-01F: the single find helper behind the acquisition report loader; every read is site-scoped and the only callers are operator-gated telemetry routes."
     }
   ]
 }

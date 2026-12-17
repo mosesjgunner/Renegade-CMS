@@ -68,10 +68,14 @@ describe('ACQ-01A acquisition vocabularies (charter §4, verbatim)', () => {
     expect(ACQUISITION_GOAL_EVENT_TYPES['lead-submission']).toBe('form_submit')
     expect(ACQUISITION_GOAL_EVENT_TYPES['commerce-completion']).toBe('payment_completed')
     expect(ACQUISITION_GOAL_EVENT_TYPES['event-registration']).toBe('event_registration')
-    // Goals whose emitters are ACQ-01E/F work: named nulls, never a
+    // ACQ-01F wired the trusted signup outcomes (member joins at
+    // magic-link completion, newsletter confirmations at double
+    // opt-in completion): both goals now map to the trusted `signup`
+    // event, distinguished by canonical source, never by a
     // fabricated client-side substitute.
-    expect(ACQUISITION_GOAL_EVENT_TYPES['member-signup']).toBeNull()
-    expect(ACQUISITION_GOAL_EVENT_TYPES['newsletter-confirmation']).toBeNull()
+    expect(ACQUISITION_GOAL_EVENT_TYPES['member-signup']).toBe('signup')
+    expect(ACQUISITION_GOAL_EVENT_TYPES['newsletter-confirmation']).toBe('signup')
+    // Still no trusted emitter: a named null, never a substitute.
     expect(ACQUISITION_GOAL_EVENT_TYPES['qualified-participation']).toBeNull()
   })
 })
