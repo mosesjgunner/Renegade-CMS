@@ -1,0 +1,23 @@
+{
+  "id": "sha256:9c81045016bd2f7c8ade40a7a02df98f40a6594b4076386c59765e3b2ce74157",
+  "repoTags": [
+    "renegade-cms:rc117c-46a49a1f"
+  ],
+  "user": "nextjs",
+  "labels": {
+    "org.opencontainers.image.revision": "46a49a1f673071fb0daf6b02128ef469d5bc6e3d",
+    "org.opencontainers.image.version": "0.1.0"
+  },
+  "env": [
+    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "NODE_VERSION=24.24.0",
+    "YARN_VERSION=1.22.22",
+    "NODE_ENV=production",
+    "PORT=3000",
+    "HOSTNAME=0.0.0.0",
+    "APP_VERSION=0.1.0",
+    "BUILD_SHA=46a49a1f673071fb0daf6b02128ef469d5bc6e3d"
+  ],
+  "created": "2026-12-17T22:22:42.622538208Z",
+  "size": 557754782
+}
