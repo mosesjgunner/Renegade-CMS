@@ -21,6 +21,7 @@ import YouTubePublishPanel from './YouTubePublishPanel'
 import RepurposeWorkbenchPanel from './RepurposeWorkbenchPanel'
 import TrackedLinksPanel from './TrackedLinksPanel'
 import AssistedWorkbench from './AssistedWorkbench'
+import NetworkReferencePanel from './NetworkReferencePanel'
 
 interface ConnectedAccountUI {
   id: string
@@ -2274,6 +2275,9 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
           </div>
         </div>
       </div>
+      {/* ACQ-01G: network capability & limits reference salvaged from
+          the retired /social-studio preview route. */}
+      <NetworkReferencePanel />
       {/* SOI-13A: assisted X workbench — a view inside this command
           center, not another scheduler. */}
       <AssistedWorkbench />

@@ -491,8 +491,9 @@ test('RC08B ordinary operator, visitor, member and restart acceptance', async ({
     expect((await reader.request.get(`/events/${event.slug}/ics`)).status()).toBe(404)
     await reader.goto('/graphics-studio')
     await expect(reader.getByRole('button', { name: 'Save to Media' })).toHaveCount(0)
-    await reader.goto('/social-studio')
-    await expect(reader.getByRole('button', { name: /Publish Broadcast|Schedule/ })).toHaveCount(0)
+    // ACQ-01G: /social-studio was retired (owner Q4 ruling). The
+    // fake-dispatch surface this assertion policed no longer exists
+    // at all; composition lives in the Social Command Center.
     await reader.screenshot({ path: `${evidence}/completed-browser.png`, fullPage: true })
     expect(errors).toEqual([])
     writeFileSync(

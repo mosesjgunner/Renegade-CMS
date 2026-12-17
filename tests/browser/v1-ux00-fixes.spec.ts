@@ -59,7 +59,6 @@ const TITLED_PAGES = [
   '/guided-setup',
   '/network',
   '/rooms',
-  '/social-studio',
   '/studio',
   '/subscribe',
   '/unsubscribe',
@@ -117,13 +116,10 @@ test.describe('V1-UX-00 fix regression', () => {
     })
   }
 
-  test('UXF-030 social-studio schedule input has an accessible label', async ({ page }) => {
-    test.setTimeout(300_000)
-    await page.goto('/social-studio', { waitUntil: 'domcontentloaded', timeout: 240_000 })
-    await page.waitForTimeout(500)
-    const violations = await axeViolations(page, ['label'])
-    expect(violations).toEqual([])
-  })
+  // UXF-030 retired with its surface in ACQ-01G: the /social-studio
+  // preview route no longer exists. The labelled schedule input it
+  // guarded lives on in the Social Command Center's draft workflow
+  // (schedule-time-input, wrapped in its <label>).
 
   test('UXF-031 community page does not overflow horizontally at 320px', async ({ page }) => {
     test.setTimeout(300_000)
