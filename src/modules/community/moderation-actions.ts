@@ -169,6 +169,36 @@ async function invalidateAfterQuarantine() {
   } catch {}
 }
 
+/** Record a mandatory account notice with its decision, not in an unconsumed audit outbox.
+ * This is in-app only. Never place a report, moderator identity, or private evidence in it. */
+async function recordModerationNotice(
+  query: Query,
+  input: { siteId: string; recipient: string; action: ModerationAction; actionId: string },
+) {
+  const kind = input.action === 'warn' ? 'moderation_warning' : 'sanction_issued'
+  const body =
+    input.action === 'warn'
+      ? 'A moderator issued a warning on this site.'
+      : input.action === 'ban_member'
+        ? 'Moderators restricted your access on this site.'
+        : 'Moderators restricted your ability to post on this site.'
+  await query(
+    `WITH notice AS (
+       INSERT INTO activity_events (site_id,type,actor,object,payload,occurred_at)
+       VALUES ($1,$2,'{"system":true}'::jsonb,$3::jsonb,$4::jsonb,now()) RETURNING id
+     )
+     INSERT INTO notifications (activity_event_id,recipient_member_id,status,channels)
+     SELECT id,$5,'unread','["in-app"]'::jsonb FROM notice`,
+    [
+      input.siteId,
+      kind,
+      JSON.stringify({ moderationActionId: input.actionId }),
+      JSON.stringify({ body }),
+      input.recipient,
+    ],
+  )
+}
+
 /** The only write path for COMM-05B decisions: mutation, audit, sanction and outbox share one transaction. */
 export async function applyModerationAction(payload: Payload, input: Input) {
   validate(input)
@@ -326,6 +356,19 @@ export async function applyModerationAction(payload: Payload, input: Input) {
           input.expiresAt ?? null,
         ],
       )
+    }
+    if (
+      item.authorId &&
+      payload.collections?.['activity-events'] &&
+      payload.collections.notifications &&
+      ['warn', 'suspend_posting', 'ban_member'].includes(input.action)
+    ) {
+      await recordModerationNotice(query, {
+        siteId: input.siteId,
+        recipient: item.authorId,
+        action: input.action,
+        actionId: action.id,
+      })
     }
     await query(
       `INSERT INTO outbox_events (event_type,payload,idempotency_key,created_at) VALUES ('moderation.action.v1',$1::jsonb,$2,now())`,
