@@ -765,7 +765,10 @@ export const processPaymentEventTask = {
                   reason: 'Provider-originated refund evidence',
                   requestedBy: 'provider',
                   providerRefundReference,
-                  providerEvidence: inbox.sanitizedEvidence,
+                  providerEvidence: {
+                    ...(inbox.sanitizedEvidence ?? {}),
+                    localReconciliationRequired: true,
+                  },
                   correctionReceipt: receiptMessageSnapshot({
                     orderNumber: order.orderNumber,
                     receiptNumber: `${order.receipt?.receiptNumber ?? order.orderNumber}-R${providerRefundReference}`,

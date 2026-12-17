@@ -14,6 +14,12 @@ import { GET as statusRoute } from '../../src/app/(frontend)/api/commerce/checko
 import { POST as ingestCheckoutWebhook } from '../../src/app/(frontend)/api/commerce/webhooks/[provider]/route'
 import { createSlot } from '../../src/modules/monetization/booking-service'
 import { abandonCheckoutTask, processPaymentEventTask } from '../../src/modules/commerce/tasks'
+import { POST as refundRoute } from '../../src/app/(frontend)/api/admin/commerce/refunds/route'
+import {
+  closePointsHold,
+  reconcileCheckoutRefundPoints,
+  reservePoints,
+} from '../../src/modules/commerce/loyalty-points'
 import { automationResumeTask } from '../../src/modules/audience/tasks'
 import { audienceDigest } from '../../src/modules/audience/contracts'
 import {
@@ -283,7 +289,7 @@ describe('RC3-20 shop journey (definition of done)', () => {
       data: { email, displayName: 'Purchase fixture', status: 'active' },
       overrideAccess: true,
     })
-    await payload.create({
+    const buyerRole = await payload.create({
       collection: 'member-site-roles',
       data: { site: siteId, member: member.id, role: 'member' },
       overrideAccess: true,
@@ -489,6 +495,83 @@ describe('RC3-20 shop journey (definition of done)', () => {
     })
     await (automationResumeTask.handler as any)(run)
     expect(await count(String(optOut.id))).toBe(0)
+
+    // Already-issued payment and subsequent refunds run through the actual
+    // Commerce routes, with only the payment rail in local-test mode.
+    const wallet = { siteId, memberId: String(member.id) }
+    await expect(reservePoints(pool, wallet, { holdKey: 'member-cart', units: 37 })).resolves.toBe(
+      'reserved',
+    )
+    const refund = (body: Record<string, unknown>) =>
+      refundRoute(
+        new Request('http://localhost/api/admin/commerce/refunds', {
+          method: 'POST',
+          headers: {
+            host: 'localhost',
+            origin: 'http://localhost',
+            'x-site-id': siteId,
+            cookie: demo.cookieHeader,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ orderId, ...body }),
+        }),
+      )
+    const issueRefund = async (amountMinor: bigint) => {
+      const common = { amountMinor: String(amountMinor), reason: 'Return fixture purchase' }
+      const preview = await refund({ action: 'preview', ...common })
+      expect(preview.status, await preview.clone().text()).toBe(200)
+      const { reviewToken } = await preview.json()
+      const body = { action: 'request', ...common, reviewToken }
+      const response = await refund(body)
+      expect(response.status, await response.clone().text()).toBe(200)
+      const { refund: result } = await response.json()
+      expect(result.state).toBe('succeeded')
+      expect(result.providerEvidence.localReconciliationRequired).toBe(false)
+      return result.id
+    }
+    const applied = async () =>
+      (
+        await pool.query(
+          `SELECT requested_units, applied_units FROM loyalty_point_reversals
+        WHERE site_id=$1 AND member_id=$2 AND source_key=$3 ORDER BY requested_units`,
+          [siteId, member.id, `checkout-order:${orderId}`],
+        )
+      ).rows
+    const captured = BigInt(order.amountMinor)
+    const summaryId = randomUUID()
+    await pool.query(
+      `INSERT INTO commerce_refunds (
+        id,site_id,order_id,payment_attempt_id,idempotency_key,amount_minor,currency,
+        kind,state,reason,requested_by,provider_refund_reference,provider_evidence
+      ) VALUES ($1::uuid,$2,$3,$4,$1::uuid::text,$5,'USD','partial','succeeded','test summary',
+        'provider',$1::uuid::text,'{"eventType":"charge.refunded"}'::jsonb)`,
+      [summaryId, siteId, orderId, checkout.attemptId, String(captured)],
+    )
+    try {
+      await reconcileCheckoutRefundPoints(pool, orderId)
+      expect(await applied()).toHaveLength(0)
+    } finally {
+      await pool.query('DELETE FROM commerce_refunds WHERE id=$1', [summaryId])
+    }
+    const half = captured / 2n
+    const firstTarget = Number((half * 37n) / captured)
+    const first = await issueRefund(half)
+    expect(await applied()).toEqual([{ requested_units: firstTarget, applied_units: firstTarget }])
+    await expect(closePointsHold(pool, wallet, 'member-cart', 'settled')).resolves.toBe('released')
+
+    const replayRefund = await refund({ action: 'reconcile', refundId: first })
+    expect(replayRefund.status, await replayRefund.clone().text()).toBe(200)
+    expect(await applied()).toHaveLength(1)
+    await payload.delete({
+      collection: 'member-site-roles',
+      id: buyerRole.id,
+      overrideAccess: true,
+    })
+    await issueRefund(captured - half)
+    expect(await applied()).toEqual([
+      { requested_units: firstTarget, applied_units: firstTarget },
+      { requested_units: 37 - firstTarget, applied_units: 37 - firstTarget },
+    ])
   })
 
   it('processes bound Stripe test expiry evidence without treating it as final payment status', async () => {

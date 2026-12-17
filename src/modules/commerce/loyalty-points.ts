@@ -209,32 +209,42 @@ export function reversePointsAward(
   const reversalKey = key(input.reversalKey)
   const sourceKey = key(input.sourceKey)
   const units = amount(input.units)
-  return locked(pool, wallet, async (client, scope, now) => {
-    const {
-      rows: [prior],
-    } = await client.query<{
-      source_key: string
-      requested_units: number
-      applied_units: number
-    }>(
-      'SELECT source_key, requested_units, applied_units FROM loyalty_point_reversals WHERE site_id=$1 AND member_id=$2 AND reversal_key=$3',
-      [...scope, reversalKey],
-    )
-    if (prior) {
-      if (prior.source_key !== sourceKey || prior.requested_units !== units) {
-        throw new Error('Conflicting points reversal replay')
-      }
-      return { applied: prior.applied_units, shortfall: units - prior.applied_units }
+  return locked(pool, wallet, (client, scope, now) =>
+    reverseLockedAward(client, scope, now, { reversalKey, sourceKey, units }),
+  )
+}
+
+async function reverseLockedAward(
+  client: PoolClient,
+  scope: [string, string],
+  now: Date,
+  { reversalKey, sourceKey, units }: { reversalKey: string; sourceKey: string; units: number },
+) {
+  const {
+    rows: [prior],
+  } = await client.query<{
+    source_key: string
+    requested_units: number
+    applied_units: number
+  }>(
+    'SELECT source_key, requested_units, applied_units FROM loyalty_point_reversals WHERE site_id=$1 AND member_id=$2 AND reversal_key=$3',
+    [...scope, reversalKey],
+  )
+  if (prior) {
+    if (prior.source_key !== sourceKey || prior.requested_units !== units) {
+      throw new Error('Conflicting points reversal replay')
     }
-    const {
-      rows: [award],
-    } = await client.query<{
-      units: number
-      requested: string
-      applied: string
-      settled: string
-    }>(
-      `
+    return { applied: prior.applied_units, shortfall: units - prior.applied_units }
+  }
+  const {
+    rows: [award],
+  } = await client.query<{
+    units: number
+    requested: string
+    applied: string
+    settled: string
+  }>(
+    `
       SELECT a.units,
         COALESCE((SELECT sum(r.requested_units) FROM loyalty_point_reversals r
           WHERE r.site_id=a.site_id AND r.member_id=a.member_id AND r.source_key=a.source_key),0) AS requested,
@@ -246,35 +256,103 @@ export function reversePointsAward(
           AND h.state='settled'),0) AS settled
       FROM loyalty_point_awards a WHERE a.site_id=$1 AND a.member_id=$2 AND a.source_key=$3
     `,
-      [...scope, sourceKey],
-    )
-    if (!award) throw new Error('Points award unavailable')
-    if (Number(award.requested) + units > award.units) {
-      throw new Error('Points reversals exceed original award')
-    }
-    const applied = Math.min(
-      units,
-      Math.max(0, award.units - Number(award.applied) - Number(award.settled)),
-    )
-    if (applied > 0) {
-      await client.query(
-        `
+    [...scope, sourceKey],
+  )
+  if (!award) throw new Error('Points award unavailable')
+  if (Number(award.requested) + units > award.units) {
+    throw new Error('Points reversals exceed original award')
+  }
+  const applied = Math.min(
+    units,
+    Math.max(0, award.units - Number(award.applied) - Number(award.settled)),
+  )
+  if (applied > 0) {
+    await client.query(
+      `
         UPDATE loyalty_point_holds h SET state='released'
         WHERE h.site_id=$1 AND h.member_id=$2 AND h.state='reserved' AND h.expires_at>$4
         AND EXISTS (SELECT 1 FROM loyalty_point_allocations x
           WHERE x.site_id=h.site_id AND x.member_id=h.member_id
           AND x.hold_key=h.hold_key AND x.source_key=$3)
       `,
-        [...scope, sourceKey, now],
-      )
-    }
-    await client.query(
-      `
+      [...scope, sourceKey, now],
+    )
+  }
+  await client.query(
+    `
       INSERT INTO loyalty_point_reversals (site_id,member_id,reversal_key,source_key,requested_units,applied_units)
       VALUES ($1,$2,$3,$4,$5,$6)
     `,
-      [...scope, reversalKey, sourceKey, units, applied],
+    [...scope, reversalKey, sourceKey, units, applied],
+  )
+  return { applied, shortfall: units - applied }
+}
+
+/** Trusted Commerce reconciliation, not a member wallet operation. The original site and
+ * buyer are taken from the immutable paid-order snapshot even if membership has ended. */
+export async function reconcileCheckoutRefundPoints(pool: Pool, orderId: string) {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const {
+      rows: [earning],
+    } = await client.query<{
+      site_id: string
+      member_id: string
+      captured_minor: string
+      currency: string
+      points: number
+    }>(
+      `SELECT e.site_id,e.member_id,e.captured_minor,e.currency,e.points
+      FROM loyalty_checkout_earnings e
+      JOIN loyalty_point_wallets w USING(site_id,member_id)
+      WHERE e.order_id=$1 FOR UPDATE OF w`,
+      [orderId],
     )
-    return { applied, shortfall: units - applied }
-  })
+    if (earning) {
+      const scope: [string, string] = [earning.site_id, earning.member_id]
+      const sourceKey = `checkout-order:${orderId}`
+      const {
+        rows: [state],
+      } = await client.query<{ refunded: string; reversed: string; now: Date }>(
+        // Stripe publishes a charge summary in addition to individual refund
+        // objects. Legacy partial summaries store the original charge amount,
+        // not an attributable refund. Never sum them as another refund.
+        `SELECT
+          COALESCE((SELECT GREATEST(
+            sum(CASE WHEN r.provider_evidence->>'eventType' IS DISTINCT FROM 'charge.refunded'
+                       AND r.amount_minor ~ '^[0-9]{1,18}$' THEN r.amount_minor::numeric ELSE 0 END),
+            max(CASE WHEN r.provider_evidence->>'eventType'='charge.refunded' AND r.kind='full'
+                       AND r.amount_minor ~ '^[0-9]{1,18}$' THEN r.amount_minor::numeric ELSE 0 END))
+            FROM commerce_refunds r
+            JOIN payment_attempts a ON a.id=r.payment_attempt_id AND a.site_id=r.site_id
+            JOIN orders o ON o.id=r.order_id AND o.site_id=r.site_id
+              AND o.checkout_session_id=a.checkout_session_id
+            WHERE r.order_id=$1 AND r.site_id=$2 AND r.currency=$4 AND r.state='succeeded'
+              AND NULLIF(r.provider_refund_reference, '') IS NOT NULL),0)::text AS refunded,
+          COALESCE((SELECT sum(requested_units) FROM loyalty_point_reversals
+            WHERE site_id=$2 AND member_id=$3 AND source_key=$5),0)::text AS reversed,
+          clock_timestamp() AS now`,
+        [orderId, ...scope, earning.currency, sourceKey],
+      )
+      const captured = BigInt(earning.captured_minor)
+      const refunded = BigInt(state.refunded)
+      const target =
+        ((refunded < captured ? refunded : captured) * BigInt(earning.points)) / captured
+      const difference = target - BigInt(state.reversed)
+      if (difference > 0n) {
+        await reverseLockedAward(client, scope, state.now, {
+          sourceKey,
+          reversalKey: `checkout-refund:${orderId}:${target}`,
+          units: Number(difference),
+        })
+      }
+    }
+    await client.query('COMMIT')
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
 }
