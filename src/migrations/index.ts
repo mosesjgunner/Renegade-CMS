@@ -1184,6 +1184,11 @@ export const migrations = [
     down: acq01eMemberInvites.down,
     name: '20261216_210000_acq01e_member_invites',
   },
+  {
+    up: loyaltyPointLedger.up,
+    down: loyaltyPointLedger.down,
+    name: '20261217_220000_loyalty_point_ledger',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1241,3 +1246,4 @@ import * as acq01aAcquisitionContract from './20261215_150000_acq01a_acquisition
 import * as soi13aAssistedTransport from './20261215_180000_soi13a_assisted_transport'
 import * as acq01cLinkHubTrackedLinks from './20261216_120000_acq01c_link_hub_tracked_links'
 import * as acq01eMemberInvites from './20261216_210000_acq01e_member_invites'
+import * as loyaltyPointLedger from './20261217_220000_loyalty_point_ledger'
