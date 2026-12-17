@@ -339,10 +339,6 @@
       "target": "src/modules/podcast-studio/live/live-room.ts"
     },
     {
-      "source": "src/app/(frontend)/social-studio/page.tsx",
-      "target": "src/modules/presentation/themes/identity.ts"
-    },
-    {
       "source": "src/app/(frontend)/studio/[showId]/CaptureDevicePanel.tsx",
       "target": "src/modules/podcast-studio/capture/devices-browser.ts"
     },

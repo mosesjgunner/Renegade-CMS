@@ -36,7 +36,6 @@ const ROUTES: Array<{ path: string; note: string }> = [
   { path: '/pos', note: 'point of sale (UXI-D10: honest preview + staff gate)' },
   { path: '/moderation', note: 'moderation (UXI-D14: gated after Stage 5)' },
   { path: '/graphics-studio', note: 'graphics studio (UXI-D15 preview)' },
-  { path: '/social-studio', note: 'social studio (preview)' },
   { path: '/connections', note: 'connections (redirects to /login)' },
   { path: '/admin/operations', note: 'operations (frontend admin gate)' },
   { path: '/admin/releases', note: 'releases (frontend admin gate)' },
