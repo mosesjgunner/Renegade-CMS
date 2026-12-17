@@ -37,21 +37,33 @@ it('commits private in-app notices for warnings and posting sanctions despite vo
     const author = await member('author')
     const reporter = await member('reporter')
     const operator = await member('operator')
-    const article = await payload.find({
+    // Use a dedicated open article: other integration suites share the demo site.
+    const slug = `moderation-notice-${fixture}`
+    const canonicalPath = `/articles/${slug}`
+    const article = await payload.create({
       collection: 'content',
-      where: { and: [{ site: { equals: siteId } }, { status: { equals: 'published' } }] },
-      limit: 1,
+      data: {
+        site: siteId,
+        publication: demo.publicationId,
+        contentType: 'article',
+        title: 'Moderation notice fixture',
+        slug,
+        canonicalPath,
+        publishedAt: new Date(Date.now() - 60_000).toISOString(),
+        status: 'published',
+        visibility: 'public',
+        commentsPolicy: 'open',
+      },
       overrideAccess: true,
     })
-    const articleId = String(article.docs[0]!.id)
     const post = await addComment(
       payload,
       {
         siteId,
         attachedToCollection: 'content',
-        attachedToId: articleId,
+        attachedToId: String(article.id),
         title: 'Fixture discussion',
-        canonicalPath: '/articles/fixture',
+        canonicalPath,
         authorMemberId: author.id,
         body: 'private fixture evidence',
       },
