@@ -226,8 +226,24 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'social-publish-attempts',
       'external-posts',
       'campaigns',
+      // SOI-02: the inbound runtime is part of the social module, so a
+      // Lean install without the module registers none of it and boots
+      // and publishes exactly as before (charter §3).
+      'social-inbound-events',
+      'social-external-participants',
+      'social-conversations',
+      'social-interaction-items',
+      'social-action-intents',
+      'social-sync-checkpoints',
     ],
-    tasks: ['social-publish', 'social-digest'],
+    tasks: [
+      'social-publish',
+      'social-digest',
+      'social-inbound-project',
+      'social-inbound-poll',
+      'social-inbound-poll-sweep',
+      'social-inbound-retention',
+    ],
   },
   {
     id: 'network',

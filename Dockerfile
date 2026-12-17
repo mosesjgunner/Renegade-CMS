@@ -39,7 +39,7 @@ RUN npm run build
 
 FROM node:24-alpine AS runner
 WORKDIR /app
-ARG APP_VERSION=0.1.0
+ARG APP_VERSION=0.5.1
 ARG BUILD_SHA
 LABEL org.opencontainers.image.version=$APP_VERSION \
 	org.opencontainers.image.revision=$BUILD_SHA
