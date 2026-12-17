@@ -175,6 +175,12 @@ export interface Config {
     'acquisition-links': AcquisitionLink;
     'link-hubs': LinkHub;
     'link-hub-tiles': LinkHubTile;
+    'social-inbound-events': SocialInboundEvent;
+    'social-external-participants': SocialExternalParticipant;
+    'social-conversations': SocialConversation;
+    'social-interaction-items': SocialInteractionItem;
+    'social-action-intents': SocialActionIntent;
+    'social-sync-checkpoints': SocialSyncCheckpoint;
     events: Event;
     timelines: Timeline;
     'timeline-memberships': TimelineMembership;
@@ -438,6 +444,12 @@ export interface Config {
     'acquisition-links': AcquisitionLinksSelect<false> | AcquisitionLinksSelect<true>;
     'link-hubs': LinkHubsSelect<false> | LinkHubsSelect<true>;
     'link-hub-tiles': LinkHubTilesSelect<false> | LinkHubTilesSelect<true>;
+    'social-inbound-events': SocialInboundEventsSelect<false> | SocialInboundEventsSelect<true>;
+    'social-external-participants': SocialExternalParticipantsSelect<false> | SocialExternalParticipantsSelect<true>;
+    'social-conversations': SocialConversationsSelect<false> | SocialConversationsSelect<true>;
+    'social-interaction-items': SocialInteractionItemsSelect<false> | SocialInteractionItemsSelect<true>;
+    'social-action-intents': SocialActionIntentsSelect<false> | SocialActionIntentsSelect<true>;
+    'social-sync-checkpoints': SocialSyncCheckpointsSelect<false> | SocialSyncCheckpointsSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
     timelines: TimelinesSelect<false> | TimelinesSelect<true>;
     'timeline-memberships': TimelineMembershipsSelect<false> | TimelineMembershipsSelect<true>;
@@ -648,6 +660,10 @@ export interface Config {
       'audio-recipe-task': TaskAudioRecipeTask;
       'social-publish': TaskSocialPublish;
       'social-digest': TaskSocialDigest;
+      'social-inbound-project': TaskSocialInboundProject;
+      'social-inbound-poll': TaskSocialInboundPoll;
+      'social-inbound-poll-sweep': TaskSocialInboundPollSweep;
+      'social-inbound-retention': TaskSocialInboundRetention;
       'network-delivery': TaskNetworkDelivery;
       'renegade-delivery': TaskRenegadeDelivery;
       'audience-email-delivery': TaskAudienceEmailDelivery;
@@ -4091,6 +4107,10 @@ export interface PayloadJob {
           | 'audio-recipe-task'
           | 'social-publish'
           | 'social-digest'
+          | 'social-inbound-project'
+          | 'social-inbound-poll'
+          | 'social-inbound-poll-sweep'
+          | 'social-inbound-retention'
           | 'network-delivery'
           | 'renegade-delivery'
           | 'audience-email-delivery'
@@ -4179,6 +4199,10 @@ export interface PayloadJob {
         | 'audio-recipe-task'
         | 'social-publish'
         | 'social-digest'
+        | 'social-inbound-project'
+        | 'social-inbound-poll'
+        | 'social-inbound-poll-sweep'
+        | 'social-inbound-retention'
         | 'network-delivery'
         | 'renegade-delivery'
         | 'audience-email-delivery'
@@ -7403,6 +7427,414 @@ export interface LinkHubTile {
   sortOrder?: number | null;
   startsAt?: string | null;
   expiresAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-inbound-events".
+ */
+export interface SocialInboundEvent {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  account: string | SocialAccount;
+  /**
+   * How this event arrived. Webhook envelopes are signature-verified before persistence; poll envelopes are written by the bounded polling engine from an authenticated provider session.
+   */
+  transport: 'webhook' | 'poll';
+  /**
+   * Provider event identity, or a stable normalized hash of the event unit when the provider supplies none. Unique per account: a replayed callback or poll page hits this key and is acknowledged without a second write.
+   */
+  providerEventKey: string;
+  eventType: string;
+  stream?: string | null;
+  remoteObjectId?: string | null;
+  /**
+   * Verification provenance: method (provider signature scheme or poll session), when it verified, and the non-secret key identifier. Never the secret itself.
+   */
+  verification?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Minimal event payload/reference, bounded at ingest. Raw bodies are not retained indefinitely: the envelope expires per its retention category and the projected records (§§3–4) are the durable content.
+   */
+  payload?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  status: 'received' | 'projected' | 'quarantined' | 'failed' | 'expired';
+  attempts?: number | null;
+  lastError?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  remoteAt?: string | null;
+  expiresAt?: string | null;
+  retentionCategory: 'interaction' | 'envelope' | 'operational';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-external-participants".
+ */
+export interface SocialExternalParticipant {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  account: string | SocialAccount;
+  /**
+   * Opaque provider-scoped actor ID, namespaced by the owning account. Never an email address and never matched against members automatically (CONTRACTS §3).
+   */
+  providerActorId: string;
+  displayName?: string | null;
+  handle?: string | null;
+  /**
+   * Source link for the actor on the provider, only when the provider payload grounded it.
+   */
+  profileUrl?: string | null;
+  /**
+   * Explicit, consented link to a first-party member, created only through the identity services with provenance. Absent for almost every participant; a participant can never authenticate as this member.
+   */
+  linkedMember?: (string | null) | Member;
+  linkProvenance?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  retentionCategory: 'interaction' | 'envelope' | 'operational';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-conversations".
+ */
+export interface SocialConversation {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  account: string | SocialAccount;
+  /**
+   * account + channel + thread identity, computed by the projection. The canonical-object dedupe layer (CONTRACTS §2): replays and overlapping poll pages converge on this key.
+   */
+  canonicalKey: string;
+  channelType: 'public-comment' | 'mention' | 'direct' | 'review' | 'other';
+  threadRemoteId: string;
+  rootRemoteId?: string | null;
+  /**
+   * The native publication this thread hangs off, when the root object is one of ours. Nullable: mentions and reviews may have no publication. (Named externalPost: `publication` is the ownerFields outlet relation.)
+   */
+  externalPost?: (string | null) | ExternalPost;
+  remoteUrl?: string | null;
+  status: 'new' | 'assigned' | 'open' | 'pending' | 'snoozed' | 'resolved';
+  assignee?: (string | null) | User;
+  team?: string | null;
+  priority: 'low' | 'normal' | 'high';
+  /**
+   * Optimistic version for assignment/resolve compare-and-set (SOI-05). Projection bumps it when the thread changes materially.
+   */
+  version?: number | null;
+  lastInboundAt?: string | null;
+  lastOutboundAt?: string | null;
+  /**
+   * Provider reply-window expiry for this thread, when the provider declares one. Sends re-evaluate against it at dispatch time.
+   */
+  policyExpiresAt?: string | null;
+  tags?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  resolutionReason?: string | null;
+  retentionCategory: 'interaction' | 'envelope' | 'operational';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-interaction-items".
+ */
+export interface SocialInteractionItem {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  account: string | SocialAccount;
+  conversation: string | SocialConversation;
+  /**
+   * account + remote object ID, computed by the projection. One canonical row per remote item; edits raise its version, deletes tombstone it.
+   */
+  canonicalKey: string;
+  /**
+   * inbound/outbound are provider source-of-truth content. `note` is reserved for staff-only local notes (SOI-05) and is distinguished at the type level, never rendered as provider content.
+   */
+  direction: 'inbound' | 'outbound' | 'note';
+  participant?: (string | null) | SocialExternalParticipant;
+  remoteId: string;
+  parentRemoteId?: string | null;
+  /**
+   * Sanitized plain text only: markup is stripped at ingest, remote content is never rendered as script or fetched for tracking media (THREAT-MODEL).
+   */
+  body?: string | null;
+  /**
+   * Attachment references only (kind, grounded remote URL, ingested media asset, size, MIME). Bytes arrive exclusively through the safe media pipeline, bounded.
+   */
+  attachments?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Private items live only in the authorized inbox scope: never in public content, listening streams, analytics bodies or exports (CONTRACTS §4).
+   */
+  visibility: 'public' | 'private';
+  moderationState: 'clear' | 'review' | 'restricted' | 'removed';
+  /**
+   * Tombstone: the provider deleted (or a delete arrived before the create). A tombstoned row blocks resurrection by older creates; the projection keeps the row so version checks stay meaningful.
+   */
+  deleted?: boolean | null;
+  tombstone?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  version?: number | null;
+  remoteAt: string;
+  /**
+   * Provider receipt/status for outbound items, when the provider returned one.
+   */
+  receipt?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  retentionCategory: 'interaction' | 'envelope' | 'operational';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-action-intents".
+ */
+export interface SocialActionIntent {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  account: string | SocialAccount;
+  conversation: string | SocialConversation;
+  /**
+   * Immutable idempotency key for this action. A retry never mints a second key, so a retry can never double-send (CONTRACTS §5).
+   */
+  actionKey: string;
+  operation: 'reply-public' | 'reply-private' | 'direct-message' | 'moderate-hide' | 'moderate-delete' | 'react';
+  /**
+   * Hash of the approved content + target. Approval binds to this hash.
+   */
+  contentHash: string;
+  content?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * The authorized staff actor who approved this action.
+   */
+  actor: string | User;
+  /**
+   * Conversation version the approval was taken against (compare-and-set). A changed conversation invalidates the send until re-approved.
+   */
+  conversationVersion: number;
+  state:
+    | 'draft'
+    | 'approved'
+    | 'queued'
+    | 'sending'
+    | 'confirmed'
+    | 'failed'
+    | 'unknown'
+    | 'manual-handoff'
+    | 'canceled';
+  /**
+   * Policy + quota preflight result recorded at approval and re-evaluated at send time.
+   */
+  preflight?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  attempts?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Verified provider receipt, or the unknown-outcome record. `unknown` quarantines until reconciliation or a reviewed disposition — never a blind retry.
+   */
+  receipt?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Manual completion is operator-reported, permanently distinguishable from provider-confirmed (the CSI-03 precedent).
+   */
+  completionKind?: ('provider-confirmed' | 'operator-reported') | null;
+  retentionCategory: 'interaction' | 'envelope' | 'operational';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-sync-checkpoints".
+ */
+export interface SocialSyncCheckpoint {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  account: string | SocialAccount;
+  /**
+   * Stream key within the account (e.g. comments, mentions, notifications).
+   */
+  stream: string;
+  cursor?: string | null;
+  watermarkAt?: string | null;
+  /**
+   * Polling overlap window: pages re-read this far behind the watermark so late-arriving items are seen; dedupe makes the replay safe.
+   */
+  overlapSeconds?: number | null;
+  leaseOwner?: string | null;
+  leaseUntil?: string | null;
+  nextRunAt?: string | null;
+  /**
+   * Per-day poll counters and cap state. A capped stream backs off to the next day instead of retry-storming the provider.
+   */
+  quotaState?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  backlog?: number | null;
+  lastError?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  lastSuccessAt?: string | null;
+  /**
+   * Last time a poll completed a full pass over the stream. Stale or incomplete coverage is visible here, never silently presented as current.
+   */
+  lastCompleteCoverageAt?: string | null;
+  status: 'idle' | 'running' | 'backoff' | 'stalled' | 'disabled' | 'revoked';
+  retentionCategory: 'interaction' | 'envelope' | 'operational';
   updatedAt: string;
   createdAt: string;
 }
@@ -16251,6 +16683,164 @@ export interface LinkHubTilesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-inbound-events_select".
+ */
+export interface SocialInboundEventsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  account?: T;
+  transport?: T;
+  providerEventKey?: T;
+  eventType?: T;
+  stream?: T;
+  remoteObjectId?: T;
+  verification?: T;
+  payload?: T;
+  status?: T;
+  attempts?: T;
+  lastError?: T;
+  remoteAt?: T;
+  expiresAt?: T;
+  retentionCategory?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-external-participants_select".
+ */
+export interface SocialExternalParticipantsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  account?: T;
+  providerActorId?: T;
+  displayName?: T;
+  handle?: T;
+  profileUrl?: T;
+  linkedMember?: T;
+  linkProvenance?: T;
+  retentionCategory?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-conversations_select".
+ */
+export interface SocialConversationsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  account?: T;
+  canonicalKey?: T;
+  channelType?: T;
+  threadRemoteId?: T;
+  rootRemoteId?: T;
+  externalPost?: T;
+  remoteUrl?: T;
+  status?: T;
+  assignee?: T;
+  team?: T;
+  priority?: T;
+  version?: T;
+  lastInboundAt?: T;
+  lastOutboundAt?: T;
+  policyExpiresAt?: T;
+  tags?: T;
+  resolutionReason?: T;
+  retentionCategory?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-interaction-items_select".
+ */
+export interface SocialInteractionItemsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  account?: T;
+  conversation?: T;
+  canonicalKey?: T;
+  direction?: T;
+  participant?: T;
+  remoteId?: T;
+  parentRemoteId?: T;
+  body?: T;
+  attachments?: T;
+  visibility?: T;
+  moderationState?: T;
+  deleted?: T;
+  tombstone?: T;
+  version?: T;
+  remoteAt?: T;
+  receipt?: T;
+  retentionCategory?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-action-intents_select".
+ */
+export interface SocialActionIntentsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  account?: T;
+  conversation?: T;
+  actionKey?: T;
+  operation?: T;
+  contentHash?: T;
+  content?: T;
+  actor?: T;
+  conversationVersion?: T;
+  state?: T;
+  preflight?: T;
+  attempts?: T;
+  receipt?: T;
+  completionKind?: T;
+  retentionCategory?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-sync-checkpoints_select".
+ */
+export interface SocialSyncCheckpointsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  account?: T;
+  stream?: T;
+  cursor?: T;
+  watermarkAt?: T;
+  overlapSeconds?: T;
+  leaseOwner?: T;
+  leaseUntil?: T;
+  nextRunAt?: T;
+  quotaState?: T;
+  backlog?: T;
+  lastError?: T;
+  lastSuccessAt?: T;
+  lastCompleteCoverageAt?: T;
+  status?: T;
+  retentionCategory?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "events_select".
  */
 export interface EventsSelect<T extends boolean = true> {
@@ -20632,6 +21222,43 @@ export interface TaskSocialPublish {
  * via the `definition` "TaskSocial-digest".
  */
 export interface TaskSocialDigest {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocial-inbound-project".
+ */
+export interface TaskSocialInboundProject {
+  input: {
+    envelopeId: string;
+  };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocial-inbound-poll".
+ */
+export interface TaskSocialInboundPoll {
+  input: {
+    accountId: string;
+    stream: string;
+  };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocial-inbound-poll-sweep".
+ */
+export interface TaskSocialInboundPollSweep {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocial-inbound-retention".
+ */
+export interface TaskSocialInboundRetention {
   input?: unknown;
   output?: unknown;
 }
