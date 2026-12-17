@@ -9,6 +9,7 @@ import type { CommunityPolicyContext } from '@/modules/community/contracts'
 import { ingestModerationReport } from '@/modules/community/moderation-reports'
 import { applyModerationAction } from '@/modules/community/moderation-actions'
 import { setMemberNotificationPreference } from '@/modules/community/notification-delivery'
+import { toLexicalDocument } from '@/modules/starters/service'
 
 it('commits private in-app notices for warnings and posting sanctions despite voluntary preferences', async () => {
   const payload = await getPayload({ config })
@@ -47,6 +48,7 @@ it('commits private in-app notices for warnings and posting sanctions despite vo
         publication: demo.publicationId,
         contentType: 'article',
         title: 'Moderation notice fixture',
+        body: toLexicalDocument('Published fixture article for the moderation notice test.'),
         slug,
         canonicalPath,
         publishedAt: new Date(Date.now() - 60_000).toISOString(),
