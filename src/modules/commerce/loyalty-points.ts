@@ -64,6 +64,9 @@ async function lots(client: PoolClient, scope: [string, string], now: Date) {
     await client.query<Lot>(
       `
     SELECT a.source_key, a.expires_at, a.units - COALESCE((
+      SELECT sum(r.applied_units) FROM loyalty_point_reversals r
+      WHERE r.site_id=a.site_id AND r.member_id=a.member_id AND r.source_key=a.source_key
+    ), 0) - COALESCE((
       SELECT sum(x.units) FROM loyalty_point_allocations x
       JOIN loyalty_point_holds h USING (site_id, member_id, hold_key)
       WHERE x.site_id=a.site_id AND x.member_id=a.member_id AND x.source_key=a.source_key
@@ -191,5 +194,87 @@ export function closePointsHold(
       [...scope, holdKey, outcome],
     )
     return outcome
+  })
+}
+
+/**
+ * Reverse a source award without creating negative points. An affected open
+ * reservation is released in full so Commerce must requote the checkout.
+ */
+export function reversePointsAward(
+  pool: Pool,
+  wallet: PointsWallet,
+  input: { reversalKey: string; sourceKey: string; units: number },
+) {
+  const reversalKey = key(input.reversalKey)
+  const sourceKey = key(input.sourceKey)
+  const units = amount(input.units)
+  return locked(pool, wallet, async (client, scope, now) => {
+    const {
+      rows: [prior],
+    } = await client.query<{
+      source_key: string
+      requested_units: number
+      applied_units: number
+    }>(
+      'SELECT source_key, requested_units, applied_units FROM loyalty_point_reversals WHERE site_id=$1 AND member_id=$2 AND reversal_key=$3',
+      [...scope, reversalKey],
+    )
+    if (prior) {
+      if (prior.source_key !== sourceKey || prior.requested_units !== units) {
+        throw new Error('Conflicting points reversal replay')
+      }
+      return { applied: prior.applied_units, shortfall: units - prior.applied_units }
+    }
+    const {
+      rows: [award],
+    } = await client.query<{
+      units: number
+      requested: string
+      applied: string
+      settled: string
+    }>(
+      `
+      SELECT a.units,
+        COALESCE((SELECT sum(r.requested_units) FROM loyalty_point_reversals r
+          WHERE r.site_id=a.site_id AND r.member_id=a.member_id AND r.source_key=a.source_key),0) AS requested,
+        COALESCE((SELECT sum(r.applied_units) FROM loyalty_point_reversals r
+          WHERE r.site_id=a.site_id AND r.member_id=a.member_id AND r.source_key=a.source_key),0) AS applied,
+        COALESCE((SELECT sum(x.units) FROM loyalty_point_allocations x
+          JOIN loyalty_point_holds h USING (site_id,member_id,hold_key)
+          WHERE x.site_id=a.site_id AND x.member_id=a.member_id AND x.source_key=a.source_key
+          AND h.state='settled'),0) AS settled
+      FROM loyalty_point_awards a WHERE a.site_id=$1 AND a.member_id=$2 AND a.source_key=$3
+    `,
+      [...scope, sourceKey],
+    )
+    if (!award) throw new Error('Points award unavailable')
+    if (Number(award.requested) + units > award.units) {
+      throw new Error('Points reversals exceed original award')
+    }
+    const applied = Math.min(
+      units,
+      Math.max(0, award.units - Number(award.applied) - Number(award.settled)),
+    )
+    if (applied > 0) {
+      await client.query(
+        `
+        UPDATE loyalty_point_holds h SET state='released'
+        WHERE h.site_id=$1 AND h.member_id=$2 AND h.state='reserved' AND h.expires_at>$4
+        AND EXISTS (SELECT 1 FROM loyalty_point_allocations x
+          WHERE x.site_id=h.site_id AND x.member_id=h.member_id
+          AND x.hold_key=h.hold_key AND x.source_key=$3)
+      `,
+        [...scope, sourceKey, now],
+      )
+    }
+    await client.query(
+      `
+      INSERT INTO loyalty_point_reversals (site_id,member_id,reversal_key,source_key,requested_units,applied_units)
+      VALUES ($1,$2,$3,$4,$5,$6)
+    `,
+      [...scope, reversalKey, sourceKey, units, applied],
+    )
+    return { applied, shortfall: units - applied }
   })
 }
