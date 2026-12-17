@@ -40,7 +40,7 @@ services:
       context: .
       target: runner
       args:
-        APP_VERSION: ${APP_VERSION:-0.1.0}
+        APP_VERSION: ${APP_VERSION:-0.5.1}
         BUILD_SHA: ${BUILD_SHA:?Set BUILD_SHA to the exact full source commit}
     image: ${RENEGADE_IMAGE:-renegade-cms}:${RENEGADE_IMAGE_TAG:-local}
     environment: &app_environment
@@ -99,7 +99,7 @@ services:
       EMAIL_AUDIENCE_DKIM_SELECTOR: ${EMAIL_AUDIENCE_DKIM_SELECTOR:-}
       EMAIL_AUDIENCE_RETURN_PATH_HOST: ${EMAIL_AUDIENCE_RETURN_PATH_HOST:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      APP_VERSION: ${APP_VERSION:-0.1.0}
+      APP_VERSION: ${APP_VERSION:-0.5.1}
       BUILD_SHA: ${BUILD_SHA}
       RENEGADE_IMAGE_TAG: ${RENEGADE_IMAGE_TAG:-local}
       DEPLOYMENT_PROFILE: ${DEPLOYMENT_PROFILE:-Standard}
@@ -245,7 +245,7 @@ services:
       context: .
       target: media-heavy
       args:
-        APP_VERSION: ${APP_VERSION:-0.1.0}
+        APP_VERSION: ${APP_VERSION:-0.5.1}
         BUILD_SHA: ${BUILD_SHA:?Set BUILD_SHA to the exact full source commit}
     image: ${RENEGADE_MEDIA_HEAVY_IMAGE:-renegade-cms-media-heavy}:${RENEGADE_IMAGE_TAG:-local}
     restart: unless-stopped

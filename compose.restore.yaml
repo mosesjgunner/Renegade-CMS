@@ -26,7 +26,7 @@ services:
       STORAGE_DRIVER: local
       MEDIA_DIR: /app/media
       EMAIL_MODE: disabled
-      APP_VERSION: ${APP_VERSION:-0.1.0}
+      APP_VERSION: ${APP_VERSION:-0.5.1}
       BUILD_SHA: ${BUILD_SHA:-unknown}
       RENEGADE_IMAGE_TAG: ${RENEGADE_IMAGE_TAG:-local}
       ENABLE_TEST_ROUTES: 'false'
