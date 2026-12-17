@@ -26,7 +26,11 @@ export function reportWindow(params: URLSearchParams, now = new Date()) {
 export function campaignParameters(path: string) {
   const url = new URL(path, 'https://analytics.invalid')
   const utm: Record<string, string> = {}
-  for (const key of ['utm_campaign', 'utm_source', 'utm_medium']) {
+  // ACQ-01F: utm_content/utm_term join the captured set — ACQ-01C's
+  // tracked links have emitted them since the link hub landed, and
+  // the variant-level attribution join reads them. Same label-only
+  // discipline: campaign labels, never arbitrary query strings.
+  for (const key of ['utm_campaign', 'utm_source', 'utm_medium', 'utm_content', 'utm_term']) {
     const value = url.searchParams.get(key)
     // Campaign labels only, never retain arbitrary query strings, email addresses or URLs.
     if (value && /^[a-zA-Z0-9_.-]{1,100}$/.test(value)) utm[key] = value
@@ -102,7 +106,12 @@ export function summarizeOperatorEvents(events: Row[], orders: Row[]) {
   const touches = events.filter((row) => row.eventType === 'page_view' && campaignOf(row))
   const conversions = events.filter(
     (row) =>
-      row.trusted === true && ['form_submit', 'payment_completed'].includes(String(row.eventType)),
+      row.trusted === true &&
+      // ACQ-01F: signup outcomes (member joins, newsletter
+      // confirmations) are conversions of the same canonical kind —
+      // trusted, server-recorded and reconciled against the members /
+      // subscribers records by loadOperatorReport before this runs.
+      ['form_submit', 'payment_completed', 'signup'].includes(String(row.eventType)),
   )
   const canonicalSources = new Set<string>()
   const attributed = new Map<string, { event: Row; first: Row; last: Row; order?: Row }>()
@@ -110,7 +119,10 @@ export function summarizeOperatorEvents(events: Row[], orders: Row[]) {
     const source = String(object(event.context).sourceEventId ?? '')
     const outcomeId = String(object(event.properties).canonicalOutcomeId ?? '')
     const isPayment = event.eventType === 'payment_completed'
-    const collection = isPayment ? 'orders' : 'form-submissions'
+    const isSignup = event.eventType === 'signup'
+    const signupCollection = String(object(event.properties).source ?? '')
+    const collection = isPayment ? 'orders' : isSignup ? signupCollection : 'form-submissions'
+    if (isSignup && collection !== 'members' && collection !== 'subscribers') continue
     const order = isPayment ? byId.get(outcomeId) : undefined
     // Forms are matched to their scoped canonical submissions by loadOperatorReport.
     // Count only one outcome per canonical source, even without an attribution touch.
@@ -214,12 +226,39 @@ export async function loadOperatorReport(
     reportRows(payload, 'discussion-posts', siteId, between('createdAt')),
     reportRows(payload, 'discussions', siteId, between('createdAt')),
   ])
+  // Members are installation-wide (one identity, per-site standing),
+  // so they carry no site field for reportRows to scope by; the
+  // signup verification below matches on canonical ids only.
+  const members = isRegisteredCollection(payload, 'members')
+    ? ((
+        await payload
+          .find({
+            collection: 'members' as never,
+            where: between('createdAt'),
+            pagination: false,
+            limit: 0,
+            depth: 0,
+            overrideAccess: true,
+          })
+          .catch(() => ({ docs: [] as unknown[] }))
+      ).docs as unknown as Row[])
+    : []
   const events = await reportableAnalyticsRows(payload, siteId, raw)
   const verified: Row[] = []
   for (const row of events) {
     if (row.eventType === 'form_submit') {
       const source = String(object(row.properties).canonicalOutcomeId ?? '')
       if (!submissions.some((submission) => String(submission.id) === source)) continue
+    }
+    if (row.eventType === 'signup') {
+      // ACQ-01F: a trusted signup outcome counts only when its
+      // canonical member/subscriber record exists — the same rule
+      // form submissions have always had.
+      const outcomeId = String(object(row.properties).canonicalOutcomeId ?? '')
+      const collection = String(object(row.properties).source ?? '')
+      const pool =
+        collection === 'members' ? members : collection === 'subscribers' ? subscribers : null
+      if (!pool || !pool.some((record) => String(record.id) === outcomeId)) continue
     }
     verified.push(row)
   }

@@ -48,15 +48,19 @@ export type AcquisitionGoalKind = (typeof ACQUISITION_GOAL_KINDS)[number]
  * The trusted analytics event type that can evidence each goal kind
  * (see `EVENT_TYPES` in src/modules/analytics/contracts.ts), or null
  * where no trusted server-side emitter exists today. Form submissions
- * and commerce completions already emit trusted outcomes
- * (`recordBrowserOutcome`); member signup and newsletter confirmation
- * have event types and goal-map entries but no emitter — ACQ-01E/F
- * owns wiring those, and until then those goals are UNMEASURED, not
- * zero.
+ * and commerce completions emit trusted outcomes
+ * (`recordBrowserOutcome`); ACQ-01F wired the two signup outcomes
+ * through the same emitter — member joins at magic-link completion
+ * (canonical source `members`) and newsletter confirmations at double
+ * opt-in completion (canonical source `subscribers`). Both use the
+ * `signup` event type and are distinguished by that canonical source,
+ * never by a client claim. Qualified participation still has no
+ * trusted emitter — forum contributions are client observations — so
+ * it stays null: UNMEASURED, not zero.
  */
 export const ACQUISITION_GOAL_EVENT_TYPES: Readonly<Record<AcquisitionGoalKind, string | null>> = {
-  'member-signup': null,
-  'newsletter-confirmation': null,
+  'member-signup': 'signup',
+  'newsletter-confirmation': 'signup',
   'qualified-participation': null,
   'event-registration': 'event_registration',
   'lead-submission': 'form_submit',

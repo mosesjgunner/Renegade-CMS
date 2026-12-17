@@ -1,4 +1,5 @@
 import { loadOperatorReport, reportWindow } from '@/modules/analytics/operator-report'
+import { loadAcquisitionReport } from '@/modules/analytics/acquisition-attribution'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
@@ -59,6 +60,10 @@ export async function GET(request: Request) {
   const startIso = window.start
   const endIso = window.end
   const report = await loadOperatorReport(payload, activeSiteId, window)
+  // ACQ-01F: the acquisition section (campaign funnels, honest
+  // attribution, cohorts) rides the same dashboard surface — no
+  // parallel reporting UI.
+  const acquisition = await loadAcquisitionReport(payload, activeSiteId, window)
   // 3. Query canonical records in parallel
   const [consentRes, suppressionsRes, activeExperiment] = await Promise.all([
     payload.find({
@@ -267,6 +272,7 @@ export async function GET(request: Request) {
     },
     financialSummary,
     campaignFunnels,
+    acquisition,
     experiment: {
       definition: activeExperiment,
       variantStats,

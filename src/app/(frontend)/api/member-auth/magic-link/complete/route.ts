@@ -11,6 +11,7 @@ import { loadConfig } from '@/modules/core/config'
 import { communitySiteForHost } from '@/modules/community/site-scope'
 import { recordInviteJoin } from '@/modules/identity/member-invites'
 import { validateSignInReturnPath } from '@/modules/identity/sign-in-return'
+import { recordBrowserOutcome } from '@/modules/analytics/browser-events'
 
 /**
  * ACQ-01E: a confirmed join counts against an invite only when this
@@ -33,6 +34,30 @@ async function recordJoinIfNew(
     memberId: result.memberId,
   }).catch(() => false)
 }
+
+/**
+ * ACQ-01F: a confirmed new-member join is a trusted signup outcome —
+ * the same canonical-outcome emitter forms and checkout already use.
+ * Recorded only when this registration actually created the member
+ * and the member is active (pending approvals are not joins, and
+ * existing-member sign-ins are not signups). The emitter itself is
+ * consent-gated: without current analytics consent it records
+ * nothing, and the join is simply unmeasured. A measurement failure
+ * never fails the sign-in.
+ */
+async function recordSignupOutcomeIfNew(
+  payload: unknown,
+  request: Request,
+  siteId: string,
+  result: { memberId: string; createdMember?: boolean; pendingApproval?: boolean },
+) {
+  if (!result.createdMember || result.pendingApproval) return
+  await recordBrowserOutcome(payload as never, request, siteId, {
+    id: result.memberId,
+    eventType: 'signup',
+    collection: 'members',
+  }).catch(() => undefined)
+}
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as { token?: string }
   const payload = await getPayload({ config })
@@ -50,6 +75,7 @@ export async function POST(request: Request) {
       message: 'Your registration is awaiting staff approval.',
     })
   await recordJoinIfNew(payload, result)
+  await recordSignupOutcomeIfNew(payload, request, siteId, result)
   const secure = loadConfig().secureCookies
   const csrfToken = issueCsrfToken()
   return Response.json(
@@ -88,6 +114,7 @@ export async function GET(request: Request) {
     return redirectWithCookies(new URL('/member-auth?status=pending-approval', request.url), [])
   }
   await recordJoinIfNew(payload, result)
+  await recordSignupOutcomeIfNew(payload, request, siteId, result)
   const secure = loadConfig().secureCookies
   const csrfToken = issueCsrfToken()
   return redirectWithCookies(
