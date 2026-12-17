@@ -55,6 +55,11 @@ it('commits private in-app notices for warnings and posting sanctions despite vo
         status: 'published',
         visibility: 'public',
         commentsPolicy: 'open',
+        publicChangeHistoryPolicy: 'hidden',
+        structuredDataMode: 'none',
+        knowledgeGraphProjectionStatus: 'disabled',
+        retentionMode: 'permanent',
+        retentionHold: 'none',
       },
       overrideAccess: true,
     })
