@@ -3997,6 +3997,42 @@
       "class": "overrideAccess",
       "count": 1,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). ACQ-01F: the single find helper behind the acquisition report loader; every read is site-scoped and the only callers are operator-gated telemetry routes."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/inbound/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-02: the inbound diagnostics + account-verification surface, behind resolveOperatorGrantContext on every path."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/inbound/route.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "SOI-02 inbound diagnostics route: every read sits behind resolveOperatorGrantContext plus per-site scoping, and POST actions additionally pass checkOperatorRecordAccess for the named account before any write; overrideAccess is used only after those checks, mirroring the social accounts route pattern."
+    },
+    {
+      "file": "src/app/(frontend)/api/social/inbound/[network]/route.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "SOI-02 webhook receiver: the single overrideAccess read enumerates candidate accounts for the named network so the delivery's signature can be verified against each account's own credential envelope; the verifying secret is the binding, nothing is written or returned before verification, and no caller-supplied site or account is trusted."
+    },
+    {
+      "file": "src/modules/social/inbound-capabilities.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "SOI-02 account verification service: server-side only; reads the account row and writes the non-secret verification outcome onto its diagnostics. Called from the operator-gated inbound admin route after grant + per-record access checks."
+    },
+    {
+      "file": "src/modules/social/inbound-poll.ts",
+      "class": "overrideAccess",
+      "count": 11,
+      "justification": "SOI-02 polling engine: worker-side service running from the social-inbound-poll jobs; all reads/writes are scoped to the single account named by the job input and its own checkpoints, following the social tasks executor pattern."
+    },
+    {
+      "file": "src/modules/social/inbound.ts",
+      "class": "overrideAccess",
+      "count": 22,
+      "justification": "SOI-02 inbound runtime core: server-side ingest/projection/retention services. Webhook writes happen only after signature verification binds the delivery to exactly one account; site is always derived from that verified binding, never caller-selected (THREAT-MODEL standing invariant)."
     }
   ]
 }
