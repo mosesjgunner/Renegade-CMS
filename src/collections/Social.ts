@@ -1025,3 +1025,569 @@ export const LinkHubTiles: CollectionConfig = {
     { name: 'expiresAt', type: 'date' },
   ],
 }
+
+/**
+ * SOI-02 — durable inbound runtime (SOI-01 CONTRACTS §§2–6).
+ *
+ * The six collections below are the storage half of the inbound
+ * runtime: the verified envelope, the external participant, the
+ * projected conversation + item, the outbound action intent, and the
+ * per-account sync checkpoint. All are system-written: operators
+ * read them through the operator-grant access pattern, but rows are
+ * created only by the inbound services (webhook receiver, polling
+ * engine, projection job) running with overrideAccess — the same
+ * posture as social-queue-items. Site is never caller-selected: every
+ * row's site comes from ownerFields via the verified account binding
+ * the service resolved server-side.
+ *
+ * Retention is a field of the record, not an afterthought: every row
+ * carries a retentionCategory, envelopes carry an expiry, and the
+ * retention job (social-inbound-retention) enforces both.
+ */
+const inboundRetentionCategories = ['interaction', 'envelope', 'operational'] as const
+
+export const SocialInboundEvents: CollectionConfig = {
+  ...base('social-inbound-events', 'providerEventKey'),
+  access: {
+    ...operatorRelatedSiteAccess('account.site', 'social-accounts'),
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  indexes: [{ fields: ['account', 'providerEventKey'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'transport',
+      type: 'select',
+      required: true,
+      options: ['webhook', 'poll'],
+      admin: {
+        description:
+          'How this event arrived. Webhook envelopes are signature-verified before persistence; poll envelopes are written by the bounded polling engine from an authenticated provider session.',
+      },
+    },
+    {
+      name: 'providerEventKey',
+      type: 'text',
+      required: true,
+      index: true,
+      admin: {
+        description:
+          'Provider event identity, or a stable normalized hash of the event unit when the provider supplies none. Unique per account: a replayed callback or poll page hits this key and is acknowledged without a second write.',
+      },
+    },
+    { name: 'eventType', type: 'text', required: true },
+    { name: 'stream', type: 'text', index: true },
+    { name: 'remoteObjectId', type: 'text', index: true },
+    {
+      name: 'verification',
+      type: 'json',
+      admin: {
+        description:
+          'Verification provenance: method (provider signature scheme or poll session), when it verified, and the non-secret key identifier. Never the secret itself.',
+      },
+    },
+    {
+      name: 'payload',
+      type: 'json',
+      admin: {
+        description:
+          'Minimal event payload/reference, bounded at ingest. Raw bodies are not retained indefinitely: the envelope expires per its retention category and the projected records (§§3–4) are the durable content.',
+      },
+    },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'received',
+      options: ['received', 'projected', 'quarantined', 'failed', 'expired'],
+    },
+    { name: 'attempts', type: 'number', defaultValue: 0 },
+    { name: 'lastError', type: 'json' },
+    { name: 'remoteAt', type: 'date' },
+    { name: 'expiresAt', type: 'date', index: true },
+    {
+      name: 'retentionCategory',
+      type: 'select',
+      required: true,
+      defaultValue: 'envelope',
+      options: [...inboundRetentionCategories],
+    },
+  ],
+}
+
+export const SocialExternalParticipants: CollectionConfig = {
+  ...base('social-external-participants', 'displayName'),
+  access: {
+    ...operatorRelatedSiteAccess('account.site', 'social-accounts'),
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  indexes: [{ fields: ['account', 'providerActorId'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'providerActorId',
+      type: 'text',
+      required: true,
+      index: true,
+      admin: {
+        description:
+          'Opaque provider-scoped actor ID, namespaced by the owning account. Never an email address and never matched against members automatically (CONTRACTS §3).',
+      },
+    },
+    { name: 'displayName', type: 'text' },
+    { name: 'handle', type: 'text' },
+    {
+      name: 'profileUrl',
+      type: 'text',
+      admin: {
+        description:
+          'Source link for the actor on the provider, only when the provider payload grounded it.',
+      },
+    },
+    {
+      name: 'linkedMember',
+      type: 'relationship',
+      relationTo: 'members',
+      index: true,
+      admin: {
+        description:
+          'Explicit, consented link to a first-party member, created only through the identity services with provenance. Absent for almost every participant; a participant can never authenticate as this member.',
+      },
+    },
+    { name: 'linkProvenance', type: 'json' },
+    {
+      name: 'retentionCategory',
+      type: 'select',
+      required: true,
+      defaultValue: 'interaction',
+      options: [...inboundRetentionCategories],
+    },
+  ],
+}
+
+export const SocialConversations: CollectionConfig = {
+  ...base('social-conversations', 'canonicalKey'),
+  access: {
+    ...operatorRelatedSiteAccess('account.site', 'social-accounts'),
+    create: () => false,
+    delete: () => false,
+  },
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'canonicalKey',
+      type: 'text',
+      required: true,
+      unique: true,
+      admin: {
+        description:
+          'account + channel + thread identity, computed by the projection. The canonical-object dedupe layer (CONTRACTS §2): replays and overlapping poll pages converge on this key.',
+      },
+    },
+    {
+      name: 'channelType',
+      type: 'select',
+      required: true,
+      options: ['public-comment', 'mention', 'direct', 'review', 'other'],
+    },
+    { name: 'threadRemoteId', type: 'text', required: true, index: true },
+    { name: 'rootRemoteId', type: 'text', index: true },
+    {
+      name: 'externalPost',
+      type: 'relationship',
+      relationTo: 'external-posts' as never,
+      index: true,
+      admin: {
+        description:
+          'The native publication this thread hangs off, when the root object is one of ours. Nullable: mentions and reviews may have no publication. (Named externalPost: `publication` is the ownerFields outlet relation.)',
+      },
+    },
+    { name: 'remoteUrl', type: 'text' },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'new',
+      options: ['new', 'assigned', 'open', 'pending', 'snoozed', 'resolved'],
+    },
+    { name: 'assignee', type: 'relationship', relationTo: 'users', index: true },
+    { name: 'team', type: 'text' },
+    {
+      name: 'priority',
+      type: 'select',
+      required: true,
+      defaultValue: 'normal',
+      options: ['low', 'normal', 'high'],
+    },
+    {
+      name: 'version',
+      type: 'number',
+      defaultValue: 1,
+      admin: {
+        description:
+          'Optimistic version for assignment/resolve compare-and-set (SOI-05). Projection bumps it when the thread changes materially.',
+      },
+    },
+    { name: 'lastInboundAt', type: 'date' },
+    { name: 'lastOutboundAt', type: 'date' },
+    {
+      name: 'policyExpiresAt',
+      type: 'date',
+      admin: {
+        description:
+          'Provider reply-window expiry for this thread, when the provider declares one. Sends re-evaluate against it at dispatch time.',
+      },
+    },
+    { name: 'tags', type: 'json', defaultValue: [] },
+    { name: 'resolutionReason', type: 'text' },
+    {
+      name: 'retentionCategory',
+      type: 'select',
+      required: true,
+      defaultValue: 'interaction',
+      options: [...inboundRetentionCategories],
+    },
+  ],
+}
+
+export const SocialInteractionItems: CollectionConfig = {
+  ...base('social-interaction-items', 'canonicalKey'),
+  access: {
+    ...operatorRelatedSiteAccess('account.site', 'social-accounts'),
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'conversation',
+      type: 'relationship',
+      relationTo: 'social-conversations' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'canonicalKey',
+      type: 'text',
+      required: true,
+      unique: true,
+      admin: {
+        description:
+          'account + remote object ID, computed by the projection. One canonical row per remote item; edits raise its version, deletes tombstone it.',
+      },
+    },
+    {
+      name: 'direction',
+      type: 'select',
+      required: true,
+      options: ['inbound', 'outbound', 'note'],
+      admin: {
+        description:
+          'inbound/outbound are provider source-of-truth content. `note` is reserved for staff-only local notes (SOI-05) and is distinguished at the type level, never rendered as provider content.',
+      },
+    },
+    {
+      name: 'participant',
+      type: 'relationship',
+      relationTo: 'social-external-participants' as never,
+      index: true,
+    },
+    { name: 'remoteId', type: 'text', required: true, index: true },
+    { name: 'parentRemoteId', type: 'text', index: true },
+    {
+      name: 'body',
+      type: 'textarea',
+      admin: {
+        description:
+          'Sanitized plain text only: markup is stripped at ingest, remote content is never rendered as script or fetched for tracking media (THREAT-MODEL).',
+      },
+    },
+    {
+      name: 'attachments',
+      type: 'json',
+      defaultValue: [],
+      admin: {
+        description:
+          'Attachment references only (kind, grounded remote URL, ingested media asset, size, MIME). Bytes arrive exclusively through the safe media pipeline, bounded.',
+      },
+    },
+    {
+      name: 'visibility',
+      type: 'select',
+      required: true,
+      defaultValue: 'public',
+      options: ['public', 'private'],
+      admin: {
+        description:
+          'Private items live only in the authorized inbox scope: never in public content, listening streams, analytics bodies or exports (CONTRACTS §4).',
+      },
+    },
+    {
+      name: 'moderationState',
+      type: 'select',
+      required: true,
+      defaultValue: 'clear',
+      options: ['clear', 'review', 'restricted', 'removed'],
+    },
+    {
+      name: 'deleted',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'Tombstone: the provider deleted (or a delete arrived before the create). A tombstoned row blocks resurrection by older creates; the projection keeps the row so version checks stay meaningful.',
+      },
+    },
+    { name: 'tombstone', type: 'json' },
+    { name: 'version', type: 'number', defaultValue: 1 },
+    { name: 'remoteAt', type: 'date', required: true },
+    {
+      name: 'receipt',
+      type: 'json',
+      admin: {
+        description: 'Provider receipt/status for outbound items, when the provider returned one.',
+      },
+    },
+    {
+      name: 'retentionCategory',
+      type: 'select',
+      required: true,
+      defaultValue: 'interaction',
+      options: [...inboundRetentionCategories],
+    },
+  ],
+}
+
+export const SocialActionIntents: CollectionConfig = {
+  ...base('social-action-intents', 'actionKey'),
+  access: {
+    ...operatorRelatedSiteAccess('account.site', 'social-accounts'),
+    delete: () => false,
+  },
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'conversation',
+      type: 'relationship',
+      relationTo: 'social-conversations' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'actionKey',
+      type: 'text',
+      required: true,
+      unique: true,
+      admin: {
+        description:
+          'Immutable idempotency key for this action. A retry never mints a second key, so a retry can never double-send (CONTRACTS §5).',
+      },
+    },
+    {
+      name: 'operation',
+      type: 'select',
+      required: true,
+      options: [
+        'reply-public',
+        'reply-private',
+        'direct-message',
+        'moderate-hide',
+        'moderate-delete',
+        'react',
+      ],
+    },
+    {
+      name: 'contentHash',
+      type: 'text',
+      required: true,
+      admin: {
+        description: 'Hash of the approved content + target. Approval binds to this hash.',
+      },
+    },
+    { name: 'content', type: 'json' },
+    {
+      name: 'actor',
+      type: 'relationship',
+      relationTo: 'users',
+      required: true,
+      index: true,
+      admin: { description: 'The authorized staff actor who approved this action.' },
+    },
+    {
+      name: 'conversationVersion',
+      type: 'number',
+      required: true,
+      admin: {
+        description:
+          'Conversation version the approval was taken against (compare-and-set). A changed conversation invalidates the send until re-approved.',
+      },
+    },
+    {
+      name: 'state',
+      type: 'select',
+      required: true,
+      defaultValue: 'draft',
+      options: [
+        'draft',
+        'approved',
+        'queued',
+        'sending',
+        'confirmed',
+        'failed',
+        'unknown',
+        'manual-handoff',
+        'canceled',
+      ],
+    },
+    {
+      name: 'preflight',
+      type: 'json',
+      admin: {
+        description:
+          'Policy + quota preflight result recorded at approval and re-evaluated at send time.',
+      },
+    },
+    { name: 'attempts', type: 'json', defaultValue: [] },
+    {
+      name: 'receipt',
+      type: 'json',
+      admin: {
+        description:
+          'Verified provider receipt, or the unknown-outcome record. `unknown` quarantines until reconciliation or a reviewed disposition — never a blind retry.',
+      },
+    },
+    {
+      name: 'completionKind',
+      type: 'select',
+      options: ['provider-confirmed', 'operator-reported'],
+      admin: {
+        description:
+          'Manual completion is operator-reported, permanently distinguishable from provider-confirmed (the CSI-03 precedent).',
+      },
+    },
+    {
+      name: 'retentionCategory',
+      type: 'select',
+      required: true,
+      defaultValue: 'operational',
+      options: [...inboundRetentionCategories],
+    },
+  ],
+}
+
+export const SocialSyncCheckpoints: CollectionConfig = {
+  ...base('social-sync-checkpoints', 'stream'),
+  access: {
+    ...operatorRelatedSiteAccess('account.site', 'social-accounts'),
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  indexes: [{ fields: ['account', 'stream'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'stream',
+      type: 'text',
+      required: true,
+      admin: {
+        description: 'Stream key within the account (e.g. comments, mentions, notifications).',
+      },
+    },
+    { name: 'cursor', type: 'text' },
+    { name: 'watermarkAt', type: 'date' },
+    {
+      name: 'overlapSeconds',
+      type: 'number',
+      defaultValue: 300,
+      admin: {
+        description:
+          'Polling overlap window: pages re-read this far behind the watermark so late-arriving items are seen; dedupe makes the replay safe.',
+      },
+    },
+    { name: 'leaseOwner', type: 'text' },
+    { name: 'leaseUntil', type: 'date' },
+    { name: 'nextRunAt', type: 'date', index: true },
+    {
+      name: 'quotaState',
+      type: 'json',
+      defaultValue: {},
+      admin: {
+        description:
+          'Per-day poll counters and cap state. A capped stream backs off to the next day instead of retry-storming the provider.',
+      },
+    },
+    { name: 'backlog', type: 'number', defaultValue: 0 },
+    { name: 'lastError', type: 'json' },
+    { name: 'lastSuccessAt', type: 'date' },
+    {
+      name: 'lastCompleteCoverageAt',
+      type: 'date',
+      admin: {
+        description:
+          'Last time a poll completed a full pass over the stream. Stale or incomplete coverage is visible here, never silently presented as current.',
+      },
+    },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'idle',
+      options: ['idle', 'running', 'backoff', 'stalled', 'disabled', 'revoked'],
+    },
+    {
+      name: 'retentionCategory',
+      type: 'select',
+      required: true,
+      defaultValue: 'operational',
+      options: [...inboundRetentionCategories],
+    },
+  ],
+}

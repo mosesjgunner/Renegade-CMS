@@ -455,7 +455,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     enableTestRoutes,
     smokeTestToken: env.SMOKE_TEST_TOKEN,
     logLevel: logLevel as AppConfig['logLevel'],
-    version: env.APP_VERSION ?? '0.1.0-dev',
+    version: env.APP_VERSION ?? '0.5.1-dev',
     buildSha:
       process.env.RENEGADE_ARTIFACT_SHA ||
       (env.NODE_ENV === 'production' ? readBuildProvenance()?.sourceSha : undefined) ||
