@@ -18,7 +18,7 @@ import { POST as refundRoute } from '../../src/app/(frontend)/api/admin/commerce
 import {
   closePointsHold,
   reconcileCheckoutRefundPoints,
-  reservePoints,
+  reservePointsInCheckoutTransaction,
 } from '../../src/modules/commerce/loyalty-points'
 import { automationResumeTask } from '../../src/modules/audience/tasks'
 import { audienceDigest } from '../../src/modules/audience/contracts'
@@ -499,9 +499,88 @@ describe('RC3-20 shop journey (definition of done)', () => {
     // Already-issued payment and subsequent refunds run through the actual
     // Commerce routes, with only the payment rail in local-test mode.
     const wallet = { siteId, memberId: String(member.id) }
-    await expect(reservePoints(pool, wallet, { holdKey: 'member-cart', units: 37 })).resolves.toBe(
-      'reserved',
+    const nextCart = await cartRoute(
+      post('/api/commerce/cart', {
+        productId: String(product.id),
+        variantSku: `WIDGET-${suffix}-S`,
+        quantity: 1,
+      }),
     )
+    expect(nextCart.status, await nextCart.clone().text()).toBe(200)
+    const nextQuote = await proposalRoute(
+      post(
+        '/api/commerce/proposal',
+        proposalBody({
+          termsAccepted: true,
+          privacyAccepted: true,
+          marketingAccepted: false,
+        }),
+      ),
+    )
+    expect(nextQuote.status, await nextQuote.clone().text()).toBe(200)
+    const { proposal: redeemQuote } = await nextQuote.json()
+    const holdKey = `checkout-proposal:${redeemQuote.id}`
+    await expect(
+      reservePointsInCheckoutTransaction(payload, 'missing-checkout-transaction', wallet, {
+        proposalId: redeemQuote.id,
+        units: 37,
+      }),
+    ).rejects.toThrow('Transactional inventory storage is unavailable')
+
+    const tx = await payload.db.beginTransaction()
+    try {
+      await expect(
+        reservePointsInCheckoutTransaction(payload, tx!, wallet, {
+          proposalId: redeemQuote.id,
+          units: 37,
+        }),
+      ).resolves.toBe('reserved')
+    } finally {
+      await payload.db.rollbackTransaction(tx!)
+    }
+    const storedHolds = () =>
+      pool.query<{ expires_at: Date }>(
+        'SELECT expires_at FROM loyalty_point_holds WHERE site_id=$1 AND member_id=$2 AND hold_key=$3',
+        [siteId, member.id, holdKey],
+      )
+    expect((await storedHolds()).rowCount).toBe(0)
+    const tx2 = await payload.db.beginTransaction()
+    try {
+      await expect(
+        reservePointsInCheckoutTransaction(
+          payload,
+          tx2!,
+          { ...wallet, siteId: randomUUID() },
+          { proposalId: redeemQuote.id, units: 37 },
+        ),
+      ).rejects.toThrow('Points quote unavailable')
+      await expect(
+        reservePointsInCheckoutTransaction(payload, tx2!, wallet, {
+          proposalId: redeemQuote.id,
+          units: 37,
+        }),
+      ).resolves.toBe('reserved')
+      await expect(
+        reservePointsInCheckoutTransaction(payload, tx2!, wallet, {
+          proposalId: redeemQuote.id,
+          units: 37,
+        }),
+      ).resolves.toBe('reserved')
+      await expect(
+        reservePointsInCheckoutTransaction(payload, tx2!, wallet, {
+          proposalId: redeemQuote.id,
+          units: 36,
+        }),
+      ).rejects.toThrow('Conflicting points hold replay')
+      await payload.db.commitTransaction(tx2!)
+    } catch (error) {
+      await payload.db.rollbackTransaction(tx2!)
+      throw error
+    }
+    const {
+      rows: [storedHold],
+    } = await storedHolds()
+    expect(storedHold.expires_at.getTime()).toBeLessThanOrEqual(Date.parse(redeemQuote.expiresAt))
     const refund = (body: Record<string, unknown>) =>
       refundRoute(
         new Request('http://localhost/api/admin/commerce/refunds', {
@@ -557,7 +636,7 @@ describe('RC3-20 shop journey (definition of done)', () => {
     const firstTarget = Number((half * 37n) / captured)
     const first = await issueRefund(half)
     expect(await applied()).toEqual([{ requested_units: firstTarget, applied_units: firstTarget }])
-    await expect(closePointsHold(pool, wallet, 'member-cart', 'settled')).resolves.toBe('released')
+    await expect(closePointsHold(pool, wallet, holdKey, 'settled')).resolves.toBe('released')
 
     const replayRefund = await refund({ action: 'reconcile', refundId: first })
     expect(replayRefund.status, await replayRefund.clone().text()).toBe(200)
