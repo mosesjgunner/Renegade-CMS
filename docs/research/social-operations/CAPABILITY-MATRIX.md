@@ -24,23 +24,23 @@ SOI-02 entry and again before any adapter tranche claims readiness.
 
 ## Matrix
 
-| Network                                      | Publish                                                | Read own post                 | Reply (public)                                                  | Moderate             | DM                                            | Listen (bounded)                                                     | Analytics               |
-| -------------------------------------------- | ------------------------------------------------------ | ----------------------------- | --------------------------------------------------------------- | -------------------- | --------------------------------------------- | -------------------------------------------------------------------- | ----------------------- |
-| Bluesky                                      | C                                                      | C                             | D                                                               | D                    | U (chat separate service)                     | D (notifications, replies, scoped search)                            | C₀                      |
-| Mastodon                                     | C                                                      | C                             | D                                                               | D                    | D (conversations; direct-visibility posts)    | D (notifications, search; instance-dependent)                        | C₀                      |
-| YouTube                                      | C (owner-gated, BASELINE #40)                          | — (no `fetchPost`)            | D (comments API)                                                | D (comments API)     | —                                             | —                                                                    | — (no `fetchAnalytics`) |
-| Facebook Pages                               | C                                                      | C                             | D **R**                                                         | D **R**              | D **R** (Messenger, Page-scoped)              | —                                                                    | C                       |
-| Instagram (professional)                     | C (media-first)                                        | C                             | D **R**                                                         | D **R**              | D **R** (eligible business DMs, window rules) | D **R** (mentions)                                                   | C                       |
-| Threads                                      | C                                                      | C                             | U                                                               | U                    | — (no assumed DM transport)                   | U (keyword search under investigation)                               | C                       |
-| LinkedIn                                     | C                                                      | C                             | D **R** (Community Management tier)                             | D **R**              | — (no assumed member DM read)                 | —                                                                    | C                       |
-| X                                            | C                                                      | —                             | D **R** (pay-per-use)                                           | U                    | D **R** (pay-per-use)                         | D **R** (pay-per-use; budget ledger is a precondition, BASELINE #36) | —                       |
-| TikTok                                       | C (media-first)                                        | —                             | U (Business API, partner entitlement)                           | U                    | U (Business Messaging, entitlement separate)  | —                                                                    | —                       |
-| Pinterest                                    | C                                                      | C                             | U (no documented general comment API promised)                  | —                    | —                                             | —                                                                    | C                       |
-| Discord                                      | C (webhook or bot)                                     | C                             | D (bot-visible channels only)                                   | D (bot permissions)  | D (bot conversations only; never user tokens) | —                                                                    | C₀                      |
-| Telegram                                     | C                                                      | C                             | D (bot updates)                                                 | D (bot group rights) | D (bot / connected business account)          | —                                                                    | C₀                      |
-| ActivityPub                                  | — (resolver returns `unavailable`; no remote dispatch) | n/a                           | C (federation replies via `remoteReply`, federation peers only) | —                    | —                                             | C (federation inbox, followed actors only)                           | —                       |
-| Google Business Profile _(extended channel)_ | —                                                      | D (review list)               | D (review reply) **R** (verified location)                      | —                    | —                                             | —                                                                    | D (review summary)      |
-| WhatsApp Business _(extended channel)_       | —                                                      | D **R** (WABA + verification) | D **R** (template/window rules)                                 | —                    | D **R**                                       | —                                                                    | U                       |
+| Network                                      | Publish                                                | Read own post                    | Reply (public)                                                                                 | Moderate                                                           | DM                                                             | Listen (bounded)                                                     | Analytics               |
+| -------------------------------------------- | ------------------------------------------------------ | -------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------- | -------------------------------------------------------------------- | ----------------------- |
+| Bluesky                                      | C                                                      | C                                | D                                                                                              | D                                                                  | U (chat separate service)                                      | D (notifications, replies, scoped search)                            | C₀                      |
+| Mastodon                                     | C                                                      | C                                | D                                                                                              | D                                                                  | D (conversations; direct-visibility posts)                     | D (notifications, search; instance-dependent)                        | C₀                      |
+| YouTube                                      | C (owner-gated, BASELINE #40)                          | — (no `fetchPost`)               | D (comments API)                                                                               | D (comments API)                                                   | —                                                              | —                                                                    | — (no `fetchAnalytics`) |
+| Facebook Pages                               | C                                                      | C                                | D **R**                                                                                        | D **R**                                                            | D **R** (Messenger, Page-scoped; harness, SOI-04)              | —                                                                    | C                       |
+| Instagram (professional)                     | C (media-first)                                        | C                                | D **R**                                                                                        | D **R**                                                            | D **R** (eligible business DMs, window rules; harness, SOI-04) | D **R** (mentions)                                                   | C                       |
+| Threads                                      | C                                                      | C                                | D (harness, SOI-04)                                                                            | D (harness — hide only, SOI-04)                                    | — (no assumed DM transport)                                    | U (keyword search under investigation)                               | C                       |
+| LinkedIn                                     | C                                                      | C                                | D **R** (Community Management tier; harness, SOI-04)                                           | D **R** (own-author delete only; org moderation unclaimed, SOI-04) | — (no assumed member DM read)                                  | —                                                                    | C                       |
+| X                                            | C                                                      | —                                | D **R** (pay-per-use)                                                                          | U                                                                  | D **R** (pay-per-use)                                          | D **R** (pay-per-use; budget ledger is a precondition, BASELINE #36) | —                       |
+| TikTok                                       | C (media-first)                                        | —                                | U (Business API, partner entitlement)                                                          | U                                                                  | U (Business Messaging, entitlement separate)                   | —                                                                    | —                       |
+| Pinterest                                    | C                                                      | C                                | U (no documented general comment API promised; SOI-04 registers an honest unsupported adapter) | —                                                                  | —                                                              | —                                                                    | C                       |
+| Discord                                      | C (webhook or bot)                                     | C                                | D (bot-visible channels only; harness, SOI-04)                                                 | D (bot permissions; harness, SOI-04)                               | D (bot conversations only; never user tokens; harness, SOI-04) | —                                                                    | C₀                      |
+| Telegram                                     | C                                                      | C                                | D (bot updates; harness, SOI-04)                                                               | D (bot group rights; harness, SOI-04)                              | D (bot chats; harness, SOI-04)                                 | —                                                                    | C₀                      |
+| ActivityPub                                  | — (resolver returns `unavailable`; no remote dispatch) | n/a                              | C (federation replies via `remoteReply`, federation peers only)                                | —                                                                  | —                                                              | C (federation inbox, followed actors only)                           | —                       |
+| Google Business Profile _(extended channel)_ | —                                                      | D (review list; harness, SOI-04) | D (review reply; harness, SOI-04) **R** (verified location)                                    | — (a business cannot hide/delete a customer review)                | —                                                              | —                                                                    | D (review summary)      |
+| WhatsApp Business _(extended channel)_       | —                                                      | D **R** (WABA + verification)    | D **R** (template/window rules)                                                                | —                                                                  | D **R**                                                        | —                                                                    | U                       |
 
 ## Per-network gates and notes
 
@@ -78,6 +78,70 @@ SOI-02 entry and again before any adapter tranche claims readiness.
 - **WhatsApp:** separate WABA/phone binding, business verification,
   template + opt-in policy, per-message charges (charter R17). Optional
   track; priority is an owner question (`OWNER-APPROVALS.md` Q4).
+
+## SOI-04 refresh (2026-12-18) — tranche two + private conversations
+
+Proof level achieved for every cell marked `harness`: coded
+against documented shapes, exercised end-to-end in harness
+(unit contracts + migrations-built integration). Nothing here
+is live-verified; no real credentials exist in this
+environment. Endpoint evidence recorded per the refresh
+protocol:
+
+- **Telegram** (Bot API, bot token): `POST /bot<token>/getUpdates`
+  (offset checkpoint, `message`/`edited_message`), webhook
+  updates via the SOI-02 secret-token verifier; sends
+  `sendMessage` (`reply_parameters` threading), `deleteMessage`,
+  `setMessageReaction`. No scopes beyond the bot token; group
+  moderation needs bot admin rights. Bots cannot re-read chat
+  history — reconciliation stays `unknown` by design.
+- **Discord** (API v10, bot token): `GET /channels/{id}/messages`
+  (operator-configured `channelIds`), `GET /users/@me/channels`
+  for bot DM channels; sends `POST /channels/{id}/messages`
+  (`message_reference`), `PUT /channels/{id}/messages/{id}/reactions/{emoji}/@me`,
+  `DELETE /channels/{id}/messages/{id}` (MANAGE_MESSAGES).
+  Message-content intent remains the install's own Discord
+  review leg.
+- **Threads** (graph.threads.net v1.0, user access token;
+  grants `threads_basic`, `threads_content_publish`,
+  `threads_manage_replies`): `GET /{user-id}/threads`,
+  `GET /{thread-id}/conversation`; reply = `POST /{user-id}/threads`
+  (`reply_to_id`) + `POST /{user-id}/threads_publish`; hide =
+  `POST /{reply-id}?hide=true`. Delete of another person's
+  reply is not documented and stays disabled; no DM surface is
+  assumed; keyword search stays U.
+- **LinkedIn** (REST, `Linkedin-Version: 202401` header;
+  Community Management tier + organization roles, review-gated):
+  `GET /rest/posts?author={orgUrn}`, `GET /rest/socialActions/{urn}/comments`,
+  reply = `POST /rest/socialActions/{urn}/comments`
+  (`parentComment` for comment targets; created id in the
+  `x-restli-id` header). Comment deletion is documented only
+  for the comment's own author — organization moderation of
+  others' comments is unclaimed and the adapter returns
+  `unsupported`.
+- **Facebook Pages / Instagram private messaging** (Graph
+  v20.0, Page access token; review-gated `pages_messaging` /
+  Instagram messaging grants): webhook `messaging` events +
+  `GET /{id}/conversations?platform=messenger|instagram`,
+  `GET /{conversation-id}/messages`; send =
+  `POST /{id}/messages` (`messaging_type: RESPONSE`, recipient
+  = participant PSID/IGSID). Conversations key on the
+  participant scoped id on both transports.
+- **Google Business Profile** (My Business v4, OAuth bearer;
+  verified location): `GET /v4/{location}/reviews`,
+  reply = `PUT /v4/{review}/reply`, reconcile = `GET /v4/{review}`.
+  The `google-business` network value ships in this pass's
+  additive migration. A business cannot hide or delete a
+  customer review — moderation is honestly unsupported.
+- **Pinterest**: no documented general comment/messaging API;
+  SOI-04 registers an adapter whose every operation settles
+  `unsupported` with the reason, so intents fail honestly
+  instead of on `adapter-not-registered`.
+- **Not built, by ruling**: WhatsApp (Q4 split → SOI-11
+  optional track), TikTok inbound (Q5 assisted-only until
+  Business API entitlement), X inbound (Q2 — off until the
+  owner-set hard cap and the §9 spend ledger exist; SOI-13A
+  assisted transport carries X meanwhile).
 
 ## Refresh protocol (binding on later passes)
 

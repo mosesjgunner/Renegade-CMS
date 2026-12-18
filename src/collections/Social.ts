@@ -44,6 +44,11 @@ const networks = [
   'pinterest',
   'telegram',
   'discord',
+  // SOI-04: Google Business Profile is an extended channel
+  // (reviews), adopted into SOI-04 by the Q4 split ruling
+  // (2026-12-18). The enum value ships with its additive
+  // migration in the same delivery.
+  'google-business',
   'manual',
 ]
 const base = (slug: string, title: string): CollectionConfig => ({

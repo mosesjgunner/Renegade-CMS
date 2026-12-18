@@ -4013,8 +4013,8 @@
     {
       "file": "src/modules/social/action-intents.ts",
       "class": "overrideAccess",
-      "count": 9,
-      "justification": "SOI-03 action-intent executor: server-side only; every entry point resolves the intent and its account first and all reads/writes are scoped to that one intent, its conversation and its items. Called from the operator-gated inbound admin route (actor = signed-in staff user, per-account access checked) and from the social-action-execute job (retries 0). overrideAccess mirrors the SOI-02 inbound runtime pattern: the record-level gates live in this service, not in collection access control."
+      "count": 10,
+      "justification": "SOI-03 action-intent executor: server-side only; every entry point resolves the intent and its account first and all reads/writes are scoped to that one intent, its conversation and its items. Called from the operator-gated inbound admin route (actor = signed-in staff user, per-account access checked) and from the social-action-execute job (retries 0). overrideAccess mirrors the SOI-02 inbound runtime pattern: the record-level gates live in this service, not in collection access control. SOI-04: +1 for the react settlement's conversation touch (lastOutboundAt + version) on the same already-resolved conversation, behind the identical gates."
     },
     {
       "file": "src/app/(frontend)/api/social/inbound/[network]/route.ts",

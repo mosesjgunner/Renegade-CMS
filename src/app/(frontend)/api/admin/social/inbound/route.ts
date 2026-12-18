@@ -133,6 +133,7 @@ export async function POST(request: Request) {
       remoteId?: string
       remoteUrl?: string
       replyBody?: string
+      reaction?: string
     } | null
     if (!body?.action) return NextResponse.json({ error: 'action is required.' }, { status: 400 })
 
@@ -194,6 +195,7 @@ export async function POST(request: Request) {
             targetItemId: body.targetItemId,
             operation: body.operation,
             body: body.replyBody,
+            reaction: body.reaction,
             actorId,
           })
           return NextResponse.json({ intent })

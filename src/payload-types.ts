@@ -6274,6 +6274,7 @@ export interface SocialAccount {
     | 'pinterest'
     | 'telegram'
     | 'discord'
+    | 'google-business'
     | 'manual';
   actorType: 'site' | 'publication' | 'space';
   externalAccountId: string;
@@ -6892,6 +6893,7 @@ export interface SocialNetworkVariant {
     | 'pinterest'
     | 'telegram'
     | 'discord'
+    | 'google-business'
     | 'manual';
   /**
    * ACQ-01A: how a person can actually reach the destination from this account (charter §4). Unset means unassessed and is treated as unsupported; a placement is a claim about this account at the evidence time, never a global network assumption.
@@ -7169,6 +7171,7 @@ export interface SocialWorkItem {
     | 'pinterest'
     | 'telegram'
     | 'discord'
+    | 'google-business'
     | 'manual';
   /**
    * Canonical provider post URL, normalized at capture. Never fetched.
@@ -7237,6 +7240,7 @@ export interface SocialSavedQuery {
     | 'pinterest'
     | 'telegram'
     | 'discord'
+    | 'google-business'
     | 'manual';
   kind: 'mentions' | 'account-replies' | 'brand-phrase' | 'topic' | 'list' | 'profile';
   query: string;
@@ -7280,6 +7284,7 @@ export interface SocialApiSpend {
     | 'pinterest'
     | 'telegram'
     | 'discord'
+    | 'google-business'
     | 'manual';
   actionCategory: 'post' | 'link-post' | 'read' | 'search' | 'other';
   transport: 'direct-api';

@@ -50,17 +50,28 @@ import { sanitizeInboundBody } from './inbound'
  *     with the provider receipt on the item.
  *
  * Tranche-one operations: `reply-public`, `moderate-hide`,
- * `moderate-delete`. `reply-private` / `direct-message` / `react`
- * are SOI-04 scope and are refused at creation with the reason.
+ * `moderate-delete`. SOI-04 adds `reply-private` (direct
+ * conversations, private visibility end to end) and `react`
+ * (a reaction on an existing item, settled on the provider's
+ * confirmation; a reaction is not an item and projects none).
+ * `direct-message` as a cold outreach operation stays refused:
+ * intents answer existing conversations, they never open
+ * unsolicited ones (CONTRACTS §7 boundary).
  */
 
 export const TRANCHE_ONE_OPERATIONS = ['reply-public', 'moderate-hide', 'moderate-delete'] as const
+export const SUPPORTED_OPERATIONS = [...TRANCHE_ONE_OPERATIONS, 'reply-private', 'react'] as const
 export type TrancheOneOperation = (typeof TRANCHE_ONE_OPERATIONS)[number]
+export type SupportedOperation = (typeof SUPPORTED_OPERATIONS)[number]
 
-const OPERATION_CAPABILITY: Record<TrancheOneOperation, InboundAction> = {
+const OPERATION_CAPABILITY: Record<SupportedOperation, InboundAction> = {
   'reply-public': 'replyPublic',
+  'reply-private': 'replyPrivate',
   'moderate-hide': 'moderate',
   'moderate-delete': 'moderate',
+  // A reaction is public engagement on an existing item; it is
+  // gated on the same grant as a public reply.
+  react: 'replyPublic',
 }
 
 const SEND_LEASE_MS = 120_000
@@ -99,17 +110,19 @@ export type CreateActionIntentInput = {
   operation: string
   /** The interaction item being replied to or moderated. */
   targetItemId: string
-  /** Reply body for `reply-public`; ignored for moderation operations. */
+  /** Reply body for `reply-public` / `reply-private`; ignored for moderation operations. */
   body?: string
+  /** Provider-shaped reaction value for `react` (an emoji for Discord/Telegram). */
+  reaction?: string
   actorId: string
 }
 
 export async function createSocialActionIntent(payload: Payload, input: CreateActionIntentInput) {
-  if (!(TRANCHE_ONE_OPERATIONS as readonly string[]).includes(input.operation))
+  if (!(SUPPORTED_OPERATIONS as readonly string[]).includes(input.operation))
     throw new Error(
-      `Operation ${input.operation} is not in the SOI-03 tranche-one set (${TRANCHE_ONE_OPERATIONS.join(', ')}); private replies and DMs are SOI-04 scope.`,
+      `Operation ${input.operation} is not in the supported set (${SUPPORTED_OPERATIONS.join(', ')}); cold direct-message outreach is never an intent — intents answer existing conversations.`,
     )
-  const operation = input.operation as TrancheOneOperation
+  const operation = input.operation as SupportedOperation
   const account: any = await findById(payload, 'social-accounts', input.accountId)
   if (!account) throw new Error('Social account not found.')
   const conversation: any = await findById(payload, 'social-conversations', input.conversationId)
@@ -123,11 +136,18 @@ export async function createSocialActionIntent(payload: Payload, input: CreateAc
   if (item.deleted)
     throw new Error('Target item is deleted; a reply or moderation against it cannot be approved.')
 
-  const body = operation === 'reply-public' ? sanitizeInboundBody(input.body ?? '') : ''
-  if (operation === 'reply-public' && !body)
-    throw new Error('A public reply requires a non-empty body.')
+  const isReply = operation === 'reply-public' || operation === 'reply-private'
+  const body = isReply ? sanitizeInboundBody(input.body ?? '') : ''
+  if (isReply && !body) throw new Error('A reply requires a non-empty body.')
+  if (operation === 'reply-private' && conversation.channelType !== 'direct')
+    throw new Error('A private reply can only target a direct (private) conversation.')
+  if (operation === 'reply-public' && conversation.channelType === 'direct')
+    throw new Error('A public reply cannot target a private conversation; use reply-private.')
+  const reaction = operation === 'react' ? String(input.reaction ?? '').trim() : ''
+  if (operation === 'react' && !reaction)
+    throw new Error('A react intent requires the reaction value to apply.')
 
-  const contentHash = sha256Hex(`${operation}:${item.remoteId}:${body}`)
+  const contentHash = sha256Hex(`${operation}:${item.remoteId}:${body}:${reaction}`)
   const actionKey = `act_${sha256Hex(`${id(account.id)}:${id(conversation.id)}:${operation}:${item.remoteId}:${contentHash}`).slice(0, 40)}`
 
   const existing: any = await payload.find({
@@ -149,7 +169,12 @@ export async function createSocialActionIntent(payload: Payload, input: CreateAc
       actionKey,
       operation,
       contentHash,
-      content: { body, targetItemId: String(item.id), targetRemoteId: String(item.remoteId) },
+      content: {
+        body,
+        ...(operation === 'react' ? { reaction } : {}),
+        targetItemId: String(item.id),
+        targetRemoteId: String(item.remoteId),
+      },
       actor: input.actorId,
       conversationVersion: Number(conversation.version ?? 1),
       state: 'draft',
@@ -186,7 +211,7 @@ export async function approveSocialActionIntent(
     // (CONTRACTS §5 compare-and-set), not the version at drafting.
     conversationVersion: Number(conversation.version ?? 1),
     preflight: {
-      capability: snapshot.actions[OPERATION_CAPABILITY[intent.operation as TrancheOneOperation]],
+      capability: snapshot.actions[OPERATION_CAPABILITY[intent.operation as SupportedOperation]],
       evaluatedAt: snapshot.evaluatedAt,
       phase: 'approved',
     },
@@ -286,7 +311,10 @@ async function projectOutboundItem(
         remoteId: input.remoteId,
         body: sanitizeInboundBody(input.body),
         attachments: [],
-        visibility: 'public',
+        // Private conversations stay private end to end
+        // (CONTRACTS §4): an outbound DM projects with private
+        // visibility, never into public surfaces.
+        visibility: input.conversation.channelType === 'direct' ? 'private' : 'public',
         moderationState: 'clear',
         deleted: false,
         version: 1,
@@ -430,7 +458,7 @@ export async function executeSocialActionIntent(
 
   // Capability re-evaluated AT SEND (CONTRACTS §1): approval-time
   // state is never trusted for the actual dispatch.
-  const operation = String(intent.operation) as TrancheOneOperation
+  const operation = String(intent.operation) as SupportedOperation
   const snapshot = computeInboundCapabilitySnapshot(account as Record<string, unknown>)
   const cell = snapshot.actions[OPERATION_CAPABILITY[operation]]
   if (!cell?.effective)
@@ -486,6 +514,25 @@ export async function executeSocialActionIntent(
   let outcome: EngagementSendOutcome
   if (operation === 'reply-public')
     outcome = await adapter.replyPublic(context, target, body, String(intent.actionKey))
+  else if (operation === 'reply-private')
+    outcome = adapter.replyPrivate
+      ? await adapter.replyPrivate(context, target, body, String(intent.actionKey))
+      : {
+          kind: 'unsupported',
+          reason: `The ${String(account.network)} adapter documents no private reply surface; the action stays disabled.`,
+        }
+  else if (operation === 'react')
+    outcome = adapter.react
+      ? await adapter.react(
+          context,
+          target,
+          typeof content.reaction === 'string' ? content.reaction : '',
+          String(intent.actionKey),
+        )
+      : {
+          kind: 'unsupported',
+          reason: `The ${String(account.network)} adapter documents no reaction surface; the action stays disabled.`,
+        }
   else
     outcome = await adapter.moderate(
       context,
@@ -529,7 +576,7 @@ export async function executeSocialActionIntent(
     },
     { kind: 'send-confirmed', remoteId: outcome.remoteId, at: now.toISOString() },
   )
-  if (operation === 'reply-public') {
+  if (operation === 'reply-public' || operation === 'reply-private') {
     await projectOutboundItem(payload, {
       account,
       conversation,
@@ -539,6 +586,19 @@ export async function executeSocialActionIntent(
       body,
       completionKind: 'provider-confirmed',
       now,
+    })
+  } else if (operation === 'react') {
+    // A reaction is not an item: nothing projects. The
+    // conversation still records outbound activity so its
+    // version and last-outbound marker stay truthful.
+    await payload.update({
+      collection: 'social-conversations',
+      id: conversation.id,
+      data: {
+        lastOutboundAt: now.toISOString(),
+        version: Number(conversation.version ?? 1) + 1,
+      } as never,
+      overrideAccess: true,
     })
   } else {
     await settleModerationOnItem(payload, item, operation, now)
@@ -555,10 +615,10 @@ export async function reconcileSocialActionIntent(
   const intent: any = await findById(payload, 'social-action-intents', intentId)
   if (!intent) throw new Error('Action intent not found.')
   if (intent.state !== 'unknown') return { status: String(intent.state), note: 'not-quarantined' }
-  if (intent.operation !== 'reply-public')
+  if (intent.operation !== 'reply-public' && intent.operation !== 'reply-private')
     return {
       status: 'unknown',
-      note: 'reconciliation is defined for public replies in tranche one',
+      note: 'reconciliation is defined for replies (public and private); moderation and reactions settle through reviewed manual disposition',
     }
 
   const account: any = await findById(payload, 'social-accounts', id(intent.account))
@@ -566,18 +626,35 @@ export async function reconcileSocialActionIntent(
   if (!account || !conversation) return { status: 'unknown', note: 'target-missing' }
   const adapter = engagementAdapterFor(String(account.network))
   if (!adapter) return { status: 'unknown', note: 'adapter-not-registered' }
+  if (intent.operation === 'reply-private' && !adapter.reconcilePrivateReply)
+    return {
+      status: 'unknown',
+      note: 'the adapter documents no private-reply reconciliation; the outcome stays quarantined',
+    }
 
   const { target } = await targetForIntent(payload, intent, conversation)
   const content = record(intent.content)
   const body = typeof content.body === 'string' ? content.body : ''
   const claimedAt = [...attemptsOf(intent)].find((attempt) => attempt.kind === 'claim')?.at
-  const outcome = await adapter.reconcileReply(
-    engagementContextForAccount(account as Record<string, any>),
-    target,
-    body,
-    String(intent.actionKey),
-    { sinceIso: typeof claimedAt === 'string' ? claimedAt : undefined },
-  )
+  const reconcileInput = {
+    sinceIso: typeof claimedAt === 'string' ? claimedAt : undefined,
+  }
+  const outcome =
+    intent.operation === 'reply-private'
+      ? await adapter.reconcilePrivateReply!(
+          engagementContextForAccount(account as Record<string, any>),
+          target,
+          body,
+          String(intent.actionKey),
+          reconcileInput,
+        )
+      : await adapter.reconcileReply(
+          engagementContextForAccount(account as Record<string, any>),
+          target,
+          body,
+          String(intent.actionKey),
+          reconcileInput,
+        )
   if (outcome.kind !== 'confirmed') {
     await patchIntent(
       payload,
@@ -683,7 +760,10 @@ export async function completeSocialActionIntentManually(
     },
     { kind: 'manual-completion', by: input.actorId, at: now.toISOString() },
   )
-  if (input.remoteId && intent.operation === 'reply-public') {
+  if (
+    input.remoteId &&
+    (intent.operation === 'reply-public' || intent.operation === 'reply-private')
+  ) {
     const account: any = await findById(payload, 'social-accounts', id(intent.account))
     const conversation: any = await findById(
       payload,
