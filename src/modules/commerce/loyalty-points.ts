@@ -229,6 +229,46 @@ export async function reservePointsInCheckoutTransaction(
   return reserveLocked(db, scope, now, { holdKey, units, quoteExpiresAt })
 }
 
+/** Release a quote hold when Commerce abandons its own checkout.
+ * Take the wallet lock used by reservations and refund reconciliation.
+ * The former buyer need not still have a site role for cleanup. */
+export async function releaseAbandonedCheckoutPoints(
+  payload: Payload,
+  transactionID: string | number,
+  sessionId: string,
+) {
+  const db = commerceTransactionDb(payload, transactionID)
+  const {
+    rows: [bound],
+  } = await db.execute(sql`
+    SELECT w.site_id, w.member_id, h.hold_key
+    FROM checkout_sessions s
+    JOIN checkout_proposals q ON q.id=s.proposal_id AND q.site_id=s.site_id
+    JOIN carts c ON c.id=q.cart_id AND c.site_id=q.site_id
+    JOIN loyalty_point_wallets w
+      ON w.site_id=q.site_id AND w.member_id=COALESCE(c.member_id,c.owner_id)
+    JOIN loyalty_point_holds h
+      ON h.site_id=w.site_id AND h.member_id=w.member_id
+      AND h.hold_key='checkout-proposal:' || q.id::text
+    WHERE s.id=${sessionId} AND s.state='abandoned' AND q.state='expired'
+    FOR UPDATE OF w
+  `)
+  if (!bound) return
+  const {
+    site_id: siteId,
+    member_id: memberId,
+    hold_key: holdKey,
+  } = bound as {
+    site_id: string
+    member_id: string
+    hold_key: string
+  }
+  await db.execute(sql`
+    UPDATE loyalty_point_holds SET state='released'
+    WHERE site_id=${siteId} AND member_id=${memberId} AND hold_key=${holdKey} AND state='reserved'
+  `)
+}
+
 export function closePointsHold(
   pool: Pool,
   wallet: PointsWallet,
