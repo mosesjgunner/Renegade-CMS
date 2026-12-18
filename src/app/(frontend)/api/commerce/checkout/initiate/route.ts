@@ -9,6 +9,7 @@ import {
 } from '@/modules/monetization/checkout-booking-holds'
 import { verifyCheckoutOffer } from '@/modules/commerce/loyalty-offers'
 import { localTestCheckoutEnabled } from '@/modules/commerce/local-test-checkout'
+import { supportsLocalLoyaltyMethod } from '@/modules/commerce/loyalty-checkout-preview'
 import { verifyCsrf } from '@/modules/identity/member-identity'
 import { assertCheckoutLoyaltyPayment } from '@/modules/commerce/loyalty-payment'
 import { CheckoutLoyaltyRewardUnavailable } from '@/modules/commerce/loyalty-reward'
@@ -215,11 +216,7 @@ async function initiateCheckout(
         })
       })
       verifiedRewardCapability = await findCheckoutCapability(db, input.capabilityId!)
-      if (
-        verifiedRewardCapability?.providerKey !== 'deterministic-test' ||
-        verifiedRewardCapability.family === 'crypto' ||
-        verifiedRewardCapability.flow !== 'hosted'
-      )
+      if (!verifiedRewardCapability || !supportsLocalLoyaltyMethod(verifiedRewardCapability))
         throw new CheckoutLoyaltyRewardUnavailable()
     } catch (error) {
       if (!(error instanceof CheckoutLoyaltyRewardUnavailable)) throw error

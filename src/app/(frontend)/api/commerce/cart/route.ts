@@ -22,6 +22,8 @@ import { randomUUID } from 'node:crypto'
 import { withExecutionLock } from '@/modules/operations/execution-lock'
 import { validateCartMutation } from '@/modules/commerce/cart-mutation'
 import { configuredCheckoutMerchant } from '@/modules/commerce/merchant-selection'
+import { loyaltyCheckoutPreview } from '@/modules/commerce/loyalty-checkout-preview'
+import { commerceRelationId } from '@/modules/commerce/cart-access'
 
 async function resolveCartContext(request: Request, payload: any) {
   if (!isRegisteredCollection(payload, 'carts')) {
@@ -141,7 +143,7 @@ async function handleGET(request: Request) {
     return NextResponse.json({ error: 'Commerce cart service is unavailable.' }, { status: 503 })
   }
   try {
-    const { siteId, cartDoc } = await resolveCartContext(request, payload)
+    const { siteId, memberId, cartDoc } = await resolveCartContext(request, payload)
     if (!cartDoc) {
       return NextResponse.json({ cart: null, pricing: null })
     }
@@ -198,6 +200,14 @@ async function handleGET(request: Request) {
         cart: resolvedCart,
         pricing: pricingSnapshot,
         booking: await bookingOptionsForCart(payload, siteId, resolvedCart.items),
+        loyalty: await loyaltyCheckoutPreview(payload, {
+          requestUrl: request.url,
+          memberId,
+          siteId,
+          spaceId: commerceRelationId(cartDoc.space) || null,
+          cart: resolvedCart,
+          pricing: pricingSnapshot,
+        }),
       },
       { headers: { 'Cache-Control': 'private, no-store' } },
     )
@@ -421,7 +431,7 @@ async function handlePATCH(request: Request) {
       selectedShippingRateId,
     } = body
 
-    const { siteId, cartDoc } = await resolveCartContext(request, payload)
+    const { siteId, memberId, cartDoc } = await resolveCartContext(request, payload)
     if (!cartDoc) {
       return NextResponse.json({ error: 'Cart not found.' }, { status: 404 })
     }
@@ -527,7 +537,18 @@ async function handlePATCH(request: Request) {
     })
 
     return NextResponse.json(
-      { cart: resolvedCart, pricing: pricingSnapshot },
+      {
+        cart: resolvedCart,
+        pricing: pricingSnapshot,
+        loyalty: await loyaltyCheckoutPreview(payload, {
+          requestUrl: request.url,
+          memberId,
+          siteId,
+          spaceId: commerceRelationId(cartDoc.space) || null,
+          cart: resolvedCart,
+          pricing: pricingSnapshot,
+        }),
+      },
       { headers: { 'Cache-Control': 'private, no-store' } },
     )
   } catch (error) {
