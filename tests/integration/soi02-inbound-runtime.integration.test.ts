@@ -157,17 +157,22 @@ describe('SOI-02 webhook ingest (real Payload)', () => {
     expect(replay.status).toBe('duplicate')
     expect(await count('social-inbound-events', { account: { equals: facebookAccountId } })).toBe(1)
 
-    // No normalizer is registered for facebook in SOI-02: projection
-    // records the gap honestly and the envelope stays received.
+    // SOI-03 registered the Facebook webhook normalizer (in SOI-02
+    // this envelope stayed `received` with normalizer-not-registered).
+    // This fixture's feed value carries no comment item, so the
+    // normalizer honestly projects zero items and the envelope
+    // settles projected — nothing is invented from an empty change.
     const projection = await projectInboundEnvelope(payload, first.envelopeIds[0]!)
-    expect(projection.status).toBe('received')
+    expect(projection.status).toBe('projected')
+    expect(projection.projected).toBe(0)
     const after: any = await payload.findByID({
       collection: 'social-inbound-events',
       id: first.envelopeIds[0]!,
       depth: 0,
       overrideAccess: true,
     })
-    expect(after.lastError.kind).toBe('normalizer-not-registered')
+    expect(after.status).toBe('projected')
+    expect(after.lastError ?? null).toBeNull()
   })
 
   it('rejects a forged signature and writes nothing', async () => {

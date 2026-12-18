@@ -664,6 +664,7 @@ export interface Config {
       'social-inbound-poll': TaskSocialInboundPoll;
       'social-inbound-poll-sweep': TaskSocialInboundPollSweep;
       'social-inbound-retention': TaskSocialInboundRetention;
+      'social-action-execute': TaskSocialActionExecute;
       'network-delivery': TaskNetworkDelivery;
       'renegade-delivery': TaskRenegadeDelivery;
       'audience-email-delivery': TaskAudienceEmailDelivery;
@@ -4111,6 +4112,7 @@ export interface PayloadJob {
           | 'social-inbound-poll'
           | 'social-inbound-poll-sweep'
           | 'social-inbound-retention'
+          | 'social-action-execute'
           | 'network-delivery'
           | 'renegade-delivery'
           | 'audience-email-delivery'
@@ -4203,6 +4205,7 @@ export interface PayloadJob {
         | 'social-inbound-poll'
         | 'social-inbound-poll-sweep'
         | 'social-inbound-retention'
+        | 'social-action-execute'
         | 'network-delivery'
         | 'renegade-delivery'
         | 'audience-email-delivery'
@@ -21260,6 +21263,16 @@ export interface TaskSocialInboundPollSweep {
  */
 export interface TaskSocialInboundRetention {
   input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocial-action-execute".
+ */
+export interface TaskSocialActionExecute {
+  input: {
+    intentId: string;
+  };
   output?: unknown;
 }
 /**

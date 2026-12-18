@@ -25,6 +25,8 @@ import { effectivePlacement } from './acquisition'
 import { placementDispatchGate, placementInstructions } from './placement'
 import { runCommunityDigestTriggers } from './digest'
 import { socialInboundTasks } from './inbound-tasks'
+import { socialActionIntentTasks } from './action-intent-tasks'
+import './engagement-register'
 
 export const MAX_PROVIDER_ATTEMPTS = 3
 export const socialRecordId = (value: any): string => String(value?.id ?? value ?? '')
@@ -944,7 +946,12 @@ export const socialDigestTask = {
     return { output: {} }
   },
 } as unknown as TaskConfig
-export const socialTasks = [socialPublishTask, socialDigestTask, ...socialInboundTasks]
+export const socialTasks = [
+  socialPublishTask,
+  socialDigestTask,
+  ...socialInboundTasks,
+  ...socialActionIntentTasks,
+]
 
 /** Durable outbox sweep also recovers work whose job process died mid-delivery. */
 export async function recoverSocialOutbox(payload: Payload) {

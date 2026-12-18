@@ -1190,6 +1190,11 @@ export const migrations = [
     name: '20261217_120000_soi02_inbound_runtime',
   },
   {
+    up: soi03ActionExecuteSlug.up,
+    down: soi03ActionExecuteSlug.down,
+    name: '20261217_180000_soi03_action_execute_slug',
+  },
+  {
     up: loyaltyPointLedger.up,
     down: loyaltyPointLedger.down,
     name: '20261217_220000_loyalty_point_ledger',
@@ -1262,6 +1267,7 @@ import * as soi13aAssistedTransport from './20261215_180000_soi13a_assisted_tran
 import * as acq01cLinkHubTrackedLinks from './20261216_120000_acq01c_link_hub_tracked_links'
 import * as acq01eMemberInvites from './20261216_210000_acq01e_member_invites'
 import * as soi02InboundRuntime from './20261217_120000_soi02_inbound_runtime'
+import * as soi03ActionExecuteSlug from './20261217_180000_soi03_action_execute_slug'
 import * as loyaltyPointLedger from './20261217_220000_loyalty_point_ledger'
 import * as loyaltyPointReversals from './20261217_230000_loyalty_point_reversals'
 import * as loyaltyCheckoutEarnings from './20261218_000000_loyalty_checkout_earnings'

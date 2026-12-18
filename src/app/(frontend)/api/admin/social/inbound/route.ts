@@ -9,6 +9,17 @@ import {
 import { computeInboundCapabilitySnapshot } from '@/modules/social/inbound-capabilities'
 import { verifySocialAccountInbound } from '@/modules/social/inbound-capabilities'
 import { toRedactedSocialAccountView } from '@/modules/social/account-view'
+import {
+  approveSocialActionIntent,
+  cancelSocialActionIntent,
+  completeSocialActionIntentManually,
+  createSocialActionIntent,
+  executeSocialActionIntent,
+  handoffSocialActionIntent,
+  queueSocialActionIntent,
+  reconcileSocialActionIntent,
+} from '@/modules/social/action-intents'
+import '@/modules/social/engagement-register'
 
 /**
  * SOI-02 — inbound diagnostics + account verification (the
@@ -114,9 +125,136 @@ export async function POST(request: Request) {
       action?: string
       accountId?: string
       stream?: string
+      conversationId?: string
+      targetItemId?: string
+      operation?: string
+      intentId?: string
+      note?: string
+      remoteId?: string
+      remoteUrl?: string
+      replyBody?: string
     } | null
-    if (!body?.accountId || !body.action)
-      return NextResponse.json({ error: 'action and accountId are required.' }, { status: 400 })
+    if (!body?.action) return NextResponse.json({ error: 'action is required.' }, { status: 400 })
+
+    // SOI-03 action-intent family: the actor is the signed-in
+    // staff user; access is checked against the intent's account.
+    const INTENT_ACTIONS = [
+      'create-intent',
+      'approve-intent',
+      'queue-intent',
+      'execute-intent',
+      'reconcile-intent',
+      'handoff-intent',
+      'complete-intent-manual',
+      'cancel-intent',
+    ]
+    if (INTENT_ACTIONS.includes(body.action)) {
+      const actorId = String(auth?.user?.id ?? '')
+      if (!actorId) return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
+      let intentAccountId = body.accountId
+      if (!intentAccountId && body.intentId) {
+        const intent = (await payload
+          .findByID({
+            collection: 'social-action-intents',
+            id: body.intentId,
+            depth: 0,
+            overrideAccess: true,
+          })
+          .catch(() => null)) as unknown as Record<string, unknown> | null
+        if (!intent)
+          return NextResponse.json({ error: 'Action intent not found.' }, { status: 404 })
+        intentAccountId = String((intent.account as { id?: unknown })?.id ?? intent.account ?? '')
+      }
+      if (!intentAccountId)
+        return NextResponse.json(
+          { error: 'accountId (or an intentId that resolves one) is required.' },
+          { status: 400 },
+        )
+      const intentAllowed = await checkOperatorRecordAccess(
+        payload,
+        auth?.user,
+        'social-accounts',
+        intentAccountId,
+      )
+      if (!intentAllowed)
+        return NextResponse.json(
+          { error: 'Forbidden. You do not have operator access to this account.' },
+          { status: 403 },
+        )
+      switch (body.action) {
+        case 'create-intent': {
+          if (!body.conversationId || !body.targetItemId || !body.operation)
+            return NextResponse.json(
+              { error: 'conversationId, targetItemId and operation are required.' },
+              { status: 400 },
+            )
+          const intent = await createSocialActionIntent(payload, {
+            accountId: intentAccountId,
+            conversationId: body.conversationId,
+            targetItemId: body.targetItemId,
+            operation: body.operation,
+            body: body.replyBody,
+            actorId,
+          })
+          return NextResponse.json({ intent })
+        }
+        case 'approve-intent': {
+          if (!body.intentId)
+            return NextResponse.json({ error: 'intentId is required.' }, { status: 400 })
+          const intent = await approveSocialActionIntent(payload, body.intentId, actorId)
+          return NextResponse.json({ intent })
+        }
+        case 'queue-intent': {
+          if (!body.intentId)
+            return NextResponse.json({ error: 'intentId is required.' }, { status: 400 })
+          const intent = await queueSocialActionIntent(payload, body.intentId)
+          return NextResponse.json({ intent })
+        }
+        case 'execute-intent': {
+          if (!body.intentId)
+            return NextResponse.json({ error: 'intentId is required.' }, { status: 400 })
+          const result = await executeSocialActionIntent(payload, body.intentId, {
+            workerId: `operator:${actorId}`,
+          })
+          return NextResponse.json({ result })
+        }
+        case 'reconcile-intent': {
+          if (!body.intentId)
+            return NextResponse.json({ error: 'intentId is required.' }, { status: 400 })
+          const result = await reconcileSocialActionIntent(payload, body.intentId)
+          return NextResponse.json({ result })
+        }
+        case 'handoff-intent': {
+          if (!body.intentId)
+            return NextResponse.json({ error: 'intentId is required.' }, { status: 400 })
+          const intent = await handoffSocialActionIntent(payload, body.intentId, {
+            actorId,
+            note: body.note,
+          })
+          return NextResponse.json({ intent })
+        }
+        case 'complete-intent-manual': {
+          if (!body.intentId || !body.note)
+            return NextResponse.json({ error: 'intentId and note are required.' }, { status: 400 })
+          const intent = await completeSocialActionIntentManually(payload, body.intentId, {
+            actorId,
+            note: body.note,
+            remoteId: body.remoteId,
+            remoteUrl: body.remoteUrl,
+          })
+          return NextResponse.json({ intent })
+        }
+        case 'cancel-intent': {
+          if (!body.intentId)
+            return NextResponse.json({ error: 'intentId is required.' }, { status: 400 })
+          const intent = await cancelSocialActionIntent(payload, body.intentId, actorId)
+          return NextResponse.json({ intent })
+        }
+      }
+    }
+
+    if (!body.accountId)
+      return NextResponse.json({ error: 'accountId is required.' }, { status: 400 })
     const allowed = await checkOperatorRecordAccess(
       payload,
       auth?.user,

@@ -243,6 +243,9 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'social-inbound-poll',
       'social-inbound-poll-sweep',
       'social-inbound-retention',
+      // SOI-03: the action-intent executor belongs to the social
+      // module with the rest of the inbound family.
+      'social-action-execute',
     ],
   },
   {
