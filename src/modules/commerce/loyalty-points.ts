@@ -1,9 +1,44 @@
+import { type SQL, sql } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import type { Pool, PoolClient } from 'pg'
+import type { Payload } from 'payload'
+import { commerceTransactionDb } from './transactions'
 
 export type PointsWallet = { siteId: string; memberId: string }
 type HoldState = 'reserved' | 'settled' | 'released' | 'expired'
 type Hold = { units: number; expires_at: Date; state: Exclude<HoldState, 'expired'> }
 type Lot = { source_key: string; expires_at: Date | null; remaining: string }
+type PointsExecutor = { execute: (query: SQL) => Promise<{ rows: unknown[] }> }
+type WalletScope = [string, string]
+const dialect = new PgDialect()
+
+function pointsExecutor(client: PoolClient): PointsExecutor {
+  return {
+    execute: (statement) => {
+      const compiled = dialect.sqlToQuery(statement)
+      return client.query(compiled.sql, compiled.params)
+    },
+  }
+}
+
+async function lockMemberWallet(db: PointsExecutor, [siteId, memberId]: WalletScope) {
+  const member = await db.execute(sql`
+    SELECT m.id FROM members m JOIN member_site_roles r ON r.member_id=m.id
+    WHERE m.id=${memberId} AND r.site_id=${siteId} AND m.status='active' FOR SHARE OF m,r
+  `)
+  if (!member.rows.length) throw new Error('Points wallet unavailable')
+  await db.execute(sql`
+    INSERT INTO loyalty_point_wallets (site_id,member_id) VALUES (${siteId},${memberId})
+    ON CONFLICT DO NOTHING
+  `)
+  await db.execute(sql`
+    SELECT 1 FROM loyalty_point_wallets WHERE site_id=${siteId} AND member_id=${memberId} FOR UPDATE
+  `)
+  const {
+    rows: [clock],
+  } = await db.execute(sql`SELECT clock_timestamp() AS now`)
+  return date(new Date((clock as { now: Date | string }).now))
+}
 
 function key(value: string) {
   if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/.test(value)) throw new Error('Invalid points key')
@@ -31,24 +66,8 @@ async function locked<T>(
   const scope: [string, string] = [wallet.siteId, wallet.memberId]
   try {
     await client.query('BEGIN')
-    const member = await client.query(
-      `SELECT m.id FROM members m JOIN member_site_roles r ON r.member_id=m.id
-       WHERE m.id=$2 AND r.site_id=$1 AND m.status='active' FOR SHARE OF m, r`,
-      scope,
-    )
-    if (!member.rowCount) throw new Error('Points wallet unavailable')
-    await client.query(
-      'INSERT INTO loyalty_point_wallets VALUES ($1, $2) ON CONFLICT DO NOTHING',
-      scope,
-    )
-    await client.query(
-      'SELECT 1 FROM loyalty_point_wallets WHERE site_id=$1 AND member_id=$2 FOR UPDATE',
-      scope,
-    )
-    const {
-      rows: [clock],
-    } = await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')
-    const result = await run(client, scope, clock.now)
+    const now = await lockMemberWallet(pointsExecutor(client), scope)
+    const result = await run(client, scope, now)
     await client.query('COMMIT')
     return result
   } catch (error) {
@@ -59,10 +78,9 @@ async function locked<T>(
   }
 }
 
-async function lots(client: PoolClient, scope: [string, string], now: Date) {
+async function lots(db: PointsExecutor, [siteId, memberId]: WalletScope, now: Date) {
   return (
-    await client.query<Lot>(
-      `
+    await db.execute(sql`
     SELECT a.source_key, a.expires_at, a.units - COALESCE((
       SELECT sum(r.applied_units) FROM loyalty_point_reversals r
       WHERE r.site_id=a.site_id AND r.member_id=a.member_id AND r.source_key=a.source_key
@@ -70,16 +88,15 @@ async function lots(client: PoolClient, scope: [string, string], now: Date) {
       SELECT sum(x.units) FROM loyalty_point_allocations x
       JOIN loyalty_point_holds h USING (site_id, member_id, hold_key)
       WHERE x.site_id=a.site_id AND x.member_id=a.member_id AND x.source_key=a.source_key
-      AND (h.state='settled' OR (h.state='reserved' AND h.expires_at>$3))
+      AND (h.state='settled' OR (h.state='reserved' AND h.expires_at>${now.toISOString()}::timestamptz))
     ), 0) AS remaining
     FROM loyalty_point_awards a
-    WHERE a.site_id=$1 AND a.member_id=$2 AND a.available_at<=$3
-    AND (a.expires_at IS NULL OR a.expires_at>$3)
+    WHERE a.site_id=${siteId} AND a.member_id=${memberId}
+      AND a.available_at<=${now.toISOString()}::timestamptz
+      AND (a.expires_at IS NULL OR a.expires_at>${now.toISOString()}::timestamptz)
     ORDER BY a.expires_at NULLS LAST, a.source_key
-  `,
-      [...scope, now],
-    )
-  ).rows
+  `)
+  ).rows as Lot[]
 }
 
 function effective(hold: Hold, now: Date): HoldState {
@@ -124,6 +141,54 @@ export function awardPoints(
   })
 }
 
+type ReserveResult = HoldState | 'insufficient'
+
+async function reserveLocked(
+  db: PointsExecutor,
+  scope: WalletScope,
+  now: Date,
+  { holdKey, units, quoteExpiresAt }: { holdKey: string; units: number; quoteExpiresAt?: Date },
+): Promise<ReserveResult> {
+  const [siteId, memberId] = scope
+  const { rows } = await db.execute(sql`
+    SELECT units, expires_at, state FROM loyalty_point_holds
+    WHERE site_id=${siteId} AND member_id=${memberId} AND hold_key=${holdKey}
+  `)
+  const prior = rows[0] as Hold | undefined
+  if (prior) {
+    if (prior.units !== units) throw new Error('Conflicting points hold replay')
+    return effective({ ...prior, expires_at: new Date(prior.expires_at) }, now)
+  }
+  let remaining = units
+  let expires = new Date(now.getTime() + 10 * 60 * 1000)
+  if (quoteExpiresAt && quoteExpiresAt < expires) expires = quoteExpiresAt
+  if (expires <= now) return 'expired'
+  const allocations: Array<[string, number]> = []
+  for (const lot of await lots(db, scope, now)) {
+    const used = Math.min(remaining, Number(lot.remaining))
+    if (used <= 0) continue
+    allocations.push([lot.source_key, used])
+    const lotExpiry = lot.expires_at ? new Date(lot.expires_at) : null
+    if (lotExpiry && lotExpiry < expires) expires = lotExpiry
+    remaining -= used
+    if (!remaining) break
+  }
+  if (remaining) return 'insufficient'
+  await db.execute(sql`
+    INSERT INTO loyalty_point_holds (site_id,member_id,hold_key,units,expires_at,state)
+    VALUES (${siteId},${memberId},${holdKey},${units},${expires.toISOString()}::timestamptz,'reserved')
+  `)
+  await db.execute(sql`
+    INSERT INTO loyalty_point_allocations (site_id,member_id,hold_key,source_key,units)
+    SELECT ${siteId}::uuid, ${memberId}::uuid, ${holdKey}, source_key, units
+    FROM unnest(
+      ${sql.param(allocations.map(([source]) => source))}::text[],
+      ${sql.param(allocations.map(([, n]) => n))}::integer[]
+    ) AS a(source_key, units)
+  `)
+  return 'reserved'
+}
+
 export function reservePoints(
   pool: Pool,
   wallet: PointsWallet,
@@ -131,45 +196,37 @@ export function reservePoints(
 ) {
   const holdKey = key(input.holdKey)
   const units = amount(input.units)
-  return locked(pool, wallet, async (client, scope, now): Promise<HoldState | 'insufficient'> => {
-    const {
-      rows: [prior],
-    } = await client.query<Hold>(
-      'SELECT units, expires_at, state FROM loyalty_point_holds WHERE site_id=$1 AND member_id=$2 AND hold_key=$3',
-      [...scope, holdKey],
-    )
-    if (prior) {
-      if (prior.units !== units) throw new Error('Conflicting points hold replay')
-      return effective(prior, now)
-    }
-    let remaining = units
-    let expires = new Date(now.getTime() + 10 * 60 * 1000)
-    const allocations: Array<[string, number]> = []
-    for (const lot of await lots(client, scope, now)) {
-      const used = Math.min(remaining, Number(lot.remaining))
-      if (used <= 0) continue
-      allocations.push([lot.source_key, used])
-      if (lot.expires_at && lot.expires_at < expires) expires = lot.expires_at
-      remaining -= used
-      if (!remaining) break
-    }
-    if (remaining) return 'insufficient'
-    await client.query("INSERT INTO loyalty_point_holds VALUES ($1,$2,$3,$4,$5,'reserved')", [
-      ...scope,
-      holdKey,
-      units,
-      expires,
-    ])
-    await client.query(
-      `
-      INSERT INTO loyalty_point_allocations (site_id, member_id, hold_key, source_key, units)
-      SELECT $1, $2, $3, source_key, units
-      FROM unnest($4::text[], $5::integer[]) AS a(source_key, units)
-    `,
-      [...scope, holdKey, allocations.map(([source]) => source), allocations.map(([, n]) => n)],
-    )
-    return 'reserved'
-  })
+  return locked(pool, wallet, (client, scope, now) =>
+    reserveLocked(pointsExecutor(client), scope, now, { holdKey, units }),
+  )
+}
+
+/** Hold only a server-authorized reward. The caller owns the same Commerce
+ * transaction as the quote write; rolling it back also rolls back the hold. */
+export async function reservePointsInCheckoutTransaction(
+  payload: Payload,
+  transactionID: string | number,
+  wallet: PointsWallet,
+  input: { proposalId: string; units: number },
+): Promise<ReserveResult> {
+  const db = commerceTransactionDb(payload, transactionID)
+  const holdKey = key(`checkout-proposal:${input.proposalId}`)
+  const units = amount(input.units)
+  const {
+    rows: [quote],
+  } = await db.execute(sql`
+    SELECT q.expires_at FROM checkout_proposals q
+    JOIN carts c ON c.id=q.cart_id AND c.site_id=q.site_id
+    WHERE q.id=${input.proposalId} AND q.site_id=${wallet.siteId} AND q.state='active'
+      AND COALESCE(c.member_id,c.owner_id)=${wallet.memberId}
+      AND c.state='active' AND c.version=q.cart_version
+    FOR SHARE OF q,c
+  `)
+  if (!quote) throw new Error('Points quote unavailable')
+  const quoteExpiresAt = date(new Date((quote as { expires_at: Date | string }).expires_at))
+  const scope: WalletScope = [wallet.siteId, wallet.memberId]
+  const now = await lockMemberWallet(db, scope)
+  return reserveLocked(db, scope, now, { holdKey, units, quoteExpiresAt })
 }
 
 export function closePointsHold(
