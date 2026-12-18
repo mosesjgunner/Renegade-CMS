@@ -746,7 +746,9 @@ describe('RC3-20 shop journey (definition of done)', () => {
     ).rejects.toThrow('points reward cannot be used')
     const gated = await startRewardPayment()
     expect(gated.status).toBe(409)
-    expect(await gated.json()).toEqual({ error: 'Points payments are not enabled.' })
+    expect(await gated.json()).toEqual({
+      error: expect.stringContaining('points reward cannot be used'),
+    })
     expect(
       (
         await payload.count({
@@ -792,7 +794,9 @@ describe('RC3-20 shop journey (definition of done)', () => {
       }),
     )
     expect(retryReward.status, await retryReward.clone().text()).toBe(409)
-    expect(await retryReward.json()).toEqual({ error: 'Points payments are not enabled.' })
+    expect(await retryReward.json()).toEqual({
+      error: expect.stringContaining('points reward cannot be used'),
+    })
     expect(
       (
         await payload.count({
@@ -1104,6 +1108,95 @@ describe('RC3-20 shop journey (definition of done)', () => {
     const replayRefund = await refund({ action: 'reconcile', refundId: first })
     expect(replayRefund.status, await replayRefund.clone().text()).toBe(200)
     expect(await applied()).toHaveLength(1)
+    // A separate real quote now reaches the signed local provider without a seeded attempt.
+    const addRewardItem = await cartRoute(
+      post('/api/commerce/cart', {
+        productId: String(product.id),
+        variantSku: `WIDGET-${suffix}-S`,
+        quantity: 1,
+      }),
+    )
+    expect(addRewardItem.status, await addRewardItem.clone().text()).toBe(200)
+    await pool.query(
+      `INSERT INTO loyalty_checkout_offers (site_id,currency,revision,points,discount_minor,enabled)
+       VALUES ($1,'USD',$2,37,100,true)`,
+      [siteId, randomUUID()],
+    )
+    try {
+      const response = await quoteWithPoints()
+      expect(response.status, await response.clone().text()).toBe(200)
+      const { proposal: payable } = await response.json()
+      const start = (body: { proposalId: string } | { sessionId: string }) =>
+        initiateRoute(
+          post('/api/commerce/checkout/initiate', {
+            ...body,
+            capabilityId: String(capability.id),
+          }),
+        )
+      const startedReward = await start({ proposalId: payable.id })
+      expect(startedReward.status, await startedReward.clone().text()).toBe(200)
+      const payment = await startedReward.json()
+      expect(payment.actionUrl).toBeTruthy()
+      const [byQuote, bySession] = await Promise.all([
+        start({ proposalId: payable.id }),
+        start({ sessionId: payment.sessionId }),
+      ])
+      for (const replay of [byQuote, bySession]) {
+        expect(replay.status, await replay.clone().text()).toBe(200)
+        expect(await replay.json()).toMatchObject({
+          sessionId: payment.sessionId,
+          intentId: payment.intentId,
+          attemptId: payment.attemptId,
+          actionUrl: payment.actionUrl,
+          replay: true,
+        })
+      }
+      const held = await holdStateForQuote(payable.id)
+      expect(held).toEqual({ state: 'reserved', units: 37 })
+      const confirm = await confirmRoute(
+        new Request('http://localhost/api/commerce/checkout/test/confirm', {
+          method: 'POST',
+          headers: {
+            host: 'localhost',
+            origin: 'http://localhost',
+            cookie,
+            'content-type': 'application/x-www-form-urlencoded',
+          },
+          body: new URLSearchParams({ reference: String(payment.actionUrl).split('/').at(-1)! }),
+        }),
+      )
+      expect(confirm.status, await confirm.clone().text()).toBe(303)
+      const event = (
+        await payload.find({
+          collection: 'payment-webhook-events',
+          where: { providerEventId: { equals: `local-test-paid:${payment.attemptId}` } },
+          limit: 1,
+          overrideAccess: true,
+        })
+      ).docs[0]
+      expect(event).toBeTruthy()
+      const paidTask = { req: { payload }, input: { webhookEventId: String(event.id) } }
+      await (processPaymentEventTask.handler as any)(paidTask)
+      await (processPaymentEventTask.handler as any)(paidTask)
+      expect(await holdStateForQuote(payable.id)).toEqual({ state: 'settled', units: 37 })
+      const order = await pool.query(
+        'SELECT amount_minor,state FROM orders WHERE checkout_session_id=$1',
+        [payment.sessionId],
+      )
+      expect(order.rows).toEqual([
+        { state: 'paid', amount_minor: payable.pricingSnapshot.grandTotalMinor },
+      ])
+      // The completed order converts the cart; it can no longer start a payment.
+      expect((await start({ sessionId: payment.sessionId })).status).toBe(403)
+      const attempts = await pool.query(
+        'SELECT id FROM payment_attempts WHERE checkout_session_id=$1',
+        [payment.sessionId],
+      )
+      expect(attempts.rows).toEqual([{ id: payment.attemptId }])
+    } finally {
+      await pool.query('DELETE FROM loyalty_checkout_offers WHERE site_id=$1', [siteId])
+    }
+
     await payload.delete({
       collection: 'member-site-roles',
       id: buyerRole.id,
