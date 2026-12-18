@@ -1,3 +1,4 @@
+import type { CheckoutLoyaltyReward } from './loyalty-reward'
 import { createHash } from 'node:crypto'
 import { assertMoney } from './contracts'
 
@@ -51,6 +52,7 @@ export type PricingSnapshot = Readonly<{
   ruleVersion: string
   calculatedAt: string
   pricingHash: string
+  loyaltyReward?: CheckoutLoyaltyReward
 }>
 
 /**

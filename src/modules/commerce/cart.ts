@@ -1,3 +1,8 @@
+import {
+  CheckoutLoyaltyRewardUnavailable,
+  checkoutLoyaltyAdjustment,
+  type CheckoutLoyaltyReward,
+} from './loyalty-reward'
 import { createHash, randomBytes } from 'node:crypto'
 import {
   PRICING_RULE_VERSION,
@@ -188,6 +193,7 @@ export function reResolveCart(input: {
   shippingAmountMinor?: string
   taxTotalMinor?: string
   lineTaxAmountsMinor?: Readonly<Record<string, string>>
+  loyaltyReward?: CheckoutLoyaltyReward
   now?: string
 }): { cart: VersionedCart; pricingSnapshot: PricingSnapshot } {
   const now = input.now ?? new Date().toISOString()
@@ -284,6 +290,14 @@ export function reResolveCart(input: {
       continue
     }
 
+    if (
+      input.loyaltyReward &&
+      product.productCapabilities?.some(
+        (capability) => capability === 'donation' || capability === 'affiliate',
+      )
+    ) {
+      throw new CheckoutLoyaltyRewardUnavailable()
+    }
     let unitPriceMinor = matchingOffer.amountMinor
     if (product.kind === 'donation' || product.productCapabilities?.includes('donation')) {
       const selected = item.donationAmountMinor ?? matchingOffer.donation?.minimumMinor ?? '100'
@@ -361,13 +375,17 @@ export function reResolveCart(input: {
 
   const validCouponCodes = promoResolution.appliedPromotions.map((p) => p.code)
 
+  const rewardAdjustment = input.loyaltyReward
+    ? checkoutLoyaltyAdjustment(input.loyaltyReward, input.cart, pricedInputLines)
+    : undefined
+
   // Compute central deterministic pricing
   const pricingSnapshot =
     pricedInputLines.length > 0
       ? computePricing({
           currency: input.cart.currency,
           lines: pricedInputLines,
-          orderAdjustments: promoResolution.adjustments,
+          orderAdjustments: rewardAdjustment ? [rewardAdjustment] : promoResolution.adjustments,
           shippingAmountMinor: input.shippingAmountMinor,
           shippingAdjustmentMinor: promoResolution.adjustments
             .filter((adjustment) => adjustment.scope === 'shipping')
@@ -401,7 +419,12 @@ export function reResolveCart(input: {
     updatedAt: now,
   }
 
-  return { cart: updatedCart, pricingSnapshot }
+  return {
+    cart: updatedCart,
+    pricingSnapshot: input.loyaltyReward
+      ? { ...pricingSnapshot, loyaltyReward: { ...input.loyaltyReward } }
+      : pricingSnapshot,
+  }
 }
 
 /**
