@@ -355,6 +355,7 @@ describe('RC1 11E inventory, retry, digital delivery, refunds and Commerce Comma
       .fn()
       .mockResolvedValueOnce({ rows: [{ proposal_id: 'prop-stale-1' }] })
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
     const mockPayload: any = {
       db: {
         sessions: { 'expiry-tx': { db: { execute: locked } } },
@@ -408,7 +409,7 @@ describe('RC1 11E inventory, retry, digital delivery, refunds and Commerce Comma
     expect(
       updates.some((u) => u.collection === 'checkout-proposals' && u.data.state === 'expired'),
     ).toBe(true)
-    expect(locked).toHaveBeenCalledTimes(2)
+    expect(locked).toHaveBeenCalledTimes(3)
     expect(commit).toHaveBeenCalledTimes(2)
     const sessionWrites = updates.filter((u) => u.collection === 'checkout-sessions')
     expect(sessionWrites).toMatchObject([

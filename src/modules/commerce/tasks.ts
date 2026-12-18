@@ -1,4 +1,5 @@
 import { recordCheckoutEarning } from './loyalty-checkout'
+import { releaseAbandonedCheckoutPoints } from './loyalty-points'
 import {
   BookingHoldUnavailable,
   confirmCheckoutSeats,
@@ -268,6 +269,7 @@ export const abandonCheckoutTask = {
             })
             if (reservations.errors?.length || proposals.errors?.length)
               throw new Error('Checkout expiry could not release its reservation and quote.')
+            await releaseAbandonedCheckoutPoints(payload, transactionID, id)
           }
         }
         await payload.db.commitTransaction(transactionID)

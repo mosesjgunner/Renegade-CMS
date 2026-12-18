@@ -16,6 +16,7 @@ import { createSlot } from '../../src/modules/monetization/booking-service'
 import { abandonCheckoutTask, processPaymentEventTask } from '../../src/modules/commerce/tasks'
 import { POST as refundRoute } from '../../src/app/(frontend)/api/admin/commerce/refunds/route'
 import {
+  awardPoints,
   closePointsHold,
   reconcileCheckoutRefundPoints,
   reservePointsInCheckoutTransaction,
@@ -848,30 +849,95 @@ describe('RC3-20 shop journey (definition of done)', () => {
     await enableCheckout(payload, siteId)
     const { merchant, capability } = await createMerchantAndCapability(payload, siteId, suffix)
     const product = await createPublishedProduct(payload, demo, siteId, merchant.id, suffix)
-    const createCheckout = async () => {
-      const cookie = await guestCartWithItem(String(product.id), `WIDGET-${suffix}-S`)
+    const email = `expiry-${suffix}@example.test`
+    const member = await payload.create({
+      collection: 'members',
+      data: { email, displayName: 'Expiry fixture', status: 'active' },
+      overrideAccess: true,
+    })
+    const role = await payload.create({
+      collection: 'member-site-roles',
+      data: { site: siteId, member: member.id, role: 'member' },
+      overrideAccess: true,
+    })
+    const issued = await issueMagicLink(payload as never, email)
+    const login = await consumeMagicLink(payload as never, issued.token!)
+    expect(login?.memberId).toBe(member.id)
+    const csrf = randomUUID()
+    const memberCookie = `${memberSessionCookie(login!.sessionToken, false)}; renegade-member-csrf=${csrf}`
+    const pool = (payload.db as typeof payload.db & { pool: Pool }).pool
+    const wallet = { siteId, memberId: String(member.id) }
+    await awardPoints(pool, wallet, {
+      sourceKey: 'expiry-fixture',
+      units: 30,
+      availableAt: new Date(Date.now() - 60_000),
+    })
+    const createCheckout = async (memberCheckout = false) => {
+      const cookie = memberCheckout
+        ? memberCookie
+        : await guestCartWithItem(String(product.id), `WIDGET-${suffix}-S`)
+      const post = (url: string, body: unknown) => {
+        const req = jsonRequest(url, body, cookie)
+        if (memberCheckout) {
+          req.headers.set('origin', 'http://localhost')
+          req.headers.set('x-member-csrf', csrf)
+        }
+        return req
+      }
+      if (memberCheckout) {
+        const added = await cartRoute(
+          post('http://localhost/api/commerce/cart', {
+            productId: String(product.id),
+            variantSku: `WIDGET-${suffix}-S`,
+            quantity: 1,
+          }),
+        )
+        expect(added.status, await added.clone().text()).toBe(200)
+      }
       const quote = await proposalRoute(
-        jsonRequest(
+        post(
           'http://localhost/api/commerce/proposal',
           proposalBody({ termsAccepted: true, privacyAccepted: true }),
-          cookie,
         ),
       )
       expect(quote.status, await quote.clone().text()).toBe(200)
       const { proposal } = await quote.json()
+      if (memberCheckout) {
+        const transactionID = await payload.db.beginTransaction()
+        if (!transactionID) throw new Error('Test requires a transaction')
+        try {
+          expect(
+            await reservePointsInCheckoutTransaction(payload, transactionID, wallet, {
+              proposalId: String(proposal.id),
+              units: 20,
+            }),
+          ).toBe('reserved')
+          await payload.db.commitTransaction(transactionID)
+        } catch (error) {
+          await payload.db.rollbackTransaction(transactionID)
+          throw error
+        }
+      }
       const started = await initiateRoute(
-        jsonRequest(
-          'http://localhost/api/commerce/checkout/initiate',
-          { proposalId: proposal.id, capabilityId: capability.id },
-          cookie,
-        ),
+        post('http://localhost/api/commerce/checkout/initiate', {
+          proposalId: proposal.id,
+          capabilityId: capability.id,
+        }),
       )
       expect(started.status, await started.clone().text()).toBe(200)
       const { sessionId } = await started.json()
       return { sessionId: String(sessionId), proposalId: String(proposal.id) }
     }
     const concurrent = await createCheckout()
-    const expired = await createCheckout()
+    const expired = await createCheckout(true)
+    const holdState = async () =>
+      (
+        await pool.query<{ state: string }>(
+          'SELECT state FROM loyalty_point_holds WHERE site_id=$1 AND member_id=$2 AND hold_key=$3',
+          [siteId, member.id, `checkout-proposal:${expired.proposalId}`],
+        )
+      ).rows[0]?.state
+    await payload.delete({ collection: 'member-site-roles', id: role.id, overrideAccess: true })
     const access = { depth: 0, overrideAccess: true } as const
     const markStale = async (id: string) =>
       payload.update({
@@ -931,6 +997,7 @@ describe('RC3-20 shop journey (definition of done)', () => {
     } finally {
       failure.mockRestore()
     }
+    expect(await holdState()).toBe('reserved')
     expect((await session(expired.sessionId)).state).toBe('open')
     expect((await quote(expired.proposalId)).state).toBe('consumed')
     expect(await reservations(expired.proposalId)).toMatchObject([{ status: 'active' }])
@@ -956,7 +1023,9 @@ describe('RC3-20 shop journey (definition of done)', () => {
     expect((await session(expired.sessionId)).state).toBe('abandoned')
     expect((await quote(expired.proposalId)).state).toBe('expired')
     expect(await reservations(expired.proposalId)).toMatchObject([{ status: 'expired' }])
+    expect(await holdState()).toBe('released')
     await run()
+    expect(await holdState()).toBe('released')
     expect((await session(expired.sessionId)).state).toBe('abandoned')
     expect(await reservations(expired.proposalId)).toMatchObject([{ status: 'expired' }])
   })
