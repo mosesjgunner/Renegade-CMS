@@ -1,3 +1,4 @@
+import { checkoutLoyaltyRewardKey, type CheckoutLoyaltyReward } from './loyalty-reward'
 import type { BookingCheckoutSelection } from '../monetization/checkout-booking-selection'
 import { createHash, randomUUID } from 'node:crypto'
 import type { VersionedCart } from './cart'
@@ -103,6 +104,7 @@ export function computeProposalIntegrityHash(proposal: {
   buyerCountry?: string
   shippingPostalCode?: string
   bookingSelection?: BookingCheckoutSelection
+  loyaltyReward?: CheckoutLoyaltyReward
   items: readonly {
     productId: string
     variantSku: string
@@ -133,6 +135,7 @@ export function computeProposalIntegrityHash(proposal: {
           `booking:${proposal.bookingSelection.slotId}:${proposal.bookingSelection.productId}:${proposal.bookingSelection.seats}`,
         ]
       : []),
+    ...(proposal.loyaltyReward ? [checkoutLoyaltyRewardKey(proposal.loyaltyReward)] : []),
   ].join(';')
 
   return `sha256:${createHash('sha256').update(raw).digest('hex')}`
@@ -311,6 +314,7 @@ export function createCheckoutProposal(input: {
     grandTotalMinor: input.pricingSnapshot.grandTotalMinor,
     taxTotalMinor: input.pricingSnapshot.taxTotalMinor,
     netShippingMinor: input.pricingSnapshot.netShippingMinor,
+    loyaltyReward: input.pricingSnapshot.loyaltyReward,
     customerEmail: input.customer.email,
     buyerCountry: input.customer.country,
     shippingPostalCode: input.shippingAddress?.normalized.postalCode,
@@ -380,6 +384,7 @@ export function assertProposalValidForCheckout(
     grandTotalMinor: proposal.pricingSnapshot.grandTotalMinor,
     taxTotalMinor: proposal.pricingSnapshot.taxTotalMinor,
     netShippingMinor: proposal.pricingSnapshot.netShippingMinor,
+    loyaltyReward: proposal.pricingSnapshot.loyaltyReward,
     customerEmail: proposal.customer.email,
     buyerCountry: proposal.customer.country,
     shippingPostalCode: proposal.shippingAddress?.normalized.postalCode,
