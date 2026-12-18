@@ -4007,8 +4007,14 @@
     {
       "file": "src/app/(frontend)/api/admin/social/inbound/route.ts",
       "class": "overrideAccess",
-      "count": 2,
-      "justification": "SOI-02 inbound diagnostics route: every read sits behind resolveOperatorGrantContext plus per-site scoping, and POST actions additionally pass checkOperatorRecordAccess for the named account before any write; overrideAccess is used only after those checks, mirroring the social accounts route pattern."
+      "count": 3,
+      "justification": "SOI-02 inbound diagnostics route: every read sits behind resolveOperatorGrantContext plus per-site scoping, and POST actions additionally pass checkOperatorRecordAccess for the named account before any write; overrideAccess is used only after those checks, mirroring the social accounts route pattern. SOI-03: +1 for the action-intent lookup in the intent action family, behind the same grant context plus checkOperatorRecordAccess against the intent's account before any action runs."
+    },
+    {
+      "file": "src/modules/social/action-intents.ts",
+      "class": "overrideAccess",
+      "count": 9,
+      "justification": "SOI-03 action-intent executor: server-side only; every entry point resolves the intent and its account first and all reads/writes are scoped to that one intent, its conversation and its items. Called from the operator-gated inbound admin route (actor = signed-in staff user, per-account access checked) and from the social-action-execute job (retries 0). overrideAccess mirrors the SOI-02 inbound runtime pattern: the record-level gates live in this service, not in collection access control."
     },
     {
       "file": "src/app/(frontend)/api/social/inbound/[network]/route.ts",

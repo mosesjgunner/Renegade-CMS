@@ -75,6 +75,7 @@ describe('Payload domain registration', () => {
         'network-delivery',
         'renegade-delivery',
         'social-publish',
+        'social-action-execute',
         'social-digest',
         'social-inbound-project',
         'social-inbound-poll',
