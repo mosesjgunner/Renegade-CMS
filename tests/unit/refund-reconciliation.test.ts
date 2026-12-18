@@ -2,6 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const providerRefund = vi.hoisted(() => vi.fn())
+const loyaltyReconcile = vi.hoisted(() => vi.fn())
+vi.mock('../../src/modules/commerce/loyalty-points', () => ({
+  reconcileCheckoutRefundPoints: loyaltyReconcile,
+}))
 const referralReconcile = vi.hoisted(() => vi.fn().mockResolvedValue({ state: 'unattributed' }))
 vi.mock('../../src/modules/commerce/referral-lifecycle', () => ({
   reconcileOrderReferral: referralReconcile,
@@ -83,6 +87,7 @@ function store() {
 describe('confirmed refunds and local reconciliation', () => {
   beforeEach(() => {
     providerRefund.mockReset()
+    loyaltyReconcile.mockReset().mockResolvedValue(undefined)
   })
 
   it('preserves confirmed provider truth on local failure, then reconciles without another refund', async () => {
@@ -104,11 +109,31 @@ describe('confirmed refunds and local reconciliation', () => {
     expect(fixture.payload.db.rollbackTransaction).toHaveBeenCalledOnce()
     fixture.recover()
     expect((await executeRefund(fixture.payload, 'refund')).status).toBe(200)
+    expect(loyaltyReconcile).toHaveBeenCalledTimes(1)
+    expect(loyaltyReconcile).toHaveBeenCalledWith(fixture.payload.db.pool, 'order')
     expect(referralReconcile).toHaveBeenCalledWith(fixture.payload, 'order')
     expect(fixture.order.state).toBe('refunded')
     expect(fixture.refund.providerEvidence.localReconciliationRequired).toBe(false)
     expect((await executeRefund(fixture.payload, 'refund')).status).toBe(200)
     expect(fixture.order.transitionLog).toHaveLength(1)
+    expect(providerRefund).toHaveBeenCalledOnce()
+  })
+
+  it('retries an interrupted loyalty reconciliation without refunding twice', async () => {
+    providerRefund.mockResolvedValue({
+      state: 'succeeded',
+      providerRefundReference: 'loyalty-recovery',
+      amountMinor: '500',
+    })
+    loyaltyReconcile.mockRejectedValueOnce(new Error('Loyalty storage unavailable'))
+    const fixture = store()
+    fixture.recover()
+    expect((await executeRefund(fixture.payload, 'refund')).status).toBe(202)
+    expect(fixture.order.state).toBe('refunded')
+    expect(fixture.refund.providerEvidence.localReconciliationRequired).toBe(true)
+    expect((await executeRefund(fixture.payload, 'refund')).status).toBe(200)
+    expect(fixture.refund.providerEvidence.localReconciliationRequired).toBe(false)
+    expect(loyaltyReconcile).toHaveBeenCalledTimes(2)
     expect(providerRefund).toHaveBeenCalledOnce()
   })
 
