@@ -22,7 +22,15 @@ import {
   type BookingCheckoutSelection,
 } from '@/modules/monetization/checkout-booking-selection'
 import { canAccessCommerceCart, commerceRelationId } from '@/modules/commerce/cart-access'
-import { currentMember, readMemberSession } from '@/modules/identity/member-identity'
+import { localTestCheckoutEnabled } from '@/modules/commerce/local-test-checkout'
+import { CheckoutLoyaltyRewardUnavailable } from '@/modules/commerce/loyalty-reward'
+import {
+  readCheckoutOffer,
+  releaseReplacedCheckoutOffers,
+  verifyCheckoutOffer,
+} from '@/modules/commerce/loyalty-offers'
+import { reservePointsInCheckoutTransaction } from '@/modules/commerce/loyalty-points'
+import { currentMember, readMemberSession, verifyCsrf } from '@/modules/identity/member-identity'
 import {
   guestCartCookieName,
   activeCartLifetimeWhere,
@@ -122,6 +130,7 @@ async function createProposal(request: Request) {
             'selectedShippingRateId',
             'consents',
             'bookingSlotId',
+            'redeemPoints',
           ].includes(key),
       )
     )
@@ -133,6 +142,7 @@ async function createProposal(request: Request) {
       selectedShippingRateId,
       consents,
       bookingSlotId,
+      redeemPoints,
     } = body
 
     if (!customer?.email) {
@@ -226,6 +236,22 @@ async function createProposal(request: Request) {
       updatedAt: String(cartDoc.updatedAt),
     }
 
+    if (redeemPoints !== undefined && typeof redeemPoints !== 'boolean')
+      return NextResponse.json({ error: 'Invalid points selection.' }, { status: 400 })
+    // No production opt-in until reward quotes can safely create and settle a payment.
+    if (
+      redeemPoints &&
+      (!memberId ||
+        !verifyCsrf(request.headers) ||
+        !localTestCheckoutEnabled(request.url) ||
+        bookingSlotId !== undefined)
+    )
+      throw new CheckoutLoyaltyRewardUnavailable()
+    const loyaltyReward =
+      redeemPoints && memberId
+        ? await readCheckoutOffer(payload, { siteId, memberId, currency: rawCart.currency })
+        : undefined
+
     // RC3-20: partition affiliate lines out BEFORE pricing. An affiliate line
     // is never a payable line — the partner is merchant of record — so it is
     // excluded from pricing, tax, and inventory reservation, and closes on
@@ -257,6 +283,7 @@ async function createProposal(request: Request) {
         payableItems.push(item)
       }
     }
+    if (loyaltyReward && referralLines.length) throw new CheckoutLoyaltyRewardUnavailable()
     if (payableItems.length === 0 && referralLines.length > 0) {
       return NextResponse.json(
         {
@@ -291,7 +318,7 @@ async function createProposal(request: Request) {
     const taxConfig = merchantTaxConfig(merchantConfiguration)
     const policyVersions = merchantPolicyVersions(merchantConfiguration)
 
-    const preliminary = reResolveCart({ cart: rawCart, products, promotions })
+    const preliminary = reResolveCart({ cart: rawCart, products, promotions, loyaltyReward })
     rawCart = preliminary.cart
 
     // Shipping & Tax setup
@@ -427,6 +454,7 @@ async function createProposal(request: Request) {
       shippingAmountMinor,
       taxTotalMinor: taxSnapshot?.taxAmountMinor,
       lineTaxAmountsMinor: taxSnapshot?.lineTaxAmountsMinor,
+      loyaltyReward,
     })
 
     if (resolvedCart.items.length === 0) {
@@ -529,12 +557,25 @@ async function createProposal(request: Request) {
         data: { status: 'released' },
         overrideAccess: true,
       })
-      await transactionalPayload.update({
+      const superseded = await transactionalPayload.update({
         collection: 'checkout-proposals',
         where: { and: [{ cart: { equals: String(cartDoc.id) } }, { state: { equals: 'active' } }] },
         data: { state: 'cancelled' },
         overrideAccess: true,
       })
+      if (memberId) {
+        const db = commerceTransactionDb(payload, transactionID)
+        if (loyaltyReward) await verifyCheckoutOffer(db, loyaltyReward)
+        await releaseReplacedCheckoutOffers(db, {
+          siteId,
+          memberId,
+          cartId: String(cartDoc.id),
+          proposalIds: superseded.docs
+            .filter((row: any) => row.pricingSnapshot?.loyaltyReward !== undefined)
+            .map((row: any) => String(row.id)),
+        })
+      }
+
       for (const item of resolvedCart.items) {
         const freshProduct = await transactionalPayload.findByID({
           collection: 'products',
@@ -598,6 +639,7 @@ async function createProposal(request: Request) {
         buyerCountry: proposal.customer.country,
         shippingPostalCode: proposal.shippingAddress?.normalized.postalCode,
         bookingSelection,
+        loyaltyReward,
         items: resolvedCart.items.map((item) => ({
           productId: item.productId,
           variantSku: item.variantSku,
@@ -611,6 +653,19 @@ async function createProposal(request: Request) {
         data: { integrityHash, state: 'active' },
         overrideAccess: true,
       })
+
+      if (loyaltyReward) {
+        const reserved = await reservePointsInCheckoutTransaction(
+          payload,
+          transactionID,
+          loyaltyReward,
+          {
+            proposalId: String(storedProposal.id),
+            units: loyaltyReward.points,
+          },
+        )
+        if (reserved !== 'reserved') throw new CheckoutLoyaltyRewardUnavailable()
+      }
 
       if (bookingSelection) {
         await holdCheckoutSeats(
@@ -667,7 +722,8 @@ async function createProposal(request: Request) {
       { error: error instanceof Error ? error.message : 'Failed to create checkout proposal.' },
       {
         status:
-          error instanceof InventoryReservationError
+          error instanceof InventoryReservationError ||
+          error instanceof CheckoutLoyaltyRewardUnavailable
             ? error.status
             : error instanceof BookingHoldUnavailable
               ? 409

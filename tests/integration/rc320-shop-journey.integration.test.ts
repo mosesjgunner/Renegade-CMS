@@ -511,6 +511,57 @@ describe('RC3-20 shop journey (definition of done)', () => {
       }),
     )
     expect(nextCart.status, await nextCart.clone().text()).toBe(200)
+    const quoteWithPoints = (fields: Record<string, unknown> = {}) =>
+      proposalRoute(
+        post('/api/commerce/proposal', {
+          ...proposalBody({ termsAccepted: true, privacyAccepted: true }),
+          redeemPoints: true,
+          ...fields,
+        }),
+      )
+    const offerRevision = randomUUID()
+    await pool.query(
+      `INSERT INTO loyalty_checkout_offers (site_id,currency,revision,points,discount_minor)
+       VALUES ($1,'USD',$2,38,100)`,
+      [siteId, offerRevision],
+    )
+    const holdStateForQuote = async (proposalId: string) =>
+      (
+        await pool.query(
+          'SELECT state,units FROM loyalty_point_holds WHERE site_id=$1 AND member_id=$2 AND hold_key=$3',
+          [siteId, member.id, `checkout-proposal:${proposalId}`],
+        )
+      ).rows[0]
+    let pendingRewardQuoteId: string | undefined
+    try {
+      expect((await quoteWithPoints()).status).toBe(409) // Disabled by default.
+      expect((await quoteWithPoints({ discountMinor: '99999' })).status).toBe(400)
+      await pool.query('UPDATE loyalty_checkout_offers SET enabled=true WHERE site_id=$1', [siteId])
+      expect((await quoteWithPoints()).status).toBe(409) // Only 37 points available.
+      await pool.query('UPDATE loyalty_checkout_offers SET points=37 WHERE site_id=$1', [siteId])
+      const quote = await quoteWithPoints()
+      expect(quote.status, await quote.clone().text()).toBe(200)
+      const first = (await quote.json()).proposal
+      expect(first.pricingSnapshot.loyaltyReward).toEqual({
+        siteId,
+        memberId: member.id,
+        currency: 'USD',
+        revision: offerRevision,
+        points: 37,
+        discountMinor: '100',
+      })
+      expect(await holdStateForQuote(first.id)).toEqual({ state: 'reserved', units: 37 })
+      const replacement = await quoteWithPoints()
+      expect(replacement.status, await replacement.clone().text()).toBe(200)
+      const latest = (await replacement.json()).proposal
+      expect(latest.id).not.toBe(first.id)
+      expect(latest.pricingSnapshot.grandTotalMinor).toBe(first.pricingSnapshot.grandTotalMinor)
+      expect(await holdStateForQuote(first.id)).toEqual({ state: 'released', units: 37 })
+      expect(await holdStateForQuote(latest.id)).toEqual({ state: 'reserved', units: 37 })
+      pendingRewardQuoteId = latest.id
+    } finally {
+      await pool.query('DELETE FROM loyalty_checkout_offers WHERE site_id=$1', [siteId])
+    }
     const nextQuote = await proposalRoute(
       post(
         '/api/commerce/proposal',
@@ -522,6 +573,7 @@ describe('RC3-20 shop journey (definition of done)', () => {
       ),
     )
     expect(nextQuote.status, await nextQuote.clone().text()).toBe(200)
+    expect(await holdStateForQuote(pendingRewardQuoteId!)).toEqual({ state: 'released', units: 37 })
     const { proposal: redeemQuote } = await nextQuote.json()
     const storedQuote = await payload.findByID({
       collection: 'checkout-proposals',
