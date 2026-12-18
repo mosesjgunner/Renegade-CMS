@@ -7,6 +7,8 @@ import {
   assertLiveCheckoutSeats,
   BookingHoldUnavailable,
 } from '@/modules/monetization/checkout-booking-holds'
+import { assertCheckoutLoyaltyPayment } from '@/modules/commerce/loyalty-payment'
+import { CheckoutLoyaltyRewardUnavailable } from '@/modules/commerce/loyalty-reward'
 import { commerceTransactionDb } from '@/modules/commerce/transactions'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import config from '@payload-config'
@@ -45,6 +47,41 @@ import {
 const id = (value: unknown) =>
   typeof value === 'string' ? value : (value as { id?: string } | null)?.id
 const list = (value: unknown) => (Array.isArray(value) ? value : [])
+
+function expectedCheckoutIntegrity(proposal: any, proposalCart: any) {
+  // RC3-20: the proposal's priced lines define the payable set. Affiliate
+  // lines were partitioned into the referral group before pricing, so they
+  // are excluded from the integrity digest exactly as at proposal time.
+  const pricedLineIds = new Set(
+    list(proposal.pricingSnapshot?.lines).map((line: any) => String(line.lineId)),
+  )
+  const cartItems = pricedLineIds.size
+    ? list(proposalCart.items).filter(
+        (item: any) => !item.lineId || pricedLineIds.has(String(item.lineId)),
+      )
+    : list(proposalCart.items)
+  return computeProposalIntegrityHash({
+    id: String(proposal.id),
+    cartId: String(proposalCart.id),
+    cartVersion: Number(proposal.cartVersion),
+    siteId: String(id(proposal.site)),
+    currency: String(proposal.currency),
+    grandTotalMinor: String(proposal.pricingSnapshot?.grandTotalMinor ?? ''),
+    taxTotalMinor: String(proposal.pricingSnapshot?.taxTotalMinor ?? ''),
+    netShippingMinor: String(proposal.pricingSnapshot?.netShippingMinor ?? ''),
+    customerEmail: String(proposal.customer?.email ?? ''),
+    buyerCountry: proposal.customer?.country,
+    shippingPostalCode: proposal.shippingAddress?.normalized?.postalCode,
+    loyaltyReward: proposal.pricingSnapshot?.loyaltyReward,
+    bookingSelection: readBookingCheckoutSelection(proposal.pricingSnapshot),
+    items: cartItems.map((item: any) => ({
+      productId: String(item.productId),
+      variantSku: String(item.variantSku),
+      quantity: Number(item.quantity),
+      unitPriceMinor: String(item.displaySnapshot?.unitPriceMinor ?? ''),
+    })),
+  })
+}
 
 /** Creates an action only after server-side scope/eligibility checks; redirects are not payment proof. */
 export async function POST(request: Request) {
@@ -90,8 +127,58 @@ async function initiateCheckout(
   if (!settings.adminExperience?.optionalCapabilities?.commerceCheckout)
     return NextResponse.json({ error: 'Commerce checkout is disabled.' }, { status: 503 })
 
+  async function resolveRelation(collection: 'carts' | 'checkout-proposals', value: any) {
+    return value && typeof value === 'object'
+      ? value
+      : value
+        ? await db.findByID({ collection, id: id(value), depth: 0, overrideAccess: true })
+        : null
+  }
+
   let proposal: any = null
   let session: any = null
+  let sessionQuoteForRetry: any = null
+  let sessionCartForRetry: any = null
+
+  async function verifyInCheckoutTransaction(
+    verify: (tx: ReturnType<typeof commerceTransactionDb>) => Promise<unknown>,
+  ) {
+    const transactionID = await payload.db.beginTransaction()
+    if (!transactionID) throw new Error('Transactional checkout storage is unavailable.')
+    try {
+      await verify(commerceTransactionDb(payload, transactionID))
+      await payload.db.commitTransaction(transactionID)
+    } catch (error) {
+      await payload.db.rollbackTransaction(transactionID)
+      throw error
+    }
+  }
+
+  async function checkRewardQuote(candidate: any, candidateCart: any, existingSession?: any) {
+    const reward = candidate?.pricingSnapshot?.loyaltyReward
+    if (reward === undefined) return null
+    try {
+      if (!reward || typeof reward !== 'object' || Array.isArray(reward))
+        throw new CheckoutLoyaltyRewardUnavailable()
+      if (expectedCheckoutIntegrity(candidate, candidateCart) !== candidate.integrityHash)
+        throw new CheckoutLoyaltyRewardUnavailable()
+      await verifyInCheckoutTransaction((tx) =>
+        assertCheckoutLoyaltyPayment(tx, {
+          proposalId: String(candidate.id),
+          amountMinor: String(candidate.pricingSnapshot.grandTotalMinor),
+          integrityHash: String(candidate.integrityHash),
+          reward,
+          sessionId: existingSession ? String(existingSession.id) : undefined,
+        }),
+      )
+    } catch (error) {
+      if (!(error instanceof CheckoutLoyaltyRewardUnavailable)) throw error
+      return NextResponse.json({ error: error.message }, { status: 409 })
+    }
+    // Keep every rail closed until the matching verified-settlement and late-payment
+    // paths are transactional. Checking a hold alone cannot authorize a charge.
+    return NextResponse.json({ error: 'Points payments are not enabled.' }, { status: 409 })
+  }
 
   if (input.proposalId) {
     proposal = await db
@@ -139,37 +226,9 @@ async function initiateCheckout(
             .catch(() => null)
     if (!proposalCart || !(await canAccessCommerceCart(payload, request, proposalCart)))
       return NextResponse.json({ error: 'Checkout access denied.' }, { status: 403 })
-    // RC3-20: the proposal's priced lines define the payable set. Affiliate
-    // lines were partitioned into the referral group before pricing, so they
-    // are excluded from the integrity digest exactly as at proposal time.
-    const pricedLineIds = new Set(
-      list(proposal.pricingSnapshot?.lines).map((line: any) => String(line.lineId)),
-    )
-    const cartItems = pricedLineIds.size
-      ? list(proposalCart.items).filter(
-          (item: any) => !item.lineId || pricedLineIds.has(String(item.lineId)),
-        )
-      : list(proposalCart.items)
-    const expectedIntegrity = computeProposalIntegrityHash({
-      id: String(proposal.id),
-      cartId: String(proposalCart.id),
-      cartVersion: Number(proposal.cartVersion),
-      siteId: String(id(proposal.site)),
-      currency: String(proposal.currency),
-      grandTotalMinor: String(proposal.pricingSnapshot?.grandTotalMinor ?? ''),
-      taxTotalMinor: String(proposal.pricingSnapshot?.taxTotalMinor ?? ''),
-      netShippingMinor: String(proposal.pricingSnapshot?.netShippingMinor ?? ''),
-      customerEmail: String(proposal.customer?.email ?? ''),
-      buyerCountry: proposal.customer?.country,
-      shippingPostalCode: proposal.shippingAddress?.normalized?.postalCode,
-      bookingSelection: readBookingCheckoutSelection(proposal.pricingSnapshot),
-      items: cartItems.map((item: any) => ({
-        productId: String(item.productId),
-        variantSku: String(item.variantSku),
-        quantity: Number(item.quantity),
-        unitPriceMinor: String(item.displaySnapshot?.unitPriceMinor ?? ''),
-      })),
-    })
+    const rewardBlocked = await checkRewardQuote(proposal, proposalCart, existingProposalSession)
+    if (rewardBlocked) return rewardBlocked
+    const expectedIntegrity = expectedCheckoutIntegrity(proposal, proposalCart)
     if (
       Number(proposalCart.version) !== Number(proposal.cartVersion) ||
       proposal.integrityHash !== expectedIntegrity
@@ -190,6 +249,15 @@ async function initiateCheckout(
       })
       .catch(() => null)
     if (!session) return NextResponse.json({ error: 'Session not found.' }, { status: 404 })
+    sessionCartForRetry = await resolveRelation('carts', session.cart)
+    if (
+      !sessionCartForRetry ||
+      !(await canAccessCommerceCart(payload, request, sessionCartForRetry))
+    )
+      return NextResponse.json({ error: 'Checkout access denied.' }, { status: 403 })
+    sessionQuoteForRetry = await resolveRelation('checkout-proposals', session.proposal)
+    const rewardBlocked = await checkRewardQuote(sessionQuoteForRetry, sessionCartForRetry, session)
+    if (rewardBlocked) return rewardBlocked
     if (
       session.state === 'failed' &&
       (!session.expiresAt || session.expiresAt > new Date().toISOString())
@@ -289,16 +357,8 @@ async function initiateCheckout(
       })
     }
   }
-  const cart: any =
-    typeof session.cart === 'object'
-      ? session.cart
-      : await db.findByID({
-          collection: 'carts',
-          id: id(session.cart)!,
-          depth: 0,
-          overrideAccess: true,
-        })
-  if (!(await canAccessCommerceCart(payload, request, cart)))
+  const cart = sessionCartForRetry ?? (await resolveRelation('carts', session.cart))
+  if (!sessionCartForRetry && !(await canAccessCommerceCart(payload, request, cart)))
     return NextResponse.json({ error: 'Checkout access denied.' }, { status: 403 })
   const merchantId = id(session.merchantConnection)
   if (!merchantId || id(cart.merchantConnection) !== merchantId)
@@ -343,15 +403,8 @@ async function initiateCheckout(
     return NextResponse.json({ error: 'Cross-site checkout scope denied.' }, { status: 403 })
   const boundProposal =
     proposal ??
-    (session.proposal && typeof session.proposal === 'object'
-      ? session.proposal
-      : session.proposal &&
-        (await db.findByID({
-          collection: 'checkout-proposals',
-          id: id(session.proposal),
-          depth: 0,
-          overrideAccess: true,
-        })))
+    sessionQuoteForRetry ??
+    (await resolveRelation('checkout-proposals', session.proposal))
   const booking = readBookingCheckoutSelection(boundProposal?.pricingSnapshot)
   if (!booking && (await bookingOptionsForCart(payload, scope.siteId, list(cart.items))).required)
     return NextResponse.json({ error: 'Choose a time in a new booking quote.' }, { status: 409 })
@@ -361,22 +414,20 @@ async function initiateCheckout(
         { error: 'Choose a supported payment method for this booking.' },
         { status: 422 },
       )
-    const transactionID = await payload.db.beginTransaction()
-    if (!transactionID) throw new Error('Booking checkout storage is unavailable.')
     try {
-      await assertLiveCheckoutSeats(
-        commerceTransactionDb(payload, transactionID),
-        {
-          proposalId: String(boundProposal.id),
-          siteId: scope.siteId,
-          slotId: booking.slotId,
-          productId: booking.productId,
-        },
-        booking.seats,
+      await verifyInCheckoutTransaction((tx) =>
+        assertLiveCheckoutSeats(
+          tx,
+          {
+            proposalId: String(boundProposal.id),
+            siteId: scope.siteId,
+            slotId: booking.slotId,
+            productId: booking.productId,
+          },
+          booking.seats,
+        ),
       )
-      await payload.db.commitTransaction(transactionID)
     } catch (error) {
-      await payload.db.rollbackTransaction(transactionID)
       if (error instanceof BookingHoldUnavailable)
         return NextResponse.json({ error: error.message }, { status: 409 })
       throw error
