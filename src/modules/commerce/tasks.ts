@@ -1,3 +1,5 @@
+import { settleCheckoutLoyaltyPayment } from './loyalty-payment'
+import { CheckoutLoyaltyRewardUnavailable } from './loyalty-reward'
 import { recordCheckoutEarning } from './loyalty-checkout'
 import { releaseAbandonedCheckoutPoints } from './loyalty-points'
 import {
@@ -170,6 +172,31 @@ async function settleOrder(req: any, intent: any, session: any, attempt: any, in
         )
       },
     })
+    const reward = session.proposal?.pricingSnapshot?.loyaltyReward
+    if (reward !== undefined) {
+      if (
+        relationId(attempt.checkoutSession) !== String(session.id) ||
+        relationId(attempt.proposal) !== relationId(session.proposal) ||
+        relationId(attempt.site) !== relationId(session.site) ||
+        relationId(attempt.paymentIntent) !== String(intent.id) ||
+        attempt.amountMinor !== intent.amountMinor ||
+        attempt.currency !== intent.currency ||
+        (inbox.normalizedKind === 'succeeded' &&
+          (String(inbox.sanitizedEvidence?.amountMinor ?? '') !== intent.amountMinor ||
+            inbox.sanitizedEvidence?.currency !== intent.currency))
+      )
+        throw new CheckoutLoyaltyRewardUnavailable()
+      await settleCheckoutLoyaltyPayment(commerceTransactionDb(payload, transactionID), {
+        orderId: String(finalized.order.id),
+        sessionId: String(session.id),
+        intentId: String(intent.id),
+        providerKey: attempt.providerKey,
+        amountMinor: intent.amountMinor,
+        currency: intent.currency,
+        reward,
+        allowNewDebit: inbox.normalizedKind === 'succeeded',
+      })
+    }
     if (
       !finalized.replay &&
       finalized.purchaserMemberId &&
@@ -402,12 +429,15 @@ export const processPaymentEventTask = {
                 overrideAccess: true,
               })
             : null
-        let acceptedBooking: Awaited<ReturnType<typeof settleOrder>> | undefined
-        if (readBookingCheckoutSelection(proposal?.pricingSnapshot)) {
+        let acceptedSettlement: Awaited<ReturnType<typeof settleOrder>> | undefined
+        if (
+          readBookingCheckoutSelection(proposal?.pricingSnapshot) ||
+          proposal?.pricingSnapshot?.loyaltyReward !== undefined
+        ) {
           try {
-            // Booked seat and paid order are indivisible. Do not mark the
+            // Booked seats or points and the paid order are indivisible. Do not mark the
             // checkout complete or issue a receipt before this commit.
-            acceptedBooking = await settleOrder(
+            acceptedSettlement = await settleOrder(
               req,
               intent,
               { ...session, proposal },
@@ -415,14 +445,21 @@ export const processPaymentEventTask = {
               inbox,
             )
           } catch (error) {
-            if (!(error instanceof BookingHoldUnavailable)) throw error
+            if (
+              !(error instanceof BookingHoldUnavailable) &&
+              !(error instanceof CheckoutLoyaltyRewardUnavailable)
+            )
+              throw error
             const payload = req.payload
             const transactionID = await payload.db.beginTransaction()
             if (!transactionID)
               throw new Error('Transactional payment review storage is unavailable.')
             const scoped = commerceTransactionPayload(payload, transactionID)
             try {
-              const reason = 'booking-hold-unavailable'
+              const reason =
+                error instanceof CheckoutLoyaltyRewardUnavailable
+                  ? 'loyalty-settlement-unavailable'
+                  : 'booking-hold-unavailable'
               await quarantinePaymentAttempt(scoped, attempt, reason, {
                 providerEventId: normalized.providerEventId,
                 providerReference: normalized.providerReference,
@@ -640,7 +677,7 @@ export const processPaymentEventTask = {
           })
         if (next.state === 'succeeded') {
           const finalized =
-            acceptedBooking ?? (await settleOrder(req, intent, session, attempt, inbox))
+            acceptedSettlement ?? (await settleOrder(req, intent, session, attempt, inbox))
           const order = finalized.order
           await reconcileOrderReferral(req.payload, String(order.id))
           await queueReceipt(req.payload, { order, session, proposal })
@@ -868,7 +905,10 @@ export const reconcilePaymentsTask = {
                 overrideAccess: true,
               })
             : null
-          if (readBookingCheckoutSelection(proposal?.pricingSnapshot)) {
+          if (
+            readBookingCheckoutSelection(proposal?.pricingSnapshot) ||
+            proposal?.pricingSnapshot?.loyaltyReward !== undefined
+          ) {
             // Do not recreate a hosted booking payment from a worker: the
             // interactive checkout revalidates seat holds before provider use.
             await quarantinePaymentAttempt(

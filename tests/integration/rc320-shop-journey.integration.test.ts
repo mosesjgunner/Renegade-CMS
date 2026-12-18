@@ -615,6 +615,14 @@ describe('RC3-20 shop journey (definition of done)', () => {
     expect(await unheld.json()).toMatchObject({
       error: expect.stringContaining('points reward cannot be used'),
     })
+    // Fund this redemption separately; the original earning remains available
+    // for the proportional refund checks below.
+    await awardPoints(pool, wallet, {
+      sourceKey: 'reward-settlement-fixture',
+      units: reward.points,
+      availableAt: new Date(Date.now() - 60_000),
+      expiresAt: new Date(Date.now() + 3_600_000),
+    })
     const holdKey = `checkout-proposal:${redeemQuote.id}`
     await expect(
       reservePointsInCheckoutTransaction(payload, 'missing-checkout-transaction', wallet, {
@@ -742,6 +750,138 @@ describe('RC3-20 shop journey (definition of done)', () => {
         })
       ).totalDocs,
     ).toBe(0)
+    // Seed the server's handoff while public reward initiation remains disabled.
+    const settleRewardFixture = async (fixtureSession: typeof rewardSession) => {
+      const reference = `det_cs_${randomUUID().replaceAll('-', '').slice(0, 24)}`
+      const intent = await payload.create({
+        collection: 'payment-intents',
+        overrideAccess: true,
+        data: {
+          site: siteId,
+          checkoutSession: fixtureSession.id,
+          merchantConnection: merchant.id,
+          capabilityId: String(capability.id),
+          providerKey: 'deterministic-test',
+          providerReference: reference,
+          amountMinor: price.grandTotalMinor,
+          currency: 'USD',
+          state: 'requires-action',
+          expiresAt: storedQuote.expiresAt,
+          orderLines: [],
+        },
+      })
+      const attempt = await payload.create({
+        collection: 'payment-attempts',
+        overrideAccess: true,
+        data: {
+          site: siteId,
+          checkoutSession: fixtureSession.id,
+          paymentIntent: intent.id,
+          proposal: storedQuote.id,
+          merchantConnection: merchant.id,
+          providerReference: reference,
+          attempt: 1,
+          idempotencyKey: `checkout:${fixtureSession.id}:1`,
+          providerKey: 'deterministic-test',
+          providerContractVersion: '1',
+          providerImplementationVersion: '1',
+          providerApiVersion: '1',
+          amountMinor: price.grandTotalMinor,
+          currency: 'USD',
+          state: 'action-required',
+          refundedAmountMinor: '0',
+          expiresAt: storedQuote.expiresAt,
+        },
+      })
+      const response = await confirmRoute(
+        new Request('http://localhost/api/commerce/checkout/test/confirm', {
+          method: 'POST',
+          headers: {
+            host: 'localhost',
+            origin: 'http://localhost',
+            cookie,
+            'content-type': 'application/x-www-form-urlencoded',
+          },
+          body: new URLSearchParams({ reference }),
+        }),
+      )
+      expect(response.status, await response.clone().text()).toBe(303)
+      const receiptEvent = (
+        await payload.find({
+          collection: 'payment-webhook-events',
+          where: { providerEventId: { equals: `local-test-paid:${attempt.id}` } },
+          overrideAccess: true,
+          limit: 1,
+        })
+      ).docs[0]
+      expect(receiptEvent).toBeTruthy()
+      const task = { req: { payload }, input: { webhookEventId: String(receiptEvent.id) } }
+      await (processPaymentEventTask.handler as any)(task)
+      await (processPaymentEventTask.handler as any)(task)
+      return payload.findByID({
+        collection: 'payment-webhook-events',
+        id: receiptEvent.id,
+        overrideAccess: true,
+      })
+    }
+    const makeOtherRewardSession = () =>
+      payload.create({
+        collection: 'checkout-sessions',
+        overrideAccess: true,
+        data: {
+          site: siteId,
+          cart: storedCart.id,
+          proposal: storedQuote.id,
+          merchantConnection: merchant.id,
+          currency: 'USD',
+          buyerCountry: 'US',
+          amountMinor: price.grandTotalMinor,
+          attempt: 1,
+          state: 'open',
+          expiresAt: storedQuote.expiresAt,
+        },
+      })
+    const orderRows = async (sessionId: string) =>
+      (await pool.query('SELECT id, state FROM orders WHERE checkout_session_id=$1', [sessionId]))
+        .rows
+    const readDebit = async () =>
+      (
+        await pool.query(
+          'SELECT state, checkout_order_id FROM loyalty_point_holds WHERE site_id=$1 AND member_id=$2 AND hold_key=$3',
+          [siteId, member.id, holdKey],
+        )
+      ).rows[0]
+    const expiredSession = await makeOtherRewardSession()
+    await pool.query(
+      'UPDATE loyalty_point_holds SET expires_at=clock_timestamp() WHERE site_id=$1 AND member_id=$2 AND hold_key=$3',
+      [siteId, member.id, holdKey],
+    )
+    try {
+      const late = await settleRewardFixture(expiredSession)
+      expect(late.outcome).toMatchObject({
+        state: 'review-required',
+        reason: 'loyalty-settlement-unavailable',
+      })
+      expect(await orderRows(String(expiredSession.id))).toEqual([])
+      expect(await readDebit()).toEqual({ state: 'reserved', checkout_order_id: null })
+    } finally {
+      await pool.query(
+        'UPDATE loyalty_point_holds SET expires_at=$4 WHERE site_id=$1 AND member_id=$2 AND hold_key=$3',
+        [siteId, member.id, holdKey, storedHold.expires_at],
+      )
+    }
+    const duplicateSession = await makeOtherRewardSession()
+    await settleRewardFixture(rewardSession)
+    const [rewardOrder] = await orderRows(String(rewardSession.id))
+    expect(rewardOrder).toMatchObject({ state: 'paid' })
+    expect(await readDebit()).toEqual({ state: 'settled', checkout_order_id: rewardOrder.id })
+    const duplicate = await settleRewardFixture(duplicateSession)
+    expect(duplicate.outcome).toMatchObject({
+      state: 'review-required',
+      reason: 'loyalty-settlement-unavailable',
+    })
+    expect(await orderRows(String(duplicateSession.id))).toEqual([])
+    expect(await readDebit()).toEqual({ state: 'settled', checkout_order_id: rewardOrder.id })
     const refund = (body: Record<string, unknown>) =>
       refundRoute(
         new Request('http://localhost/api/admin/commerce/refunds', {
@@ -797,7 +937,7 @@ describe('RC3-20 shop journey (definition of done)', () => {
     const firstTarget = Number((half * 37n) / captured)
     const first = await issueRefund(half)
     expect(await applied()).toEqual([{ requested_units: firstTarget, applied_units: firstTarget }])
-    await expect(closePointsHold(pool, wallet, holdKey, 'settled')).resolves.toBe('released')
+    await expect(closePointsHold(pool, wallet, holdKey, 'settled')).resolves.toBe('settled')
 
     const replayRefund = await refund({ action: 'reconcile', refundId: first })
     expect(replayRefund.status, await replayRefund.clone().text()).toBe(200)

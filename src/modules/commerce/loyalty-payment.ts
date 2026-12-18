@@ -57,3 +57,67 @@ export async function assertCheckoutLoyaltyPayment(
   `)
   if (!hold.rows.length) throw new CheckoutLoyaltyRewardUnavailable()
 }
+
+/** Debit allocations in the same transaction as the paid order and its receipt.
+ * A debit is idempotent only for the original order and payment binding. */
+export async function settleCheckoutLoyaltyPayment(
+  db: ReturnType<typeof commerceTransactionDb>,
+  payment: {
+    orderId: string
+    sessionId: string
+    intentId: string
+    providerKey: string
+    amountMinor: string
+    currency: string
+    allowNewDebit: boolean
+    reward: CheckoutLoyaltyReward
+  },
+) {
+  const { reward } = payment
+  if (!reward) throw new CheckoutLoyaltyRewardUnavailable()
+  checkoutLoyaltyRewardKey(reward)
+  if (!/^[1-9][0-9]{0,17}$/.test(payment.amountMinor) || payment.currency !== reward.currency)
+    throw new CheckoutLoyaltyRewardUnavailable()
+  const bound = await db.execute(sql`
+    SELECT q.id AS proposal_id
+    FROM orders o
+    JOIN checkout_sessions s ON s.id=o.checkout_session_id AND s.site_id=o.site_id
+    JOIN checkout_proposals q ON q.id=s.proposal_id AND q.site_id=s.site_id AND q.cart_id=s.cart_id
+    JOIN loyalty_point_wallets w ON w.site_id=q.site_id AND w.member_id=${reward.memberId}
+    WHERE o.id=${payment.orderId} AND s.id=${payment.sessionId} AND o.site_id=${reward.siteId}
+      AND q.customer->>'memberId'=${reward.memberId}
+      AND o.party_snapshot->>'memberId'=${reward.memberId}
+      AND q.pricing_snapshot->'loyaltyReward'=${JSON.stringify(reward)}::jsonb
+      AND o.totals_snapshot->'loyaltyReward'=q.pricing_snapshot->'loyaltyReward'
+      AND q.pricing_snapshot->>'grandTotalMinor'=${payment.amountMinor}
+      AND o.amount_minor=${payment.amountMinor} AND s.amount_minor=o.amount_minor
+      AND o.currency=${payment.currency} AND s.currency=o.currency AND q.currency=o.currency
+      AND o.source_snapshot->>'checkoutSessionId'=s.id::text
+      AND o.source_snapshot->>'proposalId'=q.id::text
+      AND o.source_snapshot->>'paymentIntentId'=${payment.intentId}
+      AND o.state IN ('paid','fulfilling','fulfilled') AND o.receipt->>'state'='issued'
+      AND o.receipt->>'paymentIntentId'=${payment.intentId}
+      AND o.receipt->>'providerKey'=${payment.providerKey}
+      AND o.receipt->>'amountMinor'=o.amount_minor AND o.receipt->>'currency'=o.currency
+    FOR UPDATE OF w
+  `)
+  if (!bound.rows.length) throw new CheckoutLoyaltyRewardUnavailable()
+  const holdKey = `checkout-proposal:${String(bound.rows[0].proposal_id)}`
+  const debited = await db.execute(sql`
+    UPDATE loyalty_point_holds
+    SET state='settled', checkout_order_id=${payment.orderId}
+    WHERE site_id=${reward.siteId} AND member_id=${reward.memberId}
+      AND hold_key=${holdKey} AND units=${reward.points}
+      AND ${payment.allowNewDebit} AND state='reserved'
+      AND expires_at>clock_timestamp() AND checkout_order_id IS NULL
+    RETURNING checkout_order_id
+  `)
+  if (debited.rows.length) return
+  const replay = await db.execute(sql`
+    SELECT 1 FROM loyalty_point_holds
+    WHERE site_id=${reward.siteId} AND member_id=${reward.memberId}
+      AND hold_key=${holdKey} AND units=${reward.points}
+      AND state='settled' AND checkout_order_id=${payment.orderId}
+  `)
+  if (!replay.rows.length) throw new CheckoutLoyaltyRewardUnavailable()
+}
