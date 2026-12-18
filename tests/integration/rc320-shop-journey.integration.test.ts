@@ -21,6 +21,9 @@ import {
   reconcileCheckoutRefundPoints,
   reservePointsInCheckoutTransaction,
 } from '../../src/modules/commerce/loyalty-points'
+import { assertCheckoutLoyaltyPayment } from '../../src/modules/commerce/loyalty-payment'
+import { computeProposalIntegrityHash } from '../../src/modules/commerce/proposal'
+import { commerceTransactionDb } from '../../src/modules/commerce/transactions'
 import { automationResumeTask } from '../../src/modules/audience/tasks'
 import { audienceDigest } from '../../src/modules/audience/contracts'
 import {
@@ -520,6 +523,98 @@ describe('RC3-20 shop journey (definition of done)', () => {
     )
     expect(nextQuote.status, await nextQuote.clone().text()).toBe(200)
     const { proposal: redeemQuote } = await nextQuote.json()
+    const storedQuote = await payload.findByID({
+      collection: 'checkout-proposals',
+      id: redeemQuote.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const storedCart = await payload.findByID({
+      collection: 'carts',
+      id: String(storedQuote.cart),
+      depth: 0,
+      overrideAccess: true,
+    })
+    const reward = {
+      siteId,
+      memberId: String(member.id),
+      currency: 'USD',
+      revision: randomUUID(),
+      points: 37,
+      discountMinor: '100',
+    }
+    const oldPrice = storedQuote.pricingSnapshot as {
+      grandTotalMinor: string
+      taxTotalMinor: string
+      netShippingMinor: string
+    }
+    const price = {
+      ...oldPrice,
+      loyaltyReward: reward,
+      grandTotalMinor: String(BigInt(oldPrice.grandTotalMinor) - 100n),
+    }
+    const proposalLocation = storedQuote.shippingAddress as
+      | { normalized?: { postalCode?: string } }
+      | undefined
+    const customer = storedQuote.customer as { email: string; country?: string }
+    const integrityHash = computeProposalIntegrityHash({
+      id: String(storedQuote.id),
+      cartId: String(storedCart.id),
+      cartVersion: Number(storedQuote.cartVersion),
+      siteId,
+      currency: 'USD',
+      ...price,
+      customerEmail: customer.email,
+      buyerCountry: customer.country,
+      shippingPostalCode: proposalLocation?.normalized?.postalCode,
+      items: (
+        storedCart.items as {
+          productId: string
+          variantSku: string
+          quantity: number
+          displaySnapshot: { unitPriceMinor: string }
+        }[]
+      ).map((item) => ({
+        productId: item.productId,
+        variantSku: item.variantSku,
+        quantity: item.quantity,
+        unitPriceMinor: item.displaySnapshot.unitPriceMinor,
+      })),
+    })
+    await payload.update({
+      collection: 'checkout-proposals',
+      id: redeemQuote.id,
+      overrideAccess: true,
+      data: { pricingSnapshot: price, integrityHash },
+    })
+    const boundReward = {
+      proposalId: String(redeemQuote.id),
+      amountMinor: price.grandTotalMinor,
+      integrityHash,
+      reward,
+    }
+    const verifyReward = async (input = boundReward) => {
+      const tx = await payload.db.beginTransaction()
+      if (!tx) throw new Error('Test requires transactional storage')
+      try {
+        await assertCheckoutLoyaltyPayment(commerceTransactionDb(payload, tx), input)
+      } finally {
+        await payload.db.rollbackTransaction(tx)
+      }
+    }
+    const startRewardPayment = () =>
+      initiateRoute(
+        post('/api/commerce/checkout/initiate', {
+          proposalId: redeemQuote.id,
+          capabilityId: String(capability.id),
+        }),
+      )
+    await expect(verifyReward()).rejects.toThrow('points reward cannot be used')
+    const unheld = await startRewardPayment()
+    expect(unheld.status).toBe(409)
+    expect(await unheld.json()).toMatchObject({
+      error: expect.stringContaining('points reward cannot be used'),
+    })
     const holdKey = `checkout-proposal:${redeemQuote.id}`
     await expect(
       reservePointsInCheckoutTransaction(payload, 'missing-checkout-transaction', wallet, {
@@ -582,6 +677,71 @@ describe('RC3-20 shop journey (definition of done)', () => {
       rows: [storedHold],
     } = await storedHolds()
     expect(storedHold.expires_at.getTime()).toBeLessThanOrEqual(Date.parse(redeemQuote.expiresAt))
+    await expect(verifyReward()).resolves.toBeUndefined()
+    await expect(verifyReward({ ...boundReward, amountMinor: '1' })).rejects.toThrow(
+      'points reward cannot be used',
+    )
+    await expect(
+      verifyReward({ ...boundReward, reward: { ...reward, siteId: randomUUID() } }),
+    ).rejects.toThrow('points reward cannot be used')
+    const gated = await startRewardPayment()
+    expect(gated.status).toBe(409)
+    expect(await gated.json()).toEqual({ error: 'Points payments are not enabled.' })
+    expect(
+      (
+        await payload.count({
+          collection: 'checkout-sessions',
+          where: { proposal: { equals: redeemQuote.id } },
+          overrideAccess: true,
+        })
+      ).totalDocs,
+    ).toBe(0)
+
+    await pool.query(
+      'UPDATE loyalty_point_holds SET expires_at=clock_timestamp() WHERE site_id=$1 AND member_id=$2 AND hold_key=$3',
+      [siteId, member.id, holdKey],
+    )
+    try {
+      await expect(verifyReward()).rejects.toThrow('points reward cannot be used')
+    } finally {
+      await pool.query(
+        'UPDATE loyalty_point_holds SET expires_at=$4 WHERE site_id=$1 AND member_id=$2 AND hold_key=$3',
+        [siteId, member.id, holdKey, storedHold.expires_at],
+      )
+    }
+    const rewardSession = await payload.create({
+      collection: 'checkout-sessions',
+      overrideAccess: true,
+      data: {
+        site: siteId,
+        cart: storedCart.id,
+        proposal: storedQuote.id,
+        merchantConnection: merchant.id,
+        currency: 'USD',
+        buyerCountry: 'US',
+        amountMinor: price.grandTotalMinor,
+        attempt: 1,
+        state: 'open',
+        expiresAt: storedQuote.expiresAt,
+      },
+    })
+    const retryReward = await initiateRoute(
+      post('/api/commerce/checkout/initiate', {
+        sessionId: String(rewardSession.id),
+        capabilityId: String(capability.id),
+      }),
+    )
+    expect(retryReward.status, await retryReward.clone().text()).toBe(409)
+    expect(await retryReward.json()).toEqual({ error: 'Points payments are not enabled.' })
+    expect(
+      (
+        await payload.count({
+          collection: 'payment-intents',
+          where: { checkoutSession: { equals: rewardSession.id } },
+          overrideAccess: true,
+        })
+      ).totalDocs,
+    ).toBe(0)
     const refund = (body: Record<string, unknown>) =>
       refundRoute(
         new Request('http://localhost/api/admin/commerce/refunds', {
