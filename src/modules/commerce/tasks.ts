@@ -1,4 +1,7 @@
-import { settleCheckoutLoyaltyPayment } from './loyalty-payment'
+import {
+  releaseFailedCheckoutLoyaltyPayment,
+  settleCheckoutLoyaltyPayment,
+} from './loyalty-payment'
 import { CheckoutLoyaltyRewardUnavailable } from './loyalty-reward'
 import { recordCheckoutEarning } from './loyalty-checkout'
 import { releaseAbandonedCheckoutPoints } from './loyalty-points'
@@ -137,12 +140,26 @@ async function queueReceipt(payload: any, input: { order: any; session: any; pro
   })
 }
 
-async function settleOrder(req: any, intent: any, session: any, attempt: any, inbox: any) {
-  const payload = req.payload
+async function withPaymentTaskTransaction<T>(
+  payload: any,
+  run: (transactionID: string | number) => Promise<T>,
+): Promise<T> {
   const transactionID = await payload.db.beginTransaction()
   if (!transactionID) throw new Error('Transactional inventory storage is unavailable.')
-  const scoped = commerceTransactionPayload(payload, transactionID)
   try {
+    const result = await run(transactionID)
+    await payload.db.commitTransaction(transactionID)
+    return result
+  } catch (error) {
+    await payload.db.rollbackTransaction(transactionID)
+    throw error
+  }
+}
+
+async function settleOrder(req: any, intent: any, session: any, attempt: any, inbox: any) {
+  const payload = req.payload
+  return withPaymentTaskTransaction(payload, async (transactionID) => {
+    const scoped = commerceTransactionPayload(payload, transactionID)
     await lockCommerceStock(
       payload,
       transactionID,
@@ -226,12 +243,8 @@ async function settleOrder(req: any, intent: any, session: any, attempt: any, in
         req: { ...req, transactionID },
       })
     }
-    await payload.db.commitTransaction(transactionID)
     return finalized
-  } catch (error) {
-    await payload.db.rollbackTransaction(transactionID)
-    throw error
-  }
+  })
 }
 
 /** Moves only stale open sessions; payment status remains webhook-authoritative. */
@@ -420,8 +433,18 @@ export const processPaymentEventTask = {
                 depth: 1,
                 overrideAccess: true,
               })
+        const terminalNonpaymentState =
+          (next.state === 'failed' || next.state === 'cancelled') &&
+          next.state === normalized.kind &&
+          ((inbox.providerKey === 'deterministic-test' &&
+            inbox.sanitizedEvidence?.verifiedLocalTerminalNonpayment === true) ||
+            (inbox.providerKey === 'stripe-test' &&
+              next.state === 'cancelled' &&
+              inbox.sanitizedEvidence?.verifiedUnpaidHostedExpiry === true))
+            ? next.state
+            : null
         const proposal =
-          next.state === 'succeeded' && relationId(session.proposal)
+          (next.state === 'succeeded' || terminalNonpaymentState) && relationId(session.proposal)
             ? await req.payload.findByID({
                 collection: 'checkout-proposals',
                 id: relationId(session.proposal),
@@ -431,8 +454,9 @@ export const processPaymentEventTask = {
             : null
         let acceptedSettlement: Awaited<ReturnType<typeof settleOrder>> | undefined
         if (
-          readBookingCheckoutSelection(proposal?.pricingSnapshot) ||
-          proposal?.pricingSnapshot?.loyaltyReward !== undefined
+          next.state === 'succeeded' &&
+          (readBookingCheckoutSelection(proposal?.pricingSnapshot) ||
+            proposal?.pricingSnapshot?.loyaltyReward !== undefined)
         ) {
           try {
             // Booked seats or points and the paid order are indivisible. Do not mark the
@@ -659,22 +683,37 @@ export const processPaymentEventTask = {
               })
           }
         }
-        if (!['partially-refunded', 'refunded', 'disputed'].includes(next.state))
-          await req.payload.update({
-            collection: 'checkout-sessions',
-            id: session.id,
-            data: {
-              state:
-                next.state === 'succeeded'
-                  ? 'completed'
-                  : next.state === 'failed'
-                    ? 'failed'
-                    : next.state === 'cancelled'
-                      ? 'cancelled'
-                      : 'pending',
-            },
-            overrideAccess: true,
-          })
+        if (!['partially-refunded', 'refunded', 'disputed'].includes(next.state)) {
+          const state =
+            next.state === 'succeeded'
+              ? 'completed'
+              : next.state === 'failed' || next.state === 'cancelled'
+                ? next.state
+                : 'pending'
+          const updateSession = (db: any) =>
+            db.update({
+              collection: 'checkout-sessions',
+              id: session.id,
+              data: { state },
+              overrideAccess: true,
+            })
+          if (terminalNonpaymentState && proposal?.pricingSnapshot?.loyaltyReward !== undefined) {
+            const payload = req.payload
+            await withPaymentTaskTransaction(payload, async (transactionID) => {
+              await updateSession(commerceTransactionPayload(payload, transactionID))
+              await releaseFailedCheckoutLoyaltyPayment(
+                commerceTransactionDb(payload, transactionID),
+                {
+                  attemptId: String(attempt.id),
+                  sessionId: String(session.id),
+                  state: terminalNonpaymentState,
+                },
+              )
+            })
+          } else {
+            await updateSession(req.payload)
+          }
+        }
         if (next.state === 'succeeded') {
           const finalized =
             acceptedSettlement ?? (await settleOrder(req, intent, session, attempt, inbox))

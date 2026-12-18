@@ -480,6 +480,14 @@ export async function POST(
     event.currency === attempt.currency
   if (unpaidExpiryCandidate && !verifiedUnpaidHostedExpiry)
     return NextResponse.json({ error: 'Checkout expiry could not be verified.' }, { status: 409 })
+  const verifiedLocalTerminalNonpayment =
+    provider === 'deterministic-test' &&
+    (event.kind === 'failed' || event.kind === 'cancelled') &&
+    attemptId === String(attempt.id) &&
+    event.providerReference === attempt.providerReference &&
+    event.amountMinor === attempt.amountMinor &&
+    event.currency === attempt.currency
+  delete evidence.verifiedLocalTerminalNonpayment
   delete evidence.unpaidHostedExpiry
   delete evidence.verifiedUnpaidHostedExpiry
 
@@ -503,6 +511,7 @@ export async function POST(
         providerReference: attempt.providerReference,
         sanitizedEvidence: {
           ...evidence,
+          ...(verifiedLocalTerminalNonpayment ? { verifiedLocalTerminalNonpayment: true } : {}),
           ...(verifiedUnpaidHostedExpiry ? { verifiedUnpaidHostedExpiry: true } : {}),
           attemptId: String(attempt.id),
           ...(event.providerPaymentReference

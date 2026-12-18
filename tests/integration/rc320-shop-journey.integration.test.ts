@@ -751,7 +751,7 @@ describe('RC3-20 shop journey (definition of done)', () => {
       ).totalDocs,
     ).toBe(0)
     // Seed the server's handoff while public reward initiation remains disabled.
-    const settleRewardFixture = async (fixtureSession: typeof rewardSession) => {
+    const seedRewardAttempt = async (fixtureSession: typeof rewardSession) => {
       const reference = `det_cs_${randomUUID().replaceAll('-', '').slice(0, 24)}`
       const intent = await payload.create({
         collection: 'payment-intents',
@@ -777,7 +777,10 @@ describe('RC3-20 shop journey (definition of done)', () => {
           site: siteId,
           checkoutSession: fixtureSession.id,
           paymentIntent: intent.id,
-          proposal: storedQuote.id,
+          proposal:
+            typeof fixtureSession.proposal === 'object'
+              ? fixtureSession.proposal?.id
+              : fixtureSession.proposal,
           merchantConnection: merchant.id,
           providerReference: reference,
           attempt: 1,
@@ -793,6 +796,10 @@ describe('RC3-20 shop journey (definition of done)', () => {
           expiresAt: storedQuote.expiresAt,
         },
       })
+      return { attempt, reference }
+    }
+    const settleRewardFixture = async (fixtureSession: typeof rewardSession) => {
+      const { attempt, reference } = await seedRewardAttempt(fixtureSession)
       const response = await confirmRoute(
         new Request('http://localhost/api/commerce/checkout/test/confirm', {
           method: 'POST',
@@ -824,14 +831,14 @@ describe('RC3-20 shop journey (definition of done)', () => {
         overrideAccess: true,
       })
     }
-    const makeOtherRewardSession = () =>
+    const makeOtherRewardSession = (proposalId = storedQuote.id) =>
       payload.create({
         collection: 'checkout-sessions',
         overrideAccess: true,
         data: {
           site: siteId,
           cart: storedCart.id,
-          proposal: storedQuote.id,
+          proposal: proposalId,
           merchantConnection: merchant.id,
           currency: 'USD',
           buyerCountry: 'US',
@@ -870,6 +877,109 @@ describe('RC3-20 shop journey (definition of done)', () => {
         [siteId, member.id, holdKey, storedHold.expires_at],
       )
     }
+    const failureQuote = await payload.create({
+      collection: 'checkout-proposals',
+      overrideAccess: true,
+      data: {
+        site: siteId,
+        cart: storedCart.id,
+        cartVersion: Number(storedQuote.cartVersion),
+        merchantConnection: merchant.id,
+        currency: 'USD',
+        customer: storedQuote.customer,
+        pricingSnapshot: price,
+        consents: storedQuote.consents,
+        fulfillmentSplit: storedQuote.fulfillmentSplit,
+        integrityHash,
+        state: 'active',
+        expiresAt: storedQuote.expiresAt,
+      },
+    })
+    await awardPoints(pool, wallet, {
+      sourceKey: 'reward-failure-fixture',
+      units: reward.points,
+      availableAt: new Date(Date.now() - 60_000),
+      expiresAt: new Date(Date.now() + 3_600_000),
+    })
+    const failureTx = await payload.db.beginTransaction()
+    try {
+      expect(
+        await reservePointsInCheckoutTransaction(payload, failureTx!, wallet, {
+          proposalId: failureQuote.id,
+          units: reward.points,
+        }),
+      ).toBe('reserved')
+      await payload.db.commitTransaction(failureTx!)
+    } catch (error) {
+      await payload.db.rollbackTransaction(failureTx!)
+      throw error
+    }
+    const firstSession = await makeOtherRewardSession(failureQuote.id)
+    const lastSession = await makeOtherRewardSession(failureQuote.id)
+    const firstAttempt = await seedRewardAttempt(firstSession)
+    const lastAttempt = await seedRewardAttempt(lastSession)
+    const failureState = async () =>
+      (
+        await pool.query(
+          'SELECT state FROM loyalty_point_holds WHERE site_id=$1 AND member_id=$2 AND hold_key=$3',
+          [siteId, member.id, `checkout-proposal:${failureQuote.id}`],
+        )
+      ).rows[0]?.state
+    const sendFixturePayment = async (
+      fixture: typeof firstAttempt,
+      kind: 'processing' | 'failed' | 'succeeded',
+      amountMinor = price.grandTotalMinor,
+    ) => {
+      const providerEventId = randomUUID()
+      const raw = JSON.stringify({
+        providerEventId,
+        kind,
+        amountMinor,
+        currency: 'USD',
+        providerReference: fixture.reference,
+        occurredAt: new Date().toISOString(),
+        sanitizedEvidence: { attemptId: fixture.attempt.id },
+      })
+      const signature = createHmac(
+        'sha256',
+        process.env.COMMERCE_TEST_WEBHOOK_SECRET ?? 'development-only',
+      )
+        .update(raw)
+        .digest('hex')
+      const response = await ingestCheckoutWebhook(
+        new Request('http://localhost/api/commerce/webhooks/deterministic-test', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-commerce-signature': signature },
+          body: raw,
+        }),
+        { params: Promise.resolve({ provider: 'deterministic-test' }) },
+      )
+      expect(response.ok, await response.clone().text()).toBe(true)
+      const event = (
+        await payload.find({
+          collection: 'payment-webhook-events',
+          where: { providerEventId: { equals: providerEventId } },
+          limit: 1,
+          overrideAccess: true,
+        })
+      ).docs[0]
+      expect(event).toBeTruthy()
+      const task = { req: { payload }, input: { webhookEventId: String(event.id) } }
+      await (processPaymentEventTask.handler as any)(task)
+      await (processPaymentEventTask.handler as any)(task)
+    }
+    await sendFixturePayment(firstAttempt, 'failed')
+    expect(await failureState()).toBe('reserved') // Another checkout can still pay.
+    await sendFixturePayment(lastAttempt, 'processing')
+    expect(await failureState()).toBe('reserved')
+    await sendFixturePayment(lastAttempt, 'failed', '1')
+    expect(await failureState()).toBe('reserved') // Wrong amount is not proof.
+    await sendFixturePayment(lastAttempt, 'failed')
+    expect(await failureState()).toBe('released')
+    await sendFixturePayment(lastAttempt, 'succeeded')
+    expect(await failureState()).toBe('released')
+    expect(await orderRows(String(lastSession.id))).toEqual([])
+
     const duplicateSession = await makeOtherRewardSession()
     await settleRewardFixture(rewardSession)
     const [rewardOrder] = await orderRows(String(rewardSession.id))
