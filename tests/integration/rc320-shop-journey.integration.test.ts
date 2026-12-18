@@ -10,6 +10,8 @@ import { POST as proposalRoute } from '../../src/app/(frontend)/api/commerce/pro
 import { GET as methodsRoute } from '../../src/app/(frontend)/api/commerce/checkout/methods/route'
 import { POST as initiateRoute } from '../../src/app/(frontend)/api/commerce/checkout/initiate/route'
 import { POST as confirmRoute } from '../../src/app/(frontend)/api/commerce/checkout/test/confirm/route'
+import { GET as loyaltyRoute } from '../../src/app/(frontend)/api/commerce/loyalty/route'
+import { memberLoyaltyView } from '../../src/modules/commerce/member-loyalty'
 import { GET as statusRoute } from '../../src/app/(frontend)/api/commerce/checkout/status/route'
 import { POST as ingestCheckoutWebhook } from '../../src/app/(frontend)/api/commerce/webhooks/[provider]/route'
 import { createSlot } from '../../src/modules/monetization/booking-service'
@@ -1153,6 +1155,27 @@ describe('RC3-20 shop journey (definition of done)', () => {
       }
       const held = await holdStateForQuote(payable.id)
       expect(held).toEqual({ state: 'reserved', units: 37 })
+      const openPoints = () =>
+        loyaltyRoute(
+          new Request('http://localhost/api/commerce/loyalty', {
+            headers: { host: 'localhost', cookie },
+          }),
+        )
+      const guestPoints = await loyaltyRoute(
+        new Request('http://localhost/api/commerce/loyalty', {
+          headers: { host: 'localhost' },
+        }),
+      )
+      expect(guestPoints.status).toBe(401)
+      const pointsResponse = await openPoints()
+      expect(pointsResponse.status, await pointsResponse.clone().text()).toBe(200)
+      expect(pointsResponse.headers.get('cache-control')).toBe('private, no-store')
+      const { loyalty: beforePayment } = await pointsResponse.json()
+      expect(beforePayment).toMatchObject({ reserved: '37' })
+      expect(
+        await memberLoyaltyView(payload, { siteId: randomUUID(), memberId: member.id }),
+      ).toBeNull()
+      expect(await memberLoyaltyView(payload, { siteId, memberId: randomUUID() })).toBeNull()
       const confirm = await confirmRoute(
         new Request('http://localhost/api/commerce/checkout/test/confirm', {
           method: 'POST',
@@ -1193,6 +1216,19 @@ describe('RC3-20 shop journey (definition of done)', () => {
         [payment.sessionId],
       )
       expect(attempts.rows).toEqual([{ id: payment.attemptId }])
+      const { loyalty: paidPoints } = await (await openPoints()).json()
+      expect(paidPoints).toMatchObject({ available: beforePayment.available, reserved: '0' })
+      expect(paidPoints.history).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: 'redeemed', units: '-37' }),
+          expect.objectContaining({ kind: 'earned', units: '37' }),
+        ]),
+      )
+      expect(
+        paidPoints.history.every(
+          (entry: object) => Object.keys(entry).sort().join(',') === 'at,kind,units',
+        ),
+      ).toBe(true)
     } finally {
       await pool.query('DELETE FROM loyalty_checkout_offers WHERE site_id=$1', [siteId])
     }
