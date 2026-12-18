@@ -860,8 +860,8 @@ describe('RC3-20 shop journey (definition of done)', () => {
       data: { site: siteId, member: member.id, role: 'member' },
       overrideAccess: true,
     })
-    const issued = await issueMagicLink(payload, email)
-    const login = await consumeMagicLink(payload, issued.token!)
+    const issued = await issueMagicLink(payload as never, email)
+    const login = await consumeMagicLink(payload as never, issued.token!)
     expect(login?.memberId).toBe(member.id)
     const csrf = randomUUID()
     const memberCookie = `${memberSessionCookie(login!.sessionToken, false)}; renegade-member-csrf=${csrf}`
