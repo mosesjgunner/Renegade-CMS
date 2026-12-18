@@ -1214,6 +1214,11 @@ export const migrations = [
     down: loyaltyCheckoutSettlement.down,
     name: '20261218_010000_loyalty_checkout_settlement',
   },
+  {
+    up: loyaltyCheckoutOffers.up,
+    down: loyaltyCheckoutOffers.down,
+    name: '20261218_020000_loyalty_checkout_offers',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1277,3 +1282,4 @@ import * as loyaltyPointLedger from './20261217_220000_loyalty_point_ledger'
 import * as loyaltyPointReversals from './20261217_230000_loyalty_point_reversals'
 import * as loyaltyCheckoutEarnings from './20261218_000000_loyalty_checkout_earnings'
 import * as loyaltyCheckoutSettlement from './20261218_010000_loyalty_checkout_settlement'
+import * as loyaltyCheckoutOffers from './20261218_020000_loyalty_checkout_offers'
