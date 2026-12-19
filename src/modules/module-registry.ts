@@ -235,6 +235,14 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'social-interaction-items',
       'social-action-intents',
       'social-sync-checkpoints',
+      // SOI-05: the operations inbox stores belong to the social
+      // module with the rest of the inbound family — a Lean install
+      // without the module registers none of them.
+      'social-inbox-read-states',
+      'social-saved-replies',
+      'social-inbox-views',
+      'social-inbox-settings',
+      'social-inbox-audit',
     ],
     tasks: [
       'social-publish',

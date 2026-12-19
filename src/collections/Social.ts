@@ -1269,6 +1269,14 @@ export const SocialConversations: CollectionConfig = {
       },
     },
     { name: 'tags', type: 'json', defaultValue: [] },
+    {
+      name: 'snoozedUntil',
+      type: 'date',
+      admin: {
+        description:
+          'SOI-05: when a snoozed conversation resurfaces. A new inbound item reopens a snoozed conversation immediately (the counterparty acted; the message wins over the snooze) and an expired snooze reads as open in the inbox.',
+      },
+    },
     { name: 'resolutionReason', type: 'text' },
     {
       name: 'retentionCategory',
@@ -1594,5 +1602,213 @@ export const SocialSyncCheckpoints: CollectionConfig = {
       defaultValue: 'operational',
       options: [...inboundRetentionCategories],
     },
+  ],
+}
+
+export const SocialInboxReadStates: CollectionConfig = {
+  ...base('social-inbox-read-states', 'id'),
+  access: {
+    read: operatorSiteReadAccess,
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  indexes: [{ fields: ['user', 'conversation'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'user',
+      type: 'relationship',
+      relationTo: 'users',
+      required: true,
+      index: true,
+      admin: {
+        description:
+          'The staff user this read state belongs to. Unread is per staff (SOI-05, gate A18): one operator reading a thread never clears another operator\u2019s unread.',
+      },
+    },
+    {
+      name: 'conversation',
+      type: 'relationship',
+      relationTo: 'social-conversations' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'readThroughAt',
+      type: 'date',
+      admin: {
+        description:
+          'Inbound items with remoteAt at or before this instant are read for this user. Null means nothing read yet.',
+      },
+    },
+    {
+      name: 'markedUnread',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'Explicit mark-unread: wins over readThroughAt until the user reads again or a newer inbound item arrives.',
+      },
+    },
+  ],
+}
+
+export const SocialSavedReplies: CollectionConfig = {
+  ...base('social-saved-replies', 'title'),
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'kind',
+      type: 'select',
+      required: true,
+      defaultValue: 'reply',
+      options: ['reply', 'signature'],
+      admin: {
+        description:
+          'SOI-05 saved replies and per-staff signatures. AI drafts are NOT stored here \u2014 response generation arrives after SOI-08 by charter sequencing.',
+      },
+    },
+    { name: 'title', type: 'text', required: true },
+    { name: 'body', type: 'textarea', required: true },
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      index: true,
+      admin: {
+        description: 'Optional account scope. Empty means the macro is offered for every account.',
+      },
+    },
+    {
+      name: 'createdBy',
+      type: 'relationship',
+      relationTo: 'users',
+      required: true,
+      index: true,
+    },
+  ],
+}
+
+export const SocialInboxViews: CollectionConfig = {
+  ...base('social-inbox-views', 'name'),
+  fields: [
+    ...ownerFields(),
+    { name: 'name', type: 'text', required: true },
+    {
+      name: 'filters',
+      type: 'json',
+      required: true,
+      admin: {
+        description:
+          'Saved inbox filter set (status / account / network / channel / assignee / priority / tag / unread / age). Filters only \u2014 a view can never widen the operator\u2019s grant scope; the inbox service re-applies site scoping on every read.',
+      },
+    },
+    {
+      name: 'createdBy',
+      type: 'relationship',
+      relationTo: 'users',
+      required: true,
+      index: true,
+      admin: {
+        description:
+          'The staff user who owns this view. (Named createdBy: `owner` is the member-scope field from ownerFields.)',
+      },
+    },
+    {
+      name: 'shared',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'Shared views are visible to other operators on the same site; private views only to their owner.',
+      },
+    },
+  ],
+}
+
+export const SocialInboxSettings: CollectionConfig = {
+  ...base('social-inbox-settings', 'id'),
+  indexes: [{ fields: ['site'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'teamFeaturesEnabled',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'SOI-05 pre-clear (adopted 2026-12-18): team furniture \u2014 SLA timers, business hours, routing, escalation \u2014 is built whole but hidden until an install turns it on. Solo creators never see it. Default off.',
+      },
+    },
+    {
+      name: 'businessHours',
+      type: 'json',
+      admin: {
+        description:
+          'Weekly business-hours schedule: { timezone, days: { "0".."6": [{ start: "HH:MM", end: "HH:MM" }] }, holidays: ["YYYY-MM-DD"] }. Evaluated by the pure SLA module with DST-correct local-time math.',
+      },
+    },
+    {
+      name: 'slaPolicy',
+      type: 'json',
+      admin: {
+        description:
+          'Per-priority budgets in business minutes: { firstResponse: { low, normal, high }, resolution: { low, normal, high } }.',
+      },
+    },
+    {
+      name: 'routing',
+      type: 'json',
+      admin: {
+        description:
+          'Assignment routing rules: { mode: "manual" | "round-robin", skills: [{ tag, userIds }] , capacityPerUser }. Applied only when team features are enabled; manual assignment always remains available.',
+      },
+    },
+    {
+      name: 'escalation',
+      type: 'json',
+      admin: {
+        description:
+          'Escalation rules: { breachAction: "flag" | "reassign", reassignTo }. Surfaced in the inbox only when team features are enabled.',
+      },
+    },
+  ],
+}
+
+export const SocialInboxAudit: CollectionConfig = {
+  ...base('social-inbox-audit', 'action'),
+  access: {
+    read: operatorSiteReadAccess,
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'conversation',
+      type: 'relationship',
+      relationTo: 'social-conversations' as never,
+      index: true,
+    },
+    {
+      name: 'actor',
+      type: 'relationship',
+      relationTo: 'users',
+      required: true,
+      index: true,
+    },
+    {
+      name: 'action',
+      type: 'text',
+      required: true,
+      index: true,
+      admin: {
+        description:
+          'Staff action audit (SOI-05 deliverable): assign / unassign / status / snooze / note / tag / priority / read / bulk / export / link / settings. Append-only; written by the inbox service behind its gates, never by clients directly.',
+      },
+    },
+    { name: 'detail', type: 'json' },
   ],
 }

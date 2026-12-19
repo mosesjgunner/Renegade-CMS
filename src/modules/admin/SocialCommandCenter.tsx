@@ -23,6 +23,7 @@ import TrackedLinksPanel from './TrackedLinksPanel'
 import AssistedWorkbench from './AssistedWorkbench'
 import NetworkReferencePanel from './NetworkReferencePanel'
 import SocialInboundPanel from './SocialInboundPanel'
+import SocialInboxPanel from './SocialInboxPanel'
 
 interface ConnectedAccountUI {
   id: string
@@ -2282,6 +2283,10 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
       {/* SOI-02: inbound capability checks + sync health, fed by
           /api/admin/social/inbound. */}
       <SocialInboundPanel />
+      {/* SOI-05: the unified operations inbox — queue, thread,
+          composer, notes and team workflows over the SOI-02..04
+          runtime, fed by /api/admin/social/inbox. */}
+      <SocialInboxPanel />
       {/* SOI-13A: assisted X workbench — a view inside this command
           center, not another scheduler. */}
       <AssistedWorkbench />
