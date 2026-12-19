@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { toDataURL } from 'qrcode'
 import type { VersionedCart } from './cart'
 import type { PricingSnapshot } from './pricing'
 import type { CheckoutProposal } from './proposal'
+import type { LoyaltyCheckoutPreview } from './loyalty-checkout-preview'
 import type { RawAddressInput } from './shipping'
 import type { BookingOptions } from '../monetization/booking-options'
 import { formatMinorMoney } from './money'
@@ -64,6 +65,15 @@ const formatBtc = (satoshis: string) => {
   return `${whole.toString()}.${fraction}`
 }
 
+function memberCsrfHeader() {
+  const token = document.cookie
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('renegade-member-csrf='))
+    ?.split('=')[1]
+  return { 'x-member-csrf': token ?? '' }
+}
+
 export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
   const [cart, setCart] = useState<VersionedCart | null>(null)
   const [pricing, setPricing] = useState<PricingSnapshot | null>(null)
@@ -74,6 +84,9 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
   const [updatingLine, setUpdatingLine] = useState<string | null>(null)
   const [couponInput, setCouponInput] = useState<string>('')
   const [couponError, setCouponError] = useState<string>('')
+  const [loyalty, setLoyalty] = useState<LoyaltyCheckoutPreview | null>(null)
+  const loyaltyPreviewKey = useRef<string | null>(null)
+  const [redeemPoints, setRedeemPoints] = useState(false)
   const [announcement, setAnnouncement] = useState<string>('')
 
   // Customer & Shipping Address State
@@ -115,15 +128,6 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
     proposalLoading || paymentLoading || paymentUnconfirmed || Boolean(paymentAction)
 
   useEffect(() => {
-    fetchCart()
-    fetch('/api/commerce/policies')
-      .then(async (response) => {
-        if (response.ok) setPolicies((await response.json()).policies ?? [])
-      })
-      .catch(() => undefined)
-  }, [])
-
-  useEffect(() => {
     if (!loading && !cartUnavailable && cartRetryTrigger.current) {
       const active = document.activeElement
       if (active === document.body || active === cartRetryTrigger.current) {
@@ -155,14 +159,9 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
 
   async function mergeGuestCart() {
     if (checkoutLocked) return
-    const token = document.cookie
-      .split(';')
-      .map((part) => part.trim())
-      .find((part) => part.startsWith('renegade-member-csrf='))
-      ?.split('=')[1]
     const response = await fetch('/api/commerce/cart/merge', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-member-csrf': token ?? '' },
+      headers: { 'Content-Type': 'application/json', ...memberCsrfHeader() },
       body: '{}',
     })
     const result = await response.json()
@@ -170,7 +169,27 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
     else setCouponError(result.error ?? 'Cart merge failed.')
   }
 
-  async function fetchCart() {
+  const adoptLoyalty = useCallback(
+    (nextCart: VersionedCart | null, nextOffer: LoyaltyCheckoutPreview | null) => {
+      const key =
+        nextCart && nextOffer
+          ? JSON.stringify([
+              nextCart.id,
+              nextCart.version,
+              nextOffer.points,
+              nextOffer.discountMinor,
+            ])
+          : null
+      // A repeated refresh of the same cart and reward must not undo a shopper's
+      // check while the page hydrates. Material changes still require a new opt-in.
+      if (key !== loyaltyPreviewKey.current) setRedeemPoints(false)
+      loyaltyPreviewKey.current = key
+      setLoyalty(nextOffer)
+    },
+    [],
+  )
+
+  const fetchCart = useCallback(async () => {
     setLoading(true)
     try {
       const res = await fetch('/api/commerce/cart')
@@ -180,6 +199,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
         throw new Error('Unrecognized cart response')
       }
       setCartUnavailable(false)
+      adoptLoyalty(data.cart, data.loyalty ?? null)
       setBooking(data.booking ?? null)
       setBookingSlotId((previous) =>
         data.booking?.slots?.some((slot: BookingOptions['slots'][number]) => slot.id === previous)
@@ -199,13 +219,23 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
         setPricing(null)
       }
     } catch {
+      adoptLoyalty(null, null)
       setCartUnavailable(true)
       setCart(null)
       setPricing(null)
     } finally {
       setLoading(false)
     }
-  }
+  }, [adoptLoyalty])
+
+  useEffect(() => {
+    fetchCart()
+    fetch('/api/commerce/policies')
+      .then(async (response) => {
+        if (response.ok) setPolicies((await response.json()).policies ?? [])
+      })
+      .catch(() => undefined)
+  }, [fetchCart])
 
   async function updateLineQuantity(lineId: string, newQuantity: number, variantSku?: string) {
     if (!cart || checkoutLocked) return
@@ -234,6 +264,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
       if (res.ok) {
         setCart(data.cart)
         setPricing(data.pricing)
+        adoptLoyalty(data.cart, data.loyalty ?? null)
         setAnnouncement(newQuantity === 0 ? 'Item removed from cart.' : 'Cart updated.')
         // Invalidate active proposal if cart changed
         setProposal(null)
@@ -272,6 +303,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
       if (res.ok) {
         setCart(data.cart)
         setPricing(data.pricing)
+        adoptLoyalty(data.cart, data.loyalty ?? null)
         setCouponInput('')
         setProposal(null)
         if (data.cart.appliedCouponCodes.includes(code)) {
@@ -303,6 +335,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
       if (res.ok) {
         setCart(data.cart)
         setPricing(data.pricing)
+        adoptLoyalty(data.cart, data.loyalty ?? null)
         setProposal(null)
         setAnnouncement(`Coupon ${code} removed.`)
       }
@@ -311,7 +344,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
     }
   }
 
-  async function requestProposal(shippingRateId?: string) {
+  async function requestProposal(shippingRateId?: string, usePoints = redeemPoints) {
     if (
       !cart ||
       requestingProposal.current ||
@@ -362,10 +395,11 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
       }
       if (shippingRateId) payload.selectedShippingRateId = shippingRateId
       if (bookingSlotId) payload.bookingSlotId = bookingSlotId
+      if (usePoints) payload.redeemPoints = true
 
       const res = await fetch('/api/commerce/proposal', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(usePoints ? memberCsrfHeader() : {}) },
         body: JSON.stringify(payload),
       })
 
@@ -375,6 +409,7 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
       }
 
       setProposal(data.proposal)
+      setRedeemPoints(Boolean(data.proposal.pricingSnapshot.loyaltyReward))
       const options: ShippingOptionGroup[] = Array.isArray(data.shippingOptions)
         ? data.shippingOptions
         : []
@@ -460,7 +495,10 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
       // Find eligible capability
       const res = await fetch('/api/commerce/checkout/initiate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(proposal.pricingSnapshot.loyaltyReward ? memberCsrfHeader() : {}),
+        },
         body: JSON.stringify({
           proposalId: proposal.id,
           capabilityId: paymentMethodId,
@@ -1037,6 +1075,25 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                   </label>
                 </div>
 
+                {loyalty && !booking?.required && cart.appliedCouponCodes.length === 0 && (
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={redeemPoints}
+                      onChange={(event) => setRedeemPoints(event.target.checked)}
+                      className="mt-0.5 h-6 w-6 shrink-0 rounded"
+                    />
+                    <span>
+                      Use {loyalty.points} points for{' '}
+                      {formatMinorMoney(loyalty.discountMinor, cart.currency)} off
+                      <span className="block text-xs text-muted-foreground">
+                        Local test checkout only. The final discount is confirmed when you review
+                        your order. Points and coupon codes can’t be combined.
+                      </span>
+                    </span>
+                  </label>
+                )}
+
                 {proposalError && (
                   <p role="alert" className="text-xs text-red-500 font-semibold">
                     {proposalError}
@@ -1104,6 +1161,18 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                     )
                     .join(', ')}
                 </p>
+                {proposal.pricingSnapshot.loyaltyReward && (
+                  <p>
+                    <strong>Points reward:</strong>{' '}
+                    {formatMinorMoney(
+                      proposal.pricingSnapshot.loyaltyReward.discountMinor,
+                      proposal.currency,
+                    )}{' '}
+                    off for {proposal.pricingSnapshot.loyaltyReward.points} points. Reserved until
+                    this quote expires or is replaced. Points are spent only after payment is
+                    confirmed.
+                  </p>
+                )}
                 <p>
                   <strong>Total to pay ({proposal.currency}):</strong>{' '}
                   {formatMinorMoney(proposal.pricingSnapshot.grandTotalMinor, proposal.currency)}
@@ -1114,6 +1183,17 @@ export function CartView({ mode = 'cart' }: { mode?: 'cart' | 'checkout' }) {
                 <p role="alert" className="text-xs text-red-500 font-semibold">
                   {proposalError}
                 </p>
+              )}
+
+              {proposal.pricingSnapshot.loyaltyReward && !paymentAction && !paymentUnconfirmed && (
+                <button
+                  type="button"
+                  disabled={proposalLoading || paymentLoading}
+                  onClick={() => void requestProposal(selectedShippingRateId || undefined, false)}
+                  className="underline"
+                >
+                  Review order without points
+                </button>
               )}
 
               {!paymentAction && !paymentUnconfirmed && (

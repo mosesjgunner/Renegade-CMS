@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { RefundOperations, type RefundOrder, type RefundRow } from './RefundOperations'
 import { commerceStateLabel, operatorMoney, refundProviderMode } from './refund-display'
 import { DonationReconciliationPanel } from './DonationReconciliationPanel'
+import { LoyaltyRuleSettings } from './LoyaltyRuleSettings'
 
 type Dashboard = {
   summary: {
@@ -125,6 +126,7 @@ export function CommerceOperations() {
         {' | '}
         <Link href="/admin/collections/donation-campaigns">Fundraising</Link>
       </nav>
+      <LoyaltyRuleSettings />
       <button type="button" onClick={() => void load()}>
         Refresh server truth
       </button>

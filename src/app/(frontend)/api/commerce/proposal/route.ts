@@ -22,6 +22,7 @@ import {
   type BookingCheckoutSelection,
 } from '@/modules/monetization/checkout-booking-selection'
 import { canAccessCommerceCart, commerceRelationId } from '@/modules/commerce/cart-access'
+import { localLoyaltyRailAvailable } from '@/modules/commerce/loyalty-checkout-preview'
 import { localTestCheckoutEnabled } from '@/modules/commerce/local-test-checkout'
 import { CheckoutLoyaltyRewardUnavailable } from '@/modules/commerce/loyalty-reward'
 import {
@@ -565,7 +566,18 @@ async function createProposal(request: Request) {
       })
       if (memberId) {
         const db = commerceTransactionDb(payload, transactionID)
-        if (loyaltyReward) await verifyCheckoutOffer(db, loyaltyReward)
+        if (loyaltyReward) {
+          if (
+            !(await localLoyaltyRailAvailable(db, {
+              siteId,
+              spaceId: commerceRelationId(cartDoc.space) || null,
+              merchantId: rawCart.merchantConnectionId,
+              currency: rawCart.currency,
+            }))
+          )
+            throw new CheckoutLoyaltyRewardUnavailable()
+          await verifyCheckoutOffer(db, loyaltyReward)
+        }
         await releaseReplacedCheckoutOffers(db, {
           siteId,
           memberId,
