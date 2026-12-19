@@ -425,6 +425,30 @@ describe('PX-02 — StyleInspector surface', () => {
     expect(html).toContain('aria-label="Mobile Background"')
     expect(html).toContain('aria-label="Disabled Emphasis"')
   })
+
+  it('explains block and viewport inheritance without promising an unverified variant value', () => {
+    const definition = { ...hero, variantStyles: { contained: { background: 'surface' as const } } }
+    const html = renderToStaticMarkup(
+      <StyleInspector
+        definition={definition}
+        blockProps={{ variant: 'contained', spacing: 'relaxed' }}
+        value={{ breakpoints: { mobile: { background: 'muted' } } }}
+        onChange={() => {}}
+      />,
+    )
+    expect(html).not.toContain('Inherit: surface (contained variant)')
+    expect(html).toContain('Inherit: relaxed (block setting)')
+    expect(html).toContain('Inherit component style')
+    expect(html).toContain('Inherit current screen size style')
+    expect(html).toContain('<option value="muted" selected="">muted</option>')
+  })
+
+  it('does not imply an unapplied legacy override will affect the page', () => {
+    const html = renderToStaticMarkup(
+      <StyleInspector definition={hero} overridesApply={false} onChange={() => {}} />,
+    )
+    expect(html).toContain('saved but not applied by this site’s responsive policy')
+  })
 })
 
 describe('PX-02 — preflight derives the responsive policy from the installed package', () => {

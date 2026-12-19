@@ -40,6 +40,23 @@ function groupValue(
   return map?.[property] ?? ''
 }
 
+function inheritLabel(
+  props: Record<string, unknown>,
+  group: StyleGroup,
+  property: StyleProperty,
+): string {
+  if (!(STYLE_BREAKPOINTS as readonly string[]).includes(group)) {
+    return 'Inherit current screen size style'
+  }
+  const explicit = props[property]
+  if (typeof explicit === 'string' && explicit) {
+    return `Inherit: ${explicit} (block setting)`
+  }
+  // A named variant's renderer can differ from its declared style metadata.
+  // Without an explicit block setting, do not promise a specific computed value.
+  return 'Inherit component style'
+}
+
 /**
  * The shared style inspector (SITE-02 PX-02): per-component editing of
  * the revision-R1 style overrides inside the existing Puck editor, as
@@ -51,10 +68,14 @@ function groupValue(
  */
 export function StyleInspector({
   definition,
+  blockProps = {},
+  overridesApply = true,
   value,
   onChange,
 }: {
   definition: ComponentDefinition
+  blockProps?: Record<string, unknown>
+  overridesApply?: boolean
   value?: BlockStyleOverrides
   onChange: (value: BlockStyleOverrides | undefined) => void
 }) {
@@ -67,6 +88,9 @@ export function StyleInspector({
   }
   return (
     <div style={{ display: 'grid', gap: 12 }}>
+      {!overridesApply && (
+        <p>These overrides are saved but not applied by this site’s responsive policy.</p>
+      )}
       {groups.map((group) => (
         <fieldset
           key={group}
@@ -89,7 +113,7 @@ export function StyleInspector({
                   )
                 }}
               >
-                <option value="">Inherit</option>
+                <option value="">{inheritLabel(blockProps, group, property)}</option>
                 {optionsFor(property).map((option) => (
                   <option key={option} value={option}>
                     {option}

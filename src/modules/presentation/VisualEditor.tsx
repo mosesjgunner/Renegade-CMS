@@ -20,7 +20,7 @@ import { resolveTheme } from './registry'
 import { BlockStyleScope } from './BlockStyle'
 import { InteractionsInspector } from './InteractionsInspector'
 import { StyleInspector } from './StyleInspector'
-import { styleableProperties } from './style-engine'
+import { styleApplies, styleableProperties } from './style-engine'
 
 /** Every block id in a layout, slot children included — the target
  * list the InteractionsInspector offers beside 'self' (PX-06). */
@@ -201,6 +201,13 @@ function puckField(field: PresentationField, layoutId: string): Field {
 
 const useEditor = createUsePuck()
 
+function SelectedBlockStyleInspector(props: React.ComponentProps<typeof StyleInspector>) {
+  const blockProps = useEditor((store) => store.selectedItem?.props)
+  return <StyleInspector {...props} blockProps={blockProps} />
+}
+
+const ROOT_BLOCK_ZONE = 'root:default-zone'
+
 function KeyboardBlockControls() {
   const state = useEditor((store) => store.appState)
   const dispatch = useEditor((store) => store.dispatch)
@@ -214,7 +221,11 @@ function KeyboardBlockControls() {
   const selectedType = available.some(([type]) => type === insertType)
     ? insertType
     : available[0]?.[0] || ''
-  const index = state.ui.itemSelector?.index
+  const selection = state.ui.itemSelector
+  const nestedSelection = !!selection?.zone && selection.zone !== ROOT_BLOCK_ZONE
+  // The toolbar operates on the top-level list. A nested index names a
+  // different block in its own slot; never reuse it as a top-level index.
+  const index = nestedSelection ? undefined : selection?.index
   const selected = typeof index === 'number' && state.data.content[index]
   return (
     <div aria-label="Keyboard block controls" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -246,7 +257,7 @@ function KeyboardBlockControls() {
             type: 'insert',
             componentType: selectedType,
             destinationIndex: state.data.content.length,
-            destinationZone: 'root:default-zone',
+            destinationZone: ROOT_BLOCK_ZONE,
           })
         }
       >
@@ -262,7 +273,7 @@ function KeyboardBlockControls() {
               itemSelector:
                 event.target.value === ''
                   ? null
-                  : { index: Number(event.target.value), zone: 'root:default-zone' },
+                  : { index: Number(event.target.value), zone: ROOT_BLOCK_ZONE },
             },
           })
         }
@@ -274,6 +285,7 @@ function KeyboardBlockControls() {
           </option>
         ))}
       </select>
+      {nestedSelection ? <span>These controls apply to top-level blocks.</span> : null}
       <button
         type="button"
         disabled={!selected || index === 0}
@@ -282,7 +294,7 @@ function KeyboardBlockControls() {
             type: 'reorder',
             sourceIndex: index!,
             destinationIndex: index! - 1,
-            destinationZone: 'root:default-zone',
+            destinationZone: ROOT_BLOCK_ZONE,
           })
         }
       >
@@ -296,7 +308,7 @@ function KeyboardBlockControls() {
             type: 'reorder',
             sourceIndex: index!,
             destinationIndex: index! + 1,
-            destinationZone: 'root:default-zone',
+            destinationZone: ROOT_BLOCK_ZONE,
           })
         }
       >
@@ -306,7 +318,7 @@ function KeyboardBlockControls() {
         type="button"
         disabled={!selected}
         onClick={() =>
-          dispatch({ type: 'duplicate', sourceIndex: index!, sourceZone: 'root:default-zone' })
+          dispatch({ type: 'duplicate', sourceIndex: index!, sourceZone: ROOT_BLOCK_ZONE })
         }
       >
         Duplicate block
@@ -314,7 +326,7 @@ function KeyboardBlockControls() {
       <button
         type="button"
         disabled={!selected}
-        onClick={() => dispatch({ type: 'remove', index: index!, zone: 'root:default-zone' })}
+        onClick={() => dispatch({ type: 'remove', index: index!, zone: ROOT_BLOCK_ZONE })}
       >
         Delete block
       </button>
@@ -407,8 +419,9 @@ export function VisualEditor({
                           value?: BlockStyleOverrides
                           onChange: (value: BlockStyleOverrides | undefined) => void
                         }) => (
-                          <StyleInspector
+                          <SelectedBlockStyleInspector
                             definition={definition}
+                            overridesApply={styleApplies(responsivePolicy ?? 'core-responsive-v2')}
                             value={value}
                             onChange={onChange}
                           />
