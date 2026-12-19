@@ -1247,9 +1247,56 @@ describe('RC3-20 shop journey (definition of done)', () => {
     )
     expect(savedOffer.status, await savedOffer.clone().text()).toBe(200)
     try {
+      const openCart = () =>
+        getCart(
+          new Request('http://localhost/api/commerce/cart', {
+            headers: { host: 'localhost', cookie },
+          }),
+        )
+      const withReward = await openCart()
+      expect(withReward.status, await withReward.clone().text()).toBe(200)
+      expect(await withReward.json()).toMatchObject({
+        loyalty: { points: 37, discountMinor: '100' },
+      })
+      await payload.update({
+        collection: 'payment-method-capabilities',
+        id: capability.id,
+        data: { enabled: false },
+        overrideAccess: true,
+      })
+      try {
+        const withoutRail = await openCart()
+        expect(withoutRail.status, await withoutRail.clone().text()).toBe(200)
+        expect(await withoutRail.json()).toMatchObject({ loyalty: null })
+        expect((await quoteWithPoints()).status).toBe(409)
+      } finally {
+        await payload.update({
+          collection: 'payment-method-capabilities',
+          id: capability.id,
+          data: { enabled: true },
+          overrideAccess: true,
+        })
+      }
+      const localMode = process.env.LOCAL_E2E_TEST_MODE
+      process.env.LOCAL_E2E_TEST_MODE = 'false'
+      try {
+        expect(await (await openCart()).json()).toMatchObject({ loyalty: null })
+        expect((await quoteWithPoints()).status).toBe(409)
+      } finally {
+        process.env.LOCAL_E2E_TEST_MODE = localMode
+      }
       const response = await quoteWithPoints()
       expect(response.status, await response.clone().text()).toBe(200)
       const { proposal: payable } = await response.json()
+      const checkoutMethod = await methodsRoute(
+        new Request(`http://localhost/api/commerce/checkout/methods?proposal=${payable.id}`, {
+          headers: { host: 'localhost', cookie },
+        }),
+      )
+      expect(checkoutMethod.status, await checkoutMethod.clone().text()).toBe(200)
+      expect(
+        (await checkoutMethod.json()).methods.map((method: { id: string }) => method.id),
+      ).toEqual([String(capability.id)])
       const start = (body: { proposalId: string } | { sessionId: string }) =>
         initiateRoute(
           post('/api/commerce/checkout/initiate', {
