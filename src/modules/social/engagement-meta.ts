@@ -93,9 +93,46 @@ const verbKind = (verb: unknown): 'create' | 'edit' | 'delete' =>
       ? 'delete'
       : 'create'
 
+/**
+ * SOI-04 — private messaging events ride the same webhook entry
+ * as `messaging` arrays (Messenger for Pages, Instagram
+ * messaging for IG). Echoes are the account's own sends and are
+ * skipped — outbound items are projected by the intent executor
+ * with their receipts, never re-ingested as inbound. Private
+ * items carry private visibility end to end (CONTRACTS §4).
+ */
+function messagingItems(entry: Record<string, any>, ownId: string): NormalizedInboundItem[] {
+  const items: NormalizedInboundItem[] = []
+  for (const event of Array.isArray(entry.messaging) ? entry.messaging : []) {
+    const wrapped = record(event)
+    const sender = record(wrapped.sender)
+    const message = record(wrapped.message)
+    const mid = typeof message.mid === 'string' ? message.mid : ''
+    const senderId = typeof sender.id === 'string' ? sender.id : ''
+    if (!mid || !senderId || senderId === ownId) continue
+    if (message.is_echo === true) continue
+    const timestamp = typeof wrapped.timestamp === 'number' ? wrapped.timestamp : 0
+    items.push({
+      remoteObjectId: mid,
+      eventKind: 'create',
+      channelType: 'direct',
+      threadRemoteId: senderId,
+      rootRemoteId: senderId,
+      participant: { providerActorId: senderId },
+      body: typeof message.text === 'string' ? message.text : '',
+      visibility: 'private',
+      remoteAt: timestamp ? new Date(timestamp).toISOString() : new Date().toISOString(),
+      version: timestamp || undefined,
+    })
+  }
+  return items
+}
+
 export const facebookWebhookNormalizer: InboundNormalizer = (unitPayload) => {
   const entry = record(unitPayload)
-  const items: NormalizedInboundItem[] = []
+  const items: NormalizedInboundItem[] = [
+    ...messagingItems(entry, typeof entry.id === 'string' ? entry.id : ''),
+  ]
   for (const change of Array.isArray(entry.changes) ? entry.changes : []) {
     const wrapped = record(change)
     if (wrapped.field !== 'feed') continue
@@ -131,7 +168,9 @@ export const facebookWebhookNormalizer: InboundNormalizer = (unitPayload) => {
 
 export const instagramWebhookNormalizer: InboundNormalizer = (unitPayload) => {
   const entry = record(unitPayload)
-  const items: NormalizedInboundItem[] = []
+  const items: NormalizedInboundItem[] = [
+    ...messagingItems(entry, typeof entry.id === 'string' ? entry.id : ''),
+  ]
   for (const change of Array.isArray(entry.changes) ? entry.changes : []) {
     const wrapped = record(change)
     const value = record(wrapped.value)
@@ -377,6 +416,123 @@ async function fetchInstagramCommentsPage(input: {
   }
 }
 
+/* --------------------- private conversations --------------------- */
+
+/**
+ * SOI-04 — Messenger / Instagram DM polling (the sovereign
+ * baseline for private conversations, same posture as comments).
+ * Conversations are keyed on the participant's scoped id
+ * (PSID / IGSID) — the one identity the webhook path and the
+ * poll path share, so both converge on one conversation record.
+ * The provider conversation id lives only in the poll cursor.
+ * Everything here projects with private visibility (CONTRACTS
+ * §4): private items never appear in public surfaces.
+ */
+
+type ConversationCursor = {
+  v: 1
+  listAfter?: string
+  queue: { conversationId: string; participantId: string; participantName?: string }[]
+  current?: { conversationId: string; participantId: string; messagesAfter?: string }
+}
+
+const decodeConversationCursor = (cursor?: string): ConversationCursor => {
+  if (!cursor) return { v: 1, queue: [] }
+  try {
+    const parsed = JSON.parse(cursor) as ConversationCursor
+    if (parsed && parsed.v === 1 && Array.isArray(parsed.queue)) return parsed
+  } catch {
+    /* fresh cursor */
+  }
+  return { v: 1, queue: [] }
+}
+
+async function fetchMetaConversationsPage(input: {
+  account: any
+  cursor?: string
+  network: 'facebook' | 'instagram'
+}): Promise<InboundPollPage> {
+  const context = engagementContextForAccount(input.account)
+  const ownId = context.externalAccountId
+  if (!ownId)
+    throw new Error(
+      `${input.network === 'facebook' ? 'Facebook' : 'Instagram'} messaging requires the account id (externalAccountId).`,
+    )
+  const platform = input.network === 'facebook' ? 'messenger' : 'instagram'
+  const participantField = input.network === 'facebook' ? 'senders' : 'participants'
+  const state = decodeConversationCursor(input.cursor)
+  if (!state.current) {
+    if (!state.queue.length) {
+      const conversations = await graph(
+        context,
+        `/${ownId}/conversations?platform=${platform}&fields=${participantField},updated_time&limit=10${state.listAfter ? `&after=${encodeURIComponent(state.listAfter)}` : ''}`,
+      )
+      if (!conversations.response.ok)
+        throw pollFailure(
+          `${input.network} conversations`,
+          conversations.response,
+          conversations.data,
+        )
+      for (const conversation of conversations.data?.data ?? []) {
+        const participants: any[] = conversation?.[participantField]?.data ?? []
+        const other = participants.find((person: any) => String(person?.id ?? '') !== ownId)
+        if (!conversation?.id || !other?.id) continue
+        state.queue.push({
+          conversationId: String(conversation.id),
+          participantId: String(other.id),
+          participantName: typeof other.name === 'string' ? other.name : undefined,
+        })
+      }
+      state.listAfter = conversations.data?.paging?.cursors?.after
+      if (!state.queue.length) return { items: [], nextCursor: undefined, complete: true }
+    }
+    const next = state.queue.shift() as ConversationCursor['queue'][number]
+    state.current = { conversationId: next.conversationId, participantId: next.participantId }
+  }
+  const { conversationId, participantId } = state.current
+  const messages = await graph(
+    context,
+    `/${conversationId}/messages?fields=message,from,created_time&limit=25${state.current.messagesAfter ? `&after=${encodeURIComponent(state.current.messagesAfter)}` : ''}`,
+  )
+  if (!messages.response.ok)
+    throw pollFailure('Meta conversation messages', messages.response, messages.data)
+  const items: NormalizedInboundItem[] = []
+  for (const message of messages.data?.data ?? []) {
+    if (!message?.id || String(message?.from?.id ?? '') === ownId) continue
+    items.push({
+      remoteObjectId: String(message.id),
+      eventKind: 'create',
+      channelType: 'direct',
+      threadRemoteId: participantId,
+      rootRemoteId: participantId,
+      participant: message.from?.id
+        ? {
+            providerActorId: String(message.from.id),
+            displayName: typeof message.from.name === 'string' ? message.from.name : undefined,
+          }
+        : null,
+      body: typeof message.message === 'string' ? message.message : '',
+      visibility: 'private',
+      remoteAt: String(message.created_time ?? new Date().toISOString()),
+      version: message.created_time
+        ? Date.parse(String(message.created_time)) || undefined
+        : undefined,
+    })
+  }
+  const nextAfter = messages.data?.paging?.cursors?.after
+  const hasNextPage = Boolean(messages.data?.paging?.next)
+  state.current =
+    hasNextPage && nextAfter
+      ? { conversationId, participantId, messagesAfter: nextAfter }
+      : undefined
+  const hasMore = Boolean(state.current || state.queue.length || state.listAfter)
+  return {
+    items,
+    nextCursor: hasMore ? JSON.stringify(state) : undefined,
+    complete: !hasMore,
+  }
+}
+
 /* ------------------------------ sends ------------------------------ */
 
 function metaAdapter(network: 'facebook' | 'instagram'): SocialEngagementAdapter {
@@ -528,6 +684,120 @@ function metaAdapter(network: 'facebook' | 'instagram'): SocialEngagementAdapter
         }
       }
     },
+
+    async replyPrivate(context, target, text) {
+      const recipientId = target.authorProviderId ?? target.threadRemoteId
+      if (!recipientId)
+        return {
+          kind: 'failed',
+          message: `${label} private reply has no recipient identity on the target.`,
+        }
+      let dispatched = false
+      try {
+        dispatched = true
+        const { response, data } = await graph(context, `/${context.externalAccountId}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({
+            recipient: { id: recipientId },
+            messaging_type: 'RESPONSE',
+            message: { text },
+          }),
+        })
+        if (!response.ok) {
+          const classified = classifySendHttpError({
+            network: label,
+            status: response.status,
+            message: graphErrorMessage(data, response.status),
+            dispatched,
+            retryAfterSeconds: retryAfterSecondsOf(response),
+            providerCode: data?.error?.code ? String(data.error.code) : undefined,
+          })
+          return classified.kind === 'failed'
+            ? {
+                kind: 'failed',
+                message: classified.message,
+                retryAfterSeconds: classified.retryAfterSeconds,
+                providerCode: classified.providerCode,
+              }
+            : { kind: 'unknown', message: classified.message }
+        }
+        if (typeof data?.message_id !== 'string' || !data.message_id)
+          return {
+            kind: 'unknown',
+            message: `${label} private reply response carried no message id; reconcile before any retry.`,
+          }
+        return { kind: 'confirmed', remoteId: String(data.message_id) }
+      } catch (error) {
+        const classified = classifySendHttpError({
+          network: label,
+          message: error instanceof Error ? error.message : String(error),
+          dispatched,
+        })
+        return classified.kind === 'failed'
+          ? { kind: 'failed', message: classified.message }
+          : { kind: 'unknown', message: classified.message }
+      }
+    },
+
+    async reconcilePrivateReply(context, target, text) {
+      try {
+        // The conversation id is not carried on the item; resolve
+        // it from the participant-scoped conversation list, then
+        // exact-content match the account's own messages.
+        const platform = network === 'facebook' ? 'messenger' : 'instagram'
+        const participantField = network === 'facebook' ? 'senders' : 'participants'
+        const conversations = await graph(
+          context,
+          `/${context.externalAccountId}/conversations?platform=${platform}&fields=${participantField}&limit=25`,
+        )
+        if (!conversations.response.ok)
+          return {
+            kind: 'unknown',
+            message: `${label} private reconciliation conversation lookup failed: HTTP ${conversations.response.status}`,
+          }
+        const participantId = target.authorProviderId ?? target.threadRemoteId
+        let conversationId: string | undefined
+        for (const conversation of conversations.data?.data ?? []) {
+          const participants: any[] = conversation?.[participantField]?.data ?? []
+          if (participants.some((person: any) => String(person?.id ?? '') === participantId)) {
+            conversationId = String(conversation.id)
+            break
+          }
+        }
+        if (!conversationId)
+          return {
+            kind: 'unknown',
+            message: `No ${label} conversation with this participant is visible; the outcome stays quarantined.`,
+          }
+        const messages = await graph(
+          context,
+          `/${conversationId}/messages?fields=message,from,created_time&limit=25`,
+        )
+        if (!messages.response.ok)
+          return {
+            kind: 'unknown',
+            message: `${label} private reconciliation fetch failed: HTTP ${messages.response.status}`,
+          }
+        const matches = (messages.data?.data ?? []).filter(
+          (message: any) =>
+            String(message?.from?.id ?? '') === context.externalAccountId &&
+            String(message?.message ?? '') === text,
+        )
+        if (matches.length === 1) return { kind: 'confirmed', remoteId: String(matches[0].id) }
+        return {
+          kind: 'unknown',
+          message:
+            matches.length > 1
+              ? `Multiple exact-content ${label} private replies are visible; the outcome stays quarantined.`
+              : `No matching ${label} private reply is visible; the outcome stays quarantined.`,
+        }
+      } catch (error) {
+        return {
+          kind: 'unknown',
+          message: `${label} private reconciliation could not confirm delivery: ${error instanceof Error ? error.message : String(error)}`,
+        }
+      }
+    },
   }
 }
 
@@ -546,5 +816,15 @@ export const registerMetaEngagement = (): void => {
     network: 'instagram',
     stream: 'comments',
     fetchPage: fetchInstagramCommentsPage,
+  })
+  registerInboundPollSource({
+    network: 'facebook',
+    stream: 'conversations',
+    fetchPage: (input) => fetchMetaConversationsPage({ ...input, network: 'facebook' }),
+  })
+  registerInboundPollSource({
+    network: 'instagram',
+    stream: 'conversations',
+    fetchPage: (input) => fetchMetaConversationsPage({ ...input, network: 'instagram' }),
   })
 }

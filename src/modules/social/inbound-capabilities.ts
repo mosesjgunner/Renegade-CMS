@@ -125,8 +125,19 @@ export const INBOUND_DOCUMENTED: Record<string, Record<InboundAction, Documented
   },
   threads: {
     ...allNo(),
-    // Replies/mentions/search permissions were still maturing at the
-    // matrix date — unknown is not supported (OWNER-APPROVALS A).
+    // SOI-04 refresh (2026-12-18): the Threads API now documents
+    // conversation retrieval, reply posting and reply hiding
+    // under their own grants. Search stays unclaimed — keyword
+    // search remains under investigation in the matrix.
+    read: {
+      documented: true,
+      note: 'Conversation retrieval on the account’s own threads.',
+    },
+    replyPublic: D,
+    moderate: {
+      documented: true,
+      note: 'Hide is documented; deleting another person’s reply is not.',
+    },
   },
   linkedin: {
     ...allNo(),
@@ -158,6 +169,10 @@ export const INBOUND_DOCUMENTED: Record<string, Record<InboundAction, Documented
     read: { documented: true, note: 'Bot contexts only; privacy mode and reply windows apply.' },
     replyPublic: D,
     replyPrivate: D,
+    moderate: {
+      documented: true,
+      note: 'deleteMessage with bot admin rights in group chats; no per-message hide exists.',
+    },
   },
   discord: {
     ...allNo(),
@@ -166,7 +181,23 @@ export const INBOUND_DOCUMENTED: Record<string, Record<InboundAction, Documented
       note: 'Bot-visible channels only; message-content intent is restricted.',
     },
     replyPublic: D,
+    replyPrivate: {
+      documented: true,
+      note: 'Bot DM channels only; never user tokens.',
+    },
     moderate: D,
+  },
+  'google-business': {
+    ...allNo(),
+    read: {
+      documented: true,
+      note: 'Review list per verified location (My Business v4).',
+    },
+    replyPublic: {
+      documented: true,
+      reviewGated: true,
+      note: 'Review replies on a verified location; a business cannot hide or delete a customer review.',
+    },
   },
 }
 

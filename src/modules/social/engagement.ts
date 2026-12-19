@@ -82,6 +82,43 @@ export interface SocialEngagementAdapter {
     actionKey: string,
     hint?: { sinceIso?: string },
   ): Promise<EngagementSendOutcome>
+  /**
+   * SOI-04 — private conversation reply (CONTRACTS §4 `direct`
+   * channel). Optional: an adapter without a documented private
+   * surface simply does not implement it, and the executor settles
+   * the intent `unsupported` with the reason. The target's
+   * `threadRemoteId` is the provider conversation identity and
+   * `authorProviderId` the participant the reply goes to.
+   */
+  replyPrivate?(
+    context: EngagementContext,
+    target: EngagementTarget,
+    text: string,
+    actionKey: string,
+  ): Promise<EngagementSendOutcome>
+  /**
+   * SOI-04 — read-only reconciliation for an `unknown` private
+   * reply, same quarantine discipline as `reconcileReply`.
+   */
+  reconcilePrivateReply?(
+    context: EngagementContext,
+    target: EngagementTarget,
+    text: string,
+    actionKey: string,
+    hint?: { sinceIso?: string },
+  ): Promise<EngagementSendOutcome>
+  /**
+   * SOI-04 — reaction on an existing item (CONTRACTS §5 `react`
+   * operation). `reaction` is the provider-shaped reaction value
+   * recorded on the intent (an emoji for Discord/Telegram).
+   * Optional for the same reason as `replyPrivate`.
+   */
+  react?(
+    context: EngagementContext,
+    target: EngagementTarget,
+    reaction: string,
+    actionKey: string,
+  ): Promise<EngagementSendOutcome>
 }
 
 const adapters = new Map<string, SocialEngagementAdapter>()

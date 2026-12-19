@@ -37,17 +37,29 @@ describe('SOI-02 inbound capability snapshot', () => {
     expect(snapshot.actions.moderate.effective).toBe(false)
   })
 
-  it('never promotes an undocumented action (Threads, TikTok inbound)', () => {
+  it('never promotes an undocumented action (Threads search, TikTok inbound)', () => {
+    // SOI-04 refresh (2026-12-18): Threads read/reply/moderate
+    // are documented now; Threads SEARCH stays unclaimed, and
+    // TikTok inbound stays assisted-only (Q5) — both must remain
+    // undocumented and ineffective even with a grant recorded.
     const threads = computeInboundCapabilitySnapshot(
-      account({ network: 'threads', capabilities: { inboundGrants: { read: true } } }),
+      account({ network: 'threads', capabilities: { inboundGrants: { search: true } } }),
     )
-    expect(threads.actions.read.documented).toBe(false)
-    expect(threads.actions.read.effective).toBe(false)
-    expect(threads.actions.read.safeFailureReason).toContain('Not documented')
+    expect(threads.actions.search.documented).toBe(false)
+    expect(threads.actions.search.effective).toBe(false)
+    expect(threads.actions.search.safeFailureReason).toContain('Not documented')
     const tiktok = computeInboundCapabilitySnapshot(
       account({ network: 'tiktok', capabilities: { inboundGrants: { read: true } } }),
     )
     expect(tiktok.actions.read.effective).toBe(false)
+  })
+
+  it('makes Threads read effective once documented and granted (SOI-04 refresh)', () => {
+    const threads = computeInboundCapabilitySnapshot(
+      account({ network: 'threads', capabilities: { inboundGrants: { read: true } } }),
+    )
+    expect(threads.actions.read.documented).toBe(true)
+    expect(threads.actions.read.effective).toBe(true)
   })
 
   it('blocks X reads until a hard budget cap exists (Q2)', () => {

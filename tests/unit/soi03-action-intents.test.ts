@@ -302,16 +302,19 @@ describe('action intent lifecycle', () => {
 
   it('refuses out-of-tranche operations and supports cancel from draft', async () => {
     const h = harness()
+    // SOI-04 update: `reply-private` is supported now (against
+    // direct conversations); cold `direct-message` outreach is
+    // the operation that stays refused at creation.
     await expect(
       createSocialActionIntent(h.payload, {
         accountId: 'acc-1',
         conversationId: 'conv-1',
-        operation: 'reply-private',
+        operation: 'direct-message',
         targetItemId: 'item-1',
         body: 'dm',
         actorId: 'user-1',
       }),
-    ).rejects.toThrow(/SOI-04/)
+    ).rejects.toThrow(/never an intent/)
     const intent: any = await createSocialActionIntent(h.payload, {
       accountId: 'acc-1',
       conversationId: 'conv-1',
