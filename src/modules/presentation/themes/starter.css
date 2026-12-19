@@ -1935,12 +1935,48 @@ section[data-component='publisher.hero-media'][data-overlay='strong'] .rg-hero-m
   padding: 0.5rem 0.75rem;
   min-width: 0;
 }
-.rg-sticky-bar[data-sticky='sticky'] {
+[data-component='publisher.sticky-bar'][data-sticky='sticky'] {
   position: sticky;
   top: 0;
   z-index: 50;
   background: var(--color-bg, #fff);
 }
+/* Pin global chrome as a stack when it consists only of sticky blocks.
+ * The stack uses natural heights at every width, so a wrapping announcement
+ * cannot cover navigation. Mixed/static regions keep their normal flow. */
+.rg-global-chrome {
+  display: contents;
+}
+.rg-global-chrome:has([data-sticky='sticky']):not(
+    :has([data-block]:not([data-sticky='sticky']), [data-unavailable-component])
+  ) {
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+.rg-global-chrome:has([data-sticky='sticky']):not(
+    :has([data-block]:not([data-sticky='sticky']), [data-unavailable-component])
+  )
+  [data-sticky='sticky'] {
+  position: static;
+}
+/* Until mixed chrome can measure its sticky blocks, retain the legacy
+ * sticky navigation and leave the announcement in normal flow. */
+.rg-global-chrome:not([data-sticky-offsets='ready']):has(
+    [data-component='publisher.header-nav'][data-sticky='sticky']
+  ):has([data-block]:not([data-sticky='sticky']), [data-unavailable-component])
+  [data-component='publisher.sticky-bar'][data-sticky='sticky'] {
+  position: static;
+}
+.rg-global-chrome[data-sticky-offsets='ready'] [data-sticky='sticky'] {
+  top: var(--rg-sticky-offset, 0px);
+}
+.rg-global-chrome[data-sticky-offsets='ready']
+  [data-component='publisher.header-nav'][data-sticky='sticky'] {
+  z-index: 51;
+}
+[data-component='publisher.sticky-bar'][hidden],
 .rg-sticky-bar[hidden] {
   display: none;
 }

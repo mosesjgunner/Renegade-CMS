@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
+import { GlobalChrome } from './GlobalChrome'
 import { PublicNavigationBar } from '../../public/PublicNavigation'
 import type { normalizeNavigation } from '../../public/navigation'
 
@@ -41,8 +42,12 @@ export function StarterShell({
         Skip to content
       </a>
       <PublicNavigationBar siteName={siteName} logoUrl={logoUrl} navigation={navigation} />
-      {globalHeader}
-      {globalAnnouncement}
+      {globalHeader || globalAnnouncement ? (
+        <GlobalChrome>
+          {globalHeader}
+          {globalAnnouncement}
+        </GlobalChrome>
+      ) : null}
 
       {/* Main Content Viewport */}
       <div id="publication-main" tabIndex={-1} className="flex-1">

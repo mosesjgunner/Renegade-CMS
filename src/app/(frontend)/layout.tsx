@@ -1,6 +1,7 @@
 import { tokenStyle } from '@/modules/presentation/tokens'
 import type { Configuration } from '@/modules/presentation/lifecycle'
 import type { ReactNode } from 'react'
+import type { Metadata } from 'next'
 import { Inter, Newsreader, JetBrains_Mono } from 'next/font/google'
 
 import './styles.css'
@@ -19,12 +20,36 @@ import { resolveSiteSettings } from '@/modules/core/site-settings'
 import { canRenderPublic } from '@/modules/public/contracts'
 import { headers } from 'next/headers'
 import { publicSiteForHost } from '@/modules/public/site-scope'
+import { getSiteVisibility } from '@/modules/public/site-visibility'
+import { publicMedia } from '@/modules/media/workflow'
 import { loadPublicPublication } from '@/modules/public/publications'
 import { requestTheme } from '@/modules/presentation/request-theme'
 
 // Public navigation and branding are PostgreSQL-backed. They must be read at
 // request time so an image build never tries to contact a deployment database.
 export const dynamic = 'force-dynamic'
+
+export async function generateMetadata(): Promise<Metadata> {
+  try {
+    const payload = await getPayload({ config })
+    const { faviconId } = await resolveSiteSettings(payload, { includeTheme: false })
+    if (!faviconId) return {}
+
+    const siteId = await publicSiteForHost(payload, (await headers()).get('host'))
+    if (!siteId || (await getSiteVisibility(payload, siteId)).visibility !== 'public') return {}
+
+    // The setting is deployment-wide. A host may only advertise its own
+    // deliverable icon, under the same policy used by the public media route.
+    const asset = await publicMedia(payload, faviconId)
+    const site = asset?.site
+    const assetSite = site && typeof site === 'object' && 'id' in site ? site.id : site
+    if (assetSite !== siteId || !String(asset?.mimeType ?? '').startsWith('image/')) return {}
+    return { icons: { icon: `/media/${encodeURIComponent(faviconId)}` } }
+  } catch {
+    // An optional icon must not interfere with the public/recovery surface.
+    return {}
+  }
+}
 
 const inter = Inter({
   subsets: ['latin'],

@@ -552,6 +552,16 @@ test('CE-04 D10 sticky leg: header-nav stays pinned on scroll (CE04-02)', async 
             sticky: 'sticky',
           },
         },
+        {
+          id: 'static-between-sticky-blocks',
+          component: 'publisher.rich-content',
+          componentVersion: 1,
+          props: {
+            ...common,
+            title: 'Static header content',
+            body: 'This section must scroll away.',
+          },
+        },
       ],
       unknownBlocks: [],
       revision: 1,
@@ -559,6 +569,38 @@ test('CE-04 D10 sticky leg: header-nav stays pinned on scroll (CE04-02)', async 
     },
     overrideAccess: true,
   } as never)) as unknown as { id: string | number }
+  const announcement = await payload.create({
+    collection: 'page-layouts',
+    data: {
+      site: site.id,
+      name: `CE-04 Sticky announcement ${suffix}`,
+      path: `/ce04-sticky-announcement-${suffix}`,
+      themeId: 'neutral-starter',
+      surface: 'global',
+      slot: 'announcement',
+      layoutVersion: 1,
+      status: 'draft',
+      visibility: 'public',
+      blocks: [
+        {
+          id: 'sticky-announcement',
+          component: 'publisher.sticky-bar',
+          componentVersion: 1,
+          props: {
+            ...common,
+            title: 'Site announcement',
+            message: 'A longer announcement that needs room to wrap on small screens.',
+            link: ref('articles', '/articles', 'Read more'),
+            dismissible: true,
+          },
+        },
+      ],
+      unknownBlocks: [],
+      revision: 1,
+      revisionHistory: [],
+    },
+    overrideAccess: true,
+  } as never)
   const filler = Array.from({ length: 30 }, (_, i) => ({
     id: `sticky-fill-${i}`,
     component: 'publisher.rich-content',
@@ -585,7 +627,7 @@ test('CE-04 D10 sticky leg: header-nav stays pinned on scroll (CE04-02)', async 
   } as never)) as unknown as { id: string | number }
   const restoreOrigin = await bindPresentationSite(payload, String(site.id), baseURL)
   try {
-    for (const id of [header.id, page1.id]) {
+    for (const id of [header.id, announcement.id, page1.id]) {
       await payload.update({
         collection: 'page-layouts',
         id,
@@ -594,49 +636,66 @@ test('CE-04 D10 sticky leg: header-nav stays pinned on scroll (CE04-02)', async 
         overrideAccess: true,
       } as never)
     }
-    await page.setViewportSize({ width: 1280, height: 800 })
-    await page.goto(path)
-    const nav = page.locator('.rg-header-nav')
-    await expect(nav).toBeVisible()
-    const before = await page.evaluate(() => {
-      const el = document.querySelector('.rg-header-nav')
-      return el ? Math.round(el.getBoundingClientRect().y) : null
-    })
-    await page.evaluate(() => window.scrollTo(0, 1500))
-    await page.waitForTimeout(800)
-    const after = await page.evaluate(() => {
-      const el = document.querySelector('.rg-header-nav')
-      return el ? Math.round(el.getBoundingClientRect().y) : null
-    })
-    // CE04 fix lane — the assertion shape changed, deliberately. The
-    // original leg asserted |after - before| <= 2 against the
-    // UNSCROLLED position, which is geometrically unsatisfiable in
-    // this shell: the header region renders below the shell's own
-    // publication navigation bar (~65px) plus the section's own
-    // padding (24px), so `before` is ~89 while a top:0 sticky must
-    // come to rest at the padding offset (~24). The defect's actual
-    // contract — the nav STAYS PINNED once stuck — is asserted here
-    // instead: at rest under the 80px ceiling, and unmoving between
-    // two different scroll depths (the pre-fix product measured
-    // y = -1411 after this scroll, i.e. carried away entirely).
-    expect(before).not.toBeNull()
-    expect(after).not.toBeNull()
-    expect(after ?? 999).toBeLessThanOrEqual(80)
-    await page.evaluate(() => window.scrollTo(0, 3000))
-    await page.waitForTimeout(800)
-    const afterDeeper = await page.evaluate(() => {
-      const el = document.querySelector('.rg-header-nav')
-      return el ? Math.round(el.getBoundingClientRect().y) : null
-    })
-    expect(afterDeeper).not.toBeNull()
-    expect(Math.abs((afterDeeper ?? 999) - (after ?? 0))).toBeLessThanOrEqual(2)
-    test.info().annotations.push({
-      type: 'ce04-02-fix-measurement',
-      description: `rg-header-nav y before=${before} after-1500=${after} after-3000=${afterDeeper} (pre-fix: 89 -> -1411)`,
-    })
+    const nav = page.locator('[data-component="publisher.header-nav"]')
+    const bar = page.locator('[data-component="publisher.sticky-bar"]')
+    for (const width of [1280, 320, 375, 768, 1440]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto(path)
+      await expect(nav).toBeVisible()
+      await expect(page.locator('.rg-global-chrome')).toHaveAttribute(
+        'data-sticky-offsets',
+        'ready',
+      )
+      await expect(bar.getByRole('link', { name: 'Read more' })).toBeVisible()
+      let pinnedBarTop: number | undefined
+      for (const depth of [800, 1500]) {
+        await page.evaluate((y) => window.scrollTo(0, y), depth)
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(depth)
+        const staticHeader = await page
+          .getByRole('heading', { name: 'Static header content' })
+          .boundingBox()
+        expect(staticHeader?.y ?? 0).toBeLessThan(0)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+        const navBox = await nav.boundingBox()
+        const barBox = await bar.boundingBox()
+        if (!navBox || !barBox) throw new Error('Missing composed sticky chrome')
+        expect(Math.abs(navBox.y)).toBeLessThanOrEqual(2)
+        expect(barBox.y).toBeGreaterThanOrEqual(navBox.y + navBox.height - 1)
+        expect(barBox.y + barBox.height).toBeLessThan(800)
+        if (pinnedBarTop !== undefined)
+          expect(Math.abs(barBox.y - pinnedBarTop)).toBeLessThanOrEqual(2)
+        pinnedBarTop = barBox.y
+      }
+      const dismiss = bar.getByRole('button', { name: 'Dismiss announcement' })
+      await dismiss.focus()
+      await dismiss.press('Enter')
+      await expect(bar).toBeHidden()
+      await expect(page.locator('#publication-main')).toBeFocused()
+    }
+    const noScript = await page
+      .context()
+      .browser()!
+      .newContext({
+        javaScriptEnabled: false,
+        viewport: { width: 320, height: 800 },
+      })
+    try {
+      const fallback = await noScript.newPage()
+      await fallback.goto(new URL(path, baseURL).href)
+      const fallbackNav = fallback.locator('[data-component="publisher.header-nav"]')
+      const fallbackBar = fallback.locator('[data-component="publisher.sticky-bar"]')
+      await expect(fallbackBar).toBeVisible()
+      await fallback.evaluate(() => window.scrollTo(0, 800))
+      await expect.poll(() => fallback.evaluate(() => window.scrollY)).toBe(800)
+      expect(Math.abs((await fallbackNav.boundingBox())?.y ?? 999)).toBeLessThanOrEqual(2)
+      expect((await fallbackBar.boundingBox())?.y ?? 0).toBeLessThan(0)
+    } finally {
+      await noScript.close()
+    }
   } finally {
     await restoreOrigin()
     await payload.delete({ collection: 'page-layouts', id: page1.id, overrideAccess: true })
+    await payload.delete({ collection: 'page-layouts', id: announcement.id, overrideAccess: true })
     await payload.delete({ collection: 'page-layouts', id: header.id, overrideAccess: true })
     const publications = await payload.find({
       collection: 'publications',

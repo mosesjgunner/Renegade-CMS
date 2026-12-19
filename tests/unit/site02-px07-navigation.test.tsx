@@ -455,7 +455,10 @@ describe('PX-07 — mega menu, breadcrumbs, footer nav, sticky bar', () => {
       }),
     ])
     expect(html).toContain('class="rg-sticky-bar"')
-    expect(html).toContain('data-sticky="sticky"')
+    expect(html).toMatch(
+      /<section [^>]*data-component="publisher.sticky-bar"[^>]*data-sticky="sticky"/,
+    )
+    expect(html).not.toMatch(/<div class="rg-sticky-bar"[^>]*data-sticky/)
     expect(html).toContain('Submissions are open.')
     expect(html).toContain('aria-label="Dismiss announcement"')
     const staticHtml = render([
@@ -465,21 +468,28 @@ describe('PX-07 — mega menu, breadcrumbs, footer nav, sticky bar', () => {
     expect(staticHtml).not.toContain('Dismiss announcement')
   })
 
-  it('sticky bar dismiss hides the bar for this page view', () => {
+  it('sticky bar dismiss hides the entire announcement and sends focus to main', () => {
     const host = mount(
       createElement(
         'div',
-        { className: 'rg-sticky-bar' },
-        createElement('p', null, 'Announcement'),
-        createElement(StickyBarDismiss),
+        null,
+        createElement('main', { id: 'publication-main', tabIndex: -1 }),
+        createElement(
+          'section',
+          { 'data-component': 'publisher.sticky-bar' },
+          createElement('h2', null, 'Announcement'),
+          createElement('div', { className: 'rg-sticky-bar' }, createElement(StickyBarDismiss)),
+        ),
       ),
     )
-    const bar = host.querySelector<HTMLElement>('.rg-sticky-bar')!
+    const section = host.querySelector<HTMLElement>('section')!
     const button = host.querySelector<HTMLButtonElement>('.rg-sticky-bar-dismiss')!
     act(() => {
+      button.focus()
       button.click()
     })
-    expect(bar.hidden).toBe(true)
+    expect(section.hidden).toBe(true)
+    expect(document.activeElement).toBe(host.querySelector('main'))
   })
 })
 
