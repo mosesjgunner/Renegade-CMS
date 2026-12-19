@@ -7,6 +7,10 @@ import {
   assertLiveCheckoutSeats,
   BookingHoldUnavailable,
 } from '@/modules/monetization/checkout-booking-holds'
+import { verifyCheckoutOffer } from '@/modules/commerce/loyalty-offers'
+import { localTestCheckoutEnabled } from '@/modules/commerce/local-test-checkout'
+import { supportsLocalLoyaltyMethod } from '@/modules/commerce/loyalty-checkout-preview'
+import { verifyCsrf } from '@/modules/identity/member-identity'
 import { assertCheckoutLoyaltyPayment } from '@/modules/commerce/loyalty-payment'
 import { CheckoutLoyaltyRewardUnavailable } from '@/modules/commerce/loyalty-reward'
 import { commerceTransactionDb } from '@/modules/commerce/transactions'
@@ -83,6 +87,36 @@ function expectedCheckoutIntegrity(proposal: any, proposalCart: any) {
   })
 }
 
+const findCheckoutSession = (db: any, sessionId: string) =>
+  db
+    .findByID({
+      collection: 'checkout-sessions',
+      id: sessionId,
+      depth: 1,
+      overrideAccess: true,
+    })
+    .catch(() => null)
+const findCheckoutCapability = (db: any, capabilityId: string) =>
+  db
+    .findByID({
+      collection: 'payment-method-capabilities',
+      id: capabilityId,
+      depth: 0,
+      overrideAccess: true,
+    })
+    .catch(() => null)
+async function resolveCheckoutRelation(
+  db: any,
+  collection: 'carts' | 'checkout-proposals',
+  value: any,
+) {
+  return value && typeof value === 'object'
+    ? value
+    : value
+      ? await db.findByID({ collection, id: id(value), depth: 0, overrideAccess: true })
+      : null
+}
+
 /** Creates an action only after server-side scope/eligibility checks; redirects are not payment proof. */
 export async function POST(request: Request) {
   if (
@@ -98,13 +132,22 @@ export async function POST(request: Request) {
     capabilityId?: string
     returnUrl?: string
   }
-  if ((!input.sessionId && !input.proposalId) || !input.capabilityId)
+  if (Boolean(input.sessionId) === Boolean(input.proposalId) || !input.capabilityId)
     return NextResponse.json(
       { error: 'proposalId (or sessionId) and capabilityId are required.' },
       { status: 400 },
     )
   const payload = await getPayload({ config })
-  const lockKey = `commerce.checkout.initiate:${input.proposalId ?? input.sessionId}`
+  let canonicalId = input.proposalId ?? input.sessionId
+  if (input.sessionId && localTestCheckoutEnabled(request.url)) {
+    const current = await findCheckoutSession(payload, input.sessionId)
+    if (!current) return NextResponse.json({ error: 'Session not found.' }, { status: 404 })
+    const currentCart = await resolveCheckoutRelation(payload, 'carts', current.cart)
+    if (!currentCart || !(await canAccessCommerceCart(payload, request, currentCart)))
+      return NextResponse.json({ error: 'Checkout access denied.' }, { status: 403 })
+    canonicalId = id(current.proposal) ?? canonicalId
+  }
+  const lockKey = `commerce.checkout.initiate:${canonicalId}`
   return withExecutionLock(payload, lockKey, () => initiateCheckout(payload, request, input))
 }
 
@@ -127,18 +170,11 @@ async function initiateCheckout(
   if (!settings.adminExperience?.optionalCapabilities?.commerceCheckout)
     return NextResponse.json({ error: 'Commerce checkout is disabled.' }, { status: 503 })
 
-  async function resolveRelation(collection: 'carts' | 'checkout-proposals', value: any) {
-    return value && typeof value === 'object'
-      ? value
-      : value
-        ? await db.findByID({ collection, id: id(value), depth: 0, overrideAccess: true })
-        : null
-  }
-
   let proposal: any = null
   let session: any = null
   let sessionQuoteForRetry: any = null
   let sessionCartForRetry: any = null
+  let verifiedRewardCapability: any = null
 
   async function verifyInCheckoutTransaction(
     verify: (tx: ReturnType<typeof commerceTransactionDb>) => Promise<unknown>,
@@ -162,22 +198,31 @@ async function initiateCheckout(
         throw new CheckoutLoyaltyRewardUnavailable()
       if (expectedCheckoutIntegrity(candidate, candidateCart) !== candidate.integrityHash)
         throw new CheckoutLoyaltyRewardUnavailable()
-      await verifyInCheckoutTransaction((tx) =>
-        assertCheckoutLoyaltyPayment(tx, {
+      if (!localTestCheckoutEnabled(request.url) || !verifyCsrf(request.headers))
+        throw new CheckoutLoyaltyRewardUnavailable()
+      if (
+        existingSession &&
+        (Number(existingSession.attempt) !== 1 || existingSession.state !== 'open')
+      )
+        throw new CheckoutLoyaltyRewardUnavailable()
+      await verifyInCheckoutTransaction(async (tx) => {
+        await verifyCheckoutOffer(tx, reward)
+        await assertCheckoutLoyaltyPayment(tx, {
           proposalId: String(candidate.id),
           amountMinor: String(candidate.pricingSnapshot.grandTotalMinor),
           integrityHash: String(candidate.integrityHash),
           reward,
           sessionId: existingSession ? String(existingSession.id) : undefined,
-        }),
-      )
+        })
+      })
+      verifiedRewardCapability = await findCheckoutCapability(db, input.capabilityId!)
+      if (!verifiedRewardCapability || !supportsLocalLoyaltyMethod(verifiedRewardCapability))
+        throw new CheckoutLoyaltyRewardUnavailable()
     } catch (error) {
       if (!(error instanceof CheckoutLoyaltyRewardUnavailable)) throw error
       return NextResponse.json({ error: error.message }, { status: 409 })
     }
-    // Keep every rail closed until the matching verified-settlement and late-payment
-    // paths are transactional. Checking a hold alone cannot authorize a charge.
-    return NextResponse.json({ error: 'Points payments are not enabled.' }, { status: 409 })
+    return null
   }
 
   if (input.proposalId) {
@@ -240,24 +285,18 @@ async function initiateCheckout(
   }
 
   if (input.sessionId) {
-    session = await db
-      .findByID({
-        collection: 'checkout-sessions',
-        id: input.sessionId,
-        depth: 1,
-        overrideAccess: true,
-      })
-      .catch(() => null)
+    session = await findCheckoutSession(db, input.sessionId)
     if (!session) return NextResponse.json({ error: 'Session not found.' }, { status: 404 })
-    sessionCartForRetry = await resolveRelation('carts', session.cart)
+    sessionCartForRetry = await resolveCheckoutRelation(db, 'carts', session.cart)
     if (
       !sessionCartForRetry ||
       !(await canAccessCommerceCart(payload, request, sessionCartForRetry))
     )
       return NextResponse.json({ error: 'Checkout access denied.' }, { status: 403 })
-    sessionQuoteForRetry = await resolveRelation('checkout-proposals', session.proposal)
+    sessionQuoteForRetry = await resolveCheckoutRelation(db, 'checkout-proposals', session.proposal)
     const rewardBlocked = await checkRewardQuote(sessionQuoteForRetry, sessionCartForRetry, session)
     if (rewardBlocked) return rewardBlocked
+    if (verifiedRewardCapability) proposal = sessionQuoteForRetry
     if (
       session.state === 'failed' &&
       (!session.expiresAt || session.expiresAt > new Date().toISOString())
@@ -357,7 +396,7 @@ async function initiateCheckout(
       })
     }
   }
-  const cart = sessionCartForRetry ?? (await resolveRelation('carts', session.cart))
+  const cart = sessionCartForRetry ?? (await resolveCheckoutRelation(db, 'carts', session.cart))
   if (!sessionCartForRetry && !(await canAccessCommerceCart(payload, request, cart)))
     return NextResponse.json({ error: 'Checkout access denied.' }, { status: 403 })
   const merchantId = id(session.merchantConnection)
@@ -369,14 +408,8 @@ async function initiateCheckout(
     depth: 0,
     overrideAccess: true,
   })
-  const capability: any = await db
-    .findByID({
-      collection: 'payment-method-capabilities',
-      id: input.capabilityId,
-      depth: 0,
-      overrideAccess: true,
-    })
-    .catch(() => null)
+  const capability: any =
+    verifiedRewardCapability ?? (await findCheckoutCapability(db, input.capabilityId!))
   if (!capability) return NextResponse.json({ error: 'Payment method not found.' }, { status: 404 })
   const scope = {
     siteId: id(session.site)!,
@@ -404,7 +437,7 @@ async function initiateCheckout(
   const boundProposal =
     proposal ??
     sessionQuoteForRetry ??
-    (await resolveRelation('checkout-proposals', session.proposal))
+    (await resolveCheckoutRelation(db, 'checkout-proposals', session.proposal))
   const booking = readBookingCheckoutSelection(boundProposal?.pricingSnapshot)
   if (!booking && (await bookingOptionsForCart(payload, scope.siteId, list(cart.items))).required)
     return NextResponse.json({ error: 'Choose a time in a new booking quote.' }, { status: 409 })
@@ -567,14 +600,24 @@ async function initiateCheckout(
     where: {
       and: [
         { checkoutSession: { equals: session.id } },
-        { capabilityId: { equals: capability.id } },
-        { state: { in: ['created', 'requires-action', 'pending'] } },
+        ...(verifiedRewardCapability
+          ? []
+          : [
+              { capabilityId: { equals: capability.id } },
+              { state: { in: ['created', 'requires-action', 'pending'] } },
+            ]),
       ],
     },
     limit: 1,
     overrideAccess: true,
   })
   if (existing.docs.length) {
+    if (
+      verifiedRewardCapability &&
+      (id(existing.docs[0].capabilityId) !== String(capability.id) ||
+        !['created', 'requires-action', 'pending'].includes(existing.docs[0].state))
+    )
+      return NextResponse.json({ error: 'Start a new quote for another payment.' }, { status: 409 })
     const attempts = await db.find({
       collection: 'payment-attempts',
       where: { paymentIntent: { equals: existing.docs[0].id } },
@@ -631,6 +674,10 @@ async function initiateCheckout(
         )
     }
     return replayResponse
+  }
+  if (verifiedRewardCapability) {
+    const rewardBlocked = await checkRewardQuote(boundProposal, cart, session)
+    if (rewardBlocked) return rewardBlocked
   }
   const crypto = capability.family === 'crypto'
   const intent: any = await db.create({

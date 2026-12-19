@@ -8,6 +8,7 @@ import { MemberInvitesPanel } from '@/modules/identity/MemberInvitesPanel'
 import { createMemberPasskey } from '@/modules/identity/member-passkey-browser'
 import { MemberRelationshipList } from '@/modules/community/MemberRelationshipList'
 import { NotificationPreferences } from '@/modules/community/NotificationPreferences'
+import { MemberLoyaltyPanel } from '@/modules/commerce/MemberLoyaltyPanel'
 import { MemberBilling } from '@/modules/commerce/MemberBilling'
 
 function csrfHeader(): Record<string, string> {
@@ -778,6 +779,7 @@ export default function MemberSettingsPage() {
         )}
       </section>
       {profileLoaded && <MemberBilling />}
+      {profileLoaded && <MemberLoyaltyPanel />}
       <MemberInvitesPanel csrf={csrfHeader} />
       <section className="mt-8 rounded border p-4" aria-label="Account lifecycle and data">
         <h2 className="text-xl font-semibold">Privacy, Data & Account</h2>

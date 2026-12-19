@@ -7,6 +7,8 @@ import { getPayload } from 'payload'
 import { canAccessCommerceCart, commerceRelationId as id } from '@/modules/commerce/cart-access'
 import { eligiblePaymentMethods, type PaymentMethodCapability } from '@/modules/commerce/contracts'
 import { presentPaymentMethod } from '@/modules/commerce/payment-methods'
+import { localTestCheckoutEnabled } from '@/modules/commerce/local-test-checkout'
+import { supportsLocalLoyaltyMethod } from '@/modules/commerce/loyalty-checkout-preview'
 
 export async function GET(request: Request) {
   const payload = await getPayload({ config })
@@ -54,13 +56,21 @@ export async function GET(request: Request) {
       spaceId: id(method.space),
       merchantConnectionId: merchantId,
     })) as unknown as PaymentMethodCapability[]
-  const pricing = proposal.pricingSnapshot as { grandTotalMinor?: string } | null
+  const pricing = proposal.pricingSnapshot as {
+    grandTotalMinor?: string
+    loyaltyReward?: unknown
+  } | null
   const address = proposal.shippingAddress as { normalized?: { country?: string } } | null
   const customer = proposal.customer as { country?: string } | null
   const items = cart.items as Array<{ kind?: string }> | null
   const booking = readBookingCheckoutSelection(pricing)
   const eligible = eligiblePaymentMethods(
-    methods.filter((method) => !booking || supportsBookingPaymentProvider(method.providerKey)),
+    methods.filter(
+      (method) =>
+        (!booking || supportsBookingPaymentProvider(method.providerKey)) &&
+        (pricing?.loyaltyReward === undefined ||
+          (localTestCheckoutEnabled(request.url) && supportsLocalLoyaltyMethod(method))),
+    ),
     {
       merchant: {
         siteId: id(cart.site),
