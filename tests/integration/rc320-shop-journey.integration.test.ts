@@ -10,6 +10,13 @@ import { POST as proposalRoute } from '../../src/app/(frontend)/api/commerce/pro
 import { GET as methodsRoute } from '../../src/app/(frontend)/api/commerce/checkout/methods/route'
 import { POST as initiateRoute } from '../../src/app/(frontend)/api/commerce/checkout/initiate/route'
 import { POST as confirmRoute } from '../../src/app/(frontend)/api/commerce/checkout/test/confirm/route'
+import {
+  GET as readLoyaltySettings,
+  PUT as writeLoyaltySettings,
+} from '../../src/app/(frontend)/api/admin/commerce/loyalty/route'
+import { createPasskeySession } from '../../src/modules/operations/passkey-auth'
+import { GET as loyaltyRoute } from '../../src/app/(frontend)/api/commerce/loyalty/route'
+import { memberLoyaltyView } from '../../src/modules/commerce/member-loyalty'
 import { GET as statusRoute } from '../../src/app/(frontend)/api/commerce/checkout/status/route'
 import { POST as ingestCheckoutWebhook } from '../../src/app/(frontend)/api/commerce/webhooks/[provider]/route'
 import { createSlot } from '../../src/modules/monetization/booking-service'
@@ -276,6 +283,110 @@ describe('RC3-20 shop journey (definition of done)', () => {
       overrideAccess: true,
     })
     expect(storedB.consents.marketingAccepted).toBe(false)
+  })
+
+  it('keeps shop loyalty rules off by default and allows only site administrators to revise them', async () => {
+    const payload = await getPayload({ config })
+    const demo = await ensureRenegadePartyDemo(payload)
+    const pool = (payload.db as unknown as { pool: Pool }).pool
+    const email = `loyalty-admin-${randomUUID()}@example.test`
+    const member = await payload.create({
+      collection: 'members',
+      data: { email, displayName: 'Loyalty rules operator', status: 'active' },
+      overrideAccess: true,
+    })
+    const grant = await payload.create({
+      collection: 'member-site-roles',
+      data: { site: demo.siteId, member: member.id, role: 'contributor' },
+      overrideAccess: true,
+    })
+    const user = await payload.create({
+      collection: 'users',
+      data: { email, role: 'administrator', member: member.id },
+      overrideAccess: true,
+    })
+    const session = await createPasskeySession(
+      user,
+      process.env.PAYLOAD_SECRET!,
+      async (id, expiresAt) => {
+        await pool.query('INSERT INTO admin_sessions (id,user_id,expires_at) VALUES ($1,$2,$3)', [
+          id,
+          user.id,
+          expiresAt,
+        ])
+      },
+    )
+    const cookie = `renegade-passkey=${session.token}`
+    const query = (siteId = demo.siteId) =>
+      `http://localhost/api/admin/commerce/loyalty?siteId=${siteId}&currency=CAD`
+    const read = (siteId?: string, sessionCookie = cookie) =>
+      readLoyaltySettings(new Request(query(siteId), { headers: { cookie: sessionCookie } }))
+    const update = (body: object, origin = 'http://localhost') =>
+      writeLoyaltySettings(
+        new Request(query(), {
+          method: 'PUT',
+          headers: { cookie, origin, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      )
+    const earning = {
+      kind: 'earning',
+      revision: null,
+      enabled: true,
+      points: 25,
+      amountMinor: '1500',
+    }
+    try {
+      expect((await read(undefined, '')).status).toBe(403)
+      expect((await update(earning)).status).toBe(403)
+      await payload.update({
+        collection: 'member-site-roles',
+        id: grant.id,
+        data: { role: 'community-manager' },
+        overrideAccess: true,
+      })
+      const defaults = await read()
+      expect(defaults.status, await defaults.clone().text()).toBe(200)
+      expect(defaults.headers.get('cache-control')).toBe('private, no-store')
+      expect(await defaults.json()).toMatchObject({
+        earning: { revision: null, enabled: false },
+        reward: { revision: null, enabled: false },
+      })
+      expect((await read(randomUUID())).status).toBe(403)
+      expect((await update(earning, 'https://unrelated.example.test')).status).toBe(403)
+      expect((await update({ ...earning, points: 0 })).status).toBe(400)
+      const created = await update(earning)
+      expect(created.status, await created.clone().text()).toBe(200)
+      const { rule } = await created.json()
+      expect(rule).toMatchObject({ enabled: true, points: 25, amountMinor: '1500' })
+      expect((await update(earning)).status).toBe(409)
+      const reward = await update({
+        kind: 'reward',
+        revision: null,
+        enabled: true,
+        points: 70,
+        amountMinor: '100',
+      })
+      expect(reward.status, await reward.clone().text()).toBe(200)
+      const disabled = await update({ ...earning, revision: rule.revision, enabled: false })
+      expect(disabled.status, await disabled.clone().text()).toBe(200)
+      expect((await update({ ...earning, revision: rule.revision })).status).toBe(409)
+      expect(await (await read()).json()).toMatchObject({
+        earning: { enabled: false, points: 25 },
+        reward: { enabled: true, points: 70, amountMinor: '100' },
+      })
+    } finally {
+      await pool.query(
+        "DELETE FROM loyalty_checkout_policies WHERE site_id=$1 AND currency='CAD'",
+        [demo.siteId],
+      )
+      await pool.query("DELETE FROM loyalty_checkout_offers WHERE site_id=$1 AND currency='CAD'", [
+        demo.siteId,
+      ])
+      await payload.delete({ collection: 'member-site-roles', id: grant.id, overrideAccess: true })
+      await payload.delete({ collection: 'users', id: user.id, overrideAccess: true })
+      await payload.delete({ collection: 'members', id: member.id, overrideAccess: true })
+    }
   })
 
   it('starts only the approved purchase automation for the opted-in member after signed settlement', async () => {
@@ -1117,15 +1228,75 @@ describe('RC3-20 shop journey (definition of done)', () => {
       }),
     )
     expect(addRewardItem.status, await addRewardItem.clone().text()).toBe(200)
-    await pool.query(
-      `INSERT INTO loyalty_checkout_offers (site_id,currency,revision,points,discount_minor,enabled)
-       VALUES ($1,'USD',$2,37,100,true)`,
-      [siteId, randomUUID()],
+    const savedOffer = await writeLoyaltySettings(
+      new Request(`http://localhost/api/admin/commerce/loyalty?siteId=${siteId}&currency=USD`, {
+        method: 'PUT',
+        headers: {
+          cookie: demo.cookieHeader,
+          origin: 'http://localhost',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          kind: 'reward',
+          revision: null,
+          points: 37,
+          amountMinor: '100',
+          enabled: true,
+        }),
+      }),
     )
+    expect(savedOffer.status, await savedOffer.clone().text()).toBe(200)
     try {
+      const openCart = () =>
+        getCart(
+          new Request('http://localhost/api/commerce/cart', {
+            headers: { host: 'localhost', cookie },
+          }),
+        )
+      const withReward = await openCart()
+      expect(withReward.status, await withReward.clone().text()).toBe(200)
+      expect(await withReward.json()).toMatchObject({
+        loyalty: { points: 37, discountMinor: '100' },
+      })
+      await payload.update({
+        collection: 'payment-method-capabilities',
+        id: capability.id,
+        data: { enabled: false },
+        overrideAccess: true,
+      })
+      try {
+        const withoutRail = await openCart()
+        expect(withoutRail.status, await withoutRail.clone().text()).toBe(200)
+        expect(await withoutRail.json()).toMatchObject({ loyalty: null })
+        expect((await quoteWithPoints()).status).toBe(409)
+      } finally {
+        await payload.update({
+          collection: 'payment-method-capabilities',
+          id: capability.id,
+          data: { enabled: true },
+          overrideAccess: true,
+        })
+      }
+      const localMode = process.env.LOCAL_E2E_TEST_MODE
+      process.env.LOCAL_E2E_TEST_MODE = 'false'
+      try {
+        expect(await (await openCart()).json()).toMatchObject({ loyalty: null })
+        expect((await quoteWithPoints()).status).toBe(409)
+      } finally {
+        process.env.LOCAL_E2E_TEST_MODE = localMode
+      }
       const response = await quoteWithPoints()
       expect(response.status, await response.clone().text()).toBe(200)
       const { proposal: payable } = await response.json()
+      const checkoutMethod = await methodsRoute(
+        new Request(`http://localhost/api/commerce/checkout/methods?proposal=${payable.id}`, {
+          headers: { host: 'localhost', cookie },
+        }),
+      )
+      expect(checkoutMethod.status, await checkoutMethod.clone().text()).toBe(200)
+      expect(
+        (await checkoutMethod.json()).methods.map((method: { id: string }) => method.id),
+      ).toEqual([String(capability.id)])
       const start = (body: { proposalId: string } | { sessionId: string }) =>
         initiateRoute(
           post('/api/commerce/checkout/initiate', {
@@ -1153,6 +1324,27 @@ describe('RC3-20 shop journey (definition of done)', () => {
       }
       const held = await holdStateForQuote(payable.id)
       expect(held).toEqual({ state: 'reserved', units: 37 })
+      const openPoints = () =>
+        loyaltyRoute(
+          new Request('http://localhost/api/commerce/loyalty', {
+            headers: { host: 'localhost', cookie },
+          }),
+        )
+      const guestPoints = await loyaltyRoute(
+        new Request('http://localhost/api/commerce/loyalty', {
+          headers: { host: 'localhost' },
+        }),
+      )
+      expect(guestPoints.status).toBe(401)
+      const pointsResponse = await openPoints()
+      expect(pointsResponse.status, await pointsResponse.clone().text()).toBe(200)
+      expect(pointsResponse.headers.get('cache-control')).toBe('private, no-store')
+      const { loyalty: beforePayment } = await pointsResponse.json()
+      expect(beforePayment).toMatchObject({ reserved: '37' })
+      expect(
+        await memberLoyaltyView(payload, { siteId: randomUUID(), memberId: member.id }),
+      ).toBeNull()
+      expect(await memberLoyaltyView(payload, { siteId, memberId: randomUUID() })).toBeNull()
       const confirm = await confirmRoute(
         new Request('http://localhost/api/commerce/checkout/test/confirm', {
           method: 'POST',
@@ -1193,6 +1385,19 @@ describe('RC3-20 shop journey (definition of done)', () => {
         [payment.sessionId],
       )
       expect(attempts.rows).toEqual([{ id: payment.attemptId }])
+      const { loyalty: paidPoints } = await (await openPoints()).json()
+      expect(paidPoints).toMatchObject({ available: beforePayment.available, reserved: '0' })
+      expect(paidPoints.history).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: 'redeemed', units: '-37' }),
+          expect.objectContaining({ kind: 'earned', units: '37' }),
+        ]),
+      )
+      expect(
+        paidPoints.history.every(
+          (entry: object) => Object.keys(entry).sort().join(',') === 'at,kind,units',
+        ),
+      ).toBe(true)
     } finally {
       await pool.query('DELETE FROM loyalty_checkout_offers WHERE site_id=$1', [siteId])
     }

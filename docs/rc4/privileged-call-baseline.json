@@ -129,6 +129,12 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
+      "file": "src/app/(frontend)/api/admin/commerce/loyalty/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Loyalty earnings and reward settings authenticate the staff session and authorize the exact active site through an owner/administrator staff account with a community-manager site grant, or a platform owner. Writes require same-origin requests and compare the reviewed revision. No payment, order, or member-ledger operations are exposed."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/commerce/receipts/[orderId]/resend/route.ts",
       "class": "adminRoute",
       "count": 1,
