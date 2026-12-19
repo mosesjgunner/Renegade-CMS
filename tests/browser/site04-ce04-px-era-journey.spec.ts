@@ -324,8 +324,26 @@ test('CE-04 PX-era journey: edit, recover, publish, public fallbacks', async ({
     expect(JSON.stringify(doc.blocks)).toContain('MY RECOVERED DRAFT')
 
     // --- Publish through the review flow and verify the public page.
-    await page.getByRole('button', { name: 'Publish Live', exact: true }).click()
+    const publishTrigger = page.getByRole('button', { name: 'Publish Live', exact: true })
     const review = page.getByRole('region', { name: 'Review publication' })
+    const beforeCancel = await storedDoc()
+    await publishTrigger.click()
+    await expect(review).toContainText(`Path: ${path}`)
+    await review.getByRole('button', { name: 'Cancel publication', exact: true }).click()
+    await expect(review).toBeHidden()
+    await expect(publishTrigger).toBeFocused()
+    expect(await storedDoc()).toEqual(beforeCancel)
+    const stillDraft = await playwright.request.newContext({ baseURL })
+    try {
+      const response = await stillDraft.get(path)
+      expect(response.status()).toBeLessThan(500)
+      const html = await response.text()
+      expect(html).toContain('This published page was not found.')
+      expect(html).not.toContain('MY RECOVERED DRAFT')
+    } finally {
+      await stillDraft.dispose()
+    }
+    await publishTrigger.click()
     await expect(review).toContainText(`Path: ${path}`)
     await review.getByRole('button', { name: 'Confirm publish', exact: true }).click()
     await expect(
@@ -346,6 +364,10 @@ test('CE-04 PX-era journey: edit, recover, publish, public fallbacks', async ({
     const publicPage = await context.newPage()
     await publicPage.goto(path)
     await expect(publicPage.getByText('MY RECOVERED DRAFT')).toBeVisible()
+    // This journey starts with a fresh visitor privacy choice. Close the
+    // banner through its real control before testing the popup beneath it.
+    await publicPage.getByRole('button', { name: 'Reject non-essential' }).click()
+    await expect(publicPage.getByRole('region', { name: 'Privacy choices' })).toBeHidden()
     await publicPage.getByRole('tab', { name: 'Beta' }).click()
     await expect(publicPage.getByText('BETA PANEL BODY')).toBeVisible()
     // Heading role, not bare text: the block's own body copy
@@ -442,6 +464,11 @@ test('CE-04 PX-era journey: edit, recover, publish, public fallbacks', async ({
     if (memberId) {
       await payload.delete({ collection: 'members', id: memberId, overrideAccess: true })
     }
+    await payload.delete({
+      collection: 'analytics-consent-records',
+      where: { site: { equals: site.id } },
+      overrideAccess: true,
+    })
     await payload.delete({ collection: 'sites', id: site.id, overrideAccess: true })
   }
 })

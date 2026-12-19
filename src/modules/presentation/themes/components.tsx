@@ -3859,7 +3859,6 @@ starterComponents['publisher.sticky-bar'] = {
         className="rg-sticky-bar"
         role="region"
         aria-label={propText(props, 'title') || 'Announcement'}
-        data-sticky={props.placement === 'static' ? undefined : 'sticky'}
       >
         {message ? <p className="rg-sticky-bar-message">{message}</p> : null}
         {action ? (
@@ -3869,6 +3868,7 @@ starterComponents['publisher.sticky-bar'] = {
         ) : null}
         {props.dismissible === true ? <StickyBarDismiss /> : null}
       </div>,
+      { 'data-sticky': props.placement === 'static' ? undefined : 'sticky' },
     )
   },
   fallback: kitFallback,

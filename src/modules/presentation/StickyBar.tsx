@@ -28,7 +28,10 @@ export function StickyBarDismiss() {
         const bar = ref.current?.closest<HTMLElement>('.rg-sticky-bar')
         if (!bar) return
         const hadFocus = bar.contains(document.activeElement)
-        bar.hidden = true
+        // Hide the whole announcement block, including its title and spacing.
+        const block = bar.closest<HTMLElement>('[data-component="publisher.sticky-bar"]')
+        const announcement = block ?? bar
+        announcement.hidden = true
         if (hadFocus) document.querySelector<HTMLElement>('#publication-main')?.focus()
       }}
     >
