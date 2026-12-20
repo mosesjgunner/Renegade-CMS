@@ -4045,6 +4045,18 @@
       "class": "overrideAccess",
       "count": 22,
       "justification": "SOI-02 inbound runtime core: server-side ingest/projection/retention services. Webhook writes happen only after signature verification binds the delivery to exactly one account; site is always derived from that verified binding, never caller-selected (THREAT-MODEL standing invariant)."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/inbox/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-05: the operations inbox surface, behind resolveOperatorGrantContext on every path."
+    },
+    {
+      "file": "src/modules/social/inbox.ts",
+      "class": "overrideAccess",
+      "count": 28,
+      "justification": "SOI-05 inbox service: server-side only; every entry point takes the operator grant scope resolved by the inbox admin route (actor + authorized site ids) and scopes every read/write to it, with per-conversation account-site checks before any mutation and compare-and-set version checks on queue transitions. overrideAccess mirrors the SOI-02/03 inbound pattern: the record-level gates live in this service, not in collection access control."
     }
   ]
 }

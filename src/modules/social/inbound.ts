@@ -539,9 +539,14 @@ export async function projectNormalizedItem(
       version: Number(conversation.version ?? 1) + 1,
     }
     // Explicit reopen rule (CONTRACTS §4): a new inbound item
-    // reopens a resolved conversation; other states are SOI-05's
-    // workflow to move.
-    if (conversation.status === 'resolved') patch.status = 'open'
+    // reopens a resolved conversation. SOI-05 extends the same
+    // rule to snoozed conversations — the counterparty acted, and
+    // the message wins over the snooze (the snooze is cleared).
+    // Other states are the inbox workflow's to move.
+    if (conversation.status === 'resolved' || conversation.status === 'snoozed') {
+      patch.status = 'open'
+      patch.snoozedUntil = null
+    }
     if (item.remoteUrl && !conversation.remoteUrl) patch.remoteUrl = item.remoteUrl
     await payload.update({
       collection: 'social-conversations',

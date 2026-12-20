@@ -181,6 +181,11 @@ export interface Config {
     'social-interaction-items': SocialInteractionItem;
     'social-action-intents': SocialActionIntent;
     'social-sync-checkpoints': SocialSyncCheckpoint;
+    'social-inbox-read-states': SocialInboxReadState;
+    'social-saved-replies': SocialSavedReply;
+    'social-inbox-views': SocialInboxView;
+    'social-inbox-settings': SocialInboxSetting;
+    'social-inbox-audit': SocialInboxAudit;
     events: Event;
     timelines: Timeline;
     'timeline-memberships': TimelineMembership;
@@ -450,6 +455,11 @@ export interface Config {
     'social-interaction-items': SocialInteractionItemsSelect<false> | SocialInteractionItemsSelect<true>;
     'social-action-intents': SocialActionIntentsSelect<false> | SocialActionIntentsSelect<true>;
     'social-sync-checkpoints': SocialSyncCheckpointsSelect<false> | SocialSyncCheckpointsSelect<true>;
+    'social-inbox-read-states': SocialInboxReadStatesSelect<false> | SocialInboxReadStatesSelect<true>;
+    'social-saved-replies': SocialSavedRepliesSelect<false> | SocialSavedRepliesSelect<true>;
+    'social-inbox-views': SocialInboxViewsSelect<false> | SocialInboxViewsSelect<true>;
+    'social-inbox-settings': SocialInboxSettingsSelect<false> | SocialInboxSettingsSelect<true>;
+    'social-inbox-audit': SocialInboxAuditSelect<false> | SocialInboxAuditSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
     timelines: TimelinesSelect<false> | TimelinesSelect<true>;
     'timeline-memberships': TimelineMembershipsSelect<false> | TimelineMembershipsSelect<true>;
@@ -7603,6 +7613,10 @@ export interface SocialConversation {
     | number
     | boolean
     | null;
+  /**
+   * SOI-05: when a snoozed conversation resurfaces. A new inbound item reopens a snoozed conversation immediately (the counterparty acted; the message wins over the snooze) and an expired snooze reads as open in the inbox.
+   */
+  snoozedUntil?: string | null;
   resolutionReason?: string | null;
   retentionCategory: 'interaction' | 'envelope' | 'operational';
   updatedAt: string;
@@ -7843,6 +7857,213 @@ export interface SocialSyncCheckpoint {
   lastCompleteCoverageAt?: string | null;
   status: 'idle' | 'running' | 'backoff' | 'stalled' | 'disabled' | 'revoked';
   retentionCategory: 'interaction' | 'envelope' | 'operational';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-inbox-read-states".
+ */
+export interface SocialInboxReadState {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  /**
+   * The staff user this read state belongs to. Unread is per staff (SOI-05, gate A18): one operator reading a thread never clears another operator’s unread.
+   */
+  user: string | User;
+  conversation: string | SocialConversation;
+  /**
+   * Inbound items with remoteAt at or before this instant are read for this user. Null means nothing read yet.
+   */
+  readThroughAt?: string | null;
+  /**
+   * Explicit mark-unread: wins over readThroughAt until the user reads again or a newer inbound item arrives.
+   */
+  markedUnread?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-saved-replies".
+ */
+export interface SocialSavedReply {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  /**
+   * SOI-05 saved replies and per-staff signatures. AI drafts are NOT stored here — response generation arrives after SOI-08 by charter sequencing.
+   */
+  kind: 'reply' | 'signature';
+  title: string;
+  body: string;
+  /**
+   * Optional account scope. Empty means the macro is offered for every account.
+   */
+  account?: (string | null) | SocialAccount;
+  createdBy: string | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-inbox-views".
+ */
+export interface SocialInboxView {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  name: string;
+  /**
+   * Saved inbox filter set (status / account / network / channel / assignee / priority / tag / unread / age). Filters only — a view can never widen the operator’s grant scope; the inbox service re-applies site scoping on every read.
+   */
+  filters:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * The staff user who owns this view. (Named createdBy: `owner` is the member-scope field from ownerFields.)
+   */
+  createdBy: string | User;
+  /**
+   * Shared views are visible to other operators on the same site; private views only to their owner.
+   */
+  shared?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-inbox-settings".
+ */
+export interface SocialInboxSetting {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  /**
+   * SOI-05 pre-clear (adopted 2026-12-18): team furniture — SLA timers, business hours, routing, escalation — is built whole but hidden until an install turns it on. Solo creators never see it. Default off.
+   */
+  teamFeaturesEnabled?: boolean | null;
+  /**
+   * Weekly business-hours schedule: { timezone, days: { "0".."6": [{ start: "HH:MM", end: "HH:MM" }] }, holidays: ["YYYY-MM-DD"] }. Evaluated by the pure SLA module with DST-correct local-time math.
+   */
+  businessHours?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Per-priority budgets in business minutes: { firstResponse: { low, normal, high }, resolution: { low, normal, high } }.
+   */
+  slaPolicy?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Assignment routing rules: { mode: "manual" | "round-robin", skills: [{ tag, userIds }] , capacityPerUser }. Applied only when team features are enabled; manual assignment always remains available.
+   */
+  routing?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Escalation rules: { breachAction: "flag" | "reassign", reassignTo }. Surfaced in the inbox only when team features are enabled.
+   */
+  escalation?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-inbox-audit".
+ */
+export interface SocialInboxAudit {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  conversation?: (string | null) | SocialConversation;
+  actor: string | User;
+  /**
+   * Staff action audit (SOI-05 deliverable): assign / unassign / status / snooze / note / tag / priority / read / bulk / export / link / settings. Append-only; written by the inbox service behind its gates, never by clients directly.
+   */
+  action: string;
+  detail?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -14096,6 +14317,26 @@ export interface PayloadLockedDocument {
         value: string | LinkHubTile;
       } | null)
     | ({
+        relationTo: 'social-inbox-read-states';
+        value: string | SocialInboxReadState;
+      } | null)
+    | ({
+        relationTo: 'social-saved-replies';
+        value: string | SocialSavedReply;
+      } | null)
+    | ({
+        relationTo: 'social-inbox-views';
+        value: string | SocialInboxView;
+      } | null)
+    | ({
+        relationTo: 'social-inbox-settings';
+        value: string | SocialInboxSetting;
+      } | null)
+    | ({
+        relationTo: 'social-inbox-audit';
+        value: string | SocialInboxAudit;
+      } | null)
+    | ({
         relationTo: 'albums';
         value: string | Album;
       } | null)
@@ -16760,6 +17001,7 @@ export interface SocialConversationsSelect<T extends boolean = true> {
   lastOutboundAt?: T;
   policyExpiresAt?: T;
   tags?: T;
+  snoozedUntil?: T;
   resolutionReason?: T;
   retentionCategory?: T;
   updatedAt?: T;
@@ -16844,6 +17086,88 @@ export interface SocialSyncCheckpointsSelect<T extends boolean = true> {
   lastCompleteCoverageAt?: T;
   status?: T;
   retentionCategory?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-inbox-read-states_select".
+ */
+export interface SocialInboxReadStatesSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  user?: T;
+  conversation?: T;
+  readThroughAt?: T;
+  markedUnread?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-saved-replies_select".
+ */
+export interface SocialSavedRepliesSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  kind?: T;
+  title?: T;
+  body?: T;
+  account?: T;
+  createdBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-inbox-views_select".
+ */
+export interface SocialInboxViewsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  name?: T;
+  filters?: T;
+  createdBy?: T;
+  shared?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-inbox-settings_select".
+ */
+export interface SocialInboxSettingsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  teamFeaturesEnabled?: T;
+  businessHours?: T;
+  slaPolicy?: T;
+  routing?: T;
+  escalation?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-inbox-audit_select".
+ */
+export interface SocialInboxAuditSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  conversation?: T;
+  actor?: T;
+  action?: T;
+  detail?: T;
   updatedAt?: T;
   createdAt?: T;
 }
