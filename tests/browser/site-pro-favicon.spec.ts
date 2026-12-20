@@ -13,6 +13,7 @@ test('a saved public site favicon is shared by the home, article index and not-f
   test.setTimeout(480_000)
   page.setDefaultNavigationTimeout(150_000)
   if (!baseURL) throw new Error('Browser fixture requires localhost')
+  // Keep the cached Payload instance usable by later specs in this worker.
   const payload = await getPayload({ config })
   const suffix = randomUUID().slice(0, 8)
   let restore: (() => Promise<void>) | undefined
@@ -86,6 +87,5 @@ test('a saved public site favicon is shared by the home, article index and not-f
       overrideAccess: true,
     })
     await restore?.()
-    await payload.db.destroy?.()
   }
 })
