@@ -576,14 +576,22 @@ export default function LegacyMigrationReview({
               border: '1px solid #e2e8f0',
             }}
           >
-            <div style={{ color: '#475569', fontSize: '12px', fontWeight: 600 }}>MEDIA ASSETS</div>
+            <div style={{ color: '#475569', fontSize: '12px', fontWeight: 600 }}>
+              {report.stage === 'dry-run' ? 'MEDIA REFERENCES' : 'MEDIA ASSETS'}
+            </div>
             <div
               data-testid="metric-media"
               style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a' }}
             >
-              {report.reconciliation.created.media} / {report.sourceSummary.media}
+              {report.stage === 'dry-run'
+                ? report.sourceSummary.media
+                : `${report.reconciliation.created.media} / ${report.sourceSummary.media}`}
             </div>
-            <div style={{ fontSize: '11px', color: '#94a3b8' }}>Deduplicated with SHA-256</div>
+            <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+              {report.stage === 'dry-run'
+                ? 'No files imported or verified in the dry run.'
+                : 'New assets created / source references'}
+            </div>
           </div>
           <div
             style={{
