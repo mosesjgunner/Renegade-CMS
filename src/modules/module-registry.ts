@@ -243,6 +243,11 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'social-inbox-views',
       'social-inbox-settings',
       'social-inbox-audit',
+      // WhatsApp slice: opt-in records and synced approved
+      // templates ride the social module like the rest of the
+      // inbound family — a Lean install registers neither.
+      'social-whatsapp-opt-ins',
+      'social-whatsapp-templates',
     ],
     tasks: [
       'social-publish',

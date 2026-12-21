@@ -19,6 +19,13 @@ import {
   queueSocialActionIntent,
   reconcileSocialActionIntent,
 } from '@/modules/social/action-intents'
+import {
+  recordWhatsAppOptIn,
+  syncWhatsAppTemplates,
+  whatsappMonthLedger,
+  whatsAppOptInFor,
+} from '@/modules/social/whatsapp'
+import { maskPhoneNumber, whatsappWindowState } from '@/modules/social/whatsapp-rules'
 import '@/modules/social/engagement-register'
 
 /**
@@ -134,6 +141,10 @@ export async function POST(request: Request) {
       remoteUrl?: string
       replyBody?: string
       reaction?: string
+      templateName?: string
+      templateLanguage?: string
+      templateParameters?: string[]
+      optInStatus?: string
     } | null
     if (!body?.action) return NextResponse.json({ error: 'action is required.' }, { status: 400 })
 
@@ -196,6 +207,14 @@ export async function POST(request: Request) {
             operation: body.operation,
             body: body.replyBody,
             reaction: body.reaction,
+            template:
+              body.operation === 'template-message'
+                ? {
+                    name: body.templateName ?? '',
+                    language: body.templateLanguage ?? '',
+                    parameters: body.templateParameters ?? [],
+                  }
+                : undefined,
             actorId,
           })
           return NextResponse.json({ intent })
@@ -282,6 +301,105 @@ export async function POST(request: Request) {
         input: { accountId: body.accountId, stream: body.stream },
       })
       return NextResponse.json({ queued: true })
+    }
+    // WhatsApp slice operator actions. The phone number is
+    // resolved server-side from the conversation's participant
+    // and only ever returned masked (pre-clear #9: phone
+    // numbers are PII).
+    if (body.action.startsWith('whatsapp-')) {
+      const account = (await payload
+        .findByID({
+          collection: 'social-accounts',
+          id: body.accountId,
+          depth: 0,
+          overrideAccess: true,
+        })
+        .catch(() => null)) as unknown as Record<string, unknown> | null
+      if (!account || String(account.network) !== 'whatsapp')
+        return NextResponse.json(
+          { error: 'This action needs a WhatsApp account.' },
+          { status: 400 },
+        )
+      if (body.action === 'whatsapp-sync-templates') {
+        const result = await syncWhatsAppTemplates(payload, account)
+        return NextResponse.json({ result })
+      }
+      if (!body.conversationId)
+        return NextResponse.json(
+          { error: 'conversationId is required for this action.' },
+          { status: 400 },
+        )
+      const conversation = (await payload
+        .findByID({
+          collection: 'social-conversations',
+          id: body.conversationId,
+          depth: 1,
+          overrideAccess: true,
+        })
+        .catch(() => null)) as unknown as Record<string, unknown> | null
+      if (!conversation)
+        return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 })
+      const participants = Array.isArray(conversation.participants)
+        ? (conversation.participants as Record<string, unknown>[])
+        : []
+      const phoneNumber = String(participants[0]?.remoteId ?? '')
+      if (body.action === 'whatsapp-record-opt-in') {
+        const status =
+          body.optInStatus === 'opted-out' || body.optInStatus === 'blocked'
+            ? body.optInStatus
+            : 'opted-in'
+        const optIn = await recordWhatsAppOptIn(payload, {
+          account,
+          phoneNumber,
+          status,
+          source: 'operator-recorded',
+          participantId: participants[0]?.id ? String(participants[0].id) : undefined,
+        })
+        return NextResponse.json({ optIn })
+      }
+      if (body.action === 'whatsapp-thread-state') {
+        const templates = await payload.find({
+          collection: 'social-whatsapp-templates',
+          where: { account: { equals: body.accountId } },
+          limit: 100,
+          depth: 0,
+          overrideAccess: true,
+        })
+        const optIn = await whatsAppOptInFor(payload, body.accountId, phoneNumber)
+        const ledger = await whatsappMonthLedger(payload, body.accountId)
+        const budget = record(account.transportBudget)
+        const month = {
+          ...ledger,
+          capUsd:
+            typeof budget.monthlyCapUsd === 'number' && budget.monthlyCapUsd > 0
+              ? budget.monthlyCapUsd
+              : null,
+        }
+        return NextResponse.json({
+          whatsapp: {
+            phoneMasked: maskPhoneNumber(phoneNumber),
+            window: whatsappWindowState(
+              typeof conversation.policyExpiresAt === 'string'
+                ? conversation.policyExpiresAt
+                : null,
+              new Date(),
+            ),
+            policyExpiresAt: conversation.policyExpiresAt ?? null,
+            optIn: optIn
+              ? { status: optIn.status, source: optIn.source, recordedAt: optIn.recordedAt }
+              : null,
+            templates: (templates.docs as unknown as Record<string, unknown>[]).map((template) => ({
+              id: template.id,
+              name: template.name,
+              language: template.language,
+              category: template.category,
+              bodyText: template.bodyText ?? '',
+              parameterCount: Number(template.parameterCount ?? 0),
+            })),
+            month,
+          },
+        })
+      }
     }
     return NextResponse.json({ error: `Unknown action ${body.action}.` }, { status: 400 })
   } catch (error) {

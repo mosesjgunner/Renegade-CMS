@@ -112,6 +112,51 @@ export const metaWebhookVerifier: SocialWebhookVerifier = {
 }
 
 /**
+ * WhatsApp (Cloud API): the signature and subscription
+ * handshake are Meta's — the same `X-Hub-Signature-256` HMAC
+ * under the install's own app secret (Q3 hybrid posture). What
+ * differs is the unit split: a WhatsApp delivery fans out per
+ * `messages` change, and each unit binds to the phone-number
+ * id in its `metadata` — the identity the connection is keyed
+ * on — so a delivery naming another number of the same WABA
+ * quarantines instead of projecting onto this account.
+ */
+export const whatsappWebhookVerifier: SocialWebhookVerifier = {
+  networks: ['whatsapp'],
+  secretField: 'appSecret',
+  verify: (input) => metaWebhookVerifier.verify(input),
+  challenge: (input) => metaWebhookVerifier.challenge?.(input) ?? null,
+  eventUnits(payload) {
+    if (!isRecord(payload) || !Array.isArray(payload.entry)) return []
+    const units: WebhookEventUnit[] = []
+    for (const entry of payload.entry.filter(isRecord)) {
+      const changes = Array.isArray(entry.changes) ? entry.changes.filter(isRecord) : []
+      for (const change of changes) {
+        if (change.field !== 'messages') continue
+        const value = isRecord(change.value) ? change.value : {}
+        const metadata = isRecord(value.metadata) ? value.metadata : {}
+        const messages = Array.isArray(value.messages) ? value.messages.filter(isRecord) : []
+        const first = messages[0]
+        const timestamp =
+          first && typeof first.timestamp === 'string' ? Number(first.timestamp) : NaN
+        units.push({
+          keySeed: change,
+          eventType: 'whatsapp.messages',
+          remoteAccountId:
+            typeof metadata.phone_number_id === 'string' ? metadata.phone_number_id : null,
+          remoteObjectId: first && typeof first.id === 'string' ? first.id : undefined,
+          remoteAt: Number.isFinite(timestamp)
+            ? new Date(timestamp * 1000).toISOString()
+            : undefined,
+          payload: change,
+        })
+      }
+    }
+    return units
+  },
+}
+
+/**
  * Telegram: the secret token set at `setWebhook` time returns in the
  * `X-Telegram-Bot-Api-Secret-Token` header; the binding IS the
  * secret (an update carries no bot identity), so a match authenticates
@@ -163,7 +208,11 @@ export const genericHmacVerifier: SocialWebhookVerifier = {
   },
 }
 
-const verifiers: SocialWebhookVerifier[] = [metaWebhookVerifier, telegramWebhookVerifier]
+const verifiers: SocialWebhookVerifier[] = [
+  metaWebhookVerifier,
+  telegramWebhookVerifier,
+  whatsappWebhookVerifier,
+]
 
 export const webhookVerifierFor = (network: string): SocialWebhookVerifier | null =>
   verifiers.find((verifier) => verifier.networks.includes(network)) ?? null

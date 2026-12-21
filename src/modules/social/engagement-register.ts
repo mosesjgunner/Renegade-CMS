@@ -16,6 +16,7 @@ import {
   googleBusinessEngagementAdapter,
   registerGoogleBusinessEngagement,
 } from './engagement-google'
+import { registerWhatsAppEngagement, whatsappEngagementAdapter } from './engagement-whatsapp'
 
 /**
  * SOI-03/SOI-04 — engagement registration (side-effect module,
@@ -32,11 +33,13 @@ import {
  *
  * Deliberately NOT registered: X inbound (paid reads stay off
  * until the owner-set hard cap + spend ledger exist — Q2 as
- * adopted 2026-12-18; SOI-13A assisted transport carries X),
- * TikTok inbound (assisted-only until Business API entitlement
- * — Q5), and WhatsApp (SOI-11 optional track — Q4 split).
- * Intents on those networks settle honestly as
- * adapter-not-registered / undocumented instead of being faked.
+ * adopted 2026-12-18; SOI-13A assisted transport carries X)
+ * and TikTok inbound (assisted-only until Business API
+ * entitlement — Q5). Intents on those networks settle honestly
+ * as adapter-not-registered / undocumented instead of being
+ * faked. WhatsApp joined the registry with its own slice
+ * (adopted 2026-12-18/19, built stacked on SOI-05): adapter,
+ * webhook normalizer and the opt-in projection hook.
  */
 
 registerEngagementAdapter(blueskyEngagementAdapter)
@@ -59,3 +62,5 @@ registerLinkedInEngagement()
 registerEngagementAdapter(pinterestEngagementAdapter)
 registerEngagementAdapter(googleBusinessEngagementAdapter)
 registerGoogleBusinessEngagement()
+registerEngagementAdapter(whatsappEngagementAdapter)
+registerWhatsAppEngagement()

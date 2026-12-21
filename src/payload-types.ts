@@ -186,6 +186,8 @@ export interface Config {
     'social-inbox-views': SocialInboxView;
     'social-inbox-settings': SocialInboxSetting;
     'social-inbox-audit': SocialInboxAudit;
+    'social-whatsapp-opt-ins': SocialWhatsappOptIn;
+    'social-whatsapp-templates': SocialWhatsappTemplate;
     events: Event;
     timelines: Timeline;
     'timeline-memberships': TimelineMembership;
@@ -460,6 +462,8 @@ export interface Config {
     'social-inbox-views': SocialInboxViewsSelect<false> | SocialInboxViewsSelect<true>;
     'social-inbox-settings': SocialInboxSettingsSelect<false> | SocialInboxSettingsSelect<true>;
     'social-inbox-audit': SocialInboxAuditSelect<false> | SocialInboxAuditSelect<true>;
+    'social-whatsapp-opt-ins': SocialWhatsappOptInsSelect<false> | SocialWhatsappOptInsSelect<true>;
+    'social-whatsapp-templates': SocialWhatsappTemplatesSelect<false> | SocialWhatsappTemplatesSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
     timelines: TimelinesSelect<false> | TimelinesSelect<true>;
     'timeline-memberships': TimelineMembershipsSelect<false> | TimelineMembershipsSelect<true>;
@@ -6285,6 +6289,7 @@ export interface SocialAccount {
     | 'telegram'
     | 'discord'
     | 'google-business'
+    | 'whatsapp'
     | 'manual';
   actorType: 'site' | 'publication' | 'space';
   externalAccountId: string;
@@ -6904,6 +6909,7 @@ export interface SocialNetworkVariant {
     | 'telegram'
     | 'discord'
     | 'google-business'
+    | 'whatsapp'
     | 'manual';
   /**
    * ACQ-01A: how a person can actually reach the destination from this account (charter §4). Unset means unassessed and is treated as unsupported; a placement is a claim about this account at the evidence time, never a global network assumption.
@@ -7182,6 +7188,7 @@ export interface SocialWorkItem {
     | 'telegram'
     | 'discord'
     | 'google-business'
+    | 'whatsapp'
     | 'manual';
   /**
    * Canonical provider post URL, normalized at capture. Never fetched.
@@ -7251,6 +7258,7 @@ export interface SocialSavedQuery {
     | 'telegram'
     | 'discord'
     | 'google-business'
+    | 'whatsapp'
     | 'manual';
   kind: 'mentions' | 'account-replies' | 'brand-phrase' | 'topic' | 'list' | 'profile';
   query: string;
@@ -7295,8 +7303,9 @@ export interface SocialApiSpend {
     | 'telegram'
     | 'discord'
     | 'google-business'
+    | 'whatsapp'
     | 'manual';
-  actionCategory: 'post' | 'link-post' | 'read' | 'search' | 'other';
+  actionCategory: 'post' | 'link-post' | 'read' | 'search' | 'template-message' | 'service-reply' | 'other';
   transport: 'direct-api';
   intentKey: string;
   estimatedUsd: number;
@@ -7725,7 +7734,14 @@ export interface SocialActionIntent {
    * Immutable idempotency key for this action. A retry never mints a second key, so a retry can never double-send (CONTRACTS §5).
    */
   actionKey: string;
-  operation: 'reply-public' | 'reply-private' | 'direct-message' | 'moderate-hide' | 'moderate-delete' | 'react';
+  operation:
+    | 'reply-public'
+    | 'reply-private'
+    | 'direct-message'
+    | 'moderate-hide'
+    | 'moderate-delete'
+    | 'react'
+    | 'template-message';
   /**
    * Hash of the approved content + target. Approval binds to this hash.
    */
@@ -8064,6 +8080,75 @@ export interface SocialInboxAudit {
     | number
     | boolean
     | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-whatsapp-opt-ins".
+ */
+export interface SocialWhatsappOptIn {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  account: string | SocialAccount;
+  /**
+   * The projected participant for this number on this account, when one exists. The number itself is the join key; the link is provenance only.
+   */
+  participant?: (string | null) | SocialExternalParticipant;
+  /**
+   * The WhatsApp user id (wa_id, digits only). PII — masked in list surfaces and never written to logs in full.
+   */
+  phoneNumber: string;
+  status: 'opted-in' | 'opted-out' | 'blocked';
+  /**
+   * Where this opt-in state was recorded: the person messaged the business first, an operator recorded it, or it arrived with an imported consent record.
+   */
+  source: 'inbound-message' | 'operator-recorded' | 'import';
+  recordedAt: string;
+  note?: string | null;
+  retentionCategory: 'interaction' | 'envelope' | 'operational';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-whatsapp-templates".
+ */
+export interface SocialWhatsappTemplate {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  account: string | SocialAccount;
+  name: string;
+  language: string;
+  category: 'utility' | 'authentication';
+  /**
+   * The approved BODY component text with {{n}} placeholders, as returned by the provider at sync time. Used to render the honest projected copy of a sent template.
+   */
+  bodyText?: string | null;
+  /**
+   * How many positional {{n}} parameters the body text declares.
+   */
+  parameterCount?: number | null;
+  syncedAt: string;
+  retentionCategory: 'interaction' | 'envelope' | 'operational';
   updatedAt: string;
   createdAt: string;
 }
@@ -14317,26 +14402,6 @@ export interface PayloadLockedDocument {
         value: string | LinkHubTile;
       } | null)
     | ({
-        relationTo: 'social-inbox-read-states';
-        value: string | SocialInboxReadState;
-      } | null)
-    | ({
-        relationTo: 'social-saved-replies';
-        value: string | SocialSavedReply;
-      } | null)
-    | ({
-        relationTo: 'social-inbox-views';
-        value: string | SocialInboxView;
-      } | null)
-    | ({
-        relationTo: 'social-inbox-settings';
-        value: string | SocialInboxSetting;
-      } | null)
-    | ({
-        relationTo: 'social-inbox-audit';
-        value: string | SocialInboxAudit;
-      } | null)
-    | ({
         relationTo: 'albums';
         value: string | Album;
       } | null)
@@ -17168,6 +17233,46 @@ export interface SocialInboxAuditSelect<T extends boolean = true> {
   actor?: T;
   action?: T;
   detail?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-whatsapp-opt-ins_select".
+ */
+export interface SocialWhatsappOptInsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  account?: T;
+  participant?: T;
+  phoneNumber?: T;
+  status?: T;
+  source?: T;
+  recordedAt?: T;
+  note?: T;
+  retentionCategory?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-whatsapp-templates_select".
+ */
+export interface SocialWhatsappTemplatesSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  account?: T;
+  name?: T;
+  language?: T;
+  category?: T;
+  bodyText?: T;
+  parameterCount?: T;
+  syncedAt?: T;
+  retentionCategory?: T;
   updatedAt?: T;
   createdAt?: T;
 }
