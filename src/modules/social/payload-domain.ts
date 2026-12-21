@@ -23,6 +23,8 @@ import {
   SocialSavedQueries,
   SocialSavedReplies,
   SocialSyncCheckpoints,
+  SocialWhatsAppOptIns,
+  SocialWhatsAppTemplates,
   SocialWorkItems,
 } from '../../collections/Social'
 import type { DomainDefinition } from '../core/payload-domains'
@@ -56,6 +58,10 @@ export const socialDomain: DomainDefinition = {
     SocialInboxViews,
     SocialInboxSettings,
     SocialInboxAudit,
+    // WhatsApp slice: opt-in records and synced templates belong
+    // to the social module with the rest of the inbound family.
+    SocialWhatsAppOptIns,
+    SocialWhatsAppTemplates,
   ],
   tasks: socialTasks,
 }

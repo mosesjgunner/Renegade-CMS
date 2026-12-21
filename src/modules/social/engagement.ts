@@ -119,6 +119,20 @@ export interface SocialEngagementAdapter {
     reaction: string,
     actionKey: string,
   ): Promise<EngagementSendOutcome>
+  /**
+   * WhatsApp slice — approved-template send (CONTRACTS §5
+   * `template-message` operation). Templates are the only
+   * provider-sanctioned initiation outside the 24-hour service
+   * window; the executor runs the opt-in + spend preflight
+   * before this is ever called. Optional for the same reason
+   * as `replyPrivate`: only the WhatsApp adapter implements it.
+   */
+  templateMessage?(
+    context: EngagementContext,
+    target: EngagementTarget,
+    template: { name: string; language: string; parameters: string[] },
+    actionKey: string,
+  ): Promise<EngagementSendOutcome>
 }
 
 const adapters = new Map<string, SocialEngagementAdapter>()

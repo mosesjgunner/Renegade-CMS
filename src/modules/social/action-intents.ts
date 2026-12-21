@@ -10,6 +10,13 @@ import {
 } from './engagement'
 import { computeInboundCapabilitySnapshot, type InboundAction } from './inbound-capabilities'
 import { sanitizeInboundBody } from './inbound'
+import {
+  findWhatsAppTemplate,
+  reserveWhatsAppSpend,
+  settleWhatsAppSpend,
+  whatsappSendPreflight,
+} from './whatsapp'
+import { renderTemplateBody, type WhatsAppBillable } from './whatsapp-rules'
 
 /**
  * SOI-03 — durable approved action intents for public engagement
@@ -57,10 +64,27 @@ import { sanitizeInboundBody } from './inbound'
  * `direct-message` as a cold outreach operation stays refused:
  * intents answer existing conversations, they never open
  * unsolicited ones (CONTRACTS §7 boundary).
+ *
+ * The WhatsApp slice adds `template-message`: an approved
+ * template sent to an existing direct conversation — the only
+ * provider-sanctioned initiation outside WhatsApp's 24-hour
+ * service window. It is WhatsApp-only, binds the template
+ * identity + parameters in the content hash like any approved
+ * content, and at send time runs the WhatsApp preflight
+ * (opt-in state, billable classification, hard spend cap)
+ * before a §9 ledger reservation is made under the action
+ * key; the reservation settles on the outcome (confirmed →
+ * settled, definitive failure → waived, unknown → charged at
+ * the estimate until reconciled).
  */
 
 export const TRANCHE_ONE_OPERATIONS = ['reply-public', 'moderate-hide', 'moderate-delete'] as const
-export const SUPPORTED_OPERATIONS = [...TRANCHE_ONE_OPERATIONS, 'reply-private', 'react'] as const
+export const SUPPORTED_OPERATIONS = [
+  ...TRANCHE_ONE_OPERATIONS,
+  'reply-private',
+  'react',
+  'template-message',
+] as const
 export type TrancheOneOperation = (typeof TRANCHE_ONE_OPERATIONS)[number]
 export type SupportedOperation = (typeof SUPPORTED_OPERATIONS)[number]
 
@@ -72,6 +96,10 @@ const OPERATION_CAPABILITY: Record<SupportedOperation, InboundAction> = {
   // A reaction is public engagement on an existing item; it is
   // gated on the same grant as a public reply.
   react: 'replyPublic',
+  // A template send is a paid send by definition (per-message
+  // charge); it is gated on the paidSpend capability, which for
+  // WhatsApp stays policy-blocked until a hard cap is recorded.
+  'template-message': 'paidSpend',
 }
 
 const SEND_LEASE_MS = 120_000
@@ -114,6 +142,8 @@ export type CreateActionIntentInput = {
   body?: string
   /** Provider-shaped reaction value for `react` (an emoji for Discord/Telegram). */
   reaction?: string
+  /** Approved template identity + body parameters for `template-message` (WhatsApp only). */
+  template?: { name: string; language: string; parameters?: string[] }
   actorId: string
 }
 
@@ -147,7 +177,46 @@ export async function createSocialActionIntent(payload: Payload, input: CreateAc
   if (operation === 'react' && !reaction)
     throw new Error('A react intent requires the reaction value to apply.')
 
-  const contentHash = sha256Hex(`${operation}:${item.remoteId}:${body}:${reaction}`)
+  // WhatsApp slice: a template intent binds the template
+  // identity + parameters as its approved content. The stored
+  // body is the honest rendered copy (the synced template text
+  // with parameters substituted; a template that is not in the
+  // local synced set renders as its named marker — never
+  // invented text).
+  let templateContent: {
+    templateName: string
+    templateLanguage: string
+    templateParameters: string[]
+    body: string
+  } | null = null
+  if (operation === 'template-message') {
+    if (String(account.network) !== 'whatsapp')
+      throw new Error('Template messages are a WhatsApp operation; this account is not WhatsApp.')
+    if (conversation.channelType !== 'direct')
+      throw new Error('A template message can only target a direct (private) conversation.')
+    const name = String(input.template?.name ?? '').trim()
+    const language = String(input.template?.language ?? '').trim()
+    if (!name || !language)
+      throw new Error('A template intent requires the template name and language.')
+    const parameters = (input.template?.parameters ?? []).map((value) =>
+      sanitizeInboundBody(String(value)),
+    )
+    const template = await findWhatsAppTemplate(payload, id(account.id), name, language)
+    templateContent = {
+      templateName: name,
+      templateLanguage: language,
+      templateParameters: parameters,
+      body: template?.bodyText
+        ? sanitizeInboundBody(renderTemplateBody(String(template.bodyText), parameters))
+        : `[WhatsApp template: ${name}]`,
+    }
+  }
+
+  const contentHash = templateContent
+    ? sha256Hex(
+        `${operation}:${item.remoteId}:${templateContent.templateName}:${templateContent.templateLanguage}:${templateContent.templateParameters.join('\u0001')}`,
+      )
+    : sha256Hex(`${operation}:${item.remoteId}:${body}:${reaction}`)
   const actionKey = `act_${sha256Hex(`${id(account.id)}:${id(conversation.id)}:${operation}:${item.remoteId}:${contentHash}`).slice(0, 40)}`
 
   const existing: any = await payload.find({
@@ -170,8 +239,15 @@ export async function createSocialActionIntent(payload: Payload, input: CreateAc
       operation,
       contentHash,
       content: {
-        body,
+        body: templateContent ? templateContent.body : body,
         ...(operation === 'react' ? { reaction } : {}),
+        ...(templateContent
+          ? {
+              templateName: templateContent.templateName,
+              templateLanguage: templateContent.templateLanguage,
+              templateParameters: templateContent.templateParameters,
+            }
+          : {}),
         targetItemId: String(item.id),
         targetRemoteId: String(item.remoteId),
       },
@@ -489,8 +565,12 @@ export async function executeSocialActionIntent(
 
   // Provider policy window closed while queued: hold as failed
   // with the reason shown — never reroute to another channel
-  // (charter §11 failure model).
+  // (charter §11 failure model). Template messages are exempt
+  // by design: an approved template IS the provider-sanctioned
+  // send outside the window (WhatsApp slice), and its own
+  // opt-in + spend preflight below gates it instead.
   if (
+    operation !== 'template-message' &&
     conversation.policyExpiresAt &&
     Date.parse(String(conversation.policyExpiresAt)) <= now.getTime()
   )
@@ -511,9 +591,58 @@ export async function executeSocialActionIntent(
   const content = record(intent.content)
   const body = typeof content.body === 'string' ? content.body : ''
 
+  // WhatsApp slice: opt-in + spend preflight at send time, then
+  // the §9 ledger reservation under the action key — both
+  // BEFORE dispatch, so a refused send never reaches the
+  // provider and a dispatched send is always accounted. The
+  // reservation settles on the outcome below.
+  let whatsappBillable: WhatsAppBillable | null = null
+  const settleSpend = async (status: 'settled' | 'unknown' | 'waived'): Promise<void> => {
+    if (whatsappBillable)
+      await settleWhatsAppSpend(payload, String(intent.actionKey), status).catch(() => undefined)
+  }
+  if (
+    String(account.network) === 'whatsapp' &&
+    (operation === 'reply-private' || operation === 'template-message')
+  ) {
+    const preflight = await whatsappSendPreflight(payload, {
+      account,
+      target,
+      operation,
+      now,
+    })
+    if (!preflight.ok) return failWith(preflight.kind, preflight.message)
+    whatsappBillable = preflight.billable
+    await reserveWhatsAppSpend(payload, {
+      account,
+      intentKey: String(intent.actionKey),
+      category: preflight.billable.category,
+      estimatedUsd: preflight.billable.estimatedUsd,
+      note: preflight.billable.reason,
+    })
+  }
+
   let outcome: EngagementSendOutcome
   if (operation === 'reply-public')
     outcome = await adapter.replyPublic(context, target, body, String(intent.actionKey))
+  else if (operation === 'template-message')
+    outcome = adapter.templateMessage
+      ? await adapter.templateMessage(
+          context,
+          target,
+          {
+            name: typeof content.templateName === 'string' ? content.templateName : '',
+            language: typeof content.templateLanguage === 'string' ? content.templateLanguage : '',
+            parameters: Array.isArray(content.templateParameters)
+              ? content.templateParameters.map((value) => String(value))
+              : [],
+          },
+          String(intent.actionKey),
+        )
+      : {
+          kind: 'unsupported',
+          reason: `The ${String(account.network)} adapter documents no template-message surface; the action stays disabled.`,
+        }
   else if (operation === 'reply-private')
     outcome = adapter.replyPrivate
       ? await adapter.replyPrivate(context, target, body, String(intent.actionKey))
@@ -540,13 +669,22 @@ export async function executeSocialActionIntent(
       operation === 'moderate-hide' ? 'hide' : 'delete',
     )
 
-  if (outcome.kind === 'unsupported') return failWith('unsupported', outcome.reason)
-  if (outcome.kind === 'failed')
+  if (outcome.kind === 'unsupported') {
+    await settleSpend('waived')
+    return failWith('unsupported', outcome.reason)
+  }
+  if (outcome.kind === 'failed') {
+    // A definitive provider refusal bills nothing (§9: waived).
+    await settleSpend('waived')
     return failWith('provider-failed', outcome.message, {
       retryAfterSeconds: outcome.retryAfterSeconds,
       providerCode: outcome.providerCode,
     })
+  }
   if (outcome.kind === 'unknown') {
+    // An unproven outcome stays charged at the estimate until
+    // reconciled (§9) — the reservation is never silently freed.
+    await settleSpend('unknown')
     await patchIntent(
       payload,
       intent,
@@ -558,6 +696,7 @@ export async function executeSocialActionIntent(
     )
     return { status: 'unknown', note: 'quarantined' }
   }
+  await settleSpend('settled')
 
   // Confirmed: only here does a genuine provider ID exist (A10).
   await patchIntent(
@@ -576,7 +715,11 @@ export async function executeSocialActionIntent(
     },
     { kind: 'send-confirmed', remoteId: outcome.remoteId, at: now.toISOString() },
   )
-  if (operation === 'reply-public' || operation === 'reply-private') {
+  if (
+    operation === 'reply-public' ||
+    operation === 'reply-private' ||
+    operation === 'template-message'
+  ) {
     await projectOutboundItem(payload, {
       account,
       conversation,
@@ -762,7 +905,9 @@ export async function completeSocialActionIntentManually(
   )
   if (
     input.remoteId &&
-    (intent.operation === 'reply-public' || intent.operation === 'reply-private')
+    (intent.operation === 'reply-public' ||
+      intent.operation === 'reply-private' ||
+      intent.operation === 'template-message')
   ) {
     const account: any = await findById(payload, 'social-accounts', id(intent.account))
     const conversation: any = await findById(

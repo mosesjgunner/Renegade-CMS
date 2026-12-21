@@ -96,6 +96,29 @@ type InboxSettings = {
   escalation: unknown
 } | null
 
+type WhatsAppTemplate = {
+  id: string
+  name: string
+  language: string
+  category: string
+  bodyText: string
+  parameterCount: number
+}
+
+type WhatsAppState = {
+  phoneMasked: string
+  window: { open: boolean; expiresAt: string | null; msRemaining: number }
+  policyExpiresAt: string | null
+  optIn: { status: string; source: string; recordedAt: string } | null
+  templates: WhatsAppTemplate[]
+  month: {
+    capUsd: number | null
+    committedUsd: number
+    serviceReplies: number
+    billableSends: number
+  }
+} | null
+
 const STATUS_OPTIONS = ['', 'new', 'assigned', 'open', 'pending', 'snoozed', 'resolved']
 const CHANNEL_OPTIONS = ['', 'public-comment', 'mention', 'direct', 'review', 'other']
 
@@ -152,6 +175,9 @@ export default function SocialInboxPanel() {
   const [bulkTag, setBulkTag] = useState('')
   const [viewName, setViewName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [whatsapp, setWhatsapp] = useState<WhatsAppState>(null)
+  const [templateKey, setTemplateKey] = useState('')
+  const [templateParams, setTemplateParams] = useState('')
 
   const activeSiteId = useMemo(() => {
     const selected = rows.find((row) => row.id === selectedId)
@@ -201,6 +227,27 @@ export default function SocialInboxPanel() {
       setDetail(data)
       setTagsInput((data.conversation.tags ?? []).join(', '))
       setConflict(null)
+      // WhatsApp slice: pull the thread's window / opt-in /
+      // template / spend state for the composer strip. (Direct
+      // fetch: intentPost is declared below this callback.)
+      if (data.conversation.network === 'whatsapp') {
+        const state = await fetch('/api/admin/social/inbound', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            action: 'whatsapp-thread-state',
+            accountId: data.conversation.account,
+            conversationId,
+          }),
+        })
+          .then(async (res) => (res.ok ? ((await res.json()) as { whatsapp?: unknown }) : null))
+          .catch(() => null)
+        setWhatsapp((state?.whatsapp as WhatsAppState) ?? null)
+        setTemplateKey('')
+        setTemplateParams('')
+      } else {
+        setWhatsapp(null)
+      }
     } catch (detailError) {
       setError(detailError instanceof Error ? detailError.message : 'Conversation failed to load.')
     }
@@ -272,6 +319,13 @@ export default function SocialInboxPanel() {
 
   const conversation = detail?.conversation
   const replyOperation = conversation?.channelType === 'direct' ? 'reply-private' : 'reply-public'
+  const isWhatsApp = conversation?.network === 'whatsapp'
+  // The composer locks to approved templates when the 24-hour
+  // service window is closed (WhatsApp slice pre-clear #4).
+  const whatsappWindowClosed = Boolean(isWhatsApp && whatsapp && !whatsapp.window.open)
+  const selectedTemplate = whatsapp?.templates.find(
+    (template) => `${template.name}|${template.language}` === templateKey,
+  )
   const latestInbound = useMemo(
     () => [...(detail?.items ?? [])].reverse().find((item) => item.direction === 'inbound'),
     [detail],
@@ -888,6 +942,176 @@ export default function SocialInboxPanel() {
                 })}
               </ol>
 
+              {isWhatsApp && whatsapp ? (
+                <div
+                  style={{
+                    marginTop: '12px',
+                    border: '1px solid #d1d5db',
+                    borderRadius: '8px',
+                    padding: '10px',
+                  }}
+                  aria-label="WhatsApp thread state"
+                >
+                  <div style={{ fontSize: '12px', color: '#374151' }}>
+                    <strong>WhatsApp</strong> · {whatsapp.phoneMasked} ·{' '}
+                    {whatsapp.window.open
+                      ? `Service window open — ${Math.floor(whatsapp.window.msRemaining / 3_600_000)}h ${Math.floor((whatsapp.window.msRemaining % 3_600_000) / 60_000)}m left to reply free-form`
+                      : 'Service window closed — free-form replies are locked; an approved template is the only send'}{' '}
+                    · Opt-in:{' '}
+                    {whatsapp.optIn
+                      ? `${whatsapp.optIn.status} (${whatsapp.optIn.source})`
+                      : 'none recorded — template sends stay refused'}{' '}
+                    · This month: ${whatsapp.month.committedUsd.toFixed(4)} committed
+                    {whatsapp.month.capUsd != null
+                      ? ` of $${whatsapp.month.capUsd.toFixed(2)} cap`
+                      : ' — no spend cap recorded, paid sends stay blocked'}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={busy}
+                      onClick={() =>
+                        void act(() =>
+                          intentPost({
+                            action: 'whatsapp-sync-templates',
+                            accountId: conversation.account,
+                          }),
+                        )
+                      }
+                    >
+                      Sync templates
+                    </button>
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={busy}
+                      onClick={() =>
+                        void act(() =>
+                          intentPost({
+                            action: 'whatsapp-record-opt-in',
+                            accountId: conversation.account,
+                            conversationId: conversation.id,
+                            optInStatus: 'opted-in',
+                          }),
+                        )
+                      }
+                    >
+                      Record opt-in
+                    </button>
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={busy}
+                      onClick={() =>
+                        void act(() =>
+                          intentPost({
+                            action: 'whatsapp-record-opt-in',
+                            accountId: conversation.account,
+                            conversationId: conversation.id,
+                            optInStatus: 'opted-out',
+                          }),
+                        )
+                      }
+                    >
+                      Record opt-out
+                    </button>
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={busy}
+                      onClick={() =>
+                        void act(() =>
+                          intentPost({
+                            action: 'whatsapp-record-opt-in',
+                            accountId: conversation.account,
+                            conversationId: conversation.id,
+                            optInStatus: 'blocked',
+                          }),
+                        )
+                      }
+                    >
+                      Block number
+                    </button>
+                  </div>
+                  {whatsappWindowClosed ? (
+                    <div style={{ marginTop: '8px' }} aria-label="Template composer">
+                      <label
+                        style={{
+                          display: 'block',
+                          fontSize: '12px',
+                          color: '#374151',
+                          marginBottom: '4px',
+                        }}
+                      >
+                        Approved template (window closed)
+                        {whatsapp.templates.length === 0
+                          ? ' — none synced yet; use Sync templates'
+                          : ''}
+                      </label>
+                      <select
+                        aria-label="Approved template"
+                        style={inputStyle}
+                        value={templateKey}
+                        onChange={(event) => setTemplateKey(event.target.value)}
+                      >
+                        <option value="">Choose a template…</option>
+                        {whatsapp.templates.map((template) => (
+                          <option key={template.id} value={`${template.name}|${template.language}`}>
+                            {template.name} ({template.language}, {template.category})
+                          </option>
+                        ))}
+                      </select>
+                      {selectedTemplate ? (
+                        <p style={{ fontSize: '12px', color: '#6b7280', whiteSpace: 'pre-wrap' }}>
+                          {selectedTemplate.bodyText}
+                        </p>
+                      ) : null}
+                      {selectedTemplate && selectedTemplate.parameterCount > 0 ? (
+                        <input
+                          aria-label="Template parameters, comma separated"
+                          style={{ ...inputStyle, width: '100%', boxSizing: 'border-box' }}
+                          value={templateParams}
+                          onChange={(event) => setTemplateParams(event.target.value)}
+                          placeholder={`Values for the ${selectedTemplate.parameterCount} template parameter(s), comma separated`}
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        style={{ ...buttonStyle, marginTop: '6px' }}
+                        disabled={!selectedTemplate || !effectiveTargetId || busy}
+                        onClick={() =>
+                          void act(async () => {
+                            await intentPost({
+                              action: 'create-intent',
+                              accountId: conversation.account,
+                              conversationId: conversation.id,
+                              targetItemId: effectiveTargetId,
+                              operation: 'template-message',
+                              templateName: selectedTemplate?.name,
+                              templateLanguage: selectedTemplate?.language,
+                              templateParameters: templateParams
+                                ? templateParams.split(',').map((value) => value.trim())
+                                : [],
+                            })
+                            setTemplateKey('')
+                            setTemplateParams('')
+                          })
+                        }
+                      >
+                        Create template intent
+                      </button>
+                      <p style={{ fontSize: '12px', color: '#6b7280' }}>
+                        A template send is a per-message charge on your own Meta account. It needs a
+                        recorded opt-in and your monthly spend cap, and it settles in the spend
+                        ledger with the provider&apos;s receipt — never sent in bulk, one
+                        conversation at a time.
+                      </p>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div style={{ marginTop: '12px' }} aria-label="Reply composer">
                 <label
                   style={{
@@ -899,6 +1123,9 @@ export default function SocialInboxPanel() {
                 >
                   Reply ({replyOperation === 'reply-private' ? 'private reply' : 'public reply'})
                   {effectiveTargetId ? '' : ' — pick a message to reply to first'}
+                  {whatsappWindowClosed
+                    ? ' — locked: the WhatsApp service window is closed, use an approved template above'
+                    : ''}
                 </label>
                 <textarea
                   aria-label="Reply text"
@@ -909,6 +1136,7 @@ export default function SocialInboxPanel() {
                     boxSizing: 'border-box',
                   }}
                   value={replyBody}
+                  disabled={whatsappWindowClosed}
                   onChange={(event) => setReplyBody(event.target.value)}
                 />
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
@@ -952,7 +1180,7 @@ export default function SocialInboxPanel() {
                   <button
                     type="button"
                     style={buttonStyle}
-                    disabled={!replyBody || !effectiveTargetId || busy}
+                    disabled={!replyBody || !effectiveTargetId || busy || whatsappWindowClosed}
                     onClick={() =>
                       void act(async () => {
                         await intentPost({

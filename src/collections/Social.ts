@@ -49,6 +49,12 @@ const networks = [
   // (2026-12-18). The enum value ships with its additive
   // migration in the same delivery.
   'google-business',
+  // WhatsApp slice (adopted 2026-12-18/19, built stacked on
+  // SOI-05): WhatsApp Business is an extended channel (private
+  // conversations via the owner's own Cloud API connection).
+  // The enum value ships with its additive migration in the
+  // same delivery.
+  'whatsapp',
   'manual',
 ]
 const base = (slug: string, title: string): CollectionConfig => ({
@@ -758,7 +764,18 @@ export const SocialApiSpend: CollectionConfig = {
       name: 'actionCategory',
       type: 'select',
       required: true,
-      options: ['post', 'link-post', 'read', 'search', 'other'],
+      // 'template-message' / 'service-reply' arrive with the
+      // WhatsApp slice: per-message charges recorded against the
+      // same §9 ledger, under the account's transportBudget cap.
+      options: [
+        'post',
+        'link-post',
+        'read',
+        'search',
+        'template-message',
+        'service-reply',
+        'other',
+      ],
     },
     {
       name: 'transport',
@@ -1447,6 +1464,11 @@ export const SocialActionIntents: CollectionConfig = {
         'moderate-hide',
         'moderate-delete',
         'react',
+        // WhatsApp slice: an approved-template send — the only
+        // provider-sanctioned initiation outside the 24-hour
+        // service window. Executed only by the WhatsApp adapter,
+        // only with a recorded opt-in and the §9 spend preflight.
+        'template-message',
       ],
     },
     {
@@ -1810,5 +1832,149 @@ export const SocialInboxAudit: CollectionConfig = {
       },
     },
     { name: 'detail', type: 'json' },
+  ],
+}
+
+/**
+ * WhatsApp slice — recorded opt-in state per (account, phone
+ * number). Meta requires opt-in before a business messages
+ * someone, and so does this install (pre-clear adopted
+ * 2026-12-19): a template send refuses anyone without an
+ * `opted-in` row, and an `opted-out` / `blocked` row refuses
+ * every send immediately. Rows are written only by the WhatsApp
+ * service (inbound-message capture, STOP/START keywords,
+ * operator-recorded) — never by clients directly. The phone
+ * number is PII: it is the participant's provider actor ID, and
+ * it is masked in lists and logs by the surfaces that show it.
+ */
+export const SocialWhatsAppOptIns: CollectionConfig = {
+  slug: 'social-whatsapp-opt-ins',
+  admin: { useAsTitle: 'phoneNumber', group: 'Social Studio' },
+  access: {
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+    read: operatorSiteReadAccess,
+  },
+  indexes: [{ fields: ['account', 'phoneNumber'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'participant',
+      type: 'relationship',
+      relationTo: 'social-external-participants' as never,
+      index: true,
+      admin: {
+        description:
+          'The projected participant for this number on this account, when one exists. The number itself is the join key; the link is provenance only.',
+      },
+    },
+    {
+      name: 'phoneNumber',
+      type: 'text',
+      required: true,
+      index: true,
+      admin: {
+        description:
+          'The WhatsApp user id (wa_id, digits only). PII — masked in list surfaces and never written to logs in full.',
+      },
+    },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'opted-in',
+      options: ['opted-in', 'opted-out', 'blocked'],
+    },
+    {
+      name: 'source',
+      type: 'select',
+      required: true,
+      options: ['inbound-message', 'operator-recorded', 'import'],
+      admin: {
+        description:
+          'Where this opt-in state was recorded: the person messaged the business first, an operator recorded it, or it arrived with an imported consent record.',
+      },
+    },
+    { name: 'recordedAt', type: 'date', required: true },
+    { name: 'note', type: 'text' },
+    {
+      name: 'retentionCategory',
+      type: 'select',
+      required: true,
+      defaultValue: 'operational',
+      options: [...inboundRetentionCategories],
+    },
+  ],
+}
+
+/**
+ * WhatsApp slice — the account's approved message templates,
+ * synced from the owner's own WABA (creating and submitting
+ * templates stays in Meta's tools, per the adopted pre-clear).
+ * Only APPROVED utility/authentication templates are stored:
+ * marketing templates are refused at sync (they do not deliver
+ * to US numbers and a marketing blast surface contradicts the
+ * anti-spam doctrine), and unapproved templates are not sendable
+ * state. Rows are written only by the sync service.
+ */
+export const SocialWhatsAppTemplates: CollectionConfig = {
+  slug: 'social-whatsapp-templates',
+  admin: { useAsTitle: 'name', group: 'Social Studio' },
+  access: {
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+    read: operatorSiteReadAccess,
+  },
+  indexes: [{ fields: ['account', 'name', 'language'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      required: true,
+      index: true,
+    },
+    { name: 'name', type: 'text', required: true, index: true },
+    { name: 'language', type: 'text', required: true },
+    {
+      name: 'category',
+      type: 'select',
+      required: true,
+      options: ['utility', 'authentication'],
+    },
+    {
+      name: 'bodyText',
+      type: 'textarea',
+      admin: {
+        description:
+          'The approved BODY component text with {{n}} placeholders, as returned by the provider at sync time. Used to render the honest projected copy of a sent template.',
+      },
+    },
+    {
+      name: 'parameterCount',
+      type: 'number',
+      defaultValue: 0,
+      admin: {
+        description: 'How many positional {{n}} parameters the body text declares.',
+      },
+    },
+    { name: 'syncedAt', type: 'date', required: true },
+    {
+      name: 'retentionCategory',
+      type: 'select',
+      required: true,
+      defaultValue: 'operational',
+      options: [...inboundRetentionCategories],
+    },
   ],
 }

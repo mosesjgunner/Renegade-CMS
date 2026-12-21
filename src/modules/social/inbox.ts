@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { Payload } from 'payload'
 
 import { sanitizeInboundBody } from './inbound'
+import { maskPhoneNumber } from './whatsapp-rules'
 import { assessSla, type BusinessSchedule, type SlaPolicy } from './inbox-sla'
 import {
   BULK_SELECTION_LIMIT,
@@ -492,6 +493,15 @@ export async function getInboxConversation(
         participantId,
       ).catch(() => null)
     }
+  }
+  // WhatsApp slice privacy (pre-clear #9): a WhatsApp
+  // participant's remote id IS their phone number — PII. The
+  // thread payload carries only the masked form; the full
+  // number stays server-side (the send target is resolved from
+  // the stored record at execution time, never from this view).
+  for (const participant of Object.values(participants)) {
+    if (participant && String(participant.network) === 'whatsapp' && participant.remoteId)
+      participant.remoteId = maskPhoneNumber(String(participant.remoteId))
   }
   return {
     conversation: {

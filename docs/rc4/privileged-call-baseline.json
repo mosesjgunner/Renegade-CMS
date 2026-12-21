@@ -4013,8 +4013,8 @@
     {
       "file": "src/app/(frontend)/api/admin/social/inbound/route.ts",
       "class": "overrideAccess",
-      "count": 3,
-      "justification": "SOI-02 inbound diagnostics route: every read sits behind resolveOperatorGrantContext plus per-site scoping, and POST actions additionally pass checkOperatorRecordAccess for the named account before any write; overrideAccess is used only after those checks, mirroring the social accounts route pattern. SOI-03: +1 for the action-intent lookup in the intent action family, behind the same grant context plus checkOperatorRecordAccess against the intent's account before any action runs."
+      "count": 6,
+      "justification": "SOI-02 inbound diagnostics route: every read sits behind resolveOperatorGrantContext plus per-site scoping, and POST actions additionally pass checkOperatorRecordAccess for the named account before any write; overrideAccess is used only after those checks, mirroring the social accounts route pattern. SOI-03: +1 for the action-intent lookup in the intent action family, behind the same grant context plus checkOperatorRecordAccess against the intent's account before any action runs. WhatsApp slice: +3 for the WhatsApp operator actions (account re-read, conversation re-read for server-side phone resolution, template list) — all behind the same grant context plus checkOperatorRecordAccess for the named account, and the phone number is only ever returned masked."
     },
     {
       "file": "src/modules/social/action-intents.ts",
@@ -4057,6 +4057,12 @@
       "class": "overrideAccess",
       "count": 28,
       "justification": "SOI-05 inbox service: server-side only; every entry point takes the operator grant scope resolved by the inbox admin route (actor + authorized site ids) and scopes every read/write to it, with per-conversation account-site checks before any mutation and compare-and-set version checks on queue transitions. overrideAccess mirrors the SOI-02/03 inbound pattern: the record-level gates live in this service, not in collection access control."
+    },
+    {
+      "file": "src/modules/social/whatsapp.ts",
+      "class": "overrideAccess",
+      "count": 10,
+      "justification": "WhatsApp slice service: server-side only. Callers are the projection hook (runs inside the verified-binding projection path, account derived from the verified delivery), the action-intent executor (intent + account already resolved and capability-checked), and the operator-gated inbound admin route (grant context + per-account access checked before the call). Every read/write is scoped to the one resolved account: opt-in records by (account, phone number), templates by account, spend-ledger rows by the intent's unique action key. The collections themselves are operator-read / service-write only in collection access control."
     }
   ]
 }

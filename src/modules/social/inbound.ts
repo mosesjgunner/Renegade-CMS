@@ -109,6 +109,14 @@ export type NormalizedInboundItem = {
   } | null
   body?: string
   visibility?: 'public' | 'private'
+  /**
+   * Provider reply-window expiry this item establishes or
+   * extends (WhatsApp slice: last inbound message + 24h). The
+   * projection stores the latest value on the conversation;
+   * sends re-evaluate against it at dispatch time (CONTRACTS
+   * §4). Networks without a declared window omit it.
+   */
+  policyExpiresAt?: string
   remoteAt: string
   /** Provider version/sequence when known; falls back to remoteAt ordering. */
   version?: number
@@ -131,6 +139,37 @@ export const registerInboundNormalizer = (network: string, fn: InboundNormalizer
 }
 export const inboundNormalizerFor = (network: string): InboundNormalizer | null =>
   normalizers.get(network) ?? null
+
+/**
+ * Per-network projection hooks: side effects that must land
+ * with the projection itself, not after it (WhatsApp slice:
+ * opt-in capture and STOP/START keyword application — a stop
+ * recorded late is a stop honored late). Hooks run inside
+ * projectNormalizedItem for each applied item, in registration
+ * order; a throwing hook fails the projection, and the
+ * envelope's durable retry re-runs it — projection is
+ * idempotent, so the replay converges instead of duplicating.
+ */
+export type InboundProjectionHook = (
+  payload: Payload,
+  input: {
+    account: any
+    item: NormalizedInboundItem
+    conversationId: string
+    participantId?: string
+    now: Date
+  },
+) => Promise<void>
+
+const projectionHooks = new Map<string, InboundProjectionHook[]>()
+
+export const registerInboundProjectionHook = (network: string, fn: InboundProjectionHook): void => {
+  const list = projectionHooks.get(network) ?? []
+  list.push(fn)
+  projectionHooks.set(network, list)
+}
+export const inboundProjectionHooksFor = (network: string): InboundProjectionHook[] =>
+  projectionHooks.get(network) ?? []
 
 const id = (value: any): string => String(value?.id ?? value ?? '')
 const record = (value: unknown): Record<string, any> =>
@@ -447,6 +486,7 @@ export async function projectNormalizedItem(
         priority: 'normal',
         version: 1,
         tags: [],
+        ...(item.policyExpiresAt ? { policyExpiresAt: item.policyExpiresAt } : {}),
         retentionCategory: 'interaction',
       } as never,
       overrideAccess: true,
@@ -547,6 +587,18 @@ export async function projectNormalizedItem(
       patch.status = 'open'
       patch.snoozedUntil = null
     }
+    // Provider reply window (WhatsApp slice): an inbound item
+    // that declares a window expiry extends the conversation's
+    // stored expiry — never backwards, so a replayed older item
+    // cannot close a window a newer message opened.
+    if (item.policyExpiresAt) {
+      const incoming = Date.parse(item.policyExpiresAt)
+      const existing = conversation.policyExpiresAt
+        ? Date.parse(String(conversation.policyExpiresAt))
+        : NaN
+      if (Number.isFinite(incoming) && (!Number.isFinite(existing) || incoming > existing))
+        patch.policyExpiresAt = item.policyExpiresAt
+    }
     if (item.remoteUrl && !conversation.remoteUrl) patch.remoteUrl = item.remoteUrl
     await payload.update({
       collection: 'social-conversations',
@@ -554,6 +606,19 @@ export async function projectNormalizedItem(
       data: patch as never,
       overrideAccess: true,
     })
+    // Per-network projection hooks run with the projection
+    // (see registerInboundProjectionHook): WhatsApp opt-in
+    // capture and keyword application land here, before any
+    // later send can be attempted against this conversation.
+    for (const hook of inboundProjectionHooksFor(String(account.network))) {
+      await hook(payload, {
+        account,
+        item,
+        conversationId: String(conversation.id),
+        participantId,
+        now,
+      })
+    }
     // SSE invalidation hint: a durable wake-up row on the existing
     // realtime-events store, scoped to the site. Best-effort — a
     // failed hint never fails the projection.
@@ -723,6 +788,11 @@ export async function purgeSocialInboundForAccount(
     'social-inbound-events',
     'social-sync-checkpoints',
     'social-action-intents',
+    // WhatsApp slice: opt-in records and synced templates are
+    // this account's records too; a disconnect purges them with
+    // the rest of the inbound family.
+    'social-whatsapp-opt-ins',
+    'social-whatsapp-templates',
   ]) {
     const found: any = await payload.find({
       collection: collection as never,

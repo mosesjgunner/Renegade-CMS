@@ -199,6 +199,28 @@ export const INBOUND_DOCUMENTED: Record<string, Record<InboundAction, Documented
       note: 'Review replies on a verified location; a business cannot hide or delete a customer review.',
     },
   },
+  whatsapp: {
+    ...allNo(),
+    // WhatsApp slice (adopted 2026-12-19): the owner's own
+    // Cloud API connection — WABA + business verification are
+    // the review gate (charter R17). Inbound is webhook-only;
+    // the Cloud API documents no history read and no search.
+    read: {
+      documented: true,
+      reviewGated: true,
+      note: 'Cloud API webhooks on the owner’s own WABA; no message-history read exists.',
+    },
+    replyPrivate: {
+      documented: true,
+      reviewGated: true,
+      note: 'Free-form inside the 24-hour service window opened by the customer’s last message.',
+    },
+    paidSpend: {
+      documented: true,
+      reviewGated: true,
+      note: 'Approved-template sends (any time) and service replies past the monthly free tier are per-message charges on the owner’s own Meta account; the hard cap + §9 ledger gate them.',
+    },
+  },
 }
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -236,9 +258,17 @@ export function computeInboundCapabilitySnapshot(
     const granted = grants[action] === true
     const operatorPermitted = permitted[action] !== false
     // Provider-policy ∩ budget: X reads/search/DM are cost events and
-    // stay policy-blocked until a hard cap is recorded (Q2); every
-    // other documented action is policy-clear at this layer.
-    const policyClear = network === 'x' && action !== 'paidSpend' ? hasBudgetCap : true
+    // stay policy-blocked until a hard cap is recorded (Q2); WhatsApp
+    // paid sends are cost events the same way, so `paidSpend` stays
+    // policy-blocked until the owner records a cap (WhatsApp slice
+    // pre-clear #5). Every other documented action is policy-clear
+    // at this layer.
+    const policyClear =
+      network === 'x' && action !== 'paidSpend'
+        ? hasBudgetCap
+        : network === 'whatsapp' && action === 'paidSpend'
+          ? hasBudgetCap
+          : true
     const effective =
       cell.documented && granted && operatorPermitted && policyClear && healthOk && !expired
     const safeFailureReason = effective
@@ -254,7 +284,9 @@ export function computeInboundCapabilitySnapshot(
               : !operatorPermitted
                 ? 'Disabled by the operator for this connection.'
                 : !policyClear
-                  ? 'Blocked until a hard monthly budget cap is recorded for this account (X reads are cost events).'
+                  ? network === 'whatsapp'
+                    ? 'Blocked until a hard monthly budget cap is recorded for this account (WhatsApp paid sends are per-message cost events).'
+                    : 'Blocked until a hard monthly budget cap is recorded for this account (X reads are cost events).'
                   : 'Unavailable.'
     actions[action] = {
       documented: cell.documented,
