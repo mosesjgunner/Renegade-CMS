@@ -21,6 +21,7 @@ import {
   type SocialVariant,
 } from './contracts'
 import { credentialsForSocialAccount, socialProviderFor } from './provider-runtime'
+import { approvalBindingCurrent, evergreenSpawnDecision } from './publishing'
 import { effectivePlacement } from './acquisition'
 import { placementDispatchGate, placementInstructions } from './placement'
 import { runCommunityDigestTriggers } from './digest'
@@ -232,6 +233,10 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
       id(draft.site) !== id(account.site) ||
       !variant.approvalHash ||
       hash !== variant.approvalHash ||
+      // SOI-06 (adopted pre-clear §5): the approval also binds its
+      // target account and placement snapshot — a retargeted or
+      // re-placed variant refuses dispatch until re-approved.
+      !approvalBindingCurrent(variant) ||
       (!queue.idempotencyKey.endsWith(variant.approvalHash) && !releaseKeyBound) ||
       ['cancelled', 'draft', 'review'].includes(draft.status)
     // Read-only recovery never sends content even if a legacy row is inconsistent.
@@ -678,10 +683,16 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
       // latency), carries the same approval (identical content hash), and
       // is keyed deterministically — the unique idempotency key makes a
       // duplicate spawn impossible even if completion is replayed.
+      // SOI-06 (adopted pre-clear §4): the series ends at its stop
+      // date or max occurrence count — the spawn decision is pure
+      // (publishing.ts) and the end conditions ride every occurrence.
+      const spawnDecision = evergreenSpawnDecision(queue)
       if (
         result.status === 'published' &&
         Number(queue.recurrenceIntervalDays ?? 0) > 0 &&
-        queue.recurrenceSeriesKey
+        queue.recurrenceSeriesKey &&
+        spawnDecision.spawn &&
+        spawnDecision.nextScheduledFor
       ) {
         const occurrence = Number(queue.recurrenceOccurrence ?? 1) + 1
         const nextKey = `evergreen:${queue.recurrenceSeriesKey}:${occurrence}:${variant.approvalHash}`
@@ -706,6 +717,10 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
               status: 'scheduled',
               approvalHash: variant.approvalHash,
               approvedAt: variant.approvedAt,
+              // SOI-06: the next occurrence carries the same approval
+              // binding snapshot — same target, same placement.
+              approvedAccountId: variant.approvedAccountId ?? undefined,
+              approvedPlacement: variant.approvedPlacement ?? undefined,
               // ACQ-01D: the next occurrence carries the same placement
               // claim; if the account changed in the meantime, the
               // dispatch gate's evidence-freshness check catches it.
@@ -715,9 +730,7 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
             },
             overrideAccess: true,
           })
-          const nextScheduledFor = new Date(
-            Date.parse(queue.scheduledFor) + Number(queue.recurrenceIntervalDays) * 86_400_000,
-          ).toISOString()
+          const nextScheduledFor = spawnDecision.nextScheduledFor
           const nextQueue = await tx.create({
             collection: 'social-queue-items',
             data: {
@@ -730,6 +743,8 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
               recurrenceIntervalDays: queue.recurrenceIntervalDays,
               recurrenceSeriesKey: queue.recurrenceSeriesKey,
               recurrenceOccurrence: occurrence,
+              recurrenceStopAt: queue.recurrenceStopAt ?? undefined,
+              recurrenceMaxOccurrences: queue.recurrenceMaxOccurrences ?? undefined,
             },
             overrideAccess: true,
           })

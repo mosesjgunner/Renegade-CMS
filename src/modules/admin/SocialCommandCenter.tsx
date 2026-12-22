@@ -24,6 +24,7 @@ import AssistedWorkbench from './AssistedWorkbench'
 import NetworkReferencePanel from './NetworkReferencePanel'
 import SocialInboundPanel from './SocialInboundPanel'
 import SocialInboxPanel from './SocialInboxPanel'
+import SocialPublishingPanel from './SocialPublishingPanel'
 
 interface ConnectedAccountUI {
   id: string
@@ -107,6 +108,11 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
     const d = new Date(Date.now() + 3600000)
     return d.toISOString().slice(0, 16)
   })
+  // SOI-06: evergreen cadence inputs. A series must carry an end —
+  // a stop date or a max occurrence count (adopted pre-clear §4).
+  const [recurrenceDays, setRecurrenceDays] = useState<string>('')
+  const [recurrenceStopAt, setRecurrenceStopAt] = useState<string>('')
+  const [recurrenceMax, setRecurrenceMax] = useState<string>('')
   const [persistedQueueItems, setPersistedQueueItems] = useState<any[]>([])
   const [externalPosts, setExternalPosts] = useState<any[]>([])
   const [publishAttempts, setPublishAttempts] = useState<any[]>([])
@@ -447,7 +453,21 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
           draftId: confirmed.id,
           reviewedVersion: confirmed.version,
           ...(confirmed.action === 'schedule'
-            ? { scheduledFor: confirmed.scheduledFor, timeZone: 'UTC' }
+            ? {
+                scheduledFor: confirmed.scheduledFor,
+                timeZone: 'UTC',
+                ...(Number(recurrenceDays) > 0
+                  ? {
+                      recurrenceIntervalDays: Number(recurrenceDays),
+                      ...(recurrenceStopAt
+                        ? { recurrenceStopAt: new Date(recurrenceStopAt).toISOString() }
+                        : {}),
+                      ...(Number(recurrenceMax) > 0
+                        ? { recurrenceMaxOccurrences: Number(recurrenceMax) }
+                        : {}),
+                    }
+                  : {}),
+              }
             : {}),
           ...(confirmed.action === 'decline' ? { reason } : {}),
         }),
@@ -457,9 +477,15 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
       if (confirmed.action === 'schedule') {
         setDraftStatus('scheduled')
         setPersistedQueueItems(data.queueItems || [])
+        const collisionNote =
+          Array.isArray(data.collisionWarnings) && data.collisionWarnings.length
+            ? ` Collision warning: ${data.collisionWarnings
+                .flatMap((entry: { warnings: string[] }) => entry.warnings)
+                .join(' ')}`
+            : ''
         setWorkflowMessage({
           type: 'success',
-          text: `${data.queueCount ?? 0} queue items scheduled for ${formatUtcSchedule(data.scheduledFor)}. Nothing has been confirmed published.`,
+          text: `${data.queueCount ?? 0} queue items scheduled for ${formatUtcSchedule(data.scheduledFor)}. Nothing has been confirmed published.${collisionNote}`,
         })
       } else if (confirmed.action === 'decline') {
         setDraftStatus('cancelled')
@@ -1253,6 +1279,59 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
                   }}
                 />
               </label>
+              <label>
+                Repeat every (days, optional){' '}
+                <input
+                  data-testid="schedule-recurrence-days-input"
+                  type="number"
+                  min="1"
+                  value={recurrenceDays}
+                  onChange={(e) => setRecurrenceDays(e.target.value)}
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '6px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '13px',
+                    width: '80px',
+                  }}
+                />
+              </label>
+              {Number(recurrenceDays) > 0 && (
+                <>
+                  <label>
+                    Stop at (UTC){' '}
+                    <input
+                      data-testid="schedule-recurrence-stop-input"
+                      type="datetime-local"
+                      value={recurrenceStopAt}
+                      onChange={(e) => setRecurrenceStopAt(e.target.value)}
+                      style={{
+                        padding: '6px 10px',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '13px',
+                      }}
+                    />
+                  </label>
+                  <label>
+                    or max repeats{' '}
+                    <input
+                      data-testid="schedule-recurrence-max-input"
+                      type="number"
+                      min="1"
+                      value={recurrenceMax}
+                      onChange={(e) => setRecurrenceMax(e.target.value)}
+                      style={{
+                        padding: '6px 10px',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '13px',
+                        width: '80px',
+                      }}
+                    />
+                  </label>
+                </>
+              )}
               <button
                 data-testid="schedule-draft-btn"
                 disabled={isSubmittingWorkflow}
@@ -2286,6 +2365,10 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
       {/* SOI-05: the unified operations inbox — queue, thread,
           composer, notes and team workflows over the SOI-02..04
           runtime, fed by /api/admin/social/inbox. */}
+      <SocialPublishingPanel
+        selectedDraftId={selectedDraftId || undefined}
+        onSelectAccounts={setSelectedAccountIds}
+      />
       <SocialInboxPanel />
       {/* SOI-13A: assisted X workbench — a view inside this command
           center, not another scheduler. */}

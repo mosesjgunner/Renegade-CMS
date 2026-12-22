@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { resolveOperatorGrantContext } from '@/modules/operations/operator-grants'
 import { redactSocialAccountRelations } from '@/modules/social/account-view'
 import { socialHash } from '@/modules/social/contracts'
+import { approvalBindingCurrent, detectScheduleCollisions } from '@/modules/social/publishing'
 import { getSocialAdapter } from '@/modules/social/worker'
 
 const idOf = (val: unknown): string => {
@@ -241,6 +242,8 @@ export async function POST(request: Request) {
       canonicalUrl?: string
       scheduledFor?: string
       recurrenceIntervalDays?: number
+      recurrenceStopAt?: string
+      recurrenceMaxOccurrences?: number
       timeZone?: string
       variants?: Array<{
         id?: string
@@ -322,6 +325,20 @@ export async function POST(request: Request) {
         }
         if (!canonicalUrl && sourceDoc.canonicalUrl) {
           canonicalUrl = sourceDoc.canonicalUrl
+        }
+        // SOI-06 (charter §8 / adopted pre-clear §3): members-only
+        // or otherwise non-public source material can never be
+        // scheduled publicly. The source-adapter enqueue path has
+        // always enforced this; the manual composer path now does
+        // too, at creation, before any draft row exists.
+        if (sourceDoc.visibility && sourceDoc.visibility !== 'public') {
+          return NextResponse.json(
+            {
+              error:
+                'Source content is not public. Members-only material can never be scheduled to a public destination.',
+            },
+            { status: 400 },
+          )
         }
       }
 
@@ -572,6 +589,8 @@ export async function POST(request: Request) {
                 approvalHash: null,
                 approvedAt: null,
                 approvedBy: null,
+                approvedAccountId: null,
+                approvedPlacement: null,
               } as never,
               overrideAccess: true,
             })
@@ -750,6 +769,10 @@ export async function POST(request: Request) {
             approvalHash: hash,
             approvedAt: now,
             approvedBy: approverId || undefined,
+            // SOI-06: bind the approval to its target + visibility
+            // snapshot alongside the content hash.
+            approvedAccountId: idOf(v.account),
+            approvedPlacement: v.placement ?? null,
           } as never,
           overrideAccess: true,
         })
@@ -848,6 +871,25 @@ export async function POST(request: Request) {
       const scheduledFor = body.scheduledFor || new Date(Date.now() + 3600000).toISOString()
       const timeZone = body.timeZone || 'UTC'
 
+      // SOI-06 (adopted pre-clear §4): an evergreen series must
+      // carry an end — a stop date or a max occurrence count.
+      // Nothing repeats forever by default.
+      const wantsRecurrence =
+        typeof body.recurrenceIntervalDays === 'number' && body.recurrenceIntervalDays > 0
+      if (
+        wantsRecurrence &&
+        !body.recurrenceStopAt &&
+        !(typeof body.recurrenceMaxOccurrences === 'number' && body.recurrenceMaxOccurrences > 0)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'A recurring series needs an end: set a stop date or a maximum number of occurrences.',
+          },
+          { status: 400 },
+        )
+      }
+
       const variants = await payload.find({
         collection: 'social-network-variants' as never,
         where: { draft: { equals: draft.id } },
@@ -858,6 +900,18 @@ export async function POST(request: Request) {
       const queueDocs: any[] = []
       for (const v of variants.docs as any[]) {
         if (v.status !== 'approved') continue
+        // SOI-06: scheduling re-checks the approval binding — a
+        // variant retargeted or re-placed after approval goes
+        // back for re-approval instead of scheduling.
+        if (!approvalBindingCurrent(v)) {
+          return NextResponse.json(
+            {
+              error:
+                'A variant’s target account or placement changed after approval. Re-approve before scheduling.',
+            },
+            { status: 409 },
+          )
+        }
 
         const key = `scheduled:draft:${draft.id}:${v.id}:${v.approvalHash || 'approved'}`
         const existing = await payload.find({
@@ -903,6 +957,12 @@ export async function POST(request: Request) {
                     recurrenceIntervalDays,
                     recurrenceSeriesKey: `draft:${draft.id}:variant:${v.id}`,
                     recurrenceOccurrence: 1,
+                    recurrenceStopAt: body.recurrenceStopAt || undefined,
+                    recurrenceMaxOccurrences:
+                      typeof body.recurrenceMaxOccurrences === 'number' &&
+                      body.recurrenceMaxOccurrences > 0
+                        ? Math.floor(body.recurrenceMaxOccurrences)
+                        : undefined,
                   }
                 : {}),
             } as never,
@@ -933,6 +993,39 @@ export async function POST(request: Request) {
         overrideAccess: true,
       })
 
+      // SOI-06 (A21): collision warnings — same account, same
+      // minute as another pending item — ride the response so the
+      // operator sees them at queue time. Warnings, not blocks.
+      const collisionWarnings: Array<{ queueItemId: string; warnings: string[] }> = []
+      if (queueDocs.length) {
+        const accountIds = [...new Set(queueDocs.map((doc) => idOf(doc.account)))]
+        const pending = await payload.find({
+          collection: 'social-queue-items' as never,
+          where: {
+            and: [
+              { account: { in: accountIds } },
+              { status: { in: ['scheduled', 'queued', 'paused'] } },
+            ],
+          },
+          limit: 500,
+          depth: 0,
+          overrideAccess: true,
+        })
+        const collisions = detectScheduleCollisions(
+          (pending.docs as any[]).map((doc) => ({
+            id: String(doc.id),
+            accountId: idOf(doc.account),
+            scheduledFor: String(doc.scheduledFor),
+          })),
+        )
+        for (const doc of queueDocs) {
+          const warnings = collisions.get(String(doc.id))
+          if (warnings?.length) {
+            collisionWarnings.push({ queueItemId: String(doc.id), warnings })
+          }
+        }
+      }
+
       return NextResponse.json({
         success: true,
         status: 'scheduled',
@@ -940,6 +1033,7 @@ export async function POST(request: Request) {
         timeZone,
         queueCount: queueDocs.length,
         queueItems: queueDocs,
+        collisionWarnings,
       })
     }
 

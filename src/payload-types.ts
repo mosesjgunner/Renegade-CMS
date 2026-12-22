@@ -188,6 +188,8 @@ export interface Config {
     'social-inbox-audit': SocialInboxAudit;
     'social-whatsapp-opt-ins': SocialWhatsappOptIn;
     'social-whatsapp-templates': SocialWhatsappTemplate;
+    'social-account-groups': SocialAccountGroup;
+    'social-review-comments': SocialReviewComment;
     events: Event;
     timelines: Timeline;
     'timeline-memberships': TimelineMembership;
@@ -464,6 +466,8 @@ export interface Config {
     'social-inbox-audit': SocialInboxAuditSelect<false> | SocialInboxAuditSelect<true>;
     'social-whatsapp-opt-ins': SocialWhatsappOptInsSelect<false> | SocialWhatsappOptInsSelect<true>;
     'social-whatsapp-templates': SocialWhatsappTemplatesSelect<false> | SocialWhatsappTemplatesSelect<true>;
+    'social-account-groups': SocialAccountGroupsSelect<false> | SocialAccountGroupsSelect<true>;
+    'social-review-comments': SocialReviewCommentsSelect<false> | SocialReviewCommentsSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
     timelines: TimelinesSelect<false> | TimelinesSelect<true>;
     'timeline-memberships': TimelineMembershipsSelect<false> | TimelineMembershipsSelect<true>;
@@ -6338,6 +6342,18 @@ export interface SocialAccount {
    */
   directConsentBy?: (string | null) | User;
   /**
+   * SOI-06: this account’s weekly posting slots for next-slot scheduling: { timeZone, slots: [{ weekday: 0-6 (Sunday first), time: "HH:MM" }] }. Slot times are wall-clock in the named IANA timezone and resolve DST-correctly. Empty means no slot schedule; explicit-time scheduling is unaffected.
+   */
+  queueSlots?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
    * Connection, credential, and provider diagnostics. Secrets are never stored here.
    */
   diagnostics?:
@@ -6971,6 +6987,8 @@ export interface SocialNetworkVariant {
   approvalHash?: string | null;
   approvedAt?: string | null;
   approvedBy?: (string | null) | User;
+  approvedAccountId?: string | null;
+  approvedPlacement?: string | null;
   idempotencyKey: string;
   updatedAt: string;
   createdAt: string;
@@ -7027,6 +7045,14 @@ export interface SocialQueueItem {
   recurrenceIntervalDays?: number | null;
   recurrenceSeriesKey?: string | null;
   recurrenceOccurrence?: number | null;
+  /**
+   * SOI-06 (adopted pre-clear §4): evergreen end condition — no occurrence is scheduled after this instant. A series carries a stop date or a max occurrence count (or both); nothing repeats forever by default.
+   */
+  recurrenceStopAt?: string | null;
+  /**
+   * SOI-06: evergreen end condition — the series ends once this many occurrences exist. Checked with recurrenceStopAt when the publish path spawns the next occurrence.
+   */
+  recurrenceMaxOccurrences?: number | null;
   /**
    * Manual-handoff payload: the approved copy, link and destination an operator posts by hand, plus the operator completion receipt once recorded.
    */
@@ -8149,6 +8175,59 @@ export interface SocialWhatsappTemplate {
   parameterCount?: number | null;
   syncedAt: string;
   retentionCategory: 'interaction' | 'envelope' | 'operational';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-account-groups".
+ */
+export interface SocialAccountGroup {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  label: string;
+  /**
+   * SOI-06: a named destination set for the composer. Selecting the group in the Command Center selects exactly these accounts; the group stores no credentials and grants nothing by itself.
+   */
+  accounts?: (string | SocialAccount)[] | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-review-comments".
+ */
+export interface SocialReviewComment {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  draft: string | SocialDraft;
+  /**
+   * Optional: the specific network variant this comment addresses.
+   */
+  variant?: (string | null) | SocialNetworkVariant;
+  author: string | User;
+  /**
+   * SOI-06: revision comment on a draft under review. Staff-only; never leaves the install and never appears in any provider payload.
+   */
+  body: string;
   updatedAt: string;
   createdAt: string;
 }
@@ -16702,6 +16781,7 @@ export interface SocialAccountsSelect<T extends boolean = true> {
   transportBudget?: T;
   directConsentAt?: T;
   directConsentBy?: T;
+  queueSlots?: T;
   diagnostics?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -16747,6 +16827,8 @@ export interface SocialNetworkVariantsSelect<T extends boolean = true> {
   approvalHash?: T;
   approvedAt?: T;
   approvedBy?: T;
+  approvedAccountId?: T;
+  approvedPlacement?: T;
   idempotencyKey?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -16771,6 +16853,8 @@ export interface SocialQueueItemsSelect<T extends boolean = true> {
   recurrenceIntervalDays?: T;
   recurrenceSeriesKey?: T;
   recurrenceOccurrence?: T;
+  recurrenceStopAt?: T;
+  recurrenceMaxOccurrences?: T;
   handoff?: T;
   assisted?: T;
   updatedAt?: T;
@@ -17273,6 +17357,36 @@ export interface SocialWhatsappTemplatesSelect<T extends boolean = true> {
   parameterCount?: T;
   syncedAt?: T;
   retentionCategory?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-account-groups_select".
+ */
+export interface SocialAccountGroupsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  label?: T;
+  accounts?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-review-comments_select".
+ */
+export interface SocialReviewCommentsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  draft?: T;
+  variant?: T;
+  author?: T;
+  body?: T;
   updatedAt?: T;
   createdAt?: T;
 }

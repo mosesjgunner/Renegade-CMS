@@ -248,6 +248,11 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       // inbound family — a Lean install registers neither.
       'social-whatsapp-opt-ins',
       'social-whatsapp-templates',
+      // SOI-06: composer account groups and draft review comments
+      // ride the social module with the rest of the publishing
+      // family — a Lean install registers neither.
+      'social-account-groups',
+      'social-review-comments',
     ],
     tasks: [
       'social-publish',

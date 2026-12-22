@@ -869,8 +869,8 @@
     {
       "file": "src/app/(frontend)/api/admin/social/drafts/route.ts",
       "class": "overrideAccess",
-      "count": 35,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "count": 36,
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs. SOI-06 (2026-12-21): +1 — the schedule action's collision-warning read (pending queue items for the scheduled accounts) inside the same authenticated, grant-checked handler."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/worker/route.ts",
@@ -4063,6 +4063,36 @@
       "class": "overrideAccess",
       "count": 10,
       "justification": "WhatsApp slice service: server-side only. Callers are the projection hook (runs inside the verified-binding projection path, account derived from the verified delivery), the action-intent executor (intent + account already resolved and capability-checked), and the operator-gated inbound admin route (grant context + per-account access checked before the call). Every read/write is scoped to the one resolved account: opt-in records by (account, phone number), templates by account, spend-ledger rows by the intent's unique action key. The collections themselves are operator-read / service-write only in collection access control."
+    },
+    {
+      "file": "src/modules/social/publishing.ts",
+      "class": "overrideAccess",
+      "count": 20,
+      "justification": "SOI-06 publishing-parity service: server-side only; every entry point is called by the grant-checked publishing/bulk-import admin routes (operator grant + per-site checks before any call) and scopes every read/write to the named site/account/campaign/series, with the approval-binding recheck inside scheduleApprovedVariant. overrideAccess mirrors the SOI-05 inbox pattern: the record-level gates live in this service and its callers, not in collection access control."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/publishing/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/publishing/route.ts",
+      "class": "overrideAccess",
+      "count": 25,
+      "justification": "SOI-06 publishing route: the handler authenticates first (payload.auth + resolveOperatorGrantContext) and re-checks the grant against the target's own site on every view and action (calendar, portfolio, comments, groups, move, pause/resume scope, next-slot) before any overrideAccess read or write; portfolio lists only sites the operator holds a verified grant for."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/bulk-import/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/bulk-import/route.ts",
+      "class": "overrideAccess",
+      "count": 4,
+      "justification": "SOI-06 bulk-import route: preview/confirm sit behind payload.auth + resolveOperatorGrantContext site checks, and confirm additionally requires the owner/administrator role (it approves and schedules). The four overrideAccess reads are the site's account list, per-row source-content checks, the deterministic-key existence check, and the collision-warning read; all writes flow through the publishing service."
     }
   ]
 }
