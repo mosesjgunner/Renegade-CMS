@@ -26,6 +26,8 @@ import {
   SocialWhatsAppOptIns,
   SocialWhatsAppTemplates,
   SocialWorkItems,
+  SocialAccountGroups,
+  SocialReviewComments,
 } from '../../collections/Social'
 import type { DomainDefinition } from '../core/payload-domains'
 import { socialTasks } from './tasks'
@@ -62,6 +64,11 @@ export const socialDomain: DomainDefinition = {
     // to the social module with the rest of the inbound family.
     SocialWhatsAppOptIns,
     SocialWhatsAppTemplates,
+    // SOI-06: composer account groups and draft review comments
+    // belong to the social module with the rest of the publishing
+    // family.
+    SocialAccountGroups,
+    SocialReviewComments,
   ],
   tasks: socialTasks,
 }

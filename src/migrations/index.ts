@@ -1234,6 +1234,11 @@ export const migrations = [
     down: soiWhatsappSlice.down,
     name: '20261220_120000_soi_whatsapp_slice',
   },
+  {
+    up: soi06PublishingParity.up,
+    down: soi06PublishingParity.down,
+    name: '20261221_120000_soi06_publishing_parity',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1301,3 +1306,4 @@ import * as loyaltyCheckoutOffers from './20261218_020000_loyalty_checkout_offer
 import * as soi04GoogleBusinessNetwork from './20261218_120000_soi04_google_business_network'
 import * as soi05Inbox from './20261219_120000_soi05_inbox'
 import * as soiWhatsappSlice from './20261220_120000_soi_whatsapp_slice'
+import * as soi06PublishingParity from './20261221_120000_soi06_publishing_parity'

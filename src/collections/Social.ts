@@ -156,6 +156,14 @@ export const SocialAccounts: CollectionConfig = {
       admin: { description: 'The operator who granted direct-api consent.' },
     },
     {
+      name: 'queueSlots',
+      type: 'json',
+      admin: {
+        description:
+          'SOI-06: this account’s weekly posting slots for next-slot scheduling: { timeZone, slots: [{ weekday: 0-6 (Sunday first), time: "HH:MM" }] }. Slot times are wall-clock in the named IANA timezone and resolve DST-correctly. Empty means no slot schedule; explicit-time scheduling is unaffected.',
+      },
+    },
+    {
       name: 'diagnostics',
       type: 'json',
       admin: {
@@ -265,6 +273,23 @@ export const SocialNetworkVariants: CollectionConfig = {
       type: 'relationship',
       relationTo: 'users',
     },
+    {
+      // SOI-06 (adopted pre-clear §5): an approval binds content hash +
+      // target + visibility. The hash covers the content; these two
+      // server-only fields snapshot the target account and the
+      // placement (visibility claim) the approval was granted for.
+      // The executor and the schedule action compare the live record
+      // against this snapshot — any retarget or placement change
+      // after approval refuses dispatch until re-approved.
+      name: 'approvedAccountId',
+      access: { create: () => false, update: () => false },
+      type: 'text',
+    },
+    {
+      name: 'approvedPlacement',
+      access: { create: () => false, update: () => false },
+      type: 'text',
+    },
     { name: 'idempotencyKey', type: 'text', required: true, unique: true },
   ],
 }
@@ -325,6 +350,22 @@ export const SocialQueueItems: CollectionConfig = {
     },
     { name: 'recurrenceSeriesKey', type: 'text', index: true },
     { name: 'recurrenceOccurrence', type: 'number' },
+    {
+      name: 'recurrenceStopAt',
+      type: 'date',
+      admin: {
+        description:
+          'SOI-06 (adopted pre-clear §4): evergreen end condition — no occurrence is scheduled after this instant. A series carries a stop date or a max occurrence count (or both); nothing repeats forever by default.',
+      },
+    },
+    {
+      name: 'recurrenceMaxOccurrences',
+      type: 'number',
+      admin: {
+        description:
+          'SOI-06: evergreen end condition — the series ends once this many occurrences exist. Checked with recurrenceStopAt when the publish path spawns the next occurrence.',
+      },
+    },
     {
       name: 'handoff',
       type: 'json',
@@ -1975,6 +2016,62 @@ export const SocialWhatsAppTemplates: CollectionConfig = {
       required: true,
       defaultValue: 'operational',
       options: [...inboundRetentionCategories],
+    },
+  ],
+}
+
+export const SocialAccountGroups: CollectionConfig = {
+  ...base('social-account-groups', 'label'),
+  fields: [
+    ...ownerFields(),
+    { name: 'label', type: 'text', required: true },
+    {
+      name: 'accounts',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      hasMany: true,
+      admin: {
+        description:
+          'SOI-06: a named destination set for the composer. Selecting the group in the Command Center selects exactly these accounts; the group stores no credentials and grants nothing by itself.',
+      },
+    },
+  ],
+}
+export const SocialReviewComments: CollectionConfig = {
+  ...base('social-review-comments', 'id'),
+  access: operatorRelatedSiteAccess('draft.site', 'social-drafts'),
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'draft',
+      type: 'relationship',
+      relationTo: 'social-drafts' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'variant',
+      type: 'relationship',
+      relationTo: 'social-network-variants' as never,
+      admin: {
+        description: 'Optional: the specific network variant this comment addresses.',
+      },
+    },
+    {
+      name: 'author',
+      type: 'relationship',
+      relationTo: 'users',
+      required: true,
+      index: true,
+    },
+    {
+      name: 'body',
+      type: 'textarea',
+      required: true,
+      admin: {
+        description:
+          'SOI-06: revision comment on a draft under review. Staff-only; never leaves the install and never appears in any provider payload.',
+      },
     },
   ],
 }
