@@ -27,6 +27,7 @@ import { placementDispatchGate, placementInstructions } from './placement'
 import { runCommunityDigestTriggers } from './digest'
 import { socialInboundTasks } from './inbound-tasks'
 import { socialActionIntentTasks } from './action-intent-tasks'
+import { socialListeningTasks } from './listening-tasks'
 import './engagement-register'
 
 export const MAX_PROVIDER_ATTEMPTS = 3
@@ -966,6 +967,9 @@ export const socialTasks = [
   socialDigestTask,
   ...socialInboundTasks,
   ...socialActionIntentTasks,
+  // SOI-07: listening sync, sweep and weekly digest belong to the
+  // social module with the rest of the inbound family.
+  ...socialListeningTasks,
 ]
 
 /** Durable outbox sweep also recovers work whose job process died mid-delivery. */
