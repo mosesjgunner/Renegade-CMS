@@ -12,13 +12,9 @@ type OpenMediaResultItem = {
   title: string
   creator: string
   license: string
-  licenseUrl: string
-  sourcePageUrl: string
-  directUrl: string
   thumbnailUrl: string
-  mimeType?: string
-  width?: number
-  height?: number
+  selection: string | null
+  importUnavailable: string | null
 }
 
 type Props = {
@@ -59,6 +55,7 @@ export function OpenMediaPanel({ siteId, onSelect }: Props) {
   }
 
   const importResult = async (result: OpenMediaResultItem) => {
+    if (!result.selection || importingId) return
     const key = `${result.provider}:${result.providerId}`
     setImportingId(key)
     setError('')
@@ -66,7 +63,7 @@ export function OpenMediaPanel({ siteId, onSelect }: Props) {
       const response = await fetch('/api/media/open-library', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ siteId, result }),
+        body: JSON.stringify({ siteId, selection: result.selection }),
       })
       const body = await response.json()
       if (!response.ok) throw new Error(body.error || 'Import failed.')
@@ -134,11 +131,14 @@ export function OpenMediaPanel({ siteId, onSelect }: Props) {
                 {result.title}
                 {result.creator ? ` — ${result.creator}` : ''}
                 {result.license ? ` (${result.license})` : ''}
+                {result.importUnavailable ? (
+                  <small style={{ display: 'block' }}>{result.importUnavailable}</small>
+                ) : null}
               </span>
               <button
                 type="button"
                 data-testid={`open-media-import-${result.providerId}`}
-                disabled={importingId === key}
+                disabled={Boolean(importingId) || !result.selection}
                 onClick={() => void importResult(result)}
               >
                 {importingId === key ? 'Importing…' : 'Import'}

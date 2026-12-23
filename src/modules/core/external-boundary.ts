@@ -194,7 +194,7 @@ export async function safeFetch(
 }
 
 export async function readBoundedJson(
-  response: Response,
+  response: Pick<Response, 'body'>,
   maxBytes = MAX_RESPONSE_BYTES,
 ): Promise<unknown> {
   const text = await readBoundedText(response, maxBytes)
@@ -202,7 +202,7 @@ export async function readBoundedJson(
 }
 
 export async function readBoundedText(
-  response: Response,
+  response: Pick<Response, 'body'>,
   maxBytes = MAX_RESPONSE_BYTES,
 ): Promise<string | null> {
   const reader = response.body?.getReader()

@@ -189,23 +189,36 @@ describe('RC4-06 WS-7 open-media normalization', () => {
   })
 })
 
+const searchResolve = async () => [{ address: '93.184.216.34' }]
+
+const stubSearchFetch = (
+  handler: (url: string) => { status?: number; body?: unknown },
+): OpenMediaFetch =>
+  vi.fn(async (url: string) => {
+    const { status = 200, body } = handler(url)
+    return new Response(JSON.stringify(body ?? {}), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    })
+  })
+
 describe('RC4-06 WS-7 open-media search (fetch stubbed, no live network)', () => {
   it('searches Openverse and normalizes results', async () => {
-    const fetchImpl = stubFetch((url) => {
+    const fetchImpl = stubSearchFetch((url) => {
       expect(url).toContain('https://api.openverse.org/v1/images/')
       expect(url).toContain('q=sunset')
       return { body: openverseBody }
     })
     const { results } = await searchOpenMedia(
       { provider: 'openverse', query: 'sunset' },
-      { fetchImpl },
+      { fetchImpl, resolve: searchResolve },
     )
     expect(results).toHaveLength(2)
     expect(results[1].license).toBe('cc0 1.0')
   })
 
   it('searches Wikimedia Commons, keeps image results (incl. GIFs), drops audio', async () => {
-    const fetchImpl = stubFetch((url) => {
+    const fetchImpl = stubSearchFetch((url) => {
       expect(url).toContain('https://commons.wikimedia.org/w/api.php')
       expect(url).toContain('generator=search')
       expect(url).toContain('extmetadata')
@@ -213,27 +226,40 @@ describe('RC4-06 WS-7 open-media search (fetch stubbed, no live network)', () =>
     })
     const { results } = await searchOpenMedia(
       { provider: 'wikimedia', query: 'lake' },
-      { fetchImpl },
+      { fetchImpl, resolve: searchResolve },
     )
     expect(results.map((item) => item.providerId)).toEqual(['4242', '5151'])
     expect(results[1].mimeType).toBe('image/gif')
   })
 
   it('degrades precisely: one provider failing does not break the other', async () => {
-    const failing = stubFetch(() => ({ status: 503, body: {} }))
+    const failing = stubSearchFetch(() => ({ status: 503, body: {} }))
     await expect(
-      searchOpenMedia({ provider: 'openverse', query: 'x' }, { fetchImpl: failing }),
+      searchOpenMedia(
+        { provider: 'openverse', query: 'x' },
+        { fetchImpl: failing, resolve: searchResolve },
+      ),
     ).rejects.toThrow(/Openverse search failed with HTTP 503/)
-    const working = stubFetch(() => ({ body: commonsBody }))
+    const working = stubSearchFetch(() => ({ body: commonsBody }))
     const { results } = await searchOpenMedia(
       { provider: 'wikimedia', query: 'lake' },
-      { fetchImpl: working },
+      { fetchImpl: working, resolve: searchResolve },
     )
     expect(results.length).toBeGreaterThan(0)
   })
 
+  it('stops oversized streamed search responses even with no content length', async () => {
+    const fetchImpl = stubSearchFetch(() => ({ body: { description: 'a'.repeat(1024 * 1024) } }))
+    await expect(
+      searchOpenMedia(
+        { provider: 'openverse', query: 'sunset' },
+        { fetchImpl, resolve: searchResolve },
+      ),
+    ).rejects.toThrow(/returned an unreadable response/)
+  })
+
   it('rejects an empty query before any network call', async () => {
-    const fetchImpl = stubFetch(() => ({ body: openverseBody }))
+    const fetchImpl = stubSearchFetch(() => ({ body: openverseBody }))
     await expect(
       searchOpenMedia({ provider: 'openverse', query: '  ' }, { fetchImpl }),
     ).rejects.toThrow(/query is required/)
@@ -276,6 +302,30 @@ describe('RC4-06 WS-7 open-media download guards', () => {
       ),
     ).rejects.toThrow(/not a Creative Commons or public-domain license/)
     expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['CC BY-NC 4.0', 'noncommercial use only'],
+    ['CC BY-ND 4.0', 'no sharing adaptations'],
+    ['CC BY-SA 4.0', 'share-alike obligations'],
+    ['Creative Commons Attribution-NonCommercial-NoDerivs 4.0', 'noncommercial use only'],
+  ])('refuses %s before downloading and explains the limitation', async (license, reason) => {
+    const fetchImpl = stubFetch(() => ({ body: {} }))
+    const create = vi.fn()
+    await expect(
+      importOpenMedia(
+        { create } as never,
+        {} as never,
+        {
+          result: imageResult({ license }),
+          user: { role: 'owner' },
+          scope: { kind: 'site', siteId: 'site-1' },
+        },
+        { fetchImpl, resolve: publicResolve },
+      ),
+    ).rejects.toThrow(reason)
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
   })
 
   it('aborts a download whose Content-Length exceeds the 25 MB cap', async () => {
