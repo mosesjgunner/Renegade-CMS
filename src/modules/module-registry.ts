@@ -253,6 +253,12 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       // family — a Lean install registers neither.
       'social-account-groups',
       'social-review-comments',
+      // SOI-07: listening streams, observations and alerts ride
+      // the social module with the rest of the inbound family — a
+      // Lean install registers none of them.
+      'social-listening-streams',
+      'social-listening-observations',
+      'social-listening-alerts',
     ],
     tasks: [
       'social-publish',
@@ -264,6 +270,11 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       // SOI-03: the action-intent executor belongs to the social
       // module with the rest of the inbound family.
       'social-action-execute',
+      // SOI-07: listening sync, sweep and weekly digest ride the
+      // social module with the rest of the inbound family.
+      'social-listening-sync',
+      'social-listening-sync-sweep',
+      'social-listening-digest',
     ],
   },
   {

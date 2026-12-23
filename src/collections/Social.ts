@@ -2075,3 +2075,347 @@ export const SocialReviewComments: CollectionConfig = {
     },
   ],
 }
+
+/**
+ * SOI-07 — listening streams (charter §7 SOI-07; gates A23–A26;
+ * pre-clear adopted 2026-12-22 with Matthew's sharpening: listen
+ * to the best of our current ability — every legitimate channel
+ * that exists, with the pre-clear's limits kept as honesty rules,
+ * never capability limits).
+ *
+ * A stream is a saved, source-scoped query. Its coverage is always
+ * labeled: `lastStatus` distinguishes a valid zero (`no-results`)
+ * from a source that could not be read (`unavailable`), a source
+ * held by the cost gate (`cost-blocked`) and a failed read
+ * (`error`). Nothing in this family ever claims whole-internet
+ * coverage.
+ */
+export const SocialListeningStreams: CollectionConfig = {
+  ...base('social-listening-streams', 'label'),
+  fields: [
+    ...ownerFields(),
+    { name: 'label', type: 'text', required: true },
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      index: true,
+      admin: {
+        description:
+          'The connected account this stream listens through, when the channel is account-scoped. RSS and licensed-connector streams carry no account.',
+      },
+    },
+    {
+      name: 'network',
+      type: 'text',
+      index: true,
+      admin: {
+        description:
+          'Provider key for account-scoped channels (bluesky, mastodon, x, …), or the channel family itself (rss, licensed). Free text on purpose: listening channels are not limited to the publishing network enum.',
+      },
+    },
+    {
+      name: 'kind',
+      type: 'select',
+      required: true,
+      defaultValue: 'owned-mentions',
+      options: [
+        'owned-mentions',
+        'keyword-search',
+        'account-search',
+        'rss-feed',
+        'x-notification-email',
+        'competitor-metrics',
+        'community-trends',
+        'licensed-connector',
+      ],
+      admin: {
+        description:
+          'The listening channel. owned-mentions rides the SOI-02 inbound projection; keyword/account search use the provider’s documented search surface only; rss-feed polls a public feed through safeFetch; x-notification-email ingests the owner’s own X notification emails as an UNVERIFIED candidate; competitor-metrics snapshots permitted public account metrics only; community-trends aggregates consented first-party public activity; licensed-connector is a contract only — no vendor is selected or purchased.',
+      },
+    },
+    {
+      name: 'query',
+      type: 'json',
+      defaultValue: {},
+      admin: {
+        description:
+          'Bounded query definition: terms, exclusions, accounts, hashtags, language. Validated by the listening service — no regex, no provider operator syntax beyond quoted phrases and exclusions.',
+      },
+    },
+    {
+      name: 'sourceConfig',
+      type: 'json',
+      defaultValue: {},
+      admin: {
+        description:
+          'Channel configuration: feedUrl (rss), senderAllowlist (x-notification-email), competitor handle (competitor-metrics). Never a credential.',
+      },
+    },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'active',
+      options: ['active', 'paused', 'silenced', 'disabled'],
+      admin: {
+        description:
+          'silenced stops alerts but keeps collecting; paused stops syncing; disabled is terminal until an operator re-enables it.',
+      },
+    },
+    {
+      name: 'cadenceMinutes',
+      type: 'number',
+      defaultValue: 60,
+      admin: { description: 'Sync cadence in minutes; the service clamps it to a sane floor.' },
+    },
+    { name: 'nextSyncAt', type: 'date', index: true },
+    { name: 'lastSyncAt', type: 'date' },
+    {
+      name: 'lastStatus',
+      type: 'select',
+      required: true,
+      defaultValue: 'never',
+      options: ['never', 'ok', 'no-results', 'unavailable', 'cost-blocked', 'error'],
+      admin: {
+        description:
+          'Outcome of the last sync. `no-results` is a valid zero; `unavailable` means the source could not be read at all — the two are never conflated (A23).',
+      },
+    },
+    { name: 'lastError', type: 'json' },
+    {
+      name: 'coverageNote',
+      type: 'text',
+      admin: {
+        description:
+          'Honest coverage label for this stream: what it can actually see, its window and its known gaps. Written by the service at stream creation and refreshed at sync.',
+      },
+    },
+    {
+      name: 'alertConfig',
+      type: 'json',
+      defaultValue: {},
+      admin: {
+        description:
+          'Alert discipline: dailyCap, anomalyEnabled, anomalyMinBaselineDays, anomalyMultiplier, tags. Caps and silence are enforced by the service, not the UI (A25).',
+      },
+    },
+    {
+      name: 'monthlyCostCapUsd',
+      type: 'number',
+      admin: {
+        description:
+          'Optional per-stream monthly cap for metered listening. The account’s transport budget cap also applies; the lower of the two governs. No cap recorded anywhere means no paid listening (A26).',
+      },
+    },
+    {
+      name: 'retentionCategory',
+      type: 'select',
+      required: true,
+      defaultValue: 'interaction',
+      options: [...inboundRetentionCategories],
+    },
+  ],
+}
+
+/**
+ * SOI-07 — listening observations. An observation is something a
+ * stream SAW; it is not an inbox conversation and it never becomes
+ * an outbound action. It links to an inbox interaction item only
+ * when the item is genuinely replyable through an authorized
+ * channel (owned mentions already projected by SOI-02). Private
+ * content never lands here: public and owned surfaces only.
+ * Deduped per stream by provider/source ID or canonical URL;
+ * `clusterKey` groups the same item seen by several streams so
+ * cross-posts never inflate volume (A24).
+ */
+export const SocialListeningObservations: CollectionConfig = {
+  ...base('social-listening-observations', 'dedupeKey'),
+  access: {
+    ...operatorRelatedSiteAccess('stream.site', 'social-listening-streams'),
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  indexes: [{ fields: ['stream', 'dedupeKey'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'stream',
+      type: 'relationship',
+      relationTo: 'social-listening-streams' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      index: true,
+    },
+    {
+      name: 'dedupeKey',
+      type: 'text',
+      required: true,
+      index: true,
+      admin: {
+        description:
+          'Provider/source identity for this item within the stream (provider ID, or a hash of the canonical URL when the source gives no ID). Unique per stream: a re-sync converges on this key instead of writing a second row.',
+      },
+    },
+    {
+      name: 'clusterKey',
+      type: 'text',
+      index: true,
+      admin: {
+        description:
+          'Cross-stream cluster identity (canonical URL / provider object hash). Volume counts dedupe on this key so one cross-posted item is one observation of reach, not five.',
+      },
+    },
+    { name: 'network', type: 'text', index: true },
+    { name: 'sourceKind', type: 'text', required: true },
+    { name: 'remoteId', type: 'text', index: true },
+    { name: 'authorName', type: 'text' },
+    { name: 'authorHandle', type: 'text' },
+    { name: 'authorUrl', type: 'text' },
+    {
+      name: 'body',
+      type: 'textarea',
+      admin: {
+        description:
+          'Sanitized plain-text excerpt, bounded at ingest. Public content only — private messages are never listening material (CONTRACTS §4).',
+      },
+    },
+    { name: 'sourceUrl', type: 'text' },
+    { name: 'remoteAt', type: 'date', required: true, index: true },
+    {
+      name: 'sentimentLabel',
+      type: 'select',
+      required: true,
+      defaultValue: 'unknown',
+      options: ['positive', 'neutral', 'negative', 'unknown'],
+      admin: {
+        description:
+          'Local heuristic sentiment. `unknown` is the honest answer below the confidence floor — a low-confidence score is never dressed up as a reading (pre-clear §6).',
+      },
+    },
+    {
+      name: 'sentimentConfidence',
+      type: 'number',
+      admin: { description: '0..1 heuristic confidence; absent when the label is unknown.' },
+    },
+    {
+      name: 'metrics',
+      type: 'json',
+      defaultValue: {},
+      admin: {
+        description:
+          'Permitted public metrics for competitor-metrics snapshots (followers, posts, following). Public numbers only — no identity harvesting, no audience inference.',
+      },
+    },
+    {
+      name: 'evidenceLevel',
+      type: 'select',
+      required: true,
+      defaultValue: 'provider-verified',
+      options: ['provider-verified', 'operator-reported', 'unverified-candidate'],
+      admin: {
+        description:
+          'x-notification-email observations are `unverified-candidate` until a live account proves the route; they are never presented as provider truth.',
+      },
+    },
+    {
+      name: 'replyable',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'True only when this observation is an owned, authorized-channel item that already lives in the inbox. Listening alone never makes anything replyable.',
+      },
+    },
+    {
+      name: 'inboxItem',
+      type: 'relationship',
+      relationTo: 'social-interaction-items' as never,
+      index: true,
+      admin: {
+        description: 'The inbox interaction item this observation links to, when replyable.',
+      },
+    },
+    {
+      name: 'retentionCategory',
+      type: 'select',
+      required: true,
+      defaultValue: 'interaction',
+      options: [...inboundRetentionCategories],
+    },
+  ],
+}
+
+/**
+ * SOI-07 — listening alerts and digests. Alerts are how listening
+ * speaks; the caps live here durably (one row per stream + kind +
+ * window via `dedupeKey`) so a chatty stream cannot buzz past its
+ * daily cap across restarts, and silence/opt-out is a state, not
+ * a hope (A25). Weekly digests are rows of kind `digest` composed
+ * by the digest task.
+ */
+export const SocialListeningAlerts: CollectionConfig = {
+  ...base('social-listening-alerts', 'title'),
+  access: {
+    ...operatorRelatedSiteAccess('stream.site', 'social-listening-streams'),
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  indexes: [{ fields: ['dedupeKey'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'stream',
+      type: 'relationship',
+      relationTo: 'social-listening-streams' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'kind',
+      type: 'select',
+      required: true,
+      options: ['volume-anomaly', 'stream-unavailable', 'cost-cap', 'digest'],
+    },
+    { name: 'title', type: 'text', required: true },
+    { name: 'detail', type: 'json', defaultValue: {} },
+    {
+      name: 'state',
+      type: 'select',
+      required: true,
+      defaultValue: 'pending',
+      options: ['pending', 'delivered', 'suppressed', 'silenced'],
+      admin: {
+        description:
+          'suppressed = held by the daily alert cap; silenced = the stream’s alerts are muted by the operator. Both are visible states, never silent drops.',
+      },
+    },
+    { name: 'observationCount', type: 'number', defaultValue: 0 },
+    { name: 'windowStart', type: 'date' },
+    { name: 'windowEnd', type: 'date' },
+    { name: 'deliveredAt', type: 'date' },
+    {
+      name: 'dedupeKey',
+      type: 'text',
+      required: true,
+      admin: {
+        description:
+          'stream + kind + window. One alert per window per kind, however often sync runs.',
+      },
+    },
+    {
+      name: 'retentionCategory',
+      type: 'select',
+      required: true,
+      defaultValue: 'operational',
+      options: [...inboundRetentionCategories],
+    },
+  ],
+}

@@ -4083,6 +4083,18 @@
       "justification": "SOI-06 publishing route: the handler authenticates first (payload.auth + resolveOperatorGrantContext) and re-checks the grant against the target's own site on every view and action (calendar, portfolio, comments, groups, move, pause/resume scope, next-slot) before any overrideAccess read or write; portfolio lists only sites the operator holds a verified grant for."
     },
     {
+      "file": "src/app/(frontend)/api/admin/social/listening/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-07: the listening surface, behind resolveOperatorGrantContext on every path; read-only by construction — no send action exists on this route."
+    },
+    {
+      "file": "src/modules/social/listening.ts",
+      "class": "overrideAccess",
+      "count": 38,
+      "justification": "SOI-07 listening service: server-side only; operator-facing entry points take the grant scope resolved by the listening admin route (actor + authorized site ids) and scope every read/write to it, while the sync/sweep/digest tasks run as system jobs over durable stream rows. overrideAccess mirrors the SOI-05 inbox pattern: the record-level gates live in this service — the SOI-02 capability snapshot for account channels, the §9 spend-ledger hard-cap gate before any metered query, the X-email sender allowlist, and the durable alert caps — not in collection access control."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/social/bulk-import/route.ts",
       "class": "adminRoute",
       "count": 1,

@@ -190,6 +190,9 @@ export interface Config {
     'social-whatsapp-templates': SocialWhatsappTemplate;
     'social-account-groups': SocialAccountGroup;
     'social-review-comments': SocialReviewComment;
+    'social-listening-streams': SocialListeningStream;
+    'social-listening-observations': SocialListeningObservation;
+    'social-listening-alerts': SocialListeningAlert;
     events: Event;
     timelines: Timeline;
     'timeline-memberships': TimelineMembership;
@@ -468,6 +471,9 @@ export interface Config {
     'social-whatsapp-templates': SocialWhatsappTemplatesSelect<false> | SocialWhatsappTemplatesSelect<true>;
     'social-account-groups': SocialAccountGroupsSelect<false> | SocialAccountGroupsSelect<true>;
     'social-review-comments': SocialReviewCommentsSelect<false> | SocialReviewCommentsSelect<true>;
+    'social-listening-streams': SocialListeningStreamsSelect<false> | SocialListeningStreamsSelect<true>;
+    'social-listening-observations': SocialListeningObservationsSelect<false> | SocialListeningObservationsSelect<true>;
+    'social-listening-alerts': SocialListeningAlertsSelect<false> | SocialListeningAlertsSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
     timelines: TimelinesSelect<false> | TimelinesSelect<true>;
     'timeline-memberships': TimelineMembershipsSelect<false> | TimelineMembershipsSelect<true>;
@@ -683,6 +689,9 @@ export interface Config {
       'social-inbound-poll-sweep': TaskSocialInboundPollSweep;
       'social-inbound-retention': TaskSocialInboundRetention;
       'social-action-execute': TaskSocialActionExecute;
+      'social-listening-sync': TaskSocialListeningSync;
+      'social-listening-sync-sweep': TaskSocialListeningSyncSweep;
+      'social-listening-digest': TaskSocialListeningDigest;
       'network-delivery': TaskNetworkDelivery;
       'renegade-delivery': TaskRenegadeDelivery;
       'audience-email-delivery': TaskAudienceEmailDelivery;
@@ -4131,6 +4140,9 @@ export interface PayloadJob {
           | 'social-inbound-poll-sweep'
           | 'social-inbound-retention'
           | 'social-action-execute'
+          | 'social-listening-sync'
+          | 'social-listening-sync-sweep'
+          | 'social-listening-digest'
           | 'network-delivery'
           | 'renegade-delivery'
           | 'audience-email-delivery'
@@ -4224,6 +4236,9 @@ export interface PayloadJob {
         | 'social-inbound-poll-sweep'
         | 'social-inbound-retention'
         | 'social-action-execute'
+        | 'social-listening-sync'
+        | 'social-listening-sync-sweep'
+        | 'social-listening-digest'
         | 'network-delivery'
         | 'renegade-delivery'
         | 'audience-email-delivery'
@@ -8228,6 +8243,232 @@ export interface SocialReviewComment {
    * SOI-06: revision comment on a draft under review. Staff-only; never leaves the install and never appears in any provider payload.
    */
   body: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-listening-streams".
+ */
+export interface SocialListeningStream {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  label: string;
+  /**
+   * The connected account this stream listens through, when the channel is account-scoped. RSS and licensed-connector streams carry no account.
+   */
+  account?: (string | null) | SocialAccount;
+  /**
+   * Provider key for account-scoped channels (bluesky, mastodon, x, …), or the channel family itself (rss, licensed). Free text on purpose: listening channels are not limited to the publishing network enum.
+   */
+  network?: string | null;
+  /**
+   * The listening channel. owned-mentions rides the SOI-02 inbound projection; keyword/account search use the provider’s documented search surface only; rss-feed polls a public feed through safeFetch; x-notification-email ingests the owner’s own X notification emails as an UNVERIFIED candidate; competitor-metrics snapshots permitted public account metrics only; community-trends aggregates consented first-party public activity; licensed-connector is a contract only — no vendor is selected or purchased.
+   */
+  kind:
+    | 'owned-mentions'
+    | 'keyword-search'
+    | 'account-search'
+    | 'rss-feed'
+    | 'x-notification-email'
+    | 'competitor-metrics'
+    | 'community-trends'
+    | 'licensed-connector';
+  /**
+   * Bounded query definition: terms, exclusions, accounts, hashtags, language. Validated by the listening service — no regex, no provider operator syntax beyond quoted phrases and exclusions.
+   */
+  query?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Channel configuration: feedUrl (rss), senderAllowlist (x-notification-email), competitor handle (competitor-metrics). Never a credential.
+   */
+  sourceConfig?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * silenced stops alerts but keeps collecting; paused stops syncing; disabled is terminal until an operator re-enables it.
+   */
+  status: 'active' | 'paused' | 'silenced' | 'disabled';
+  /**
+   * Sync cadence in minutes; the service clamps it to a sane floor.
+   */
+  cadenceMinutes?: number | null;
+  nextSyncAt?: string | null;
+  lastSyncAt?: string | null;
+  /**
+   * Outcome of the last sync. `no-results` is a valid zero; `unavailable` means the source could not be read at all — the two are never conflated (A23).
+   */
+  lastStatus: 'never' | 'ok' | 'no-results' | 'unavailable' | 'cost-blocked' | 'error';
+  lastError?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Honest coverage label for this stream: what it can actually see, its window and its known gaps. Written by the service at stream creation and refreshed at sync.
+   */
+  coverageNote?: string | null;
+  /**
+   * Alert discipline: dailyCap, anomalyEnabled, anomalyMinBaselineDays, anomalyMultiplier, tags. Caps and silence are enforced by the service, not the UI (A25).
+   */
+  alertConfig?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Optional per-stream monthly cap for metered listening. The account’s transport budget cap also applies; the lower of the two governs. No cap recorded anywhere means no paid listening (A26).
+   */
+  monthlyCostCapUsd?: number | null;
+  retentionCategory: 'interaction' | 'envelope' | 'operational';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-listening-observations".
+ */
+export interface SocialListeningObservation {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  stream: string | SocialListeningStream;
+  account?: (string | null) | SocialAccount;
+  /**
+   * Provider/source identity for this item within the stream (provider ID, or a hash of the canonical URL when the source gives no ID). Unique per stream: a re-sync converges on this key instead of writing a second row.
+   */
+  dedupeKey: string;
+  /**
+   * Cross-stream cluster identity (canonical URL / provider object hash). Volume counts dedupe on this key so one cross-posted item is one observation of reach, not five.
+   */
+  clusterKey?: string | null;
+  network?: string | null;
+  sourceKind: string;
+  remoteId?: string | null;
+  authorName?: string | null;
+  authorHandle?: string | null;
+  authorUrl?: string | null;
+  /**
+   * Sanitized plain-text excerpt, bounded at ingest. Public content only — private messages are never listening material (CONTRACTS §4).
+   */
+  body?: string | null;
+  sourceUrl?: string | null;
+  remoteAt: string;
+  /**
+   * Local heuristic sentiment. `unknown` is the honest answer below the confidence floor — a low-confidence score is never dressed up as a reading (pre-clear §6).
+   */
+  sentimentLabel: 'positive' | 'neutral' | 'negative' | 'unknown';
+  /**
+   * 0..1 heuristic confidence; absent when the label is unknown.
+   */
+  sentimentConfidence?: number | null;
+  /**
+   * Permitted public metrics for competitor-metrics snapshots (followers, posts, following). Public numbers only — no identity harvesting, no audience inference.
+   */
+  metrics?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * x-notification-email observations are `unverified-candidate` until a live account proves the route; they are never presented as provider truth.
+   */
+  evidenceLevel: 'provider-verified' | 'operator-reported' | 'unverified-candidate';
+  /**
+   * True only when this observation is an owned, authorized-channel item that already lives in the inbox. Listening alone never makes anything replyable.
+   */
+  replyable?: boolean | null;
+  /**
+   * The inbox interaction item this observation links to, when replyable.
+   */
+  inboxItem?: (string | null) | SocialInteractionItem;
+  retentionCategory: 'interaction' | 'envelope' | 'operational';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-listening-alerts".
+ */
+export interface SocialListeningAlert {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  stream: string | SocialListeningStream;
+  kind: 'volume-anomaly' | 'stream-unavailable' | 'cost-cap' | 'digest';
+  title: string;
+  detail?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * suppressed = held by the daily alert cap; silenced = the stream’s alerts are muted by the operator. Both are visible states, never silent drops.
+   */
+  state: 'pending' | 'delivered' | 'suppressed' | 'silenced';
+  observationCount?: number | null;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  deliveredAt?: string | null;
+  /**
+   * stream + kind + window. One alert per window per kind, however often sync runs.
+   */
+  dedupeKey: string;
+  retentionCategory: 'interaction' | 'envelope' | 'operational';
   updatedAt: string;
   createdAt: string;
 }
@@ -17392,6 +17633,89 @@ export interface SocialReviewCommentsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-listening-streams_select".
+ */
+export interface SocialListeningStreamsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  label?: T;
+  account?: T;
+  network?: T;
+  kind?: T;
+  query?: T;
+  sourceConfig?: T;
+  status?: T;
+  cadenceMinutes?: T;
+  nextSyncAt?: T;
+  lastSyncAt?: T;
+  lastStatus?: T;
+  lastError?: T;
+  coverageNote?: T;
+  alertConfig?: T;
+  monthlyCostCapUsd?: T;
+  retentionCategory?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-listening-observations_select".
+ */
+export interface SocialListeningObservationsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  stream?: T;
+  account?: T;
+  dedupeKey?: T;
+  clusterKey?: T;
+  network?: T;
+  sourceKind?: T;
+  remoteId?: T;
+  authorName?: T;
+  authorHandle?: T;
+  authorUrl?: T;
+  body?: T;
+  sourceUrl?: T;
+  remoteAt?: T;
+  sentimentLabel?: T;
+  sentimentConfidence?: T;
+  metrics?: T;
+  evidenceLevel?: T;
+  replyable?: T;
+  inboxItem?: T;
+  retentionCategory?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-listening-alerts_select".
+ */
+export interface SocialListeningAlertsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  stream?: T;
+  kind?: T;
+  title?: T;
+  detail?: T;
+  state?: T;
+  observationCount?: T;
+  windowStart?: T;
+  windowEnd?: T;
+  deliveredAt?: T;
+  dedupeKey?: T;
+  retentionCategory?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "events_select".
  */
 export interface EventsSelect<T extends boolean = true> {
@@ -21821,6 +22145,32 @@ export interface TaskSocialActionExecute {
   input: {
     intentId: string;
   };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocial-listening-sync".
+ */
+export interface TaskSocialListeningSync {
+  input: {
+    streamId: string;
+  };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocial-listening-sync-sweep".
+ */
+export interface TaskSocialListeningSyncSweep {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocial-listening-digest".
+ */
+export interface TaskSocialListeningDigest {
+  input?: unknown;
   output?: unknown;
 }
 /**

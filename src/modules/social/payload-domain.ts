@@ -28,6 +28,9 @@ import {
   SocialWorkItems,
   SocialAccountGroups,
   SocialReviewComments,
+  SocialListeningStreams,
+  SocialListeningObservations,
+  SocialListeningAlerts,
 } from '../../collections/Social'
 import type { DomainDefinition } from '../core/payload-domains'
 import { socialTasks } from './tasks'
@@ -69,6 +72,11 @@ export const socialDomain: DomainDefinition = {
     // family.
     SocialAccountGroups,
     SocialReviewComments,
+    // SOI-07: listening streams, observations and alerts belong
+    // to the social module with the rest of the inbound family.
+    SocialListeningStreams,
+    SocialListeningObservations,
+    SocialListeningAlerts,
   ],
   tasks: socialTasks,
 }
