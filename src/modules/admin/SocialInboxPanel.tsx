@@ -70,6 +70,23 @@ type InboxIntent = {
   receipt?: Record<string, unknown> | null
 }
 
+type AiSuggestion = {
+  id: string
+  kind: 'reply-draft' | 'triage'
+  status: 'pending' | 'accepted' | 'dismissed'
+  body?: string | null
+  suggestion?: {
+    priority: string
+    tags: string[]
+    sentiment: string
+    reason: string
+  } | null
+  source: 'ai' | 'local'
+  providerKey?: string | null
+  model?: string | null
+  createdAt: string
+}
+
 type Detail = {
   conversation: Record<string, any>
   items: InboxItem[]
@@ -77,6 +94,7 @@ type Detail = {
   intents: InboxIntent[]
   unread: boolean
   possibleDuplicates: unknown[]
+  aiSuggestions?: AiSuggestion[]
 }
 
 type SavedReply = {
@@ -94,6 +112,7 @@ type InboxSettings = {
   slaPolicy: unknown
   routing: unknown
   escalation: unknown
+  aiAssist?: { privateContentExternal?: boolean } | null
 } | null
 
 type WhatsAppTemplate = {
@@ -1112,6 +1131,194 @@ export default function SocialInboxPanel() {
                 </div>
               ) : null}
 
+              <div style={{ marginTop: '12px' }} aria-label="AI assist">
+                <div
+                  style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}
+                >
+                  <strong style={{ fontSize: '13px', color: '#111827' }}>AI assist</strong>
+                  <button
+                    type="button"
+                    style={buttonStyle}
+                    disabled={busy}
+                    onClick={() =>
+                      void act(() => post({ action: 'ai-draft', conversationId: conversation.id }))
+                    }
+                  >
+                    Draft a reply
+                  </button>
+                  <button
+                    type="button"
+                    style={buttonStyle}
+                    disabled={busy}
+                    onClick={() =>
+                      void act(() => post({ action: 'ai-triage', conversationId: conversation.id }))
+                    }
+                  >
+                    Suggest triage
+                  </button>
+                </div>
+                <p style={{ fontSize: '12px', color: '#6b7280', margin: '4px 0 0 0' }}>
+                  Suggestions only — nothing is sent or applied until you decide. With no AI
+                  provider configured (or for private messages you have not opted in), a local
+                  saved-reply / rules suggestion is offered instead.
+                </p>
+                {(detail.aiSuggestions ?? [])
+                  .filter((suggestion) => suggestion.status === 'pending')
+                  .map((suggestion) => (
+                    <div
+                      key={suggestion.id}
+                      style={{
+                        border: '1px solid #e5e7eb',
+                        borderRadius: '8px',
+                        padding: '8px',
+                        marginTop: '8px',
+                      }}
+                    >
+                      <span style={{ fontSize: '12px', color: '#6b7280' }}>
+                        {suggestion.kind === 'reply-draft' ? 'Draft reply' : 'Triage suggestion'} ·{' '}
+                        {suggestion.source === 'ai'
+                          ? `AI (${suggestion.providerKey ?? 'provider'}${suggestion.model ? ` · ${suggestion.model}` : ''})`
+                          : 'Local (no provider)'}
+                      </span>
+                      {suggestion.kind === 'reply-draft' ? (
+                        <p
+                          style={{
+                            fontSize: '13px',
+                            color: '#111827',
+                            whiteSpace: 'pre-wrap',
+                            margin: '6px 0',
+                          }}
+                        >
+                          {suggestion.body}
+                        </p>
+                      ) : suggestion.suggestion ? (
+                        <div style={{ margin: '6px 0' }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                            <span
+                              style={{
+                                fontSize: '11px',
+                                padding: '2px 6px',
+                                borderRadius: '999px',
+                                border: '1px solid #d1d5db',
+                                color: '#374151',
+                              }}
+                            >
+                              priority: {suggestion.suggestion.priority}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: '11px',
+                                padding: '2px 6px',
+                                borderRadius: '999px',
+                                border: '1px solid #d1d5db',
+                                color: '#374151',
+                              }}
+                            >
+                              sentiment: {suggestion.suggestion.sentiment}
+                            </span>
+                            {suggestion.suggestion.tags.map((tag) => (
+                              <span
+                                key={tag}
+                                style={{
+                                  fontSize: '11px',
+                                  padding: '2px 6px',
+                                  borderRadius: '999px',
+                                  border: '1px solid #d1d5db',
+                                  color: '#374151',
+                                }}
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                          <p style={{ fontSize: '12px', color: '#374151', margin: '4px 0 0 0' }}>
+                            {suggestion.suggestion.reason}
+                          </p>
+                        </div>
+                      ) : null}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                        {suggestion.kind === 'reply-draft' ? (
+                          <>
+                            <button
+                              type="button"
+                              style={buttonStyle}
+                              disabled={busy}
+                              onClick={() =>
+                                void act(async () => {
+                                  setReplyBody(suggestion.body ?? '')
+                                  await post({
+                                    action: 'ai-suggestion-decide',
+                                    suggestionId: suggestion.id,
+                                    decision: 'accepted',
+                                  })
+                                })
+                              }
+                            >
+                              Use draft
+                            </button>
+                            <button
+                              type="button"
+                              style={buttonStyle}
+                              disabled={busy}
+                              onClick={() =>
+                                void act(async () => {
+                                  setReplyBody(suggestion.body ?? '')
+                                  await post({
+                                    action: 'ai-suggestion-decide',
+                                    suggestionId: suggestion.id,
+                                    decision: 'accepted',
+                                  })
+                                })
+                              }
+                            >
+                              Edit draft
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            style={buttonStyle}
+                            disabled={busy}
+                            onClick={() =>
+                              void act(() =>
+                                post({
+                                  action: 'ai-suggestion-decide',
+                                  suggestionId: suggestion.id,
+                                  decision: 'accepted',
+                                }),
+                              )
+                            }
+                          >
+                            Accept triage
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          style={buttonStyle}
+                          disabled={busy}
+                          onClick={() =>
+                            void act(() =>
+                              post({
+                                action: 'ai-suggestion-decide',
+                                suggestionId: suggestion.id,
+                                decision: 'dismissed',
+                              }),
+                            )
+                          }
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                      {suggestion.kind === 'triage' ? (
+                        <p style={{ fontSize: '12px', color: '#6b7280', margin: '4px 0 0 0' }}>
+                          Accepting records your decision — apply priority or tags with the queue
+                          controls when you are ready.
+                        </p>
+                      ) : null}
+                    </div>
+                  ))}
+              </div>
+
               <div style={{ marginTop: '12px' }} aria-label="Reply composer">
                 <label
                   style={{
@@ -1504,12 +1711,14 @@ function InboxSettingsForm({
   const [hours, setHours] = useState('')
   const [sla, setSla] = useState('')
   const [routing, setRouting] = useState('')
+  const [aiPrivateExternal, setAiPrivateExternal] = useState(false)
   useEffect(() => {
     if (!settings) return
     setEnabled(Boolean(settings.teamFeaturesEnabled))
     setHours(settings.businessHours ? JSON.stringify(settings.businessHours, null, 2) : '')
     setSla(settings.slaPolicy ? JSON.stringify(settings.slaPolicy, null, 2) : '')
     setRouting(settings.routing ? JSON.stringify(settings.routing, null, 2) : '')
+    setAiPrivateExternal(Boolean(settings.aiAssist?.privateContentExternal))
   }, [settings])
   const parse = (text: string) => (text.trim() ? JSON.parse(text) : null)
   return (
@@ -1529,6 +1738,24 @@ function InboxSettingsForm({
           onChange={(event) => setEnabled(event.target.checked)}
         />{' '}
         Team features enabled for this site
+      </label>
+      <label
+        style={{
+          fontSize: '12px',
+          color: '#374151',
+          display: 'flex',
+          gap: '4px',
+          alignItems: 'center',
+          marginTop: '6px',
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={aiPrivateExternal}
+          onChange={(event) => setAiPrivateExternal(event.target.checked)}
+        />{' '}
+        AI assist may send private (direct) message content to my configured external AI provider.
+        Off by default: private messages get local suggestions only.
       </label>
       {enabled ? (
         <div style={{ display: 'grid', gap: '8px', marginTop: '8px' }}>
@@ -1572,6 +1799,7 @@ function InboxSettingsForm({
             businessHours: enabled ? parse(hours) : null,
             slaPolicy: enabled ? parse(sla) : null,
             routing: enabled ? parse(routing) : null,
+            aiAssist: { privateContentExternal: aiPrivateExternal },
           })
         }
       >

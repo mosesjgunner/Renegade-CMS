@@ -243,6 +243,10 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'social-inbox-views',
       'social-inbox-settings',
       'social-inbox-audit',
+      // SOI-08: AI-assist suggestions ride the social module with
+      // the rest of the inbox family — a Lean install registers
+      // none of it.
+      'social-inbox-ai-suggestions',
       // WhatsApp slice: opt-in records and synced approved
       // templates ride the social module like the rest of the
       // inbound family — a Lean install registers neither.

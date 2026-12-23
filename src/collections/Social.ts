@@ -1836,6 +1836,14 @@ export const SocialInboxSettings: CollectionConfig = {
           'Escalation rules: { breachAction: "flag" | "reassign", reassignTo }. Surfaced in the inbox only when team features are enabled.',
       },
     },
+    {
+      name: 'aiAssist',
+      type: 'json',
+      admin: {
+        description:
+          'SOI-08 AI-assist configuration: { privateContentExternal: boolean }. OWNER-APPROVALS Q6 as adopted 2026-12-23: private (direct) conversation content is sent to an external model provider ONLY when the owner explicitly sets privateContentExternal true here. Absent or false, private conversations use the deterministic local path and no private body leaves the install.',
+      },
+    },
   ],
 }
 
@@ -1873,6 +1881,118 @@ export const SocialInboxAudit: CollectionConfig = {
       },
     },
     { name: 'detail', type: 'json' },
+  ],
+}
+
+/**
+ * SOI-08 — AI-assist suggestions for the operations inbox
+ * (charter §7 SOI-08; gate A27; adopted 2026-12-23). A
+ * suggestion is a proposal a human accepts or dismisses: a
+ * reply draft (kind `reply-draft`, text in `body`) or a triage
+ * assessment (kind `triage`, bounded JSON in `suggestion`).
+ * Accepting never sends and never mutates the conversation —
+ * the draft loads into the composer and outbound stays on the
+ * SOI-03 action-intent family; triage is applied, if at all,
+ * through the existing compare-and-set queue actions. Rows are
+ * written only by the inbox AI service (gateway path or the
+ * deterministic local fallback, distinguished by `source`) —
+ * never by clients directly. Private conversation content is
+ * not copied into previews or search anywhere; a suggestion
+ * body lives only on this record and in the thread view.
+ */
+export const SocialInboxAiSuggestions: CollectionConfig = {
+  slug: 'social-inbox-ai-suggestions',
+  admin: { useAsTitle: 'kind', group: 'Social Studio' },
+  access: {
+    read: operatorSiteReadAccess,
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'conversation',
+      type: 'relationship',
+      relationTo: 'social-conversations' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'kind',
+      type: 'select',
+      required: true,
+      options: ['reply-draft', 'triage'],
+      admin: {
+        description:
+          'reply-draft: a proposed reply text (see body). triage: a proposed priority / tags / sentiment assessment (see suggestion).',
+      },
+    },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'pending',
+      options: ['pending', 'accepted', 'dismissed'],
+      admin: {
+        description:
+          'A suggestion is pending until a human decides. Accepting a draft loads it into the composer (sending stays on the action-intent family); accepting triage records the decision only — queue changes stay on the compare-and-set actions.',
+      },
+    },
+    {
+      name: 'body',
+      type: 'textarea',
+      admin: {
+        description: 'The proposed reply text for kind reply-draft. Never sent by the AI service.',
+      },
+    },
+    {
+      name: 'suggestion',
+      type: 'json',
+      admin: {
+        description:
+          'For kind triage: { priority, tags, sentiment, reason } — bounded and validated at the gateway (AI source) or produced by the deterministic rules (local source).',
+      },
+    },
+    {
+      name: 'source',
+      type: 'select',
+      required: true,
+      options: ['ai', 'local'],
+      admin: {
+        description:
+          'ai: produced by the owner-configured model provider through the AI gateway. local: produced by the deterministic saved-reply / rules fallback (no provider configured, provider down, or private content not configured for external models).',
+      },
+    },
+    { name: 'providerKey', type: 'text' },
+    { name: 'model', type: 'text' },
+    {
+      name: 'auditId',
+      type: 'text',
+      required: true,
+      index: true,
+      admin: {
+        description:
+          'The gateway audit id for AI-source suggestions (redacted; no prompt or credential material), or a local: id for deterministic suggestions.',
+      },
+    },
+    {
+      name: 'usage',
+      type: 'json',
+      admin: {
+        description:
+          'Provider usage for AI-source suggestions: { inputTokens, outputTokens, estimatedCostUsd }. Spend itself settles on the ai-connections budget lease, not here.',
+      },
+    },
+    {
+      name: 'createdBy',
+      type: 'relationship',
+      relationTo: 'users',
+      required: true,
+      index: true,
+    },
+    { name: 'decidedBy', type: 'relationship', relationTo: 'users' },
+    { name: 'decidedAt', type: 'date' },
   ],
 }
 

@@ -87,7 +87,7 @@ const siteScopeWhere = (scope: InboxScope): Record<string, any> | null => {
 const findById = async (payload: Payload, collection: string, rowId: string): Promise<any> =>
   payload.findByID({ collection: collection as never, id: rowId, depth: 0, overrideAccess: true })
 
-async function loadConversation(payload: Payload, conversationId: string): Promise<any> {
+export async function loadConversation(payload: Payload, conversationId: string): Promise<any> {
   const conversation = await findById(payload, 'social-conversations', conversationId).catch(
     () => null,
   )
@@ -95,7 +95,7 @@ async function loadConversation(payload: Payload, conversationId: string): Promi
   return conversation
 }
 
-async function assertConversationInScope(
+export async function assertConversationInScope(
   payload: Payload,
   scope: InboxScope,
   conversation: any,
@@ -109,7 +109,7 @@ async function assertConversationInScope(
     throw new Error('Forbidden. You do not have operator access to this conversation.')
 }
 
-async function writeAudit(
+export async function writeAudit(
   payload: Payload,
   input: {
     siteId: string
@@ -132,7 +132,7 @@ async function writeAudit(
   })
 }
 
-async function conversationItems(
+export async function conversationItems(
   payload: Payload,
   conversationId: string,
   limit = 200,
@@ -183,6 +183,7 @@ export async function getInboxSettings(payload: Payload, siteId: string): Promis
     slaPolicy: null,
     routing: null,
     escalation: null,
+    aiAssist: null,
   }
 }
 
@@ -196,6 +197,7 @@ export async function updateInboxSettings(
     slaPolicy?: SlaPolicy | null
     routing?: Record<string, unknown> | null
     escalation?: Record<string, unknown> | null
+    aiAssist?: Record<string, unknown> | null
   },
 ): Promise<any> {
   if (!scope.isGlobalOwner && !scope.authorizedSiteIds.includes(input.siteId))
@@ -207,6 +209,7 @@ export async function updateInboxSettings(
   if (input.slaPolicy !== undefined) data.slaPolicy = input.slaPolicy
   if (input.routing !== undefined) data.routing = input.routing
   if (input.escalation !== undefined) data.escalation = input.escalation
+  if (input.aiAssist !== undefined) data.aiAssist = input.aiAssist
   let saved: any
   if (existing.id) {
     saved = await payload.update({
