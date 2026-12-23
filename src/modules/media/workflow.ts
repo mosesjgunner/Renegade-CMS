@@ -154,6 +154,36 @@ export async function uploadMedia(
   return persistMediaUpload(payload, config, input, input.bytes.byteLength)
 }
 
+type OpenMediaProvenance = {
+  source: 'Openverse' | 'Wikimedia Commons'
+  creatorCredit?: string
+  copyrightOwner?: string
+  license: string
+  licenseType: 'public-domain' | 'creative-commons'
+  licenseUrl?: string
+  rightsSourceUrl?: string
+  fingerprint?: string
+}
+
+/** Add reviewed upstream rights to the canonical asset's initial write. */
+export async function uploadOpenMedia(
+  payload: Payload,
+  config: AppConfig,
+  input: Parameters<typeof uploadMedia>[2],
+  provenance: OpenMediaProvenance,
+) {
+  await assertMediaPermission(payload, input.user, input.scope, 'content.edit')
+  return persistMediaUpload(
+    payload,
+    config,
+    input,
+    input.bytes.byteLength,
+    undefined,
+    undefined,
+    provenance,
+  )
+}
+
 export async function uploadMediaFile(
   payload: Payload,
   config: AppConfig,
@@ -213,6 +243,7 @@ async function persistMediaUpload(
   size: number,
   file?: { filename: string; checksum: string },
   reviewed?: ReviewedSource,
+  provenance?: OpenMediaProvenance,
 ) {
   const title = cleanText(input.title, 'Media title', 180)
   if (!title) throw new MediaWorkflowError('A media title is required.')
@@ -247,6 +278,18 @@ async function persistMediaUpload(
       input.focalPoint.y > 1)
   )
     throw new MediaWorkflowError('Focal point coordinates must be between 0 and 1.')
+  const rights = provenance && {
+    source: provenance.source,
+    creatorCredit: cleanText(provenance.creatorCredit, 'Creator credit', 500) || null,
+    copyrightOwner: cleanText(provenance.copyrightOwner, 'Copyright owner', 500) || null,
+    license: cleanText(provenance.license, 'License', 300),
+    licenseType: provenance.licenseType,
+    licenseUrl: cleanText(provenance.licenseUrl, 'License URL', 2000) || null,
+    rightsSourceUrl: cleanText(provenance.rightsSourceUrl, 'Rights source URL', 2000) || null,
+    ...(provenance.fingerprint
+      ? { customMetadata: { openMediaImportFingerprint: provenance.fingerprint } }
+      : {}),
+  }
   const key = mediaObjectKey(input.scope.siteId, inspection.extension)
   const storage = mediaStorage(config)
   const put = async (object: string) => {
@@ -355,6 +398,7 @@ async function persistMediaUpload(
         altText: altText || null,
         caption: caption || null,
         ...(reviewed ? { source: reviewed.source } : {}),
+        ...rights,
         ...(input.focalPoint ? { focalPoint: input.focalPoint } : {}),
         retentionMode: 'permanent',
         retentionHold: 'none',

@@ -17,6 +17,8 @@ import { isHiddenEverywhere } from './responsive'
 import { readPublishedPresentation } from './snapshots'
 import { loadPublicForm } from '../audience/form-runtime'
 import { canRenderPodcast, publicVideo } from '../media/publishing'
+import { publicMedia } from '../media/workflow'
+import { importedImageCredit } from './image-credit'
 import type { HydratedAudio, HydratedPlaylist, HydratedVideo } from './contracts'
 
 export async function hydratePublicLayoutRecord(payload: Payload, record: Record<string, unknown>) {
@@ -215,6 +217,7 @@ async function resolveGalleryBlock(payload: Payload, siteId: string, block: Layo
  * own configuration state).
  */
 async function resolveImageBlock(payload: Payload, siteId: string, block: LayoutBlock) {
+  delete block.props.importedImageCredit
   const media =
     block.props.media && typeof block.props.media === 'object'
       ? (block.props.media as StoreDoc)
@@ -236,8 +239,20 @@ async function resolveImageBlock(payload: Payload, siteId: string, block: Layout
     depth: 0,
     overrideAccess: true,
   } as never)
-  if (!(found.docs as unknown as StoreDoc[])[0]) {
+  const asset = (found.docs as unknown as StoreDoc[])[0]
+  if (!asset) {
     block.props.imageUnavailable = 'The selected image is not available on this site.'
+    return
+  }
+  // Use the canonical public asset, including any approved replacement, not
+  // private/draft metadata or the editor's stored label. Ordinary uploads do
+  // not incur this additional rights and delivery lookup.
+  if (hrefId !== mediaId || !['Openverse', 'Wikimedia Commons'].includes(String(asset.source)))
+    return
+  const deliverable = await publicMedia(payload, mediaId)
+  if (deliverable) {
+    const credit = importedImageCredit(deliverable, siteId)
+    if (credit) block.props.importedImageCredit = credit
   }
 }
 

@@ -1,9 +1,16 @@
+import { createHash } from 'node:crypto'
 import type { Payload } from 'payload'
 
 import type { AppConfig } from '../core/config'
-import { safeFetch, type Lookup } from '../core/external-boundary'
+import { readBoundedJson, safeFetch, type Lookup } from '../core/external-boundary'
 import type { TeamScope } from '../collaboration/service'
-import { updateMediaMetadata, uploadMedia } from './workflow'
+import { tryWithExecutionLock } from '../operations/execution-lock'
+import {
+  assertMediaPermission,
+  mediaRightsIssue,
+  uploadOpenMedia,
+  type DamMetadata,
+} from './workflow'
 
 /**
  * WS-7 (RC4-06): open-media library access.
@@ -59,6 +66,11 @@ export const OPEN_MEDIA_USER_AGENT =
 export const OPEN_MEDIA_MAX_BYTES = 25 * 1024 * 1024
 export const OPEN_MEDIA_PAGE_SIZE = 20
 const SEARCH_TIMEOUT_MS = 10_000
+const SEARCH_MAX_BYTES = 1024 * 1024
+const SEARCH_ORIGINS: Record<OpenMediaProvider, string> = {
+  openverse: 'https://api.openverse.org',
+  wikimedia: 'https://commons.wikimedia.org',
+}
 const DOWNLOAD_TIMEOUT_MS = 30_000
 const MAX_REDIRECTS = 3
 
@@ -68,8 +80,6 @@ export type OpenMediaFetch = (
 ) => Promise<Pick<Response, 'ok' | 'status' | 'headers' | 'json' | 'body' | 'arrayBuffer'>>
 
 type Deps = { fetchImpl?: OpenMediaFetch; resolve?: Lookup }
-
-const defaultFetch: OpenMediaFetch = (url, init) => fetch(url, init)
 
 /** Strip HTML markup (Commons Artist/ImageDescription arrive as HTML). */
 export function stripHtml(value: string | undefined | null): string {
@@ -87,6 +97,8 @@ export function stripHtml(value: string | undefined | null): string {
 }
 
 /**
+ * Metadata classification only. Use openMediaImportDecision for import authorization.
+ *
  * License mapping — the only two DAM license types an open-media import may
  * land with. Anything else (GFDL, "all rights reserved", unknown strings,
  * Openverse non-commercial sampling variants we cannot classify, …) maps to
@@ -125,34 +137,83 @@ export function mapLicenseToType(
   return null
 }
 
+// This picker immediately enters a workflow that can transform and publish
+// media. It cannot yet keep restrictions attached through all downstream uses.
+export function openMediaImportDecision(
+  result: Pick<OpenMediaResult, 'license' | 'licenseUrl'>,
+):
+  | { licenseType: 'public-domain' | 'creative-commons'; reason?: never }
+  | { reason: string; licenseType?: never } {
+  const label = (result.license ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-')
+  const withoutVersion = label.replace(/-\d+(\.\d+)*$/, '')
+  let linkedTerms = ''
+  try {
+    const url = new URL(result.licenseUrl)
+    if (url.hostname === 'creativecommons.org')
+      linkedTerms = url.pathname.toLowerCase().match(/^\/licenses\/([^/]+)\//)?.[1] ?? ''
+  } catch {
+    // Missing or malformed URLs are not authority to override the label.
+  }
+  const terms = [withoutVersion, linkedTerms].join(' ')
+  const limits = [
+    [/(?:^|[- ])nc(?:[- ]|$)|non-?commercial/, 'noncommercial use only'],
+    [/(?:^|[- ])nd(?:[- ]|$)|no-?deriv/, 'no sharing adaptations'],
+    [/(?:^|[- ])sa(?:[- ]|$)|share-?alike/, 'share-alike obligations'],
+  ] as const
+  const restrictions = limits.filter(([pattern]) => pattern.test(terms)).map(([, name]) => name)
+  if (restrictions.length)
+    return {
+      reason: `Import unavailable: this workflow cannot enforce ${restrictions.join(', ')}.`,
+    }
+  if (['by', 'cc-by', 'creative-commons-attribution'].includes(withoutVersion))
+    return { licenseType: 'creative-commons' }
+  if (['cc0', 'pdm', 'pd', 'public-domain'].includes(withoutVersion) && !linkedTerms)
+    return { licenseType: 'public-domain' }
+  return {
+    reason:
+      'Import unavailable: not a Creative Commons or public-domain license supported by this workflow.',
+  }
+}
+
 const providerLabel = (provider: OpenMediaProvider) =>
   provider === 'openverse' ? 'Openverse' : 'Wikimedia Commons'
 
-async function fetchJson(
-  fetchImpl: OpenMediaFetch,
-  provider: OpenMediaProvider,
-  url: string,
-): Promise<unknown> {
+async function fetchJson(deps: Deps, provider: OpenMediaProvider, url: string): Promise<unknown> {
   let response
   try {
-    response = await fetchImpl(url, {
-      headers: { 'User-Agent': OPEN_MEDIA_USER_AGENT, Accept: 'application/json' },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
-    })
-  } catch (error) {
-    throw new OpenMediaError(
-      `${providerLabel(provider)} search failed: ${error instanceof Error ? error.message : 'network error'}.`,
-      502,
+    response = await safeFetch(
+      url,
+      { headers: { 'User-Agent': OPEN_MEDIA_USER_AGENT, Accept: 'application/json' } },
+      {
+        allowedOrigins: SEARCH_ORIGINS[provider],
+        resolve: deps.resolve,
+        timeoutMs: SEARCH_TIMEOUT_MS,
+        maxBytes: SEARCH_MAX_BYTES,
+        maxRedirects: MAX_REDIRECTS,
+        fetcher: deps.fetchImpl
+          ? ((async (input: string | URL, init?: RequestInit) =>
+              deps.fetchImpl!(input.toString(), init)) as unknown as typeof fetch)
+          : undefined,
+      },
     )
+  } catch {
+    throw new OpenMediaError(`${providerLabel(provider)} could not be reached for search.`, 502)
   }
-  if (!response.ok)
+  if (!response.ok) {
+    await response.body?.cancel()
     throw new OpenMediaError(
       `${providerLabel(provider)} search failed with HTTP ${response.status}.`,
       502,
     )
+  }
   try {
-    return await response.json()
+    const body = await readBoundedJson(response, SEARCH_MAX_BYTES)
+    if (!body || typeof body !== 'object' || Array.isArray(body))
+      throw new Error('Invalid open-library response')
+    return body
   } catch {
     throw new OpenMediaError(`${providerLabel(provider)} returned an unreadable response.`, 502)
   }
@@ -239,10 +300,10 @@ export async function searchOpenMedia(
 ): Promise<{ provider: OpenMediaProvider; page: number; results: OpenMediaResult[] }> {
   const query = (input.query ?? '').trim()
   if (!query) throw new OpenMediaError('A search query is required.')
+  if (query.length > 200) throw new OpenMediaError('Use 200 characters or fewer for search.')
   if (input.provider !== 'openverse' && input.provider !== 'wikimedia')
     throw new OpenMediaError('Unknown open-media provider.')
-  const page = Math.max(1, Math.floor(input.page ?? 1) || 1)
-  const fetchImpl = deps.fetchImpl ?? defaultFetch
+  const page = Math.min(1000, Math.max(1, Math.floor(input.page ?? 1) || 1))
 
   if (input.provider === 'openverse') {
     const params = new URLSearchParams({
@@ -251,7 +312,7 @@ export async function searchOpenMedia(
       page_size: String(OPEN_MEDIA_PAGE_SIZE),
     })
     const body = (await fetchJson(
-      fetchImpl,
+      deps,
       'openverse',
       `https://api.openverse.org/v1/images/?${params.toString()}`,
     )) as { results?: OpenverseRaw[] }
@@ -275,7 +336,7 @@ export async function searchOpenMedia(
     iiurlwidth: '400',
   })
   const body = (await fetchJson(
-    fetchImpl,
+    deps,
     'wikimedia',
     `https://commons.wikimedia.org/w/api.php?${params.toString()}`,
   )) as { query?: { pages?: CommonsRawPage[] } }
@@ -415,47 +476,98 @@ export async function importOpenMedia(
   if (result.provider !== 'openverse' && result.provider !== 'wikimedia')
     throw new OpenMediaError('Unknown open-media provider.')
   if (!result.directUrl) throw new OpenMediaError('The selected result has no file to import.')
-  const licenseType = mapLicenseToType(result.license)
-  if (!licenseType)
-    throw new OpenMediaError(
-      `Refusing to import: license "${result.license || 'unknown'}" from ${providerLabel(result.provider)} is not a Creative Commons or public-domain license.`,
-      422,
+  const decision = openMediaImportDecision(result)
+  if (!decision.licenseType) throw new OpenMediaError(decision.reason, 422)
+  const { licenseType } = decision
+
+  const siteId = input.scope.siteId
+  if (!siteId || input.scope.kind !== 'site')
+    throw new OpenMediaError('Open library imports require a site scope.')
+  await assertMediaPermission(payload, input.user, input.scope, 'content.edit')
+  const source = providerLabel(result.provider)
+  const fingerprint = createHash('sha256')
+    .update(
+      JSON.stringify([
+        result.provider,
+        result.providerId,
+        result.directUrl,
+        result.sourcePageUrl,
+        result.license,
+        result.licenseUrl,
+        result.creator,
+        result.title,
+        input.copyrightOwner ?? null,
+      ]),
     )
+    .digest('hex')
+  const sourcePage = result.sourcePageUrl.trim()
+  if (!sourcePage || sourcePage.length > 2000)
+    throw new OpenMediaError('A valid source page is required for attribution.', 422)
 
-  const { bytes, contentType } = await fetchOpenMediaBytes(result.directUrl, deps)
-  const creatorCredit = stripHtml(result.creator).slice(0, 500)
+  const attempt = await tryWithExecutionLock(payload, `open-media-import:${siteId}`, async () => {
+    // Reuse the editorial asset for the exact reviewed result, not merely a
+    // shared blob. Byte-identical images may carry different provenance.
+    let page = 1
+    for (;;) {
+      const candidates = await payload.find({
+        collection: 'media-assets',
+        where: {
+          and: [
+            { site: { equals: siteId } },
+            { source: { equals: source } },
+            { rightsSourceUrl: { equals: sourcePage } },
+          ],
+        },
+        limit: 50,
+        page,
+        depth: 0,
+        overrideAccess: true,
+      } as never)
+      for (const candidate of candidates.docs as unknown as Doc[]) {
+        const metadata = candidate.customMetadata as Doc | null
+        if (metadata?.openMediaImportFingerprint !== fingerprint) continue
+        if (
+          candidate.processingState !== 'ready' ||
+          candidate.retentionMode === 'tombstone' ||
+          candidate.removeFromDiscovery ||
+          mediaRightsIssue(candidate as DamMetadata)
+        ) {
+          throw new OpenMediaError('This imported asset needs review in the Media Library.', 409)
+        }
+        return candidate
+      }
+      if (!candidates.hasNextPage) break
+      if (page === 10)
+        throw new OpenMediaError('Review existing imports in the Media Library.', 409)
+      page++
+    }
+    const { bytes, contentType } = await fetchOpenMediaBytes(result.directUrl, deps)
+    const creatorCredit = stripHtml(result.creator).slice(0, 500)
 
-  // The funnel asserts content.edit permission and runs the same
-  // magic-byte inspection as a normal upload.
-  const asset = (await uploadMedia(payload, config, {
-    user: input.user,
-    scope: input.scope,
-    title: result.title.slice(0, 180) || 'Untitled',
-    caption: creatorCredit ? `By ${creatorCredit} — ${result.license}` : undefined,
-    originalFilename: filenameFromUrl(result.directUrl, result.title, contentType),
-    bytes,
-  })) as unknown as Doc
-
-  // Rights/attribution. updateMediaMetadata covers every field except
-  // rightsSourceUrl, which is applied with a direct update below.
-  const updated = (await updateMediaMetadata(payload, input.user, {
-    scope: input.scope,
-    mediaId: String(asset.id),
-    source: providerLabel(result.provider),
-    creatorCredit: creatorCredit || undefined,
-    copyrightOwner: input.copyrightOwner ?? (creatorCredit || undefined),
-    license: result.license || undefined,
-    licenseType,
-    licenseUrl: result.licenseUrl || undefined,
-  })) as unknown as Doc
-
-  if (result.sourcePageUrl) {
-    return (await payload.update({
-      collection: 'media-assets',
-      id: String(asset.id),
-      data: { rightsSourceUrl: result.sourcePageUrl },
-      overrideAccess: true,
-    } as never)) as unknown as Doc
-  }
-  return updated
+    return (await uploadOpenMedia(
+      payload,
+      config,
+      {
+        user: input.user,
+        scope: input.scope,
+        title: result.title.slice(0, 180) || 'Untitled',
+        caption: creatorCredit ? `By ${creatorCredit} — ${result.license}` : undefined,
+        originalFilename: filenameFromUrl(result.directUrl, result.title, contentType),
+        bytes,
+      },
+      {
+        source,
+        creatorCredit: creatorCredit || undefined,
+        copyrightOwner: input.copyrightOwner ?? (creatorCredit || undefined),
+        license: result.license,
+        licenseType,
+        licenseUrl: result.licenseUrl || undefined,
+        rightsSourceUrl: sourcePage,
+        fingerprint,
+      },
+    )) as unknown as Doc
+  })
+  if (!attempt.acquired)
+    throw new OpenMediaError('Another image is importing for this site. Try again shortly.', 409)
+  return attempt.value
 }

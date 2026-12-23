@@ -5,6 +5,13 @@ import { NextResponse } from 'next/server'
 
 type Args = { params: Promise<{ id: string }> }
 const staff = (role?: string) => ['owner', 'administrator', 'staff'].includes(String(role))
+const mediaLabel = (row: Record<string, unknown>) => {
+  for (const name of ['altText', 'title', 'originalFilename', 'filename']) {
+    const value = row[name]
+    if (typeof value === 'string' && value.trim()) return value.trim()
+  }
+  return 'Media'
+}
 const siteId = (value: unknown) =>
   typeof value === 'string' ? value : String((value as { id?: unknown } | undefined)?.id ?? '')
 
@@ -37,7 +44,7 @@ export async function GET(request: Request, { params }: Args) {
         return {
           id: String(row.id),
           siteId: site,
-          label: String(row.altText ?? row.filename ?? 'Media'),
+          label: mediaLabel(row),
           href: `/media/${row.id}`,
         }
       }),

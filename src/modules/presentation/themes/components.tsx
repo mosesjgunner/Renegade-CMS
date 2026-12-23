@@ -13,6 +13,7 @@ import {
 } from '../../commerce/CommerceBlocks'
 import type { ComponentDefinition, LayoutBlock, PresentationField } from '../../public/page-builder'
 import { ResponsiveMedia } from '../../media/responsive'
+import { creditLink, type ImportedImageCredit } from '../image-credit'
 import { VideoPlayer } from '../../media/VideoPlayer'
 import { PodcastPlayer } from '../../media/PodcastPlayer'
 import type { FormField } from '../../audience/contracts'
@@ -172,13 +173,35 @@ const simple = (
                 const isPriority = id === 'publisher.hero'
 
                 if (mediaId) {
-                  return (
+                  const credit =
+                    id === 'publisher.image'
+                      ? (props.importedImageCredit as ImportedImageCredit | undefined)
+                      : undefined
+                  const image = (
                     <ResponsiveMedia
-                      media={{ id: mediaId, altText: label }}
+                      media={{ id: mediaId, altText: credit?.altText ?? label }}
                       variant={namedVariant}
                       priority={isPriority}
                       className="max-w-full h-auto rounded-lg"
                     />
+                  )
+                  if (!credit?.license) return image
+                  const sourceUrl = creditLink(credit.sourceUrl)
+                  const licenseUrl = creditLink(credit.licenseUrl)
+                  return (
+                    <figure>
+                      {image}
+                      <figcaption data-imported-image-credit className="mt-2 text-sm">
+                        {sourceUrl ? (
+                          <a href={sourceUrl}>{credit.title || 'Image source'}</a>
+                        ) : (
+                          credit.title || 'Image'
+                        )}
+                        {credit.creator ? <> by {credit.creator}</> : null}
+                        {' · '}
+                        {licenseUrl ? <a href={licenseUrl}>{credit.license}</a> : credit.license}
+                      </figcaption>
+                    </figure>
                   )
                 }
 

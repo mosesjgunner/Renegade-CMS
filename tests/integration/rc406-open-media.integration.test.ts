@@ -13,7 +13,7 @@
  * the funnel's magic-byte inspection.
  */
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 import sharp from 'sharp'
 
@@ -71,8 +71,8 @@ const commonsResult = (overrides: Partial<OpenMediaResult> = {}): OpenMediaResul
   providerId: '4242',
   title: `RC406 Open Media Lake ${suffix}`,
   creator: 'Hill Walker',
-  license: 'CC BY-SA 4.0',
-  licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+  license: 'CC BY 4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by/4.0',
   sourcePageUrl: 'https://commons.wikimedia.org/wiki/File:Mountain_lake.jpg',
   directUrl: 'https://upload.wikimedia.org/mountain-lake.png',
   thumbnailUrl: 'https://upload.wikimedia.org/thumb/mountain-lake.png',
@@ -106,19 +106,34 @@ afterAll(async () => {
 
 describe('RC4-06 WS-7 open-media import', () => {
   it('persists an imported Commons image with attribution/rights fields and stored bytes', async () => {
-    const asset: any = await importOpenMedia(
-      payload,
-      appConfig,
-      { result: commonsResult(), user, scope },
-      { fetchImpl: fetchServing(png), resolve: publicResolve },
-    )
+    const creates = vi.spyOn(payload, 'create')
+    let asset: any
+    try {
+      asset = await importOpenMedia(
+        payload,
+        appConfig,
+        { result: commonsResult(), user, scope },
+        { fetchImpl: fetchServing(png), resolve: publicResolve },
+      )
+      const firstAssetWrite = creates.mock.calls.find(
+        ([write]) => write.collection === 'media-assets',
+      )
+      expect(firstAssetWrite?.[0].data).toMatchObject({
+        source: 'Wikimedia Commons',
+        creatorCredit: 'Hill Walker',
+        licenseType: 'creative-commons',
+        rightsSourceUrl: 'https://commons.wikimedia.org/wiki/File:Mountain_lake.jpg',
+      })
+    } finally {
+      creates.mockRestore()
+    }
     expect(asset.id).toBeTruthy()
     expect(asset.title).toContain('RC406 Open Media Lake')
     expect(asset.source).toBe('Wikimedia Commons')
     expect(asset.rightsSourceUrl).toBe('https://commons.wikimedia.org/wiki/File:Mountain_lake.jpg')
     expect(asset.licenseType).toBe('creative-commons')
-    expect(asset.license).toBe('CC BY-SA 4.0')
-    expect(asset.licenseUrl).toBe('https://creativecommons.org/licenses/by-sa/4.0')
+    expect(asset.license).toBe('CC BY 4.0')
+    expect(asset.licenseUrl).toBe('https://creativecommons.org/licenses/by/4.0')
     expect(asset.creatorCredit).toBe('Hill Walker')
     expect(asset.copyrightOwner).toBe('Hill Walker')
     expect(asset.mimeType).toBe('image/png')
@@ -126,6 +141,68 @@ describe('RC4-06 WS-7 open-media import', () => {
     const stored = await mediaStorage(appConfig).get(String(asset.storageLocation))
     expect(stored).toBeTruthy()
     expect(Buffer.from(stored!).equals(Buffer.from(png))).toBe(true)
+  })
+
+  it('returns the same editorial asset for a retry without downloading again', async () => {
+    const result = commonsResult({
+      providerId: 'commons-retry',
+      title: `RC406 Open Media Retry ${suffix}`,
+      sourcePageUrl: 'https://commons.wikimedia.org/wiki/File:Retry_fixture.png',
+    })
+    const fetchImpl = vi.fn(fetchServing(png))
+    const input = { result, user, scope }
+    const deps = { fetchImpl, resolve: publicResolve }
+    const first = await importOpenMedia(payload, appConfig, input, deps)
+    const retry = await importOpenMedia(payload, appConfig, input, deps)
+    expect(retry.id).toBe(first.id)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    const rows = await payload.find({
+      collection: 'media-assets',
+      where: {
+        and: [{ site: { equals: site.id } }, { rightsSourceUrl: { equals: result.sourcePageUrl } }],
+      },
+      limit: 10,
+      depth: 0,
+      overrideAccess: true,
+    } as never)
+    expect(rows.totalDocs).toBe(1)
+  })
+
+  it('rejects a concurrent request while the same site import holds its lock', async () => {
+    const input = {
+      result: commonsResult({
+        providerId: 'commons-concurrent',
+        sourcePageUrl: 'https://commons.wikimedia.org/wiki/File:Concurrent_fixture.png',
+      }),
+      user,
+      scope,
+    }
+    let enter!: () => void
+    let finish!: () => void
+    const entered = new Promise<void>((resolve) => {
+      enter = resolve
+    })
+    const barrier = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const fetchImpl = vi.fn(async (...args: Parameters<OpenMediaFetch>) => {
+      enter()
+      await barrier
+      return fetchServing(png)(...args)
+    })
+    const deps = { fetchImpl, resolve: publicResolve }
+    const first = importOpenMedia(payload, appConfig, input, deps)
+    try {
+      await Promise.race([entered, first])
+      await expect(importOpenMedia(payload, appConfig, input, deps)).rejects.toMatchObject({
+        status: 409,
+      })
+    } finally {
+      finish()
+    }
+    const saved = await first
+    expect((await importOpenMedia(payload, appConfig, input, deps)).id).toBe(saved.id)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
   })
 
   it('maps a CC0 Openverse result to public-domain', async () => {

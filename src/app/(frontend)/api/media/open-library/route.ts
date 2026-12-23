@@ -3,12 +3,17 @@ import { getPayload, type Payload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { loadConfig } from '@/modules/core/config'
+import { readBoundedJson } from '@/modules/core/external-boundary'
+import {
+  issueOpenMediaSelection,
+  resolveOpenMediaSelection,
+} from '@/modules/media/open-media-selection'
 import {
   importOpenMedia,
   OpenMediaError,
+  openMediaImportDecision,
   searchOpenMedia,
   type OpenMediaProvider,
-  type OpenMediaResult,
 } from '@/modules/media/open-media'
 import {
   assertMediaPermission,
@@ -76,15 +81,36 @@ export async function GET(request: Request) {
     // Searching the library is a read against the caller's media scope.
     await assertMediaPermission(gate.payload, gate.user, { kind: 'site', siteId }, 'content.read')
     const provider = parseProvider(params.get('provider'))
-    const type = params.get('type') === 'all' ? 'all' : 'image'
+    const query = (params.get('q') ?? '').trim()
     const page = Number(params.get('page') ?? 1) || 1
-    const result = await searchOpenMedia({
-      provider,
-      query: params.get('q') ?? '',
-      mediaType: type as 'image' | 'all',
-      page,
-    })
-    return NextResponse.json(result)
+    const result = await searchOpenMedia({ provider, query, page })
+    const context = {
+      actorId: String(gate.user.id ?? ''),
+      siteId,
+      secret: loadConfig().payloadSecret,
+    }
+    return NextResponse.json(
+      {
+        provider: result.provider,
+        page: result.page,
+        results: result.results.map((item) => {
+          const decision = openMediaImportDecision(item)
+          return {
+            provider: item.provider,
+            providerId: item.providerId,
+            title: item.title,
+            creator: item.creator,
+            license: item.license,
+            thumbnailUrl: item.thumbnailUrl,
+            importUnavailable: decision.reason ?? null,
+            selection: decision.licenseType
+              ? issueOpenMediaSelection(item, { provider, query, page: result.page }, context)
+              : null,
+          }
+        }),
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    )
   } catch (error) {
     return errorResponse(error)
   }
@@ -94,31 +120,26 @@ export async function POST(request: Request) {
   const gate = await openLibraryContext(request)
   if ('response' in gate) return gate.response
   try {
-    const body = (await request.json().catch(() => null)) as {
-      siteId?: string
-      publicationId?: string | null
-      spaceId?: string | null
-      scopeKind?: 'site' | 'publication' | 'space'
-      copyrightOwner?: string
-      result?: OpenMediaResult
+    const body = (await readBoundedJson(request, 8192).catch(() => null)) as {
+      siteId?: unknown
+      selection?: unknown
     } | null
-    if (!body?.result) throw new OpenMediaError('A search result to import is required.')
-    const siteId = String(body.siteId ?? '')
-    if (!siteId) throw new OpenMediaError('A site is required.')
-    const scope = {
-      kind: body.scopeKind ?? 'site',
-      siteId,
-      publicationId: body.publicationId ?? null,
-      spaceId: body.spaceId ?? null,
-    } as const
-    // uploadMedia asserts content.edit again inside the funnel; asserting
-    // here first keeps a denied import from downloading any bytes.
+    if (typeof body?.siteId !== 'string' || !body.siteId)
+      throw new OpenMediaError('A site is required.')
+    const siteId = body.siteId
+    const scope = { kind: 'site', siteId } as const
+    // Check current permissions before refreshing the source or downloading.
     await assertMediaPermission(gate.payload, gate.user, scope, 'content.edit')
-    const asset = await importOpenMedia(gate.payload, loadConfig(), {
-      result: body.result,
+    const appConfig = loadConfig()
+    const result = await resolveOpenMediaSelection(body.selection, {
+      actorId: String(gate.user.id ?? ''),
+      siteId,
+      secret: appConfig.payloadSecret,
+    })
+    const asset = await importOpenMedia(gate.payload, appConfig, {
+      result,
       user: gate.user,
       scope,
-      copyrightOwner: body.copyrightOwner,
     })
     const assetId = String((asset as { id?: unknown }).id ?? '')
     const media = await getScopedMediaAssetDetail(gate.payload, gate.user, {
