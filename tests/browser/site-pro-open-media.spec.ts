@@ -74,7 +74,7 @@ test('an imported image can be picked in Puck and served from the published page
     payload,
     loadConfig(),
     {
-      user,
+      user: { ...user },
       scope: { kind: 'site', siteId: String(site.id) },
       result: {
         provider: 'openverse',
