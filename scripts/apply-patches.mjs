@@ -218,3 +218,68 @@ export const getIsLocked = async ({
     console.log('Applied RC08D-01 patch to getIsLocked.js')
   }
 }
+
+// Payload 3.90.2 checks out one client on pool startup and never releases
+// it; DATABASE_POOL_MAX=1 leaves no connection for even SELECT 1. pg removes
+// broken idle clients itself. Put the handler on the pool and release the
+// startup probe, so the next query can acquire a healthy connection.
+const postgresConnectPath = resolve('node_modules/@payloadcms/db-postgres/dist/connect.js')
+if (existsSync(postgresConnectPath)) {
+  const marker = '// RENEGADE-PAYLOAD-POSTGRES-POOL-PROBE'
+  const content = readFileSync(postgresConnectPath, 'utf8')
+  const version = JSON.parse(
+    readFileSync(resolve('node_modules/@payloadcms/db-postgres/package.json'), 'utf8'),
+  ).version
+  if (version !== '3.90.2')
+    throw new Error('Payload PostgreSQL pool patch needs review for this adapter version.')
+  if (!content.includes(marker)) {
+    const target = `const connectWithReconnect = async function({ adapter, pool, reconnect = false }) {
+    let result;
+    if (!reconnect) {
+        result = await pool.connect();
+    } else {
+        try {
+            result = await pool.connect();
+        } catch (ignore) {
+            setTimeout(()=>{
+                adapter.payload.logger.info('Reconnecting to postgres');
+                void connectWithReconnect({
+                    adapter,
+                    pool,
+                    reconnect: true
+                });
+            }, 1000);
+        }
+    }
+    if (!result) {
+        return;
+    }
+    result.prependListener('error', (err)=>{
+        try {
+            if (err.code === 'ECONNRESET') {
+                void connectWithReconnect({
+                    adapter,
+                    pool,
+                    reconnect: true
+                });
+            }
+        } catch (ignore) {
+        // swallow error
+        }
+    });
+};
+`
+    const replacement = `${marker}
+const connectWithReconnect = async function({ adapter, pool }) {
+    pool.on('error', () => {
+        adapter.payload.logger.warn('Idle PostgreSQL connection failed; the pool will replace it.');
+    });
+    const client = await pool.connect();
+    client.release();
+};
+`
+    if (!content.includes(target)) throw new Error('Payload PostgreSQL pool patch target changed.')
+    writeFileSync(postgresConnectPath, content.replace(target, replacement), 'utf8')
+    console.log('Applied Payload PostgreSQL startup pool probe patch.')
+  }
+}
