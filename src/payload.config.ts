@@ -92,6 +92,10 @@ export default buildConfig({
       key: 'mint-bootstrap',
       scriptPath: path.resolve(dirname, 'scripts/mint-bootstrap.ts'),
     },
+    {
+      key: 'seed-renegadecms',
+      scriptPath: path.resolve(dirname, 'scripts/seed-renegadecms.ts'),
+    },
   ],
   // RC3-03 / F1: Payload's error formatter drops per-field validation
   // data in this build's module graph; restore it at the afterError
