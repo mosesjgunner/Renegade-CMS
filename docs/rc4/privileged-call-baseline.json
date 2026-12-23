@@ -2901,6 +2901,12 @@
       "justification": "Operator-invoked CLI script: runs locally with full trust and no request user, so its Payload local-API calls use overrideAccess; there is no access-control context to defer to."
     },
     {
+      "file": "src/scripts/seed-renegadecms.ts",
+      "class": "overrideAccess",
+      "count": 5,
+      "justification": "Operator-invoked CLI script: runs locally with full trust and no request user, so its Payload local-API calls use overrideAccess; there is no access-control context to defer to."
+    },
+    {
       "file": "src/scripts/seed.ts",
       "class": "overrideAccess",
       "count": 4,
@@ -3241,6 +3247,12 @@
       "class": "payloadDb",
       "count": 1,
       "justification": "Production migration entrypoint (operator-invoked via the one-shot migrate service): direct adapter access to run the registered migrations and read back the applied count; this is the supported db:migrate path (HARD-08)."
+    },
+    {
+      "file": "src/scripts/seed-renegadecms.ts",
+      "class": "payloadDb",
+      "count": 1,
+      "justification": "Operator-invoked CLI script: direct adapter access for migration/seed/maintenance work, plus payload.db.destroy teardown before process exit."
     },
     {
       "file": "src/scripts/seed.ts",
@@ -3937,6 +3949,12 @@
       "class": "processEnv",
       "count": 3,
       "justification": "CLI script entrypoint (operator-invoked): reads DATABASE_URL and RENEGADE_MIGRATE_LOCK_TIMEOUT_MS from process.env and rewrites DATABASE_URL in-process to append the bounded lock_timeout startup option before Payload builds its pool (HARD-08, F8-1)."
+    },
+    {
+      "file": "src/scripts/seed-renegadecms.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "Seed script (operator-invoked): reads ALLOW_RENEGADE_SEED to decide seeding behavior for the local install it is run against."
     },
     {
       "file": "src/scripts/seed.ts",
