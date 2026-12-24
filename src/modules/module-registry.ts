@@ -270,6 +270,15 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'social-metric-snapshots',
       'social-analytics-reports',
       'social-analytics-settings',
+      // SOI-10: the advocacy library, enrollments, recorded
+      // shares, handoffs and settings ride the social module with
+      // the rest of the operations family — a Lean install
+      // registers none of them.
+      'social-advocacy-items',
+      'social-advocacy-enrollments',
+      'social-advocacy-shares',
+      'social-advocacy-handoffs',
+      'social-advocacy-settings',
     ],
     tasks: [
       'social-publish',
