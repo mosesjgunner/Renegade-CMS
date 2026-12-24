@@ -110,6 +110,24 @@ vi.mock('@/modules/media/open-media', async (importOriginal) => ({
 }))
 
 describe('open library route', () => {
+  it.each(['pexels', 'pixabay', 'unsplash', '', 'unrecognized'])(
+    'refuses an unavailable or invalid provider (%s) without searching another source',
+    async (provider) => {
+      const { GET } = await import('@/app/(frontend)/api/media/open-library/route')
+      mocks.auth.mockResolvedValue({ user: { id: 'editor-1' } })
+      mocks.permission.mockResolvedValue(undefined)
+      mocks.search.mockClear()
+      mocks.search.mockResolvedValue({ provider: 'openverse', page: 1, results: [item] })
+      const params = new URLSearchParams({ siteId: 'site-1', q: 'art', provider })
+      const response = await GET(
+        new Request(`https://example.test/api/media/open-library?${params}`),
+      )
+      expect(response.status).toBe(400)
+      expect(await response.json()).toMatchObject({ error: 'Unknown open-media provider.' })
+      expect(mocks.search).not.toHaveBeenCalled()
+    },
+  )
+
   it('uses the server copy and checks edit permission before the refresh', async () => {
     const { GET, POST } = await import('@/app/(frontend)/api/media/open-library/route')
     mocks.auth.mockResolvedValue({ user: { id: 'editor-1' } })

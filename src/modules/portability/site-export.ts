@@ -9,6 +9,7 @@ import { PORTABLE_COLLECTIONS } from './workflow'
 import { loadConfig } from '../core/config'
 import { mediaStorage } from '../media/storage'
 import { mediaStorageKey } from '../media/workflow'
+import { stockTransferIssue } from '../media/stock-media-contract'
 
 /**
  * CE05-01 (owner ruling, Dec 12, 2026): personal data travels BY
@@ -147,6 +148,12 @@ export async function exportPortableSite(
   )
   const missingSpaceMembers = [...spaceMemberIds].filter((id) => !exportedMemberIds.has(id))
   if (missingSpaceMembers.length) await query('members', { id: { in: missingSpaceMembers } })
+  // A transferable site archive cannot include restricted stock originals. Fail
+  // before any blob is read rather than creating a broken or unlawful archive.
+  for (const record of records.filter((entry) => entry.collection === 'media-assets')) {
+    const issue = stockTransferIssue(record.data)
+    if (issue) throw new Error(`Media asset ${record.id}: ${issue}`)
+  }
   const storage = mediaStorage(loadConfig())
   const media = await Promise.all(
     records
