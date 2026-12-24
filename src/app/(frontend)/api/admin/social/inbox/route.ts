@@ -27,6 +27,11 @@ import {
   updateInboxSettings,
   type InboxScope,
 } from '@/modules/social/inbox'
+import {
+  decideInboxAiSuggestion,
+  listConversationAiSuggestions,
+  requestInboxAiSuggestion,
+} from '@/modules/social/inbox-ai'
 
 /**
  * SOI-05 — the operations inbox API (charter §7 SOI-05; gates
@@ -47,6 +52,11 @@ import {
  * /api/admin/social/inbound, so approval and honest receipts stay
  * in one place. Bulk actions are the assign/tag/resolve whitelist
  * — bulk external send does not exist here.
+ *
+ * SOI-08 adds the assist actions (ai-draft / ai-triage /
+ * ai-suggestion-decide): they create and decide suggestion
+ * records only. Accepting a suggestion has no send or queue side
+ * effect on this route either.
  */
 
 async function buildScope(request: Request): Promise<InboxScope | NextResponse> {
@@ -80,7 +90,10 @@ export async function GET(request: Request) {
     const conversationId = searchParams.get('conversationId')
     if (conversationId) {
       const detail = await getInboxConversation(payload, scope, conversationId)
-      return NextResponse.json(detail)
+      // SOI-08: the thread view carries its AI-assist suggestions
+      // (pending and decided) alongside the items and intents.
+      const aiSuggestions = await listConversationAiSuggestions(payload, scope, conversationId)
+      return NextResponse.json({ ...detail, aiSuggestions })
     }
     const filters: Record<string, unknown> = {}
     for (const key of [
@@ -260,8 +273,42 @@ export async function POST(request: Request) {
           slaPolicy: body.slaPolicy,
           routing: body.routing,
           escalation: body.escalation,
+          aiAssist: body.aiAssist,
         })
         return NextResponse.json({ settings })
+      }
+      case 'ai-draft': {
+        // SOI-08: produce a reply-draft suggestion. Gateway when
+        // a provider is configured and privacy allows, the
+        // deterministic local path otherwise. Never sends.
+        if (!body.conversationId)
+          return NextResponse.json({ error: 'conversationId is required.' }, { status: 400 })
+        const suggestion = await requestInboxAiSuggestion(payload, scope, {
+          conversationId: body.conversationId,
+          kind: 'reply-draft',
+        })
+        return NextResponse.json({ suggestion })
+      }
+      case 'ai-triage': {
+        if (!body.conversationId)
+          return NextResponse.json({ error: 'conversationId is required.' }, { status: 400 })
+        const suggestion = await requestInboxAiSuggestion(payload, scope, {
+          conversationId: body.conversationId,
+          kind: 'triage',
+        })
+        return NextResponse.json({ suggestion })
+      }
+      case 'ai-suggestion-decide': {
+        if (!body.suggestionId || !['accepted', 'dismissed'].includes(body.decision))
+          return NextResponse.json(
+            { error: 'suggestionId and decision (accepted | dismissed) are required.' },
+            { status: 400 },
+          )
+        const suggestion = await decideInboxAiSuggestion(payload, scope, {
+          suggestionId: body.suggestionId,
+          decision: body.decision,
+        })
+        return NextResponse.json({ suggestion })
       }
       case 'link-participant': {
         if (!body.participantId || !body.memberId || !body.basis)

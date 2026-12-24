@@ -12,6 +12,7 @@ import {
   SocialDrafts,
   SocialExternalParticipants,
   SocialInboundEvents,
+  SocialInboxAiSuggestions,
   SocialInboxAudit,
   SocialInboxReadStates,
   SocialInboxSettings,
@@ -63,6 +64,9 @@ export const socialDomain: DomainDefinition = {
     SocialInboxViews,
     SocialInboxSettings,
     SocialInboxAudit,
+    // SOI-08: AI-assist suggestions belong to the social module
+    // with the rest of the inbox family.
+    SocialInboxAiSuggestions,
     // WhatsApp slice: opt-in records and synced templates belong
     // to the social module with the rest of the inbound family.
     SocialWhatsAppOptIns,

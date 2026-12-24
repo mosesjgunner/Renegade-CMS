@@ -1244,6 +1244,11 @@ export const migrations = [
     down: soi07Listening.down,
     name: '20261222_120000_soi07_listening',
   },
+  {
+    up: soi08AiAssist.up,
+    down: soi08AiAssist.down,
+    name: '20261223_120000_soi08_ai_assist',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1313,3 +1318,4 @@ import * as soi05Inbox from './20261219_120000_soi05_inbox'
 import * as soiWhatsappSlice from './20261220_120000_soi_whatsapp_slice'
 import * as soi06PublishingParity from './20261221_120000_soi06_publishing_parity'
 import * as soi07Listening from './20261222_120000_soi07_listening'
+import * as soi08AiAssist from './20261223_120000_soi08_ai_assist'

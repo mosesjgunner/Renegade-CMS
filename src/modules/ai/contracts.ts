@@ -34,6 +34,8 @@ export type AiTaskKey =
   | 'image.assist'
   | 'media.alt-text'
   | 'distribution.copy-variants'
+  | 'inbox.reply-draft'
+  | 'inbox.triage'
 export type AiTaskDefinition = {
   key: AiTaskKey
   capability: 'ai.text.rewrite' | 'ai.text.structured' | 'ai.image.assist'
@@ -126,12 +128,26 @@ export const AI_TASKS: Readonly<Record<AiTaskKey, AiTaskDefinition>> = Object.fr
     ),
   ]),
   ['image.assist', task('image.assist', 'ai.image.assist', ['article', 'brand'])],
+  // SOI-08: inbox assist. Both tasks read a conversation context
+  // input only — never an article — and produce proposals a human
+  // accepts or dismisses. Neither task has a send path; outbound
+  // stays on the SOI-03 action-intent family.
+  ['inbox.reply-draft', task('inbox.reply-draft', 'ai.text.rewrite', ['conversation'])],
+  ['inbox.triage', task('inbox.triage', 'ai.text.structured', ['conversation'])],
 ]) as Record<AiTaskKey, AiTaskDefinition>
 export type AiContextControls = {
   includeArticle: boolean
   includeBrandVoice: boolean
   includeSources: boolean
   includePrivateNotes?: boolean
+  /**
+   * SOI-08 / OWNER-APPROVALS Q6 (adopted 2026-12-23): private
+   * (direct) conversation content may be sent to an external model
+   * only when the site owner has explicitly configured it. Absent
+   * or false, the gateway withholds every private conversation
+   * item and the inbox service takes the deterministic local path.
+   */
+  includePrivateConversation?: boolean
 }
 export type AiContext = {
   articleId?: string
@@ -152,6 +168,25 @@ export type AiContext = {
     visibility: 'public' | 'private'
     status: 'published' | 'held' | 'deleted'
   }[]
+  /**
+   * SOI-08: an inbox conversation as inspectable context. Mirrors
+   * the visiblePosts discipline: every item carries its own
+   * visibility, the gateway includes public items only unless the
+   * owner explicitly configured private content for external
+   * models (see AiContextControls.includePrivateConversation),
+   * and staff notes never appear here at all — the inbox service
+   * excludes them before building the context.
+   */
+  conversation?: {
+    id: string
+    channelType: string
+    items: readonly {
+      id: string
+      text: string
+      direction: 'inbound' | 'outbound'
+      visibility: 'public' | 'private'
+    }[]
+  }
 }
 export type AiProposal = {
   status:

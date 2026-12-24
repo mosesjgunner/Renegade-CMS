@@ -4077,6 +4077,12 @@
       "justification": "SOI-05 inbox service: server-side only; every entry point takes the operator grant scope resolved by the inbox admin route (actor + authorized site ids) and scopes every read/write to it, with per-conversation account-site checks before any mutation and compare-and-set version checks on queue transitions. overrideAccess mirrors the SOI-02/03 inbound pattern: the record-level gates live in this service, not in collection access control."
     },
     {
+      "file": "src/modules/social/inbox-ai.ts",
+      "class": "overrideAccess",
+      "count": 5,
+      "justification": "SOI-08 inbox AI-assist service: server-side only; every entry point takes the operator grant scope resolved by the inbox admin route and re-checks conversation/site scope through the SOI-05 inbox service before any read or write. The five uses are the ai-connections lookup, the suggestion create/list/decide writes and reads — the collection itself is client-closed (create/update/delete denied), so the service is the only writer, mirroring the SOI-05 pattern: the record-level gates (scope, the Q6 private-content gate, the gateway budget lease) live in this service, not in collection access control. The service has no send path; accepting a suggestion mutates no conversation state."
+    },
+    {
       "file": "src/modules/social/whatsapp.ts",
       "class": "overrideAccess",
       "count": 10,

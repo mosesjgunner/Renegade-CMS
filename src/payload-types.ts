@@ -186,6 +186,7 @@ export interface Config {
     'social-inbox-views': SocialInboxView;
     'social-inbox-settings': SocialInboxSetting;
     'social-inbox-audit': SocialInboxAudit;
+    'social-inbox-ai-suggestions': SocialInboxAiSuggestion;
     'social-whatsapp-opt-ins': SocialWhatsappOptIn;
     'social-whatsapp-templates': SocialWhatsappTemplate;
     'social-account-groups': SocialAccountGroup;
@@ -467,6 +468,7 @@ export interface Config {
     'social-inbox-views': SocialInboxViewsSelect<false> | SocialInboxViewsSelect<true>;
     'social-inbox-settings': SocialInboxSettingsSelect<false> | SocialInboxSettingsSelect<true>;
     'social-inbox-audit': SocialInboxAuditSelect<false> | SocialInboxAuditSelect<true>;
+    'social-inbox-ai-suggestions': SocialInboxAiSuggestionsSelect<false> | SocialInboxAiSuggestionsSelect<true>;
     'social-whatsapp-opt-ins': SocialWhatsappOptInsSelect<false> | SocialWhatsappOptInsSelect<true>;
     'social-whatsapp-templates': SocialWhatsappTemplatesSelect<false> | SocialWhatsappTemplatesSelect<true>;
     'social-account-groups': SocialAccountGroupsSelect<false> | SocialAccountGroupsSelect<true>;
@@ -8087,6 +8089,18 @@ export interface SocialInboxSetting {
     | number
     | boolean
     | null;
+  /**
+   * SOI-08 AI-assist configuration: { privateContentExternal: boolean }. OWNER-APPROVALS Q6 as adopted 2026-12-23: private (direct) conversation content is sent to an external model provider ONLY when the owner explicitly sets privateContentExternal true here. Absent or false, private conversations use the deterministic local path and no private body leaves the install.
+   */
+  aiAssist?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -8121,6 +8135,75 @@ export interface SocialInboxAudit {
     | number
     | boolean
     | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-inbox-ai-suggestions".
+ */
+export interface SocialInboxAiSuggestion {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  conversation: string | SocialConversation;
+  /**
+   * reply-draft: a proposed reply text (see body). triage: a proposed priority / tags / sentiment assessment (see suggestion).
+   */
+  kind: 'reply-draft' | 'triage';
+  /**
+   * A suggestion is pending until a human decides. Accepting a draft loads it into the composer (sending stays on the action-intent family); accepting triage records the decision only — queue changes stay on the compare-and-set actions.
+   */
+  status: 'pending' | 'accepted' | 'dismissed';
+  /**
+   * The proposed reply text for kind reply-draft. Never sent by the AI service.
+   */
+  body?: string | null;
+  /**
+   * For kind triage: { priority, tags, sentiment, reason } — bounded and validated at the gateway (AI source) or produced by the deterministic rules (local source).
+   */
+  suggestion?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * ai: produced by the owner-configured model provider through the AI gateway. local: produced by the deterministic saved-reply / rules fallback (no provider configured, provider down, or private content not configured for external models).
+   */
+  source: 'ai' | 'local';
+  providerKey?: string | null;
+  model?: string | null;
+  /**
+   * The gateway audit id for AI-source suggestions (redacted; no prompt or credential material), or a local: id for deterministic suggestions.
+   */
+  auditId: string;
+  /**
+   * Provider usage for AI-source suggestions: { inputTokens, outputTokens, estimatedCostUsd }. Spend itself settles on the ai-connections budget lease, not here.
+   */
+  usage?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  createdBy: string | User;
+  decidedBy?: (string | null) | User;
+  decidedAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -17542,6 +17625,7 @@ export interface SocialInboxSettingsSelect<T extends boolean = true> {
   slaPolicy?: T;
   routing?: T;
   escalation?: T;
+  aiAssist?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -17558,6 +17642,31 @@ export interface SocialInboxAuditSelect<T extends boolean = true> {
   actor?: T;
   action?: T;
   detail?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-inbox-ai-suggestions_select".
+ */
+export interface SocialInboxAiSuggestionsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  conversation?: T;
+  kind?: T;
+  status?: T;
+  body?: T;
+  suggestion?: T;
+  source?: T;
+  providerKey?: T;
+  model?: T;
+  auditId?: T;
+  usage?: T;
+  createdBy?: T;
+  decidedBy?: T;
+  decidedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
