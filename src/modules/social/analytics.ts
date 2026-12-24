@@ -39,6 +39,13 @@ export interface AnalyticsSnapshot {
 
 /**
  * Calculates aggregated social engagement across multiple delivery records.
+ *
+ * SOI-09 note: this legacy aggregator SUMS reach across networks,
+ * which the charter (§SOI-09) forbids in reporting — reach on one
+ * network is never added to reach on another and called people.
+ * The SOI-09 report path (analytics-report.ts) never calls this;
+ * it survives only for its pre-existing dist-04 test contract.
+ * Nothing new may report through it.
  */
 export function aggregateAnalytics(
   reports: Array<{ network: SocialNetwork; analytics: NormalizedAnalytics }>,
@@ -114,6 +121,12 @@ export function aggregateAnalytics(
   }
 }
 
+/**
+ * In-memory collector (pre-SOI-09). Production ingestion lives in
+ * analytics-ingest.ts, which persists snapshots through the
+ * support matrix; this class persists nothing and has no
+ * production caller.
+ */
 export class SocialAnalyticsCollector {
   private adapters: Map<SocialNetwork, SocialProviderAdapter> = new Map()
 

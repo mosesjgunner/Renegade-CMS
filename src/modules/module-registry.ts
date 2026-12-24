@@ -263,6 +263,13 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'social-listening-streams',
       'social-listening-observations',
       'social-listening-alerts',
+      // SOI-09: metric snapshots, saved reports / weekly summaries
+      // and analytics settings ride the social module with the
+      // rest of the operations family — a Lean install registers
+      // none of them.
+      'social-metric-snapshots',
+      'social-analytics-reports',
+      'social-analytics-settings',
     ],
     tasks: [
       'social-publish',
@@ -279,6 +286,11 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'social-listening-sync',
       'social-listening-sync-sweep',
       'social-listening-digest',
+      // SOI-09: the analytics poll sweep and the weekly summary
+      // ride the social module with the rest of the operations
+      // family.
+      'social-analytics-poll-sweep',
+      'social-analytics-summary',
     ],
   },
   {

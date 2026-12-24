@@ -32,6 +32,9 @@ import {
   SocialListeningStreams,
   SocialListeningObservations,
   SocialListeningAlerts,
+  SocialMetricSnapshots,
+  SocialAnalyticsReports,
+  SocialAnalyticsSettings,
 } from '../../collections/Social'
 import type { DomainDefinition } from '../core/payload-domains'
 import { socialTasks } from './tasks'
@@ -81,6 +84,12 @@ export const socialDomain: DomainDefinition = {
     SocialListeningStreams,
     SocialListeningObservations,
     SocialListeningAlerts,
+    // SOI-09: metric snapshots, saved reports / weekly summaries
+    // and per-site analytics settings belong to the social module
+    // with the rest of the operations family.
+    SocialMetricSnapshots,
+    SocialAnalyticsReports,
+    SocialAnalyticsSettings,
   ],
   tasks: socialTasks,
 }
