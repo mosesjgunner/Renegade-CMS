@@ -194,6 +194,9 @@ export interface Config {
     'social-listening-streams': SocialListeningStream;
     'social-listening-observations': SocialListeningObservation;
     'social-listening-alerts': SocialListeningAlert;
+    'social-metric-snapshots': SocialMetricSnapshot;
+    'social-analytics-reports': SocialAnalyticsReport;
+    'social-analytics-settings': SocialAnalyticsSetting;
     events: Event;
     timelines: Timeline;
     'timeline-memberships': TimelineMembership;
@@ -476,6 +479,9 @@ export interface Config {
     'social-listening-streams': SocialListeningStreamsSelect<false> | SocialListeningStreamsSelect<true>;
     'social-listening-observations': SocialListeningObservationsSelect<false> | SocialListeningObservationsSelect<true>;
     'social-listening-alerts': SocialListeningAlertsSelect<false> | SocialListeningAlertsSelect<true>;
+    'social-metric-snapshots': SocialMetricSnapshotsSelect<false> | SocialMetricSnapshotsSelect<true>;
+    'social-analytics-reports': SocialAnalyticsReportsSelect<false> | SocialAnalyticsReportsSelect<true>;
+    'social-analytics-settings': SocialAnalyticsSettingsSelect<false> | SocialAnalyticsSettingsSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
     timelines: TimelinesSelect<false> | TimelinesSelect<true>;
     'timeline-memberships': TimelineMembershipsSelect<false> | TimelineMembershipsSelect<true>;
@@ -694,6 +700,8 @@ export interface Config {
       'social-listening-sync': TaskSocialListeningSync;
       'social-listening-sync-sweep': TaskSocialListeningSyncSweep;
       'social-listening-digest': TaskSocialListeningDigest;
+      'social-analytics-poll-sweep': TaskSocialAnalyticsPollSweep;
+      'social-analytics-summary': TaskSocialAnalyticsSummary;
       'network-delivery': TaskNetworkDelivery;
       'renegade-delivery': TaskRenegadeDelivery;
       'audience-email-delivery': TaskAudienceEmailDelivery;
@@ -4145,6 +4153,8 @@ export interface PayloadJob {
           | 'social-listening-sync'
           | 'social-listening-sync-sweep'
           | 'social-listening-digest'
+          | 'social-analytics-poll-sweep'
+          | 'social-analytics-summary'
           | 'network-delivery'
           | 'renegade-delivery'
           | 'audience-email-delivery'
@@ -4241,6 +4251,8 @@ export interface PayloadJob {
         | 'social-listening-sync'
         | 'social-listening-sync-sweep'
         | 'social-listening-digest'
+        | 'social-analytics-poll-sweep'
+        | 'social-analytics-summary'
         | 'network-delivery'
         | 'renegade-delivery'
         | 'audience-email-delivery'
@@ -8552,6 +8564,169 @@ export interface SocialListeningAlert {
    */
   dedupeKey: string;
   retentionCategory: 'interaction' | 'envelope' | 'operational';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-metric-snapshots".
+ */
+export interface SocialMetricSnapshot {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  account: string | SocialAccount;
+  /**
+   * The delivery this metric describes. Null for account-level metrics (follower / post counts read from the account’s own public profile).
+   */
+  externalPost?: (string | null) | ExternalPost;
+  network:
+    | 'activitypub'
+    | 'mastodon'
+    | 'bluesky'
+    | 'x'
+    | 'threads'
+    | 'facebook'
+    | 'instagram'
+    | 'linkedin'
+    | 'youtube'
+    | 'tiktok'
+    | 'pinterest'
+    | 'telegram'
+    | 'discord'
+    | 'google-business'
+    | 'whatsapp'
+    | 'manual';
+  /**
+   * The canonical metric key. Each network reports only the metrics its API genuinely returns (the ingestion support matrix); a metric absent for a post means unavailable, never zero.
+   */
+  metric:
+    | 'impressions'
+    | 'reach'
+    | 'views'
+    | 'clicks'
+    | 'likes'
+    | 'comments'
+    | 'shares'
+    | 'saves'
+    | 'followersCount'
+    | 'postsCount';
+  /**
+   * The measured value at observation time. Always a real number the platform returned.
+   */
+  value: number;
+  /**
+   * cumulative: the platform’s running total for the post at observation time (the read model takes the latest). delta: an increment over the row’s window. Platform post metrics are cumulative today.
+   */
+  valueKind: 'cumulative' | 'delta';
+  /**
+   * Paid stays separate from organic in the data (charter §SOI-09). Ad operations are SOI-11 (held); until a source can honestly label a row, it is `unknown`, never silently organic.
+   */
+  dimension: 'organic' | 'paid' | 'unknown';
+  publishedAt?: string | null;
+  observedAt: string;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  /**
+   * account + remote post (or profile) + metric + observation instant. Re-running the same poll converges on this key instead of duplicating the snapshot.
+   */
+  dedupeKey: string;
+  /**
+   * The provider’s raw metric payload for this observation, kept for audit. Platform metric fields only — never message content.
+   */
+  raw?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-analytics-reports".
+ */
+export interface SocialAnalyticsReport {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  label: string;
+  /**
+   * Report configuration: { kind: "saved" | "weekly-summary", windowDays, week (ISO week key for summaries) }.
+   */
+  config?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  lastGeneratedAt?: string | null;
+  /**
+   * The last generated aggregate report payload. Aggregates only — no content.
+   */
+  lastReport?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * The operator who saved the report. Null for job-written weekly summaries.
+   */
+  createdBy?: (string | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-analytics-settings".
+ */
+export interface SocialAnalyticsSetting {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  /**
+   * SOI-09 (adopted 2026-12-23): the scheduled weekly analytics summary for this site. On by default; the summary is built from aggregates only — no message content, ever.
+   */
+  weeklySummaryEnabled?: boolean | null;
+  /**
+   * The owner’s hard cap (USD) for metered X reads. X analytics stays off until a cap is recorded here — no cap, no paid reads (Dec 18 ruling).
+   */
+  xReadCapUsd?: number | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -17825,6 +18000,62 @@ export interface SocialListeningAlertsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-metric-snapshots_select".
+ */
+export interface SocialMetricSnapshotsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  account?: T;
+  externalPost?: T;
+  network?: T;
+  metric?: T;
+  value?: T;
+  valueKind?: T;
+  dimension?: T;
+  publishedAt?: T;
+  observedAt?: T;
+  windowStart?: T;
+  windowEnd?: T;
+  dedupeKey?: T;
+  raw?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-analytics-reports_select".
+ */
+export interface SocialAnalyticsReportsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  label?: T;
+  config?: T;
+  lastGeneratedAt?: T;
+  lastReport?: T;
+  createdBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-analytics-settings_select".
+ */
+export interface SocialAnalyticsSettingsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  weeklySummaryEnabled?: T;
+  xReadCapUsd?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "events_select".
  */
 export interface EventsSelect<T extends boolean = true> {
@@ -22279,6 +22510,22 @@ export interface TaskSocialListeningSyncSweep {
  * via the `definition` "TaskSocial-listening-digest".
  */
 export interface TaskSocialListeningDigest {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocial-analytics-poll-sweep".
+ */
+export interface TaskSocialAnalyticsPollSweep {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSocial-analytics-summary".
+ */
+export interface TaskSocialAnalyticsSummary {
   input?: unknown;
   output?: unknown;
 }

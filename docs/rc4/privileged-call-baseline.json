@@ -863,8 +863,8 @@
     {
       "file": "src/app/(frontend)/api/admin/social/analytics/route.ts",
       "class": "overrideAccess",
-      "count": 4,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs. ACQ-01F: the route was rewritten to report real delivery telemetry instead of aggregating provider-metric fields external posts never carried; the added overrideAccess reads (social accounts, variants, external posts) run only after the operator gate and stay site-scoped."
+      "count": 5,
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs. ACQ-01F: the route was rewritten to report real delivery telemetry instead of aggregating provider-metric fields external posts never carried; the added overrideAccess reads (social accounts, variants, external posts) run only after the operator gate and stay site-scoped. SOI-09: the route now also serves the real analytics report (per-site, scope-checked through the report service) and the staff actions (poll-now, save-report, export-csv, summary-now, settings); the one added overrideAccess read is the poll-now account lookup for the already-authorized site, and every other read/write moved into the scope-checked analytics services."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/drafts/route.ts",
@@ -4129,6 +4129,18 @@
       "class": "overrideAccess",
       "count": 4,
       "justification": "SOI-06 bulk-import route: preview/confirm sit behind payload.auth + resolveOperatorGrantContext site checks, and confirm additionally requires the owner/administrator role (it approves and schedules). The four overrideAccess reads are the site's account list, per-row source-content checks, the deterministic-key existence check, and the collision-warning read; all writes flow through the publishing service."
+    },
+    {
+      "file": "src/modules/social/analytics-ingest.ts",
+      "class": "overrideAccess",
+      "count": 6,
+      "justification": "SOI-09 analytics ingestion service: server-side only; called by the analytics admin route (after its operator grant gate) and by the social-analytics-poll-sweep job. The six uses are the dedupe-key snapshot lookup/upsert, the account delivery read, the sweep account read and the analytics-settings read. The snapshot collection is client-closed (create/update/delete denied), so this service is the only writer; it writes only support-matrix metrics a provider actually returned — a metric with no row is unavailable in the report, never a fabricated zero."
+    },
+    {
+      "file": "src/modules/social/analytics-report.ts",
+      "class": "overrideAccess",
+      "count": 18,
+      "justification": "SOI-09 analytics report service: server-side only; every public entry point takes the operator grant scope resolved by the analytics admin route (or the system scope inside the weekly-summary job) and asserts the site is inside it before any read or write. The uses are the site-scoped reads (accounts, snapshots, posts, conversations, interaction items, inbox audit, inbox + analytics settings, listening observations) and the service-only writes (saved reports, weekly summary rows, settings upsert) on collections that are client-closed for create/update/delete. Care metrics are computed from directions, timestamps and audit actions only — no message body is ever read, so DM content cannot enter a report or export."
     }
   ]
 }

@@ -2539,3 +2539,230 @@ export const SocialListeningAlerts: CollectionConfig = {
     },
   ],
 }
+
+/**
+ * SOI-09 — metric snapshots (charter §7 SOI-09; gates A30–A33;
+ * pre-clear adopted 2026-12-23). One row per (account, post,
+ * metric, observation): an incremental snapshot of a number a
+ * platform's official API actually returned, taken by the
+ * analytics ingestion service. The honesty rules live in the
+ * shape of the table:
+ *
+ * - A stored row ALWAYS holds a real measured value. A metric a
+ *   platform does not report is never written as zero — it is
+ *   absent, and the report renders the absence as `unavailable`
+ *   (A30: null vs zero, proven by fixtures).
+ * - `publishedAt` (when the post went out) and `observedAt`
+ *   (when this number was read) are different fields and stay
+ *   different, so a platform restating its numbers adds a new
+ *   row and never rewrites history; the read model takes the
+ *   latest observation, so restatements never double-count.
+ * - `dimension` separates organic from paid. Nothing writes
+ *   `paid` until SOI-11 (held, optional) exists; every row is
+ *   `unknown` until a source can honestly label it — the
+ *   separation is in the data now so nothing gets quietly
+ *   blended later.
+ * - No message content of any kind is stored here — counts and
+ *   timestamps only. DM content never enters analytics.
+ *
+ * Rows are written only by the analytics ingestion service —
+ * never by clients directly.
+ */
+export const SocialMetricSnapshots: CollectionConfig = {
+  slug: 'social-metric-snapshots',
+  admin: { useAsTitle: 'metric', group: 'Social Studio' },
+  access: {
+    read: operatorSiteReadAccess,
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  indexes: [{ fields: ['dedupeKey'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: 'social-accounts' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'externalPost',
+      type: 'relationship',
+      relationTo: 'external-posts' as never,
+      index: true,
+      admin: {
+        description:
+          'The delivery this metric describes. Null for account-level metrics (follower / post counts read from the account’s own public profile).',
+      },
+    },
+    {
+      name: 'network',
+      type: 'select',
+      required: true,
+      options: networks,
+      index: true,
+    },
+    {
+      name: 'metric',
+      type: 'select',
+      required: true,
+      options: [
+        'impressions',
+        'reach',
+        'views',
+        'clicks',
+        'likes',
+        'comments',
+        'shares',
+        'saves',
+        'followersCount',
+        'postsCount',
+      ],
+      admin: {
+        description:
+          'The canonical metric key. Each network reports only the metrics its API genuinely returns (the ingestion support matrix); a metric absent for a post means unavailable, never zero.',
+      },
+    },
+    {
+      name: 'value',
+      type: 'number',
+      required: true,
+      admin: {
+        description:
+          'The measured value at observation time. Always a real number the platform returned.',
+      },
+    },
+    {
+      name: 'valueKind',
+      type: 'select',
+      required: true,
+      defaultValue: 'cumulative',
+      options: ['cumulative', 'delta'],
+      admin: {
+        description:
+          'cumulative: the platform’s running total for the post at observation time (the read model takes the latest). delta: an increment over the row’s window. Platform post metrics are cumulative today.',
+      },
+    },
+    {
+      name: 'dimension',
+      type: 'select',
+      required: true,
+      defaultValue: 'unknown',
+      options: ['organic', 'paid', 'unknown'],
+      admin: {
+        description:
+          'Paid stays separate from organic in the data (charter §SOI-09). Ad operations are SOI-11 (held); until a source can honestly label a row, it is `unknown`, never silently organic.',
+      },
+    },
+    { name: 'publishedAt', type: 'date' },
+    { name: 'observedAt', type: 'date', required: true, index: true },
+    { name: 'windowStart', type: 'date' },
+    { name: 'windowEnd', type: 'date' },
+    {
+      name: 'dedupeKey',
+      type: 'text',
+      required: true,
+      admin: {
+        description:
+          'account + remote post (or profile) + metric + observation instant. Re-running the same poll converges on this key instead of duplicating the snapshot.',
+      },
+    },
+    {
+      name: 'raw',
+      type: 'json',
+      admin: {
+        description:
+          'The provider’s raw metric payload for this observation, kept for audit. Platform metric fields only — never message content.',
+      },
+    },
+  ],
+}
+
+/**
+ * SOI-09 — saved analytics reports and generated summaries. A
+ * row is either an operator-saved report configuration (with
+ * its last generated aggregate payload) or a scheduled weekly
+ * summary written by the summary job (config.kind =
+ * `weekly-summary`, dedupe-convergent per site + ISO week).
+ * Payloads are aggregates only — counts, rates and timestamps;
+ * no message bodies ever enter a report, a chart or an export
+ * (charter §11 failure model: a private message appearing in
+ * analytics is a fail-closed defect).
+ */
+export const SocialAnalyticsReports: CollectionConfig = {
+  slug: 'social-analytics-reports',
+  admin: { useAsTitle: 'label', group: 'Social Studio' },
+  access: {
+    read: operatorSiteReadAccess,
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  fields: [
+    ...ownerFields(),
+    { name: 'label', type: 'text', required: true },
+    {
+      name: 'config',
+      type: 'json',
+      defaultValue: {},
+      admin: {
+        description:
+          'Report configuration: { kind: "saved" | "weekly-summary", windowDays, week (ISO week key for summaries) }.',
+      },
+    },
+    { name: 'lastGeneratedAt', type: 'date' },
+    {
+      name: 'lastReport',
+      type: 'json',
+      admin: {
+        description: 'The last generated aggregate report payload. Aggregates only — no content.',
+      },
+    },
+    {
+      name: 'createdBy',
+      type: 'relationship',
+      relationTo: 'users',
+      index: true,
+      admin: {
+        description: 'The operator who saved the report. Null for job-written weekly summaries.',
+      },
+    },
+  ],
+}
+
+/**
+ * SOI-09 — per-site analytics settings. One row per site. The
+ * weekly summary is ON by default (adopted 2026-12-23): a site
+ * with no row is treated as enabled, because the numbers only
+ * help if they arrive without the owner going looking. X reads
+ * are pay-per-use: `xReadCapUsd` is the owner’s hard cap and X
+ * analytics stays off until it is set (Dec 18 ruling, carried
+ * through SOI-07 into SOI-09 unchanged). No tier gates live
+ * here — packaging is SOI-12’s call.
+ */
+export const SocialAnalyticsSettings: CollectionConfig = {
+  ...base('social-analytics-settings', 'id'),
+  indexes: [{ fields: ['site'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'weeklySummaryEnabled',
+      type: 'checkbox',
+      defaultValue: true,
+      admin: {
+        description:
+          'SOI-09 (adopted 2026-12-23): the scheduled weekly analytics summary for this site. On by default; the summary is built from aggregates only — no message content, ever.',
+      },
+    },
+    {
+      name: 'xReadCapUsd',
+      type: 'number',
+      admin: {
+        description:
+          'The owner’s hard cap (USD) for metered X reads. X analytics stays off until a cap is recorded here — no cap, no paid reads (Dec 18 ruling).',
+      },
+    },
+  ],
+}

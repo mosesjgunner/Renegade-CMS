@@ -5,7 +5,6 @@ import {
   type AuthContext,
   type DeliveryReceipt,
   type MediaResolver,
-  type NormalizedAnalytics,
   type NormalizedRemotePost,
   type ProviderCapabilities,
   type SocialProviderAdapter,
@@ -470,28 +469,11 @@ export class TelegramAdapter implements SocialProviderAdapter {
     }
   }
 
-  async fetchAnalytics(
-    remotePostId: string,
-    _authContext: AuthContext,
-  ): Promise<NormalizedAnalytics> {
-    return {
-      deliveryId: `del-${remotePostId}`,
-      remotePostId,
-      retrievedAt: new Date(),
-      metrics: {
-        impressions: 0,
-        reach: 0,
-        views: 0,
-        clicks: 0,
-        likes: 0,
-        comments: 0,
-        shares: 0,
-        saves: 0,
-        engagementRate: 0,
-      },
-      rawPlatformMetrics: {},
-    }
-  }
+  // SOI-09: no fetchAnalytics. Telegram exposes no per-post metrics
+  // API to this adapter shape, and the previous implementation was
+  // a hard-zero stub — a fabricated measurement. The method is
+  // removed so the network reads as unavailable in the analytics
+  // support matrix, never as zeros (charter A30).
 
   private mapTelegramError(
     status: number,

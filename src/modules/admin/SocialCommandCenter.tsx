@@ -25,6 +25,7 @@ import NetworkReferencePanel from './NetworkReferencePanel'
 import SocialInboundPanel from './SocialInboundPanel'
 import SocialInboxPanel from './SocialInboxPanel'
 import SocialListeningPanel from './SocialListeningPanel'
+import SocialAnalyticsPanel from './SocialAnalyticsPanel'
 import SocialPublishingPanel from './SocialPublishingPanel'
 
 interface ConnectedAccountUI {
@@ -2374,6 +2375,10 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
       {/* SOI-07: listening streams, observations, alerts and the
           coverage dashboard, fed by /api/admin/social/listening. */}
       <SocialListeningPanel />
+      {/* SOI-09: analytics — platform-reported and first-party
+          numbers, labeled separately, unavailable never shown as
+          zero — fed by /api/admin/social/analytics. */}
+      <SocialAnalyticsPanel />
       {/* SOI-13A: assisted X workbench — a view inside this command
           center, not another scheduler. */}
       <AssistedWorkbench />
