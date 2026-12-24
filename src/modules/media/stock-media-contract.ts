@@ -281,3 +281,30 @@ export function stockTransferIssue(asset: JsonRecord): string | undefined {
   if (!validStockAcquisition(acquisition.value)) return 'Stock-media acquisition needs review.'
   return 'Stock-media original is not authorized for transferable export.'
 }
+
+/** Validate a stored normalized candidate without inventing provider metadata.
+ * The durable cache is never an authority for broader rights. */
+export function validateCachedStockCandidate(
+  provider: StockProvider,
+  kind: StockKind,
+  value: unknown,
+): StockCandidate | null {
+  const raw = record(value)
+  if (!raw || raw.provider !== provider || raw.kind !== kind) return null
+  const id = providerId(raw.providerId)
+  const title = boundedText(raw.title, 180)
+  const creator = boundedText(raw.creator, 500)
+  const sourcePageUrl = allowedUrl(raw.sourcePageUrl, sourceHosts[provider])
+  const directUrl = allowedUrl(
+    raw.directUrl,
+    provider === 'pexels'
+      ? [kind === 'image' ? 'images.pexels.com' : 'videos.pexels.com']
+      : mediaHosts.pixabay,
+  )
+  const thumbnailUrl = allowedUrl(
+    raw.thumbnailUrl,
+    provider === 'pexels' ? ['images.pexels.com'] : mediaHosts.pixabay,
+  )
+  if (!id || !title || !creator || !sourcePageUrl || !directUrl || !thumbnailUrl) return null
+  return { provider, providerId: id, kind, title, creator, sourcePageUrl, directUrl, thumbnailUrl }
+}
