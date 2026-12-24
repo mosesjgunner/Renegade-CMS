@@ -67,8 +67,11 @@ function errorResponse(error: unknown) {
 }
 
 const parseProvider = (value: string | null): OpenMediaProvider => {
+  // Keep the historical default only for an omitted provider. Unknown or disabled
+  // sources must never trigger a search against another provider.
+  if (value === null || value === 'openverse') return 'openverse'
   if (value === 'wikimedia') return 'wikimedia'
-  return 'openverse'
+  throw new OpenMediaError('Unknown open-media provider.')
 }
 
 export async function GET(request: Request) {

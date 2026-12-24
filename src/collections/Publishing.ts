@@ -57,6 +57,7 @@ import {
 import { resolvePublicUrl } from '../modules/public/semantic-url'
 import { projectSearchDocument, removeSearchDocument } from '../modules/public/search-projection'
 import { updateContentNavigation } from '../modules/public/content-navigation'
+import { stockAcquisitionWriteIssue } from '../modules/media/stock-media-contract'
 
 import {
   canonicalSlug,
@@ -373,6 +374,13 @@ export const MediaAssets: CollectionConfig = {
     ),
   },
   hooks: {
+    beforeChange: [
+      ({ operation, data, originalDoc, context }) => {
+        const issue = stockAcquisitionWriteIssue({ operation, data, originalDoc, context })
+        if (issue) throw new APIError(issue, 409)
+        return data
+      },
+    ],
     afterChange: [
       async ({ doc, previousDoc, req }) => {
         await revalidateDiscoveryOutputs()
