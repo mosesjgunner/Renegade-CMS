@@ -8,6 +8,7 @@ import Link from 'next/link'
 
 import { VisualEditor } from '../presentation/VisualEditor'
 import { ConversionReviewPanel } from '../presentation/ConversionReviewPanel'
+import { DesignerHandoffPanel } from '../presentation/DesignerHandoffPanel'
 import { filterStudioLists } from '../guided/finder'
 import {
   BUILDER_SHORTCUTS,
@@ -1091,6 +1092,14 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
         </div>
       ) : null}
 
+      {(!layout.surface || layout.surface === 'page') &&
+      (!layout.slot || layout.slot === 'main') ? (
+        <DesignerHandoffPanel
+          key={`${layoutId}:${serverRevision}`}
+          layoutId={layoutId}
+          revision={serverRevision}
+        />
+      ) : null}
       <ConversionReviewPanel
         layoutId={layoutId}
         blocks={(layout.blocks ?? []).map((block) => ({
