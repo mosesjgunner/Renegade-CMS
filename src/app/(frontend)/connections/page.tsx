@@ -9,6 +9,7 @@ import {
   type WebhookDeliveryItem,
   type IntegrationAuditItem,
 } from '@/modules/extensions/ConnectionsCenter'
+import { StockConnectionsPanel } from '@/modules/extensions/StockConnectionsPanel'
 import type { ConnectionGroup } from '@/modules/extensions/contracts'
 import {
   diagnoseWebhookDelivery,
@@ -543,13 +544,32 @@ export default async function ConnectionsPage() {
     // payload initialization fallback
   }
 
+  const stockSites = await payload
+    .find({
+      collection: 'sites',
+      where: {
+        and: [
+          { lifecycle: { equals: 'active' } },
+          ...(grant.isGlobalOwner ? [] : [{ id: { in: grant.authorizedSiteIds } }]),
+        ],
+      },
+      depth: 0,
+      limit: 100,
+      overrideAccess: true,
+    })
+    .then((result) => result.docs.map((site) => ({ id: String(site.id), name: site.name })))
+    .catch(() => [])
+
   return (
-    <ConnectionsCenter
-      connections={connections}
-      deliveries={deliveries}
-      auditEvents={auditEvents}
-      webhookReconciliation={webhookReconciliation}
-      isStaff={grant.authorized}
-    />
+    <>
+      <StockConnectionsPanel sites={stockSites} />
+      <ConnectionsCenter
+        connections={connections}
+        deliveries={deliveries}
+        auditEvents={auditEvents}
+        webhookReconciliation={webhookReconciliation}
+        isStaff={grant.authorized}
+      />
+    </>
   )
 }
