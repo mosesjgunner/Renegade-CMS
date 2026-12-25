@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { typographyChoices } from './typography-catalog'
 export const tokenDefaults = {
   'color.canvas': '#f8f6f0',
   'color.surface': '#ffffff',
@@ -52,7 +53,7 @@ export function validateTokens(input: unknown): DesignTokens {
     const valid = key.startsWith('color.')
       ? /^#[0-9a-f]{6}$/i.test(value)
       : key.startsWith('typography.')
-        ? ['system-ui, sans-serif', 'Georgia, serif', 'monospace'].includes(value)
+        ? typographyChoices.some((font) => font.value === value)
         : key === 'shadows.card'
           ? ['none', '0 2px 8px #00000020'].includes(value)
           : key === 'motion.duration'

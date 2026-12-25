@@ -41,7 +41,11 @@ describe('PRE-01 durable lifecycle', () => {
       action: 'draft',
       id: 'neutral-starter',
       version: '1.0.0',
-      tokens: { 'color.canvas': '#ffffff' },
+      tokens: {
+        'color.canvas': '#ffffff',
+        'typography.body': 'var(--font-sans), system-ui, sans-serif',
+        'typography.display': 'var(--font-serif), Georgia, serif',
+      },
     })
     const token = await createThemePreview(pool, site, 'owner', state.revision)
     expect(
@@ -105,6 +109,8 @@ describe('PRE-01 durable lifecycle', () => {
       action: 'activate',
     })
     expect(state.active?.version).toBe('1.1.0')
+    expect(state.active?.tokens['typography.body']).toBe('var(--font-sans), system-ui, sans-serif')
+    expect(state.active?.tokens['typography.display']).toBe('var(--font-serif), Georgia, serif')
     state = await changeTheme(pool, {
       site,
       actor: 'owner',
@@ -112,6 +118,7 @@ describe('PRE-01 durable lifecycle', () => {
       action: 'rollback',
     })
     expect(state.active?.version).toBe('1.0.0')
+    expect(state.active?.tokens['typography.body']).toBe('var(--font-sans), system-ui, sans-serif')
     await pool.query(
       `UPDATE presentation_theme_state SET active=jsonb_set(active,'{digest}','"broken"') WHERE site_id=$1`,
       [site],

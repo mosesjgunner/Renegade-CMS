@@ -6,6 +6,7 @@ import styles from './ThemeCenter.module.css'
 import { gt } from 'semver'
 import type { InstalledTheme } from '../presentation/packages'
 import type { ThemeState } from '../presentation/lifecycle'
+import { typographyChoices } from '../presentation/typography-catalog'
 import type { StarterId, StarterInstallStatus } from '../starters/contracts'
 import {
   classifySurfaceFailure,
@@ -59,6 +60,29 @@ export default function ThemeCenter() {
 
   const [selectedTheme, setSelectedTheme] = useState('')
   const [tokens, setTokens] = useState('{}')
+  const fontSelection = (key: 'typography.body' | 'typography.display') => {
+    try {
+      const value = JSON.parse(tokens)?.[key]
+      return typographyChoices.some((choice) => choice.value === value) ? value : ''
+    } catch {
+      return ''
+    }
+  }
+  const chooseFont = (key: 'typography.body' | 'typography.display', value: string) => {
+    try {
+      const current = JSON.parse(tokens)
+      if (!current || typeof current !== 'object' || Array.isArray(current))
+        throw new Error('Invalid tokens')
+      if (value && !typographyChoices.some((choice) => choice.value === value))
+        throw new Error('Invalid font')
+      if (value) current[key] = value
+      else delete current[key]
+      setTokens(JSON.stringify(current, null, 2))
+    } catch {
+      setMessage('Correct the design token JSON before choosing a font.')
+      setMessageType('error')
+    }
+  }
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState<'info' | 'success' | 'error'>('info')
   const [busy, setBusy] = useState(false)
@@ -710,6 +734,39 @@ export default function ThemeCenter() {
                 ))}
             </select>
           </label>
+          <fieldset>
+            <legend>Local typography</legend>
+            {(
+              [
+                ['typography.body', 'Body font'],
+                ['typography.display', 'Heading font'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} style={{ display: 'block' }}>
+                {label}{' '}
+                <select
+                  aria-label={label}
+                  value={fontSelection(key)}
+                  disabled={busy}
+                  onChange={(event) => chooseFont(key, event.target.value)}
+                >
+                  <option value="">Theme default</option>
+                  {typographyChoices.map((choice) => (
+                    <option key={choice.value} value={choice.value}>
+                      {choice.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <p>
+              Fonts are served by this installation with native fallbacks; no Google Fonts request
+              is needed. Use theme preview to inspect layout before activation.
+            </p>
+            <a href="/fonts/licenses/manifest.json" target="_blank" rel="noreferrer">
+              Bundled font licenses and source manifest
+            </a>
+          </fieldset>
           <label htmlFor="token-overrides-textarea">
             Design token overrides (JSON)
             <textarea

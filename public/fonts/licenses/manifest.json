@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "fonts": [
+    {
+      "family": "inter",
+      "package": "@fontsource-variable/inter@6.0.0",
+      "tarball": "https://registry.npmjs.org/@fontsource-variable/inter/-/inter-6.0.0.tgz",
+      "tarballSha256": "488d83ff4cb31a1aa1de726094c3d19f190d220e6f15c1b580ff15f9a773c045",
+      "asset": "src/app/(frontend)/fonts/inter-latin-wght-normal.woff2",
+      "sha256": "a2e46a1e7f9840d0f73f82010cb9acc0dd4e625de19e29b5b0ecf7ad14d27750",
+      "bytes": 46628,
+      "style": "normal",
+      "weight": "100 900",
+      "subset": "latin",
+      "license": "OFL-1.1",
+      "notice": "public/fonts/licenses/inter-OFL.txt",
+      "noticeSha256": "5dd548d31a85f756e01d63e00d7faf1e324103ed3e9102fcbbabf2cc2db6dd39",
+      "noticeSourceSha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57",
+      "noticeNormalization": "trailing whitespace removed only"
+    },
+    {
+      "family": "newsreader",
+      "package": "@fontsource-variable/newsreader@6.0.0",
+      "tarball": "https://registry.npmjs.org/@fontsource-variable/newsreader/-/newsreader-6.0.0.tgz",
+      "tarballSha256": "e7cf937fbaeee73e7650e3365b738a042606b2175ac876e2ca9cfb3d64f682f5",
+      "asset": "src/app/(frontend)/fonts/newsreader-latin-wght-normal.woff2",
+      "sha256": "23c4ed21ff98366432a6bfa48fd41693e6b4cc7ce01daafaaf87eb1e8bb5524b",
+      "bytes": 55000,
+      "style": "normal",
+      "weight": "200 800",
+      "subset": "latin",
+      "license": "OFL-1.1",
+      "notice": "public/fonts/licenses/newsreader-OFL.txt",
+      "noticeSha256": "865f0949b59fab5925506f80102dff3d12e8666412daf52d212db969d40adc25",
+      "noticeSourceSha256": "806bdd7d159dc2965b41a80078851b8a549b97103f0b64519849aa662b371297",
+      "noticeNormalization": "trailing whitespace removed only"
+    },
+    {
+      "family": "newsreader",
+      "package": "@fontsource-variable/newsreader@6.0.0",
+      "tarball": "https://registry.npmjs.org/@fontsource-variable/newsreader/-/newsreader-6.0.0.tgz",
+      "tarballSha256": "e7cf937fbaeee73e7650e3365b738a042606b2175ac876e2ca9cfb3d64f682f5",
+      "asset": "src/app/(frontend)/fonts/newsreader-latin-wght-italic.woff2",
+      "sha256": "f01fea48b9578f06f30f8890eb4ab89f579347f8593b3243533eb02c59830022",
+      "bytes": 60676,
+      "style": "italic",
+      "weight": "200 800",
+      "subset": "latin",
+      "license": "OFL-1.1",
+      "notice": "public/fonts/licenses/newsreader-OFL.txt",
+      "noticeSha256": "865f0949b59fab5925506f80102dff3d12e8666412daf52d212db969d40adc25",
+      "noticeSourceSha256": "806bdd7d159dc2965b41a80078851b8a549b97103f0b64519849aa662b371297",
+      "noticeNormalization": "trailing whitespace removed only"
+    },
+    {
+      "family": "jetbrains-mono",
+      "package": "@fontsource-variable/jetbrains-mono@6.0.0",
+      "tarball": "https://registry.npmjs.org/@fontsource-variable/jetbrains-mono/-/jetbrains-mono-6.0.0.tgz",
+      "tarballSha256": "647113611dddf355c073f88439776f277f9ef0330362e1f831a15d5de8b11e00",
+      "asset": "src/app/(frontend)/fonts/jetbrains-mono-latin-wght-normal.woff2",
+      "sha256": "57be6dfa3d6adb461b3d8bba9646b4b8cbd134cd0bb8f5399091c0db7cbaf974",
+      "bytes": 38480,
+      "style": "normal",
+      "weight": "100 800",
+      "subset": "latin",
+      "license": "OFL-1.1",
+      "notice": "public/fonts/licenses/jetbrains-mono-OFL.txt",
+      "noticeSha256": "b2fe5e8987594e9ffd1d2ca52a2f5d73eb8335243893c5d6254b5ad69269591d",
+      "noticeSourceSha256": "b2fe5e8987594e9ffd1d2ca52a2f5d73eb8335243893c5d6254b5ad69269591d",
+      "noticeNormalization": "trailing whitespace removed only"
+    }
+  ]
+}

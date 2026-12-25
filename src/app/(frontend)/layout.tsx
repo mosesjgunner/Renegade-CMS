@@ -2,7 +2,7 @@ import { tokenStyle } from '@/modules/presentation/tokens'
 import type { Configuration } from '@/modules/presentation/lifecycle'
 import type { ReactNode } from 'react'
 import type { Metadata } from 'next'
-import { Inter, Newsreader, JetBrains_Mono } from 'next/font/google'
+import localFont from 'next/font/local'
 
 import './styles.css'
 import { resolveTheme } from '@/modules/presentation/registry'
@@ -51,22 +51,30 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 }
 
-const inter = Inter({
-  subsets: ['latin'],
+// Exact redistributable Latin files and OFL notices are committed in-tree.
+// No network font download is required by the build or by a visitor.
+const inter = localFont({
+  src: [{ path: './fonts/inter-latin-wght-normal.woff2', weight: '100 900', style: 'normal' }],
   display: 'swap',
   variable: '--font-sans',
 })
 
-const newsreader = Newsreader({
-  subsets: ['latin'],
+const newsreader = localFont({
+  src: [
+    { path: './fonts/newsreader-latin-wght-normal.woff2', weight: '200 800', style: 'normal' },
+    { path: './fonts/newsreader-latin-wght-italic.woff2', weight: '200 800', style: 'italic' },
+  ],
   display: 'swap',
-  style: ['normal', 'italic'],
+  adjustFontFallback: 'Times New Roman',
   variable: '--font-serif',
 })
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
+const jetbrainsMono = localFont({
+  src: [
+    { path: './fonts/jetbrains-mono-latin-wght-normal.woff2', weight: '100 800', style: 'normal' },
+  ],
   display: 'swap',
+  adjustFontFallback: false,
   variable: '--font-mono',
 })
 
