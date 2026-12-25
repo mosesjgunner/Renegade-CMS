@@ -8,12 +8,19 @@ import {
   planConversionMerge,
   readConversionBinding,
   type ConversionBinding,
+  type ConversionConflict,
 } from '../legacy-migration/conversion-apply'
 import type { SourceRegionReport, WordpressConversion } from '../legacy-migration/wordpress-blocks'
 import type { FigmaHandoffPreview } from './figma-preview'
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 export class DesignApplyConflict extends Error {}
+export type DesignConflictChoice = [string, 'keep-local' | 'accept-source']
+export type DesignConflict = ConversionConflict
+type ConflictReview = {
+  choices: DesignConflictChoice[]
+  matches: (conflicts: ConversionConflict[]) => boolean
+}
 
 /** One source layer owns a top-level native block; nested and flattened
  * source layers remain reviewable, but never acquire duplicate ownership. */
@@ -65,6 +72,7 @@ export async function applyReviewedDesign(
   record: Record<string, unknown>,
   preview: FigmaHandoffPreview,
   sameSource: boolean,
+  resolution?: ConflictReview,
 ) {
   const history = Array.isArray(record.revisionHistory) ? record.revisionHistory : []
   const active = activeConversionHistory(record)
@@ -80,8 +88,11 @@ export async function applyReviewedDesign(
     throw new DesignApplyConflict(
       'This draft belongs to another design frame. Use a separate page.',
     )
-  if (previousSource?.sha256 === preview.source.sha256)
+  if (previousSource?.sha256 === preview.source.sha256) {
+    if (resolution)
+      throw new DesignApplyConflict('Conflict review is stale. Preview the current draft again.')
     return { layout: record, applied: false, conflicts: [] }
+  }
   if (previousSource && !sameSource)
     throw new DesignApplyConflict(
       'Confirm this updated file belongs to the same design before reimporting.',
@@ -97,10 +108,34 @@ export async function applyReviewedDesign(
     throw new DesignApplyConflict(
       'Native block identity collides with independently authored content.',
     )
-  const plan = planConversionMerge(current, binding, conversion, undefined, ownership)
-  // Reimport with a local edit is reviewable without replacing the existing
-  // draft or discarding a source region. The supported next step is manual
-  // resolution in the builder; never silently overwrite.
+  let plan = planConversionMerge(current, binding, conversion, undefined, ownership)
+  if (resolution) {
+    const locations = new Set(plan.conflicts.map((conflict) => conflict.location))
+    if (
+      !locations.size ||
+      !resolution.matches(plan.conflicts) ||
+      resolution.choices.length !== locations.size ||
+      new Set(resolution.choices.map(([location]) => location)).size !== locations.size ||
+      resolution.choices.some(
+        ([location, choice]) =>
+          !locations.has(location) || (choice !== 'keep-local' && choice !== 'accept-source'),
+      )
+    )
+      throw new DesignApplyConflict(
+        'Conflict review is stale or incomplete. Preview and review the current conflicts again.',
+      )
+    plan = planConversionMerge(
+      current,
+      binding,
+      conversion,
+      Object.fromEntries(resolution.choices),
+      ownership,
+    )
+    if (plan.conflicts.length)
+      throw new DesignApplyConflict(
+        'Some choices cannot be applied. Resolve the remaining conflicts manually.',
+      )
+  }
   if (plan.conflicts.length) return { layout: record, applied: false, conflicts: plan.conflicts }
   const nextBinding: ConversionBinding = {
     sourceId: binding?.sourceId ?? `figma-local:${preview.source.sha256}`,
@@ -156,6 +191,7 @@ export async function applyReviewedDesign(
           conversion: nextBinding,
           report: conversion.report,
           coverage: conversion.coverage,
+          ...(resolution ? { conflictResolutions: resolution.choices } : {}),
         },
       ],
     },

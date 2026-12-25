@@ -388,6 +388,7 @@ describe('SP-12E reviewed apply and native revision rollback', () => {
     }>
     const imported = blocks.find((b) => b.id.startsWith('figma-'))!
     imported.props.title = 'My local edit'
+    blocks.filter((b) => b.id.startsWith('figma-'))[1].props.title = 'My other local edit'
     await payload.update({
       collection: 'page-layouts',
       id: layoutId,
@@ -401,12 +402,64 @@ describe('SP-12E reviewed apply and native revision rollback', () => {
       .replace('New source heading', 'Another source heading')
     const conflict = await apply(third, true)
     expect(conflict.status).toBe(409)
-    expect(await conflict.json()).toMatchObject({
+    const offered = await conflict.json()
+    expect(offered).toMatchObject({
       conflicts: expect.arrayContaining([
         expect.objectContaining({ kind: 'local-edit-source-changed' }),
       ]),
     })
     expect(await get()).toEqual(before)
+    expect(offered.conflicts).toHaveLength(2)
+    const rev = String(before.revision)
+    const preview = await (await request(layoutId, third, ownerCookie, origin, rev)).json()
+    const resolveQuery = `&mode=resolve&reviewedHash=${preview.preview.source.sha256}&receipt=${preview.receipt}&sameSource=true`
+    const choices = [
+      [offered.conflicts[0].location, 'keep-local'],
+      [offered.conflicts[1].location, 'accept-source'],
+    ]
+    const resolve = (receipt: string, selected: unknown) =>
+      request(
+        layoutId,
+        JSON.stringify({ source: third, receipt, choices: selected }),
+        ownerCookie,
+        origin,
+        rev,
+        resolveQuery,
+      )
+    expect((await resolve('0'.repeat(64), choices)).status).toBe(409)
+    expect((await resolve(offered.conflictReceipt, [choices[0]])).status).toBe(409)
+    expect((await resolve(offered.conflictReceipt, [choices[0], choices[0]])).status).toBe(409)
+    expect(
+      (await resolve(offered.conflictReceipt, [choices[0], ['figma:unknown', 'accept-source']]))
+        .status,
+    ).toBe(409)
+    expect(await get()).toEqual(before)
+    // An ordinary native edit does not necessarily increment revision.
+    const staleBlocks = structuredClone(blocks)
+    staleBlocks[0].props.title = 'Changed since review'
+    await payload.update({
+      collection: 'page-layouts',
+      id: layoutId,
+      overrideAccess: true,
+      context: { publishPresentation: false },
+      data: { blocks: staleBlocks },
+    } as never)
+    expect((await resolve(offered.conflictReceipt, choices)).status).toBe(409)
+    const nextConflict = await apply(third, true)
+    expect(nextConflict.status).toBe(409)
+    const freshConflict = await nextConflict.json()
+    const appliedResolution = await resolve(freshConflict.conflictReceipt, choices)
+    expect(appliedResolution.status, await appliedResolution.clone().text()).toBe(200)
+    const after = (await appliedResolution.json()).layout
+    expect(after.revision).toBe(Number(rev) + 1)
+    expect(after.blocks[0].props.title).toBe('Changed since review')
+    expect(after.blocks.find((b: { id: string }) => b.id === imported.id).props.title).toBe(
+      'My local edit',
+    )
+    expect(JSON.stringify(after.blocks)).not.toContain('My other local edit')
+    expect(after.publishedPresentation).toEqual(before.publishedPresentation)
+    expect(after.revisionHistory.at(-1).conflictResolutions).toEqual(choices)
+    expect((await resolve(freshConflict.conflictReceipt, choices)).status).toBe(409)
   }, 60_000)
 })
 

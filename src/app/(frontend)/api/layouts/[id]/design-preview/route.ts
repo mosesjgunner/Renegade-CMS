@@ -17,6 +17,8 @@ import {
   DesignApplyConflict,
   previewFigmaFile,
   type FigmaHandoffPreview,
+  type DesignConflict,
+  type DesignConflictChoice,
 } from '@/modules/portability/designer-handoff'
 
 export const runtime = 'nodejs'
@@ -88,19 +90,55 @@ export async function POST(request: Request, { params }: Args) {
       return json({ error: 'Select a frame and current layout revision.' }, 400)
     if (Number(revision) !== Number(layout.revision))
       return json({ error: 'Draft revision changed. Reload before previewing.' }, 409)
-    if (Number(request.headers.get('content-length') ?? 0) > 1_048_576)
+    const mode = query.get('mode')
+    if (mode !== null && mode !== 'apply' && mode !== 'resolve')
+      return json({ error: 'Unknown design operation.' }, 400)
+    // The resolve envelope holds the same bounded source plus explicit choices.
+    const limit = mode === 'resolve' ? 2_228_224 : 1_048_576
+    if (Number(request.headers.get('content-length') ?? 0) > limit)
       return json({ error: 'Design JSON exceeds the 1 MiB input limit.' }, 413)
     let source: string | null
     try {
-      source = await readBoundedText(request, 1_048_576)
+      source = await readBoundedText(request, limit)
     } catch {
       return json({ error: 'Design JSON exceeds the 1 MiB input limit or could not be read.' }, 413)
     }
     if (!source) return json({ error: 'Provide a local Figma file JSON export.' }, 400)
-    const mode = query.get('mode')
-    if (mode !== null && mode !== 'apply') return json({ error: 'Unknown design operation.' }, 400)
+    let conflictReview: { receipt: string; choices: DesignConflictChoice[] } | undefined
+    if (mode === 'resolve') {
+      try {
+        const envelope = JSON.parse(source) as {
+          source?: unknown
+          receipt?: unknown
+          choices?: unknown
+        }
+        if (
+          !envelope ||
+          typeof envelope.source !== 'string' ||
+          Buffer.byteLength(envelope.source) > 1_048_576 ||
+          typeof envelope.receipt !== 'string' ||
+          !/^[a-f0-9]{64}$/.test(envelope.receipt) ||
+          !Array.isArray(envelope.choices) ||
+          !envelope.choices.length ||
+          envelope.choices.length > 300 ||
+          envelope.choices.some(
+            (choice) =>
+              !Array.isArray(choice) ||
+              choice.length !== 2 ||
+              typeof choice[0] !== 'string' ||
+              choice[0].length > 126 ||
+              (choice[1] !== 'keep-local' && choice[1] !== 'accept-source'),
+          )
+        )
+          return json({ error: 'Provide a valid conflict receipt and explicit choices.' }, 400)
+        source = envelope.source
+        conflictReview = { receipt: envelope.receipt, choices: envelope.choices }
+      } catch {
+        return json({ error: 'Invalid conflict review.' }, 400)
+      }
+    }
     const reviewedHash = query.get('reviewedHash')
-    if (mode === 'apply' && (!reviewedHash || !/^[a-f0-9]{64}$/.test(reviewedHash)))
+    if (mode !== null && (!reviewedHash || !/^[a-f0-9]{64}$/.test(reviewedHash)))
       return json({ error: 'Review the exact source preview before applying.' }, 400)
     const receipt = (preview: FigmaHandoffPreview) =>
       createHmac('sha256', loadConfig().payloadSecret)
@@ -116,7 +154,7 @@ export async function POST(request: Request, { params }: Args) {
           path: String(current.layout.path),
           themeId: current.layout.themeId ?? 'neutral-starter',
         })
-      if (mode !== 'apply') {
+      if (mode === null) {
         const preview = prepare(authorized)
         return json({
           preview,
@@ -148,18 +186,44 @@ export async function POST(request: Request, { params }: Args) {
             { error: 'Preview and review the exact file and draft before applying.' },
             409,
           )
+        const conflictReceipt = (conflicts: DesignConflict[]) =>
+          createHmac('sha256', loadConfig().payloadSecret)
+            .update(
+              JSON.stringify([
+                'figma-conflicts-v1',
+                String(user.id),
+                current.siteId,
+                id,
+                revision,
+                receipt(preview),
+                current.layout.blocks,
+                current.layout.unknownBlocks,
+                current.layout.revisionHistory,
+                conflicts,
+              ]),
+            )
+            .digest('hex')
         const result = await applyReviewedDesign(
           payload,
           await createLocalReq({ user: freshAuth.user }, payload),
           current.layout as unknown as Record<string, unknown>,
           preview,
           query.get('sameSource') === 'true',
+          conflictReview && {
+            choices: conflictReview.choices,
+            matches: (conflicts) =>
+              timingSafeEqual(
+                Buffer.from(conflictReview!.receipt, 'hex'),
+                Buffer.from(conflictReceipt(conflicts), 'hex'),
+              ),
+          },
         )
         if (result.conflicts.length)
           return json(
             {
               error: 'Existing local edits conflict with this source. No changes saved.',
               conflicts: result.conflicts,
+              conflictReceipt: conflictReceipt(result.conflicts),
             },
             409,
           )

@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { renderLayout } from '../public/page-builder'
-import type { FigmaHandoffPreview } from '../portability/designer-handoff'
+import type {
+  FigmaHandoffPreview,
+  DesignConflict,
+  DesignConflictChoice,
+} from '../portability/designer-handoff'
 
 type ResponseBody = {
   preview?: FigmaHandoffPreview
@@ -11,6 +15,8 @@ type ResponseBody = {
   receipt?: string
   layout?: Record<string, unknown>
   applied?: boolean
+  conflicts?: DesignConflict[]
+  conflictReceipt?: string
 }
 const MAX_BYTES = 1_048_576
 
@@ -36,6 +42,11 @@ export function DesignerHandoffPanel({
   const [confirmed, setConfirmed] = useState(false)
   const [sameSource, setSameSource] = useState(false)
   const [applying, setApplying] = useState(false)
+  const [conflicts, setConflicts] = useState<DesignConflict[]>([])
+  const [conflictReceipt, setConflictReceipt] = useState('')
+  const [choices, setChoices] = useState<Record<string, DesignConflictChoice[1]>>({})
+  const locations = [...new Set(conflicts.map((conflict) => conflict.location))]
+  const readyToResolve = locations.every((location) => Boolean(choices[location]))
   const [preview, setPreview] = useState<FigmaHandoffPreview | null>(null)
   const [viewport, setViewport] = useState<'mobile' | 'tablet' | 'desktop'>('mobile')
   const pending = useRef<AbortController | null>(null)
@@ -53,6 +64,9 @@ export function DesignerHandoffPanel({
     setReceipt('')
     setConfirmed(false)
     setSameSource(false)
+    setConflicts([])
+    setConflictReceipt('')
+    setChoices({})
     setBusy(false)
     setError('')
   }
@@ -97,7 +111,8 @@ export function DesignerHandoffPanel({
   }
 
   async function applyDesign() {
-    if (!file || !preview || !receipt || !confirmed || !canApply || applying) return
+    if (!file || !preview || !receipt || !confirmed || !canApply || applying || !readyToResolve)
+      return
     setApplying(true)
     onApplying?.(true)
     setError('')
@@ -105,7 +120,7 @@ export function DesignerHandoffPanel({
       const query = new URLSearchParams({
         frameId: frame.trim(),
         revision: String(revision),
-        mode: 'apply',
+        mode: conflictReceipt ? 'resolve' : 'apply',
         reviewedHash: preview.source.sha256,
         receipt,
         sameSource: String(sameSource),
@@ -116,10 +131,23 @@ export function DesignerHandoffPanel({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
-          body: file,
+          body: conflictReceipt
+            ? JSON.stringify({
+                source: await file.text(),
+                receipt: conflictReceipt,
+                choices: locations.map((location) => [location, choices[location]]),
+              })
+            : file,
         },
       )
       const result = (await response.json()) as ResponseBody
+      if (response.status === 409 && result.conflicts?.length && result.conflictReceipt) {
+        setConflicts(result.conflicts)
+        setConflictReceipt(result.conflictReceipt)
+        setChoices({})
+        setError(result.error ?? 'Review the conflicts before applying.')
+        return
+      }
       if (!response.ok || !result.layout)
         throw new Error(
           result.error || 'Design apply unavailable. Reload and review before retrying.',
@@ -253,20 +281,88 @@ export function DesignerHandoffPanel({
                 type="checkbox"
                 checked={sameSource}
                 disabled={applying}
-                onChange={(event) => setSameSource(event.target.checked)}
+                onChange={(event) => {
+                  setSameSource(event.target.checked)
+                  setConflicts([])
+                  setConflictReceipt('')
+                  setChoices({})
+                }}
               />{' '}
               This is an updated file from the same design frame (reimport only).
             </label>
             {!canApply ? (
               <p>Save your current changes or resolve the draft conflict before applying.</p>
             ) : null}
+            {locations.length ? (
+              <fieldset className="space-y-3">
+                <legend>Resolve design import conflicts</legend>
+                <p>Choose for each source region. No draft changes have been saved.</p>
+                {locations.map((location) => {
+                  const regionConflicts = conflicts.filter(
+                    (conflict) => conflict.location === location,
+                  )
+                  const deletedSource = regionConflicts.some(
+                    (conflict) => conflict.kind === 'deleted-in-source',
+                  )
+                  const deletedTarget = regionConflicts.some(
+                    (conflict) => conflict.kind === 'target-deleted',
+                  )
+                  return (
+                    <label className="block" key={location}>
+                      {location}
+                      {regionConflicts.map((conflict, index) => (
+                        <span className="block text-sm" key={index}>
+                          {conflict.detail}
+                        </span>
+                      ))}
+                      <select
+                        className="form-input block"
+                        aria-label={`Resolution for ${location}`}
+                        disabled={applying}
+                        value={choices[location] ?? ''}
+                        onChange={(event) => {
+                          const value = event.target.value
+                          setChoices((previous) => {
+                            const next = { ...previous }
+                            if (value === 'keep-local' || value === 'accept-source')
+                              next[location] = value
+                            else delete next[location]
+                            return next
+                          })
+                        }}
+                      >
+                        <option value="">Choose a resolution</option>
+                        <option value="keep-local">
+                          {deletedTarget
+                            ? 'Keep local deletion'
+                            : deletedSource
+                              ? 'Keep local block independently'
+                              : 'Keep my local edits'}
+                        </option>
+                        <option value="accept-source">
+                          {deletedSource
+                            ? 'Remove the local block'
+                            : deletedTarget
+                              ? 'Restore from source'
+                              : 'Replace with source design'}
+                        </option>
+                      </select>
+                    </label>
+                  )
+                })}
+              </fieldset>
+            ) : null}
             <button
               type="button"
               className="btn btn-primary"
-              disabled={!canApply || !confirmed || !receipt || applying}
+              disabled={!canApply || !confirmed || !receipt || applying || !readyToResolve}
               onClick={applyDesign}
             >
-              {applying ? 'Applying reviewed draft…' : 'Apply reviewed design to draft'}
+              {applying
+                ? 'Applying reviewed draft…'
+                : conflictReceipt
+                  ? 'Apply selected resolutions'
+                  : 'Apply reviewed design to draft'}
             </button>
             <p>
               Existing authored sections and the published version stay intact. Review
