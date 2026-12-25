@@ -15,7 +15,12 @@ import {
   StockSearchError,
   type StockSearchInput,
 } from './stock-media-search'
-import { resolveStockSelection, searchStockPicker } from './stock-media-selection'
+import {
+  resolveStockSelection,
+  resolveStockSelectionScope,
+  searchStockPicker,
+} from './stock-media-selection'
+import { prepareStockAcquisition } from './stock-media-download'
 
 type Permission = 'content.read' | 'content.edit'
 const denied = () => new StockSearchError('Stock-media access denied.', 403)
@@ -125,5 +130,13 @@ export function createStockMediaPickerService(
     /** Server-side only. An acquisition route must never return this candidate. */
     resolveForImport: (selection: unknown) =>
       resolveStockSelection(selection, context, deps('content.edit')),
+    /** Internal preflight: only an authorized, signed selection can reach the
+     * download transport. Writes must use the canonical DAM claim path. */
+    prepareForImport: (selection: unknown, maxUploadBytes: number) =>
+      prepareStockAcquisition(
+        () => resolveStockSelectionScope(selection, context, deps('content.edit')),
+        maxUploadBytes,
+        transport,
+      ),
   }
 }
