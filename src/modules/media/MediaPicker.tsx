@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 
 import { useProgressiveReveal } from '@/hooks/useProgressiveReveal'
 import { OpenMediaPanel } from './OpenMediaPanel'
+import { StockMediaPanel } from './StockMediaPanel'
 
 export type PickableMedia = {
   id: string
@@ -103,7 +104,7 @@ export function MediaPicker({ siteId, onSelect, selectedId, refreshKey = 0 }: Pr
   const [kind, setKind] = useState('all')
   const [usageFilter, setUsageFilter] = useState('all')
   const [retentionFilter, setRetentionFilter] = useState('active')
-  const [tab, setTab] = useState<'library' | 'open-library'>('library')
+  const [tab, setTab] = useState<'library' | 'open-library' | 'stock-library'>('library')
   const params = new URLSearchParams({ siteId })
   if (query.trim()) params.set('q', query.trim())
   if (kind !== 'all') params.set('kind', kind)
@@ -157,7 +158,16 @@ export function MediaPicker({ siteId, onSelect, selectedId, refreshKey = 0 }: Pr
         >
           Open library
         </button>
+        <button
+          type="button"
+          data-testid="media-tab-stock-library"
+          aria-pressed={tab === 'stock-library'}
+          onClick={() => setTab('stock-library')}
+        >
+          Stock media
+        </button>
       </div>
+      {tab === 'stock-library' ? <StockMediaPanel key={siteId} siteId={siteId} /> : null}
       {tab === 'open-library' ? <OpenMediaPanel siteId={siteId} onSelect={onSelect} /> : null}
       {tab === 'library' ? (
         <div>

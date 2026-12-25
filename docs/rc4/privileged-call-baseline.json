@@ -300,7 +300,7 @@
       "file": "src/app/(frontend)/api/admin/integrations/stock/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Stock credential administration only: Payload authentication, scoped operator and Sites read access, plus team-management authority for non-installation owners. Mutations also require same public origin; keys remain encrypted, responses are private/no-store, and no provider activation or outbound call is registered."
+      "justification": "Stock credential administration: Payload authentication, scoped operator and Sites read access, plus team-management authority for non-installation owners. Mutations require same public origin; keys remain encrypted, responses are private/no-store. Saving never verifies; only an explicit test after installation opt-in can use bounded, validated provider transport."
     },
     {
       "file": "src/app/(frontend)/api/admin/interviews/route.ts",

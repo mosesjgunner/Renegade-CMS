@@ -7,12 +7,13 @@ type StockConnection = {
   id: string
   providerKey: string
   status: string
+  lastHealthCheckAt?: string | null
 }
 type View = {
   connections: StockConnection[]
   canManage: boolean
   encryptionConfigured: boolean
-  verificationAvailable: false
+  verificationAvailable: boolean
 }
 const route = '/api/admin/integrations/stock'
 const providers = [
@@ -65,12 +66,24 @@ function SiteStockConnections({
         body: JSON.stringify({ ...body, siteId }),
       })
       if (!response.ok) throw new Error('Operation not confirmed.')
+      const outcome = await response.json()
       await load()
-      setMessage(
-        body.action === 'disconnect'
-          ? 'Disconnected locally.'
-          : 'Key saved. Provider verification is not yet available.',
-      )
+      if (body.action === 'disconnect') setMessage('Disconnected locally.')
+      else if (body.action === 'test') {
+        setMessage(
+          outcome.connection?.verificationDeferred
+            ? 'No new verification: cached results are still valid. Previous status is unchanged.'
+            : outcome.connection?.status === 'active'
+              ? 'Provider verification succeeded.'
+              : 'Provider verification failed. Search is unavailable.',
+        )
+      } else {
+        setMessage(
+          outcome.verificationAvailable
+            ? 'Key saved. Test the connection before searching.'
+            : 'Key saved. Provider verification is not yet available.',
+        )
+      }
     } catch {
       setMessage('Operation not confirmed. Refresh Connections before retrying.')
       setView(null)
@@ -85,6 +98,11 @@ function SiteStockConnections({
     <div className="space-y-3" aria-busy={busy}>
       {view && (
         <>
+          <p>
+            {view.verificationAvailable
+              ? 'Stock search is available for verified connections.'
+              : 'Stock search is not enabled on this installation.'}
+          </p>
           <ul className="space-y-2">
             {providers.map((p) => {
               const connection = view.connections.find((item) => item.providerKey === p.key)
@@ -93,7 +111,31 @@ function SiteStockConnections({
                   <span className="font-medium">{p.label}: </span>
                   {!connection || connection.status === 'disconnected'
                     ? 'Not connected'
-                    : 'Saved; not available for search (not verified)'}
+                    : connection.status === 'active' && view.verificationAvailable
+                      ? 'Verified for search'
+                      : connection.status === 'active'
+                        ? 'Previously verified; provider requests disabled'
+                        : connection.status === 'degraded'
+                          ? 'Verification failed; search unavailable'
+                          : 'Saved; not available for search (not verified)'}
+                  {connection?.lastHealthCheckAt && (
+                    <small className="ml-2">
+                      Last check: {new Date(connection.lastHealthCheckAt).toLocaleString()}
+                    </small>
+                  )}
+                  {connection &&
+                    connection.status !== 'disconnected' &&
+                    view.canManage &&
+                    view.verificationAvailable && (
+                      <button
+                        className="ml-3 underline"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void mutate({ action: 'test', connectionId: connection.id })}
+                      >
+                        Test {p.label}
+                      </button>
+                    )}
                   {connection && connection.status !== 'disconnected' && view.canManage && (
                     <button
                       className="ml-3 underline"
@@ -201,7 +243,7 @@ export function StockConnectionsPanel({ sites }: { sites: Site[] }) {
   return (
     <section aria-label="Stock media connections" className="border rounded-xl p-4 space-y-3">
       <h2 className="font-semibold">Stock media connections</h2>
-      <p>Optional, customer-owned keys. Stock search is not enabled in this release slice.</p>
+      <p>Optional, customer-owned stock-media provider keys.</p>
       {!open ? (
         <button type="button" className="underline" onClick={() => setOpen(true)}>
           Manage stock connections
