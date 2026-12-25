@@ -21,6 +21,7 @@ import { BlockStyleScope } from './BlockStyle'
 import { InteractionsInspector } from './InteractionsInspector'
 import { StyleInspector } from './StyleInspector'
 import { styleApplies, styleableProperties } from './style-engine'
+import { KitIcon, isKitIconName, kitIconInfo, KIT_ICON_NAMES } from './icons'
 
 /** Every block id in a layout, slot children included — the target
  * list the InteractionsInspector offers beside 'self' (PX-06). */
@@ -156,7 +157,61 @@ function QueryEditor({
   )
 }
 
-function puckField(field: PresentationField, layoutId: string): Field {
+function IconChooser({
+  value,
+  onChange,
+  label,
+}: {
+  value: unknown
+  onChange: (value: string | undefined) => void
+  label: string
+}) {
+  const selected = isKitIconName(value) ? value : undefined
+  const info = selected ? kitIconInfo(selected) : undefined
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <select
+        aria-label={label}
+        value={selected ?? ''}
+        onChange={(event) =>
+          onChange(isKitIconName(event.target.value) ? event.target.value : undefined)
+        }
+      >
+        <option value="">Default / none</option>
+        {KIT_ICON_NAMES.map((name) => {
+          const choice = kitIconInfo(name)
+          return (
+            <option key={name} value={name}>
+              {choice.label}
+              {choice.license ? ' (Tabler)' : ''}
+            </option>
+          )
+        })}
+      </select>
+      {selected && info ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <KitIcon name={selected} size="1.75rem" />
+          <span>{info.label}</span>
+          {info.license ? (
+            <a href={info.license} target="_blank" rel="noreferrer">
+              MIT license
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function puckField(field: PresentationField, layoutId: string, iconField: boolean): Field {
+  if (iconField && field.type === 'select')
+    return {
+      type: 'custom',
+      label: field.label,
+      render: ({ value, onChange }) => (
+        <IconChooser value={value} onChange={onChange} label={field.label} />
+      ),
+    }
   if (field.type === 'slot') return { type: 'slot', label: field.label }
   if (field.type === 'text') return { type: 'text', label: field.label }
   if (field.type === 'long-text') return { type: 'textarea', label: field.label }
@@ -401,7 +456,13 @@ export function VisualEditor({
                 ...Object.fromEntries(
                   Object.entries(definition.fields).map(([name, field]) => [
                     name,
-                    puckField(field, id),
+                    puckField(
+                      field,
+                      id,
+                      (definition.id === 'publisher.icon' && name === 'icon') ||
+                        (definition.id === 'publisher.feature-grid' &&
+                          /^feature[1-6]Icon$/.test(name)),
+                    ),
                   ]),
                 ),
                 // The revision-R1 style overrides surface as one custom
