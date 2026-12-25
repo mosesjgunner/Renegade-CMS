@@ -4,7 +4,12 @@ import type {
   PortableManifest,
   PortableRecord,
 } from './contracts'
-import { checksum, deterministicImportId, validatePortableManifest } from './contracts'
+import {
+  checksum,
+  deterministicImportId,
+  GENERIC_IMPORT_ADAPTER_KEY,
+  validatePortableManifest,
+} from './contracts'
 import { preflightPortableManifest, type PortablePreflightReport } from './preflight'
 export { preflightPortableManifest } from './preflight'
 export type {
@@ -326,7 +331,7 @@ export async function importPortableManifest(
       })
     }
     return {
-      adapter: 'json-csv',
+      adapter: GENERIC_IMPORT_ADAPTER_KEY,
       dryRun,
       created: 0,
       updated: 0,
@@ -438,7 +443,7 @@ export async function importPortableManifest(
   const relationshipRepairs =
     dryRun || failedRows.length ? 0 : ((await store.repairRelationships?.(manifest.records)) ?? 0)
   return {
-    adapter: 'json-csv',
+    adapter: GENERIC_IMPORT_ADAPTER_KEY,
     dryRun,
     created,
     updated,
@@ -485,7 +490,7 @@ export function portableIdentityMap(manifest: PortableManifest): Record<string, 
   return Object.fromEntries(
     manifest.records.map((record) => [
       `${record.collection}/${record.id}`,
-      deterministicImportId('json-csv', `${record.collection}/${record.id}`),
+      deterministicImportId(GENERIC_IMPORT_ADAPTER_KEY, `${record.collection}/${record.id}`),
     ]),
   )
 }

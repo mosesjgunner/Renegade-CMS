@@ -17,6 +17,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  */
 
 const KINDS = ['member', 'suppression', 'post', 'forum-section', 'forum', 'topic', 'reply'] as const
+/**
+ * Registered migration adapters (CSI-05B registry,
+ * src/modules/portability/migration/adapters.ts). The project's
+ * source system IS the adapter's register key; 'custom' keeps the
+ * free-text source system for unregistered sources, which the
+ * generic adapter serves exactly as before.
+ */
+const ADAPTER_CHOICES = [
+  { key: 'json-csv', label: 'Generic CSV/JSON export' },
+  { key: 'facebook-groups', label: 'Facebook Groups — assisted (supplied bundle)' },
+  { key: 'custom', label: 'Other source system (generic adapter)' },
+] as const
+const FACEBOOK_BUNDLE_KIND = 'facebook-group-bundle'
 const DESTINATION_FIELDS: Record<string, string[]> = {
   suppression: ['externalId', 'email', 'reason', 'occurredAt'],
   member: ['externalId', 'email', 'displayName', 'consentState', 'createdAt'],
@@ -62,6 +75,14 @@ type Run = {
   checkpoint: { completedSourceIds: string[]; failedRows: { sourceId: string; message: string }[] }
   publishedAt: string | null
 }
+type ManualTask = {
+  id: string
+  kind: string
+  title: string
+  detail: string
+  copy?: string
+  status: string
+}
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -82,6 +103,8 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
   const [artifacts, setArtifacts] = useState<Artifact[]>([])
   const [plans, setPlans] = useState<Plan[]>([])
   const [runs, setRuns] = useState<Run[]>([])
+  const [manualTasks, setManualTasks] = useState<ManualTask[]>([])
+  const [adapterChoice, setAdapterChoice] = useState<string>('json-csv')
   const [mappings, setMappings] = useState<Record<string, Mapping[]>>({})
   const [conflictPolicy, setConflictPolicy] = useState('skip')
   const [message, setMessage] = useState('')
@@ -99,12 +122,16 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
 
   const refreshProject = useCallback(async () => {
     if (!projectId) return
-    const data = await api<{ artifacts: Artifact[]; plans: Plan[]; runs: Run[] }>(
-      `/api/migration/center/projects/${projectId}`,
-    )
+    const data = await api<{
+      artifacts: Artifact[]
+      plans: Plan[]
+      runs: Run[]
+      manualTasks: ManualTask[]
+    }>(`/api/migration/center/projects/${projectId}`)
     setArtifacts(data.artifacts)
     setPlans(data.plans)
     setRuns(data.runs)
+    setManualTasks(data.manualTasks ?? [])
   }, [projectId])
 
   useEffect(() => {
@@ -134,16 +161,20 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
 
   const latestPlan = plans[0]
   const activeRun = runs[0]
+  const currentProject = projects.find((project) => project.id === projectId)
+  const isFacebookProject = currentProject?.sourceSystem === 'facebook-groups'
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 p-6">
       <header>
         <h1 className="text-2xl font-semibold">Migration Center</h1>
         <p className="mt-1 text-sm text-neutral-600">
-          Bring a community home from a lawful export — CSV or JSON. Imports land staged, never
-          published, and members arrive as invitation candidates only: no accounts, no roles, no
-          subscriptions are created by an import. Passwords, hashes and session material are refused
-          outright.
+          Bring a community home from a lawful export — CSV or JSON, or an assisted Facebook Groups
+          migration from material the group owner supplies. Imports land staged, never published,
+          and members arrive as invitation candidates only: no accounts, no roles, no subscriptions
+          are created by an import, and nothing is sent. Passwords, hashes and session material are
+          refused outright. Facebook Groups has no member extraction and no posting API: what cannot
+          be automated becomes a manual handoff task with ready copy, never a fake delivery.
         </p>
       </header>
       {message && (
@@ -184,7 +215,8 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
                   method: 'POST',
                   body: JSON.stringify({
                     siteId,
-                    sourceSystem: form.get('sourceSystem'),
+                    sourceSystem:
+                      adapterChoice === 'custom' ? form.get('sourceSystem') : adapterChoice,
                     sourceInstance: form.get('sourceInstance'),
                     purpose: form.get('purpose'),
                     authorizationNote: form.get('authorizationNote'),
@@ -197,14 +229,39 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
           }}
         >
           <label className="block text-sm">
-            Source system
-            <input
-              name="sourceSystem"
-              required
-              placeholder="e.g. discourse, facebook-archive, generic"
+            Source (migration adapter)
+            <select
               className="mt-1 block w-full rounded border p-2"
-            />
+              value={adapterChoice}
+              onChange={(event) => setAdapterChoice(event.target.value)}
+            >
+              {ADAPTER_CHOICES.map((choice) => (
+                <option key={choice.key} value={choice.key}>
+                  {choice.label}
+                </option>
+              ))}
+            </select>
           </label>
+          {adapterChoice === 'custom' && (
+            <label className="block text-sm">
+              Source system name
+              <input
+                name="sourceSystem"
+                required
+                placeholder="e.g. discourse, facebook-archive, generic"
+                className="mt-1 block w-full rounded border p-2"
+              />
+            </label>
+          )}
+          {adapterChoice === 'facebook-groups' && (
+            <p className="text-sm text-neutral-600 sm:col-span-2">
+              Assisted workflow: supply one JSON bundle with your group description and rules, the
+              Space layout to recreate, your own posts, any member posts contributed with their
+              recorded consent, and invitation candidates you are entitled to contact. There is no
+              member extraction, no scraping and no session material — files containing secrets are
+              refused.
+            </p>
+          )}
           <label className="block text-sm">
             Source instance
             <input
@@ -253,8 +310,10 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
           <section aria-label="Step 2: upload" className="space-y-3">
             <h2 className="text-lg font-medium">2 · Upload &amp; inspect</h2>
             <p className="text-sm text-neutral-600">
-              One file per record kind. Archives and XML/HTML are refused — upload the CSV or JSON
-              export itself. Files are inspected as hostile input and expire after 30 days.
+              {isFacebookProject
+                ? 'Upload the single supplied bundle (record kind: facebook-group-bundle). The adapter splits it into structure, posts, topics, candidates and suppressions before the same dry run and approval gate — nothing bypasses it.'
+                : 'One file per record kind. Archives and XML/HTML are refused — upload the CSV or JSON export itself.'}{' '}
+              Files are inspected as hostile input and expire after 30 days.
             </p>
             <form
               ref={uploadForm}
@@ -276,11 +335,13 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
               <label className="block text-sm">
                 Record kind
                 <select name="kind" className="mt-1 block rounded border p-2">
-                  {KINDS.map((kind) => (
-                    <option key={kind} value={kind}>
-                      {kind}
-                    </option>
-                  ))}
+                  {(isFacebookProject ? [FACEBOOK_BUNDLE_KIND, ...KINDS] : [...KINDS]).map(
+                    (kind) => (
+                      <option key={kind} value={kind}>
+                        {kind}
+                      </option>
+                    ),
+                  )}
                 </select>
               </label>
               <label className="block text-sm">
@@ -313,6 +374,20 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
           <section aria-label="Step 3 and 4: mapping and dry run" className="space-y-3">
             <h2 className="text-lg font-medium">3 · Map columns &amp; 4 · Dry run</h2>
             {artifacts.map((artifact) => {
+              if (artifact.recordKind === FACEBOOK_BUNDLE_KIND)
+                return (
+                  <div key={artifact.id} className="rounded border p-3 text-sm">
+                    <p className="font-medium">
+                      Facebook Groups bundle ({artifact.rowCount} source records)
+                    </p>
+                    <p className="mt-1 text-neutral-600">
+                      The adapter supplies its own mapping for the bundle&apos;s structure, posts,
+                      topics, replies, candidates and suppressions — no column mapping is needed.
+                      The dry run below shows exactly what will be imported, rejected or left
+                      unresolved before anything is approved.
+                    </p>
+                  </div>
+                )
               const rows = mappings[artifact.id] ?? []
               const setRows = (next: Mapping[]) =>
                 setMappings((current) => ({ ...current, [artifact.id]: next }))
@@ -423,10 +498,14 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
                       method: 'POST',
                       body: JSON.stringify({
                         datasets: artifacts
-                          .filter((artifact) => (mappings[artifact.id] ?? []).length > 0)
+                          .filter(
+                            (artifact) =>
+                              artifact.recordKind === FACEBOOK_BUNDLE_KIND ||
+                              (mappings[artifact.id] ?? []).length > 0,
+                          )
                           .map((artifact) => ({
                             artifactId: artifact.id,
-                            mappings: mappings[artifact.id],
+                            mappings: mappings[artifact.id] ?? [],
                           })),
                         conflictPolicy,
                       }),
@@ -585,6 +664,33 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
               <p className="text-sm">Published at {activeRun.publishedAt}.</p>
             )}
           </section>
+
+          {manualTasks.length > 0 && (
+            <section aria-label="Manual handoff tasks" className="space-y-3">
+              <h2 className="text-lg font-medium">Manual handoff tasks</h2>
+              <p className="text-sm text-neutral-600">
+                Steps with no supported automated path, raised by this project&apos;s adapter. Each
+                is a to-do for a human — completing one is never recorded as a provider-verified
+                delivery, and invitation sending is a separate approved step that is not part of
+                this import.
+              </p>
+              <ul className="space-y-2">
+                {manualTasks.map((task) => (
+                  <li key={task.id} className="rounded border p-3 text-sm">
+                    <p className="font-medium">
+                      {task.title} · <span className="text-neutral-500">{task.status}</span>
+                    </p>
+                    <p className="mt-1 text-neutral-600">{task.detail}</p>
+                    {task.copy && (
+                      <blockquote className="mt-2 rounded bg-neutral-50 p-2">
+                        {task.copy}
+                      </blockquote>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
     </div>

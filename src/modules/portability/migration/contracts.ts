@@ -177,6 +177,29 @@ export type MigrationRecordIssue = {
   message: string
 }
 
+/**
+ * Artifact kinds: every MigrationRecordKind is a single-kind dataset
+ * uploaded directly. CSI-05B adds adapter bundle kinds — one supplied
+ * file an adapter's pre-conversion splits into several record-kind
+ * datasets BEFORE the intake gate (normalization, forbidden-field
+ * refusal, dry run, pinned approval) sees them. A bundle kind never
+ * reaches a destination writer itself.
+ */
+export type MigrationArtifactKind = MigrationRecordKind | 'facebook-group-bundle'
+
+/**
+ * A manual handoff task (CSI-05 §7): a step with no supported
+ * automated path. It is an operator to-do with copy/assets/due hint —
+ * never a delivery, never logged as provider-verified. Sending
+ * invitations is CSI-05H; tasks produced here are preparation only.
+ */
+export type MigrationManualTask = {
+  kind: string
+  title: string
+  detail: string
+  copy?: string
+}
+
 export type MigrationDryRunReport = {
   /** Canonical writes performed by the dry run. Always zero (M02). */
   canonicalWrites: 0
@@ -188,8 +211,56 @@ export type MigrationDryRunReport = {
   conflicts: MigrationRecordIssue[]
   consent: { subscribedWithEvidence: number; unsubscribed: number; unknown: number }
   rightsFlags: MigrationRecordIssue[]
+  /** CSI-05B: the registered adapter that produced this plan (its register key). */
+  adapterKey?: string
+  /** CSI-05B: manual handoff tasks the adapter raised for this plan (persisted on the plan). */
+  manualTasks?: MigrationManualTask[]
   /** Plan fingerprint: binds mapping + envelopes + target state (CE-05 expectPreflight pattern). */
   fingerprint: string
+}
+
+/**
+ * CSI-05B adapter pre-conversion output. An adapter turns supplied
+ * source material into generic per-kind datasets; the existing
+ * intake gate (normalize → dry run → pinned approval → writers)
+ * processes them exactly like a direct CSV/JSON upload. Outcomes
+ * reconcile (CSI-05 M03): every source record an adapter saw is
+ * accounted as a converted dataset row, a rejection, a duplicate,
+ * or an unresolved record — generated records (e.g. a welcome post
+ * an adapter synthesizes from the group description) are reported
+ * in `generated`, never counted as source records.
+ */
+export type MigrationConvertedDataset = {
+  kind: MigrationRecordKind
+  rows: Record<string, unknown>[]
+}
+export type MigrationAdapterConversion = {
+  datasets: MigrationConvertedDataset[]
+  rejected: MigrationRecordIssue[]
+  duplicates: MigrationRecordIssue[]
+  unresolved: MigrationRecordIssue[]
+  manualTasks: MigrationManualTask[]
+  warnings: string[]
+  sourceRecords: number
+  generated: number
+  /**
+   * Per-record access class / rights an adapter determined from
+   * source material the generic mapping cannot express (e.g. a
+   * group-level visibility cap, M08). Applied to envelopes after
+   * normalization. Adapter obligation: a value here may only ever
+   * narrow visibility relative to the source material's own
+   * semantics — unknown/private source material must never be
+   * labeled public (the Facebook Groups adapter enforces this by
+   * capping every record at the group's own visibility).
+   */
+  accessClassByExternalId?: Record<string, MigrationEnvelope['accessClass']>
+  rightsByExternalId?: Record<string, MigrationEnvelope['rights']>
+  /**
+   * Author display names the adapter found in the supplied material
+   * (external author ID -> display name), merged into the plan's
+   * attribution evidence. Attribution only — never an account (§5).
+   */
+  authorNames?: Record<string, string>
 }
 
 export type MigrationConflictPolicy = 'skip' | 'update' | 'copy' | 'manual-review'

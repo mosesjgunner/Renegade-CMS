@@ -8,6 +8,7 @@ export type ImportAdapterKey =
   | 'markdown'
   | 'rss'
   | 'json-csv'
+  | 'facebook-groups'
   | 'wordpress-export'
   | 'wordpress-api'
   | 'ghost-export'
@@ -33,7 +34,9 @@ export type ImportAdapter = {
  * Adapter registry. Status is honest about executability:
  * 'implemented-contract' only where a real executable import path
  * exists today (the Renegade portable format, WordPress WXR via the
- * legacy pipeline, and podcast RSS in the podcast modules);
+ * legacy pipeline, podcast RSS in the podcast modules, and the
+ * CSI-05 migration module's registered adapters — generic CSV/JSON
+ * and the assisted Facebook Groups supplied-export adapter);
  * 'contract-only' entries declare a mapping boundary only — there is
  * no parser or executable import behind them.
  */
@@ -64,6 +67,27 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     status: 'implemented-contract',
     preserves: ['mapped records', 'source rows'],
     limitations: ['mapping and identity review are required'],
+  },
+  {
+    key: 'facebook-groups',
+    version: 1,
+    acceptedInputs: ['organizer-supplied JSON bundle (renegade-facebook-group-supplied-export v1)'],
+    access: 'local-export',
+    status: 'implemented-contract',
+    preserves: [
+      'group description and rules',
+      'Space layout',
+      "organizer's own posts",
+      'member-contributed posts with recorded consent',
+      'invitation candidates',
+      'suppressions',
+    ],
+    limitations: [
+      'assisted workflow only: no member extraction, no scraping, no session cookies, no private APIs',
+      'only material the organizer legitimately supplies is accepted',
+      'invitation candidates are staged, never sent (sending is a separate approved step)',
+      'announcements inside Facebook are manual handoff tasks, never provider-verified deliveries',
+    ],
   },
   {
     key: 'wordpress-export',
@@ -174,6 +198,9 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     limitations: ['only official supplied exports are accepted'],
   },
 ]
+/** The generic adapter's framework key — named once here so callers never hard-code it. */
+export const GENERIC_IMPORT_ADAPTER_KEY: ImportAdapterKey = 'json-csv'
+
 export type SourceRecord = {
   sourceId: string
   kind: string
