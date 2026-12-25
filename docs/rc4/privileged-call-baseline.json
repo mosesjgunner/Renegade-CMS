@@ -4073,8 +4073,38 @@
     {
       "file": "src/modules/social/inbound.ts",
       "class": "overrideAccess",
-      "count": 22,
-      "justification": "SOI-02 inbound runtime core: server-side ingest/projection/retention services. Webhook writes happen only after signature verification binds the delivery to exactly one account; site is always derived from that verified binding, never caller-selected (THREAT-MODEL standing invariant)."
+      "count": 25,
+      "justification": "SOI-02 inbound runtime core: server-side ingest/projection/retention services. Webhook writes happen only after signature verification binds the delivery to exactly one account; site is always derived from that verified binding, never caller-selected (THREAT-MODEL standing invariant). SOI-12 adds 3: the retention job reads the per-site release-settings rows, finds that site's aged envelopes and deletes them — a site's administrator setting may only shorten retention against the stamped expiry, never extend it."
+    },
+    {
+      "file": "src/modules/social/release.ts",
+      "class": "overrideAccess",
+      "count": 8,
+      "justification": "SOI-12 release service: server-side only; every public entry point takes the operator grant scope resolved by the release admin route and asserts the site is inside it before any read or write (the one unscoped reader, readReleaseSettingsRow, is called only by internal runtime services that have already established their own scope, to fetch that site's administrator defaults). The uses are the site-scoped settings read/upsert, the account/conversation/intent/queue/listening counts behind the workspace overview, and the kill switch's held-item count. Counts and settings only — no message body is ever read, so private content cannot enter the overview."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/release/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus the operator grant context) before acting, and every action delegates to the scope-checked release service; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-12: this route serves the workspace overview, release settings, onboarding completion and the kill switch — there is no send action, no tier/plan action and no Ads action on it (SOI-11 is off and not built)."
+    },
+    {
+      "file": "src/scripts/soi12-perf-probe.ts",
+      "class": "overrideAccess",
+      "count": 3,
+      "justification": "SOI-12 A41 perf probe: operator-invoked measurement tooling that runs only against a dedicated *_release_acceptance database (it refuses anything else) and cleans up every row it seeds. The uses create the probe site, its 10 accounts and its listening stream — fixture setup for latency measurement, not product surface."
+    },
+    {
+      "file": "src/scripts/soi12-perf-probe.ts",
+      "class": "payloadDb",
+      "count": 1,
+      "justification": "SOI-12 A41 perf probe: the one payload.db access takes the adapter pool to seed and remove the 10k/50k-row volume fixtures by SQL (the local API cannot seed 60k rows in reasonable time) and to destroy the connection at the end. Operator-invoked, acceptance-database only."
+    },
+    {
+      "file": "src/scripts/soi12-perf-probe.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "SOI-12 A41 perf probe: reads DATABASE_URL once to enforce the dedicated *_release_acceptance database guard every acceptance script carries. Nothing else is read from the environment directly."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/inbox/route.ts",

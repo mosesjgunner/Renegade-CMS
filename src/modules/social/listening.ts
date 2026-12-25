@@ -7,6 +7,7 @@ import { socialFetch } from './dispatch-boundary'
 import { sanitizeInboundBody } from './inbound'
 import { computeInboundCapabilitySnapshot } from './inbound-capabilities'
 import { credentialsForSocialAccount } from './provider-runtime'
+import { readReleaseSettingsRow, settingsFromRow } from './release'
 
 /**
  * SOI-07 — social listening, streams, brand and reputation
@@ -831,6 +832,16 @@ export async function createListeningStream(
   }
   const network =
     input.network ?? (account ? String(account.network) : input.kind === 'rss-feed' ? 'rss' : '')
+  // SOI-12: a stream created without its own alert cap inherits
+  // the site's administrator default from the release settings
+  // (absent row = the shipped default of 5, exactly what the
+  // alert reader used to fall back to). An explicit cap on the
+  // stream always wins and is never overwritten.
+  const alertConfig = record(input.alertConfig)
+  if (alertConfig.dailyCap === undefined) {
+    const releaseRow = await readReleaseSettingsRow(payload, input.siteId)
+    alertConfig.dailyCap = settingsFromRow(releaseRow, input.siteId).defaultAlertDailyCap
+  }
   const now = new Date()
   return payload.create({
     collection: 'social-listening-streams',
@@ -847,7 +858,7 @@ export async function createListeningStream(
       nextSyncAt: now.toISOString(),
       lastStatus: 'never',
       coverageNote: listeningCoverageNote({ kind: input.kind, network }),
-      alertConfig: record(input.alertConfig),
+      alertConfig,
       monthlyCostCapUsd: input.monthlyCostCapUsd,
       retentionCategory: 'interaction',
     } as never,

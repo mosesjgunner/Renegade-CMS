@@ -3189,3 +3189,115 @@ export const SocialAdvocacySettings: CollectionConfig = {
     },
   ],
 }
+
+/**
+ * SOI-12 — per-site social operations release settings
+ * (charter §8 SOI-12; gates A39–A42). One row per site holding
+ * the workspace-level switches and administrator defaults the
+ * release pass adds on top of the per-surface settings that
+ * already exist (inbox settings, analytics settings, advocacy
+ * settings, per-stream alert configs, per-account transport
+ * budgets — none of those are duplicated here):
+ *
+ * - `demoModeEnabled` — demo fixture mode. A site in demo mode
+ *   is a demonstration site: the workspace marks it visibly and
+ *   its numbers are never presented as, or mixed into, a live
+ *   site's analytics (the release overview is strictly per-site
+ *   and carries the demo flag on every figure).
+ * - `operationsPaused` + `operationsPausedAt` — the incident
+ *   kill switch. Engaging it holds every pending queue item for
+ *   the site through the SOI-06 pause machinery (held, never
+ *   rerouted) and the release service records the act; releasing
+ *   the switch never auto-resumes held work — an operator
+ *   resumes deliberately, item scope by scope.
+ * - `onboardingCompletedAt` — when the workspace onboarding
+ *   wizard was last completed for this site (absent = not yet).
+ * - `inboundPollIntervalMinutes` — the account schedule default:
+ *   minutes between inbound polls for this site's accounts
+ *   (the SOI-02 poll runtime reads it when it stamps the next
+ *   run; absent row = the runtime default of 5).
+ * - `inboundEnvelopeRetentionDays` — how long inbound envelopes
+ *   are retained for this site. The retention job may only ever
+ *   SHORTEN retention against the envelope's stamped expiry,
+ *   never extend it: the stamped expiry is a privacy ceiling.
+ * - `defaultAlertDailyCap` — the site default daily alert cap
+ *   stamped onto NEW listening streams that do not carry their
+ *   own cap (SOI-07 alert discipline reads the stream's own
+ *   config thereafter).
+ *
+ * There is deliberately NO plan/tier field here: whether the
+ * $8 taste / $14 whole-thing plan limits are ever enforced
+ * inside the product is an open owner decision (recorded in the
+ * SOI-12 release report); the shipped software stays ungated
+ * exactly as the prior passes built it.
+ */
+export const SocialReleaseSettings: CollectionConfig = {
+  ...base('social-release-settings', 'id'),
+  indexes: [{ fields: ['site'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'demoModeEnabled',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'SOI-12: demo fixture mode for this site. The social workspace marks a demo site visibly, and demo figures are never mixed into a live site’s analytics.',
+      },
+    },
+    {
+      name: 'operationsPaused',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'SOI-12: the incident kill switch. When on, every pending queue item for this site is held (paused, never rerouted) and the workspace reports operations as paused. Turning it off does not resume held work by itself.',
+      },
+    },
+    {
+      name: 'operationsPausedAt',
+      type: 'date',
+      admin: {
+        description: 'When the kill switch was last engaged for this site.',
+      },
+    },
+    {
+      name: 'onboardingCompletedAt',
+      type: 'date',
+      admin: {
+        description:
+          'When the social operations onboarding wizard was last completed for this site. Empty means the wizard has not been completed.',
+      },
+    },
+    {
+      name: 'inboundPollIntervalMinutes',
+      type: 'number',
+      defaultValue: 5,
+      min: 1,
+      admin: {
+        description:
+          'Minutes between inbound polls for this site’s connected accounts (the account schedule). The runtime default is 5 when no row exists.',
+      },
+    },
+    {
+      name: 'inboundEnvelopeRetentionDays',
+      type: 'number',
+      defaultValue: 30,
+      min: 1,
+      admin: {
+        description:
+          'Days inbound envelopes are retained for this site. Can only shorten retention against an envelope’s stamped expiry, never extend it.',
+      },
+    },
+    {
+      name: 'defaultAlertDailyCap',
+      type: 'number',
+      defaultValue: 5,
+      min: 0,
+      admin: {
+        description:
+          'Default daily alert cap stamped onto new listening streams for this site that do not set their own cap.',
+      },
+    },
+  ],
+}
