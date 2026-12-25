@@ -98,7 +98,10 @@ function deriveSlug(name: string): string {
  */
 const setupDraftTransport: SetupDraftTransport = {
   async get() {
-    const response = await fetch('/api/setup/draft', { credentials: 'same-origin' })
+    const response = await fetch('/api/setup/draft', {
+      credentials: 'same-origin',
+      signal: AbortSignal.timeout(15_000),
+    })
     if (!response.ok) return { draft: null }
     const body = (await response.json()) as { draft?: SetupDraftSnapshot | null }
     return { draft: body.draft ?? null }
@@ -194,6 +197,9 @@ export function SetupForm({
     }),
   )
   const [draftRestored, setDraftRestored] = useState(false)
+  // Server-rendered controls must not accept input before React has connected,
+  // or while restoring a checkpoint could replace the operator's answers.
+  const [setupReady, setSetupReady] = useState(false)
   const [claimReceived, setClaimReceived] = useState(false)
   // Unsaved-work protection (UXI-07): answers typed into this form are
   // guarded against an accidental refresh/close until setup completes.
@@ -244,6 +250,9 @@ export function SetupForm({
         setDraftRestored(true)
       })
       .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setSetupReady(true)
+      })
     return () => {
       cancelled = true
     }
@@ -321,6 +330,7 @@ export function SetupForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!setupReady || !canContinue || busy) return
     if (step < steps.length - 1) {
       const nextStep = step + 1
       setStep(nextStep)
@@ -420,81 +430,88 @@ export function SetupForm({
             ))}
           </ol>
         </header>
-        <form className="space-y-5" onSubmit={submit}>
-          {step === 0 ? (
-            <OwnerStep
-              email={email}
-              setEmail={setEmail}
-              token={token}
-              setToken={setToken}
-              resuming={resuming}
-              claimReceived={claimReceived}
-            />
+        <form className="space-y-5" onSubmit={submit} aria-busy={!setupReady}>
+          {!setupReady ? (
+            <p className="text-sm text-stone-600 dark:text-stone-400" role="status">
+              Loading setup and checking for saved progress…
+            </p>
           ) : null}
-          {step === 1 ? (
-            <IdentityStep
-              form={form}
-              update={update}
-              onNameChange={updateName}
-              onSlugChange={updateSlug}
-            />
-          ) : null}
-          {step === 2 ? <BrandStep form={form} update={update} /> : null}
-          {step === 3 ? (
-            <FeatureStep
-              form={form}
-              update={update}
-              updatePublishingDefault={updatePublishingDefault}
-              toggleConnection={toggleConnection}
-              readiness={readiness}
-              installedProfile={installedProfile}
-            />
-          ) : null}
-          {step === 4 ? <ReviewStep form={form} email={email} readiness={readiness} /> : null}
-          {error ? (
-            <div
-              role="alert"
-              className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300"
-            >
-              {error}
-            </div>
-          ) : null}
-          {draftConflict ? (
-            <div
-              role="alert"
-              className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300"
-            >
-              This setup was changed in another tab. Reload the page to pick up the latest answers
-              before continuing.
-            </div>
-          ) : null}
-          <div className="flex gap-3 pt-2">
-            {step > 0 ? (
-              <button
-                className="btn btn-secondary text-xs"
-                type="button"
-                onClick={() => {
-                  const previousStep = step - 1
-                  setStep(previousStep)
-                  saveCheckpoint(previousStep)
-                }}
-                disabled={busy}
-              >
-                Back
-              </button>
+          <fieldset disabled={!setupReady} className="space-y-5 min-w-0">
+            {step === 0 ? (
+              <OwnerStep
+                email={email}
+                setEmail={setEmail}
+                token={token}
+                setToken={setToken}
+                resuming={resuming}
+                claimReceived={claimReceived}
+              />
             ) : null}
-            <button
-              className="btn btn-primary text-xs flex-1 py-3"
-              disabled={!canContinue || busy}
-              type="submit"
-            >
-              {step === steps.length - 1
-                ? busy
-                  ? 'Creating your site-'
-                  : 'Enroll passkey & create site'
-                : 'Continue'}
-            </button>
-          </div>
+            {step === 1 ? (
+              <IdentityStep
+                form={form}
+                update={update}
+                onNameChange={updateName}
+                onSlugChange={updateSlug}
+              />
+            ) : null}
+            {step === 2 ? <BrandStep form={form} update={update} /> : null}
+            {step === 3 ? (
+              <FeatureStep
+                form={form}
+                update={update}
+                updatePublishingDefault={updatePublishingDefault}
+                toggleConnection={toggleConnection}
+                readiness={readiness}
+                installedProfile={installedProfile}
+              />
+            ) : null}
+            {step === 4 ? <ReviewStep form={form} email={email} readiness={readiness} /> : null}
+            {error ? (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300"
+              >
+                {error}
+              </div>
+            ) : null}
+            {draftConflict ? (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300"
+              >
+                This setup was changed in another tab. Reload the page to pick up the latest answers
+                before continuing.
+              </div>
+            ) : null}
+            <div className="flex gap-3 pt-2">
+              {step > 0 ? (
+                <button
+                  className="btn btn-secondary text-xs"
+                  type="button"
+                  onClick={() => {
+                    const previousStep = step - 1
+                    setStep(previousStep)
+                    saveCheckpoint(previousStep)
+                  }}
+                  disabled={busy}
+                >
+                  Back
+                </button>
+              ) : null}
+              <button
+                className="btn btn-primary text-xs flex-1 py-3"
+                disabled={!setupReady || !canContinue || busy}
+                type="submit"
+              >
+                {step === steps.length - 1
+                  ? busy
+                    ? 'Creating your site-'
+                    : 'Enroll passkey & create site'
+                  : 'Continue'}
+              </button>
+            </div>
+          </fieldset>
         </form>
       </div>
     </main>
