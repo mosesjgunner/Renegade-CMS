@@ -6,7 +6,11 @@ import {
   type ProviderConnection,
   type ProviderConnectionRuntime,
 } from '../extensions/connection-runtime'
-import type { ProviderAdapter, ProviderContract } from '../extensions/contracts'
+import {
+  ProviderVerificationDeferred,
+  type ProviderAdapter,
+  type ProviderContract,
+} from '../extensions/contracts'
 import {
   normalizeStockCandidate,
   validateCachedStockCandidate,
@@ -425,11 +429,7 @@ export function createStockProbeAdapter(input: {
         digest(keySecret, ['stock-budget:v1', provider, apiKey]),
         { cache, keySecret, fetcher, resolve },
       )
-      if (result.cached)
-        throw new StockSearchError(
-          'Fresh provider verification is unavailable during the cache window.',
-          409,
-        )
+      if (result.cached) throw new ProviderVerificationDeferred()
       // Empty results are a valid search response, but are not a receipt proving
       // that a documented media result was actually readable.
       if (result.results.length === 0)

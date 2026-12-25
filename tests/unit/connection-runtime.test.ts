@@ -15,6 +15,7 @@ import {
   type ProviderConnection,
 } from '../../src/modules/extensions/connection-runtime'
 import { developmentEmailAdapter } from '../../src/modules/extensions/reference-adapters'
+import { ProviderVerificationDeferred } from '../../src/modules/extensions/contracts'
 
 const now = '2026-08-29T00:00:00.000Z'
 const connection = (): ProviderConnection => ({
@@ -69,6 +70,39 @@ describe('provider connection runtime', () => {
       /OAuth state/,
     )
     expect(() => validateOAuthCallback(flow.transaction, state, [], now)).toThrow(/scopes/)
+  })
+
+  it('propagates deferred verification without a new health receipt or failure audit', async () => {
+    const events: unknown[] = []
+    const runtime = new ProviderConnectionRuntime(
+      [
+        {
+          ...developmentEmailAdapter,
+          async test() {
+            throw new ProviderVerificationDeferred()
+          },
+        },
+      ],
+      {
+        async put() {
+          return 'unused'
+        },
+        async get() {
+          return null
+        },
+        async delete() {},
+      },
+      new EncryptedCredentialBoundary(keyring),
+      {
+        async record(event) {
+          events.push(event)
+        },
+      },
+    )
+    await expect(runtime.test(connection(), now)).rejects.toBeInstanceOf(
+      ProviderVerificationDeferred,
+    )
+    expect(events).toEqual([])
   })
 
   it('runs the development email adapter through configure, discovery, expiry, and disconnect', async () => {

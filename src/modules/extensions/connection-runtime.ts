@@ -16,7 +16,7 @@ import type {
   ProviderAdapter,
   ProviderReceipt,
 } from './contracts'
-import { normalizeProviderError } from './contracts'
+import { normalizeProviderError, ProviderVerificationDeferred } from './contracts'
 
 export const PROVIDER_CONNECTION_STATES = [
   'unconfigured',
@@ -305,6 +305,7 @@ export class ProviderConnectionRuntime {
       })
       return next
     } catch (error) {
+      if (error instanceof ProviderVerificationDeferred) throw error
       return this.failure(connection, 'degraded', 'unavailable', now, error)
     }
   }

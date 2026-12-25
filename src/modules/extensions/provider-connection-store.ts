@@ -9,7 +9,7 @@ import {
   type CredentialEnvelope,
   type ProviderConnection,
 } from './connection-runtime'
-import type { ProviderAdapter } from './contracts'
+import { ProviderVerificationDeferred, type ProviderAdapter } from './contracts'
 
 type ProviderKey = 'stock.pexels' | 'stock.pixabay'
 type Access = 'read' | 'manage'
@@ -235,7 +235,26 @@ export class PostgresProviderConnectionStore {
     if (adapter.contract.key !== connection.providerKey) throw new Error('Connection unavailable.')
     const port = this.credentialStore(connection, true)
     const runtime = new ProviderConnectionRuntime([adapter], port, this.cipher)
-    const tested = await runtime.test(connection, new Date().toISOString())
+    let tested: ProviderConnection
+    try {
+      tested = await runtime.test(connection, new Date().toISOString())
+    } catch (error) {
+      if (!(error instanceof ProviderVerificationDeferred)) throw error
+      // No fresh provider observation: preserve the exact prior state and
+      // timestamp, without recording a tested receipt or extending its age.
+      // Recheck permissions and the credential/revision before returning it.
+      await this.authorize('manage')
+      const current = await this.pool.query<Row>(
+        `SELECT ${fields} FROM extension_runtime_connections
+         WHERE site_id = $1 AND id = $2 AND credential_ref = $3 AND revision = $4`,
+        [this.scope.siteId, connectionId, connection.credentialRef, row.revision],
+      )
+      if (!current.rows[0]) throw new Error('Connection changed. Test again.')
+      return {
+        ...connectionProjection(shape(current.rows[0])),
+        verificationDeferred: true as const,
+      }
+    }
     const active =
       tested.status === 'active' &&
       tested.capabilities.some(
