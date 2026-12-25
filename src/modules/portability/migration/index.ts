@@ -1,6 +1,8 @@
 export * from './contracts'
 export * from './parse'
 export * from './normalize'
+export * from './adapters'
+export * from './facebook-groups'
 export * as migrationLedger from './store'
 export * from './writers'
 export * from './service'

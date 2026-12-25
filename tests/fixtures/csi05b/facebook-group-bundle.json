@@ -1,0 +1,126 @@
+{
+  "albums": [],
+  "announcement": {
+    "text": "Hill Country Bakers is moving to our own home on the web. Follow the link in the group description to join us there — you will create an independent login, no Facebook account needed."
+  },
+  "exportedAt": "2026-12-20T15:00:00Z",
+  "format": "renegade-facebook-group-supplied-export",
+  "group": {
+    "description": "A friendly group for home bakers in the Texas Hill Country. Share bakes, ask questions, trade starters.",
+    "id": "fb-group-hill-country-bakers",
+    "name": "Hill Country Bakers",
+    "rules": "Be kind. No sales posts. Credit recipes you did not write.",
+    "visibility": "members"
+  },
+  "invitationCandidates": [
+    {
+      "consent": "subscribed",
+      "email": "alice@example.test",
+      "id": "cand-1",
+      "name": "Alice Able"
+    },
+    { "email": "bob@example.test", "id": "cand-2", "name": "Bob Baker" },
+    { "id": "cand-3", "name": "No Email Nora" },
+    {
+      "consent": "subscribed",
+      "email": "alice@example.test",
+      "id": "cand-4",
+      "name": "Alice Again"
+    }
+  ],
+  "memberContributedPosts": [
+    {
+      "authorId": "member-8",
+      "authorName": "Casey Contributor",
+      "body": "Casey contributed this post from their own archive for the move.",
+      "contributorConsent": true,
+      "createdAt": "2025-09-19T08:15:00Z",
+      "id": "fb-post-4",
+      "title": "Kolache recipe from my grandmother",
+      "visibility": "public"
+    },
+    {
+      "authorId": "member-9",
+      "authorName": "No Consent Ned",
+      "body": "This contributed post is missing its recorded consent and must not cross.",
+      "createdAt": "2025-09-20T08:15:00Z",
+      "id": "fb-post-5",
+      "title": "A post without consent paperwork",
+      "visibility": "public"
+    }
+  ],
+  "posts": [
+    {
+      "authorId": "owner-1",
+      "authorName": "Olivia Organizer",
+      "body": "Our December bake-along is stollen. Post your loaves by the 20th.",
+      "createdAt": "2025-12-01T09:00:00Z",
+      "id": "fb-post-1",
+      "likes": 42,
+      "title": "December bake-along: stollen",
+      "visibility": "public"
+    },
+    {
+      "authorId": "owner-1",
+      "authorName": "Olivia Organizer",
+      "body": "Starter clinic notes\nBring a jar of your starter; we will troubleshoot rise times together.",
+      "createdAt": "2025-11-14T18:30:00Z",
+      "id": "fb-post-2",
+      "visibility": "private"
+    },
+    {
+      "authorId": "member-7",
+      "authorName": "Pat Poster",
+      "body": "A post authored by a member, included in the organizer's files without any contribution consent.",
+      "createdAt": "2025-10-02T12:00:00Z",
+      "id": "fb-post-3",
+      "title": "My sourdough journey",
+      "visibility": "public"
+    }
+  ],
+  "replies": [
+    {
+      "authorId": "member-8",
+      "authorName": "Casey Contributor",
+      "body": "Feeding twice a day fixed my rise.",
+      "createdAt": "2025-08-05T11:00:00Z",
+      "id": "fb-reply-1",
+      "topicId": "fb-topic-1"
+    }
+  ],
+  "spaces": [
+    {
+      "description": "News from the organizers.",
+      "id": "space-announcements",
+      "name": "Announcements"
+    },
+    { "description": "Recipes and bake-alongs.", "id": "space-recipes", "name": "Recipes" }
+  ],
+  "suppliedBy": { "displayName": "Olivia Organizer", "id": "owner-1", "role": "group-owner" },
+  "suppressions": [
+    { "email": "carol@example.test", "occurredAt": "2025-11-01T00:00:00Z", "reason": "unsubscribe" }
+  ],
+  "topics": [
+    {
+      "authorId": "owner-1",
+      "authorName": "Olivia Organizer",
+      "body": "Pin your starter questions here.",
+      "createdAt": "2025-08-05T10:00:00Z",
+      "id": "fb-topic-1",
+      "spaceId": "space-recipes",
+      "title": "Sourdough starters, troubleshooting",
+      "visibility": "members"
+    },
+    {
+      "authorId": "owner-1",
+      "authorName": "Olivia Organizer",
+      "body": "This topic names a space the bundle never describes.",
+      "createdAt": "2025-08-06T10:00:00Z",
+      "id": "fb-topic-2",
+      "spaceId": "space-does-not-exist",
+      "title": "Thread for a space that was not supplied",
+      "visibility": "members"
+    }
+  ],
+  "version": 1
+}

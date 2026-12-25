@@ -1,8 +1,10 @@
 import type { Payload } from 'payload'
 import { executeDbQuery } from '../../community/db-query'
 import type {
+  MigrationArtifactKind,
   MigrationCheckpoint,
   MigrationConflictPolicy,
+  MigrationManualTask,
   MigrationRecordKind,
   MigrationRunCounts,
 } from './contracts'
@@ -32,7 +34,7 @@ export type MigrationArtifactRow = {
   id: string
   projectId: string
   format: 'csv' | 'json'
-  recordKind: MigrationRecordKind
+  recordKind: MigrationArtifactKind
   byteSize: number
   rowCount: number
   sourceChecksum: string
@@ -113,7 +115,7 @@ const artifactOf = (row: Raw): MigrationArtifactRow => ({
   id: reqStr(row.id),
   projectId: reqStr(row.project_id),
   format: reqStr(row.format) as 'csv' | 'json',
-  recordKind: reqStr(row.record_kind) as MigrationRecordKind,
+  recordKind: reqStr(row.record_kind) as MigrationArtifactKind,
   byteSize: Number(row.byte_size ?? 0),
   rowCount: Number(row.row_count ?? 0),
   sourceChecksum: reqStr(row.source_checksum),
@@ -213,7 +215,7 @@ export async function createArtifact(
   input: {
     projectId: string
     format: 'csv' | 'json'
-    recordKind: MigrationRecordKind
+    recordKind: MigrationArtifactKind
     byteSize: number
     rowCount: number
     sourceChecksum: string
@@ -445,6 +447,59 @@ export async function updateRun(
     `UPDATE migration_runs SET ${sets.join(', ')} WHERE id = $${values.length}`,
     values,
   )
+}
+
+export type MigrationManualTaskRow = MigrationManualTask & {
+  id: string
+  projectId: string
+  planId: string
+  status: string
+  createdAt: string
+}
+
+/**
+ * CSI-05B manual handoff tasks (migration 20261225_130000). One row
+ * per (plan, kind, title): rebuilding a plan version re-raises its
+ * tasks under the new plan, and the unique key keeps a re-saved plan
+ * from duplicating them. A task is an operator to-do — completing
+ * one is a human attestation in the UI layer, never a provider
+ * receipt.
+ */
+export async function createManualTasks(
+  payload: Payload,
+  input: { projectId: string; planId: string; tasks: readonly MigrationManualTask[] },
+): Promise<void> {
+  for (const task of input.tasks) {
+    await executeDbQuery(
+      payload,
+      `INSERT INTO migration_manual_tasks (project_id, plan_id, kind, title, detail, copy)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (plan_id, kind, title) DO NOTHING`,
+      [input.projectId, input.planId, task.kind, task.title, task.detail, task.copy ?? null],
+    )
+  }
+}
+
+export async function listManualTasks(
+  payload: Payload,
+  projectId: string,
+): Promise<MigrationManualTaskRow[]> {
+  const rows = await executeDbQuery<Raw>(
+    payload,
+    `SELECT * FROM migration_manual_tasks WHERE project_id = $1 ORDER BY created_at ASC`,
+    [projectId],
+  )
+  return rows.map((row) => ({
+    id: reqStr(row.id),
+    projectId: reqStr(row.project_id),
+    planId: reqStr(row.plan_id),
+    kind: reqStr(row.kind),
+    title: reqStr(row.title),
+    detail: reqStr(row.detail),
+    copy: str(row.copy) ?? undefined,
+    status: reqStr(row.status),
+    createdAt: reqStr(row.created_at),
+  }))
 }
 
 /** All links for one (site, source instance) scope — the M04 idempotency view. */

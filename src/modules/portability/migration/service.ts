@@ -2,14 +2,17 @@ import { sql } from '@payloadcms/db-postgres'
 import { createLocalReq, type Payload } from 'payload'
 import { transactionPayload } from '../../core/transaction-payload'
 import { discoverImport, previewMapping, validateImportPlan, type ImportPlan } from '../contracts'
+import { migrationAdapterForProject, migrationBundleKinds } from './adapters'
 import {
   MIGRATION_DESTINATION_COLLECTION,
   MIGRATION_KIND_ORDER,
   migrationChecksum,
   migrationIdempotencyKey,
+  type MigrationAdapterConversion,
   type MigrationConflictPolicy,
   type MigrationEnvelope,
   type MigrationFieldMapping,
+  type MigrationManualTask,
   type MigrationRecordKind,
 } from './contracts'
 import { buildDryRunReport, normalizeRows, type TargetProbe } from './normalize'
@@ -115,7 +118,12 @@ export async function buildMigrationPlan(
   payload: Payload,
   input: {
     projectId: string
-    datasets: { artifactId: string; mappings: MigrationFieldMapping[] }[]
+    datasets: {
+      artifactId: string
+      mappings: MigrationFieldMapping[]
+      /** Per-kind mappings for adapter bundle artifacts (CSI-05B); adapter defaults apply otherwise. */
+      mappingsByKind?: Partial<Record<MigrationRecordKind, MigrationFieldMapping[]>>
+    }[]
     conflictPolicy: MigrationConflictPolicy
   },
 ): Promise<ledger.MigrationPlanRow> {
@@ -123,6 +131,12 @@ export async function buildMigrationPlan(
   if (!project) throw new MigrationInputError('Migration project not found.')
   const artifacts = await ledger.listArtifacts(payload, input.projectId)
   const byId = new Map(artifacts.map((artifact) => [artifact.id, artifact]))
+  // CSI-05B: the project's registered adapter pre-converts supplied
+  // material into generic datasets BEFORE the intake gate; the gate
+  // (normalize -> dry run -> approval -> writers) is unchanged and
+  // no adapter bypasses it. Unregistered/free-text source systems
+  // keep the 05A generic behavior with their sourceSystem untouched.
+  const { adapter, sourceSystem } = migrationAdapterForProject(project.sourceSystem)
 
   // Author display names resolve across the plan's own datasets:
   // a member row is attribution evidence for posts/topics, never an
@@ -137,43 +151,112 @@ export async function buildMigrationPlan(
   const allInvalid: ReturnType<typeof normalizeRows>['invalid'] = []
   const allDuplicates: ReturnType<typeof normalizeRows>['duplicates'] = []
   const allUnmapped = new Set<string>()
+  const allManualTasks: MigrationManualTask[] = []
+  const conversionWarnings: string[] = []
 
-  const parsed = new Map<string, ReturnType<typeof inspectMigrationUpload>>()
+  type ConvertedInput = {
+    artifactId: string
+    kind: MigrationRecordKind
+    rows: readonly Record<string, unknown>[]
+    mappings: MigrationFieldMapping[]
+    conversion: MigrationAdapterConversion
+  }
+  const convertedInputs: ConvertedInput[] = []
   for (const dataset of input.datasets) {
     const artifact = byId.get(dataset.artifactId)
     if (!artifact)
       throw new MigrationInputError('A selected artifact does not belong to this project.')
-    const inspected = inspectMigrationUpload({
-      filename: `artifact.${artifact.format}`,
-      bytes: new TextEncoder().encode(artifact.sourceText),
-    })
-    parsed.set(artifact.id, inspected)
-    if (artifact.recordKind === 'member') {
-      const idField = dataset.mappings.find((mapping) => mapping.target === 'externalId')?.source
-      const nameField = dataset.mappings.find((mapping) => mapping.target === 'displayName')?.source
-      for (const row of inspected.rows) {
-        const id = idField ? row[idField] : undefined
-        const name = nameField ? row[nameField] : undefined
-        if (typeof id === 'string' && typeof name === 'string') authorNames.set(id, name)
-      }
+    const isBundle = (adapter.bundleKinds as readonly string[]).includes(artifact.recordKind)
+    if (!isBundle && (migrationBundleKinds() as readonly string[]).includes(artifact.recordKind))
+      throw new MigrationInputError(
+        `Artifact kind "${artifact.recordKind}" belongs to a different adapter than this project's source (${adapter.key}). Create the project with the matching source system so its bundle is converted by the right adapter.`,
+      )
+    // The hostile-input text gate ran at upload; the generic path
+    // re-inspects the stored text here so rows materialize under the
+    // same ceilings the upload enforced. Bundle artifacts skip row
+    // inspection — the adapter's pre-conversion parses the bundle
+    // under the shared JSON shape bounds instead.
+    const conversion = isBundle
+      ? adapter.preConvert({
+          format: artifact.format,
+          recordKind: artifact.recordKind,
+          rows: [],
+          sourceText: artifact.sourceText,
+        })
+      : adapter.preConvert({
+          format: artifact.format,
+          recordKind: artifact.recordKind,
+          rows: inspectMigrationUpload({
+            filename: `artifact.${artifact.format}`,
+            bytes: new TextEncoder().encode(artifact.sourceText),
+          }).rows,
+          sourceText: artifact.sourceText,
+        })
+    allInvalid.push(...conversion.rejected, ...conversion.unresolved)
+    allDuplicates.push(...conversion.duplicates)
+    allManualTasks.push(...conversion.manualTasks)
+    conversionWarnings.push(...conversion.warnings)
+    // Adapter-supplied attribution evidence; the plan's own member
+    // datasets (applied after this loop) take precedence.
+    for (const [id, name] of Object.entries(conversion.authorNames ?? {}))
+      if (!authorNames.has(id)) authorNames.set(id, name)
+    for (const converted of conversion.datasets) {
+      const mappings =
+        !isBundle && dataset.mappings.length
+          ? dataset.mappings
+          : (dataset.mappingsByKind?.[converted.kind] ??
+            adapter.defaultMappings[converted.kind] ??
+            dataset.mappings)
+      if (!mappings.length)
+        throw new MigrationInputError(
+          `No mapping is available for ${converted.kind} records from this source. Map the columns (or supply a source whose adapter ships a default mapping) before building a plan.`,
+        )
+      convertedInputs.push({
+        artifactId: artifact.id,
+        kind: converted.kind,
+        rows: converted.rows,
+        mappings: [...mappings],
+        conversion,
+      })
     }
   }
 
-  for (const dataset of input.datasets) {
-    const artifact = byId.get(dataset.artifactId)!
-    const inspected = parsed.get(artifact.id)!
+  for (const convertedInput of convertedInputs) {
+    if (convertedInput.kind !== 'member') continue
+    const idField = convertedInput.mappings.find(
+      (mapping) => mapping.target === 'externalId',
+    )?.source
+    const nameField = convertedInput.mappings.find(
+      (mapping) => mapping.target === 'displayName',
+    )?.source
+    for (const row of convertedInput.rows) {
+      const id = idField ? row[idField] : undefined
+      const name = nameField ? row[nameField] : undefined
+      if (typeof id === 'string' && typeof name === 'string') authorNames.set(id, name)
+    }
+  }
+
+  for (const convertedInput of convertedInputs) {
     const result = normalizeRows({
-      kind: artifact.recordKind,
-      rows: inspected.rows,
-      mappings: dataset.mappings,
-      sourceSystem: project.sourceSystem,
+      kind: convertedInput.kind,
+      rows: convertedInput.rows,
+      mappings: convertedInput.mappings,
+      sourceSystem,
       sourceInstance: project.sourceInstance,
       authorNames,
     })
+    // Adapter-determined access class / rights (e.g. the Facebook
+    // group visibility cap) refine the envelope after normalization.
+    for (const envelope of result.envelopes) {
+      const accessClass = convertedInput.conversion.accessClassByExternalId?.[envelope.externalId]
+      if (accessClass) envelope.accessClass = accessClass
+      const rights = convertedInput.conversion.rightsByExternalId?.[envelope.externalId]
+      if (rights) envelope.rights = rights
+    }
     normalized.push({
-      artifactId: artifact.id,
-      kind: artifact.recordKind,
-      mappings: dataset.mappings,
+      artifactId: convertedInput.artifactId,
+      kind: convertedInput.kind,
+      mappings: convertedInput.mappings,
     })
     allEnvelopes.push(...result.envelopes)
     allInvalid.push(...result.invalid)
@@ -183,9 +266,11 @@ export async function buildMigrationPlan(
     // framework SourceRecords, must pass the framework's own plan
     // validation (no marketing enrollment, no financial finalization,
     // review flags surfaced — member datasets always require the
-    // explicit reviewed run our approval step provides).
+    // explicit reviewed run our approval step provides). The
+    // framework key is the adapter's registered key, a parameter —
+    // never a hard-coded constant (CSI-05B).
     const discovery = discoverImport(
-      'json-csv',
+      adapter.frameworkKey,
       result.envelopes.map((envelope) => ({
         sourceId: envelope.externalId,
         kind: envelope.recordType,
@@ -193,9 +278,9 @@ export async function buildMigrationPlan(
       })),
     )
     const mappingPreview = previewMapping({
-      adapter: 'json-csv',
+      adapter: adapter.frameworkKey,
       records: discovery.records,
-      mappings: dataset.mappings.map((mapping) => ({
+      mappings: convertedInput.mappings.map((mapping) => ({
         source: mapping.source,
         target: mapping.target,
         transform:
@@ -205,14 +290,14 @@ export async function buildMigrationPlan(
               ? 'copy'
               : mapping.transform,
       })),
-      identityReviewRequired: artifact.recordKind === 'member',
+      identityReviewRequired: convertedInput.kind === 'member',
       consentReviewRequired:
-        artifact.recordKind === 'member' || artifact.recordKind === 'suppression',
+        convertedInput.kind === 'member' || convertedInput.kind === 'suppression',
       financialReviewRequired: false,
     })
     const frameworkPlan: ImportPlan = {
-      runId: `csi05a:${project.id}:${artifact.id}`,
-      adapter: 'json-csv',
+      runId: `migration:${adapter.key}:${project.id}:${convertedInput.artifactId}:${convertedInput.kind}`,
+      adapter: adapter.frameworkKey,
       discovery,
       mapping: mappingPreview,
       dryRun: true,
@@ -224,10 +309,9 @@ export async function buildMigrationPlan(
     if (frameworkErrors.length)
       throw new MigrationInputError(frameworkErrors.map((error) => error.message).join(' '))
   }
-
   allEnvelopes.sort((a, b) => kindRank(a.recordType) - kindRank(b.recordType))
   const probe = await probeTargets(payload, project.siteId, project.sourceInstance, allEnvelopes)
-  const report = buildDryRunReport({
+  const baseReport = buildDryRunReport({
     envelopes: allEnvelopes,
     invalid: allInvalid,
     duplicates: allDuplicates,
@@ -237,8 +321,25 @@ export async function buildMigrationPlan(
     keyOf: (envelope) => keyOf(project.siteId, envelope),
     slugOf,
   })
+  // Adapter conversion warnings (non-portable fields, ignored bundle
+  // sections) ride the report's unsupported list so the operator
+  // approves with them in view; manual handoff tasks are named in
+  // the report and persisted on the plan below.
+  const report = {
+    ...baseReport,
+    unsupported: [
+      ...baseReport.unsupported,
+      ...conversionWarnings.map((warning) => ({
+        code: 'migration.adapter_warning',
+        externalId: null,
+        message: warning,
+      })),
+    ],
+    adapterKey: sourceSystem,
+    manualTasks: allManualTasks,
+  }
   const spec: MigrationPlanSpec = { datasets: normalized, envelopes: allEnvelopes }
-  return ledger.createPlan(payload, {
+  const plan = await ledger.createPlan(payload, {
     projectId: project.id,
     artifactIds: input.datasets.map((dataset) => dataset.artifactId),
     spec,
@@ -246,6 +347,13 @@ export async function buildMigrationPlan(
     fingerprint: report.fingerprint,
     dryRunReport: report,
   })
+  if (allManualTasks.length)
+    await ledger.createManualTasks(payload, {
+      projectId: project.id,
+      planId: plan.id,
+      tasks: allManualTasks,
+    })
+  return plan
 }
 
 export async function approveMigrationPlan(
@@ -363,6 +471,11 @@ export async function executeMigrationRunBatch(
     return (await ledger.getRun(payload, runId))!
   }
 
+  // Writer provenance carries the adapter's register key when the
+  // project names a registered adapter (CSI-05B); free-text source
+  // systems keep their recorded value (05A behavior).
+  const { sourceSystem: runSourceSystem } = migrationAdapterForProject(project.sourceSystem)
+
   // Server-side write context, deliberately WITHOUT a request user:
   // the legacy pipeline writes the same way, and two canonical hooks
   // key off req.user — the contacts timeline guard resolves the site
@@ -390,7 +503,7 @@ export async function executeMigrationRunBatch(
     const db = transactionPayload(payload, req)
     const ctx: WriterContext = {
       siteId: run.siteId,
-      sourceSystem: project.sourceSystem,
+      sourceSystem: runSourceSystem,
       sourceInstance: project.sourceInstance,
       runId,
       links: linkMap,
@@ -404,7 +517,7 @@ export async function executeMigrationRunBatch(
     ) => {
       await session.db.execute(sql`
         INSERT INTO migration_record_links (site_id, source_system, source_instance, record_type, external_id, target_collection, target_id, source_checksum, written_checksum, written_updated_at, run_id)
-        VALUES (${run.siteId}, ${project.sourceSystem}, ${project.sourceInstance}, ${envelope.recordType}, ${envelope.externalId}, ${targetCollection}, ${targetId}, ${envelope.sourceChecksum}, ${writtenChecksum}, ${targetUpdatedAt || null}::timestamptz, ${runId})
+        VALUES (${run.siteId}, ${runSourceSystem}, ${project.sourceInstance}, ${envelope.recordType}, ${envelope.externalId}, ${targetCollection}, ${targetId}, ${envelope.sourceChecksum}, ${writtenChecksum}, ${targetUpdatedAt || null}::timestamptz, ${runId})
         ON CONFLICT (site_id, source_instance, record_type, external_id)
         DO UPDATE SET target_collection = EXCLUDED.target_collection, target_id = EXCLUDED.target_id,
           source_checksum = EXCLUDED.source_checksum, written_checksum = EXCLUDED.written_checksum,
@@ -414,7 +527,7 @@ export async function executeMigrationRunBatch(
       linkMap.set(keyOf(run.siteId, envelope), {
         id: '',
         siteId: run.siteId,
-        sourceSystem: project.sourceSystem,
+        sourceSystem: runSourceSystem,
         sourceInstance: project.sourceInstance,
         recordType: envelope.recordType,
         externalId: envelope.externalId,

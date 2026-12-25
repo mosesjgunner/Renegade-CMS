@@ -42,10 +42,11 @@ const ARCHIVE_MAGICS: readonly { bytes: readonly number[]; label: string }[] = [
 const MAX_JSON_DEPTH = 8
 const MAX_JSON_KEYS = 64
 
-function assertJsonShape(value: unknown, depth: number): void {
+/** Depth/key-count bounds for any JSON an adapter parses (shared with CSI-05B pre-conversion). */
+export function assertMigrationJsonShape(value: unknown, depth: number): void {
   if (depth > MAX_JSON_DEPTH) throw new MigrationInputError('JSON export is nested too deeply.')
   if (Array.isArray(value)) {
-    for (const item of value) assertJsonShape(item, depth + 1)
+    for (const item of value) assertMigrationJsonShape(item, depth + 1)
     return
   }
   if (value && typeof value === 'object') {
@@ -55,16 +56,19 @@ function assertJsonShape(value: unknown, depth: number): void {
     for (const [key, nested] of entries) {
       if (key === '__proto__' || key === 'constructor' || key === 'prototype')
         throw new MigrationInputError('JSON export contains a forbidden key.')
-      assertJsonShape(nested, depth + 1)
+      assertMigrationJsonShape(nested, depth + 1)
     }
   }
 }
 
-export function inspectMigrationUpload(input: {
-  filename: string
-  bytes: Uint8Array
-}): InspectedArtifact {
-  const { bytes } = input
+/**
+ * The pre-text hostile-input gate every upload passes before any
+ * adapter sees it: size ceiling, archive magic bytes, NUL bytes,
+ * strict UTF-8. Adapter pre-conversion (CSI-05B) runs on the text
+ * this returns — adapters never receive raw upload bytes, and this
+ * gate is never bypassed.
+ */
+export function decodeMigrationUploadText(bytes: Uint8Array): string {
   if (bytes.byteLength === 0) throw new MigrationInputError('The uploaded file is empty.')
   if (bytes.byteLength > MAX_IMPORT_BYTES)
     throw new MigrationInputError(`Upload exceeds the ${MAX_IMPORT_BYTES}-byte limit.`)
@@ -75,12 +79,19 @@ export function inspectMigrationUpload(input: {
       )
   if (bytes.includes(0))
     throw new MigrationInputError('Upload contains NUL bytes and is not a text export.')
-  let text: string
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
     throw new MigrationInputError('Upload is not valid UTF-8 text.')
   }
+}
+
+export function inspectMigrationUpload(input: {
+  filename: string
+  bytes: Uint8Array
+}): InspectedArtifact {
+  const { bytes } = input
+  const text = decodeMigrationUploadText(bytes)
   const firstContent = text.replace(/^\uFEFF/, '').trimStart()
   if (firstContent.startsWith('<'))
     throw new MigrationInputError(
@@ -94,7 +105,7 @@ export function inspectMigrationUpload(input: {
     } catch {
       throw new MigrationInputError('Upload looks like JSON but does not parse.')
     }
-    assertJsonShape(parsed, 0)
+    assertMigrationJsonShape(parsed, 0)
     const records = Array.isArray(parsed)
       ? parsed
       : ((parsed as Record<string, unknown>)?.records ??

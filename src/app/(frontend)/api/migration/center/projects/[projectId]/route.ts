@@ -21,11 +21,12 @@ export async function GET(
       { error: 'You do not hold migration authority for this site.' },
       { status: 403 },
     )
-  const [artifacts, plans, runs, profiles] = await Promise.all([
+  const [artifacts, plans, runs, profiles, manualTasks] = await Promise.all([
     ledger.listArtifacts(payload, projectId),
     ledger.listPlans(payload, projectId),
     ledger.listRuns(payload, projectId),
     ledger.listMappingProfiles(payload, project.siteId),
+    ledger.listManualTasks(payload, projectId),
   ])
   return NextResponse.json({
     project,
@@ -34,5 +35,8 @@ export async function GET(
     plans,
     runs,
     profiles,
+    // CSI-05B: manual handoff tasks raised by the project's adapter.
+    // A task is an operator to-do, never a delivery record.
+    manualTasks,
   })
 }

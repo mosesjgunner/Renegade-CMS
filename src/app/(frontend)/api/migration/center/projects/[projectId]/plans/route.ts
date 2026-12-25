@@ -33,7 +33,11 @@ export async function POST(
       { status: 403 },
     )
   const body = (await request.json().catch(() => null)) as {
-    datasets?: { artifactId?: string; mappings?: MigrationFieldMapping[] }[]
+    datasets?: {
+      artifactId?: string
+      mappings?: MigrationFieldMapping[]
+      mappingsByKind?: Partial<Record<string, MigrationFieldMapping[]>>
+    }[]
     conflictPolicy?: MigrationConflictPolicy
     saveProfileName?: string
   } | null
@@ -48,6 +52,7 @@ export async function POST(
       datasets: body.datasets.map((dataset) => ({
         artifactId: String(dataset.artifactId ?? ''),
         mappings: dataset.mappings ?? [],
+        mappingsByKind: dataset.mappingsByKind as never,
       })),
       conflictPolicy: body.conflictPolicy ?? 'skip',
     })
