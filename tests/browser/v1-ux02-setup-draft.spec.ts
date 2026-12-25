@@ -51,6 +51,60 @@ async function readServerDraft(page: Page) {
   })
 }
 
+test('setup waits for hydration and draft restore before accepting answers', async ({ page }) => {
+  test.setTimeout(240_000)
+  const token = await resetInstallation()
+  let releaseScripts!: () => void
+  let releaseDraft!: () => void
+  const scriptsGate = new Promise<void>((resolve) => {
+    releaseScripts = resolve
+  })
+  const draftGate = new Promise<void>((resolve) => {
+    releaseDraft = resolve
+  })
+  await page.route('**/_next/static/**/*.js*', async (route) => {
+    await scriptsGate
+    await route.continue()
+  })
+  await page.route('**/api/setup/draft', async (route) => {
+    if (route.request().method() === 'GET') await draftGate
+    await route.continue()
+  })
+  try {
+    await page.goto('/setup', { waitUntil: 'commit', timeout: 180_000 })
+    const tokenField = page.getByLabel('Bootstrap token')
+    const emailField = page.getByLabel('Owner email')
+    const continueButton = page.getByRole('button', { name: 'Continue' })
+    await expect(tokenField).toBeVisible({ timeout: 60_000 })
+    await expect(tokenField).toBeDisabled()
+    await expect(emailField).toBeDisabled()
+    await expect(page.getByText('Loading setup and checking for saved progress')).toBeVisible()
+
+    const draftRequested = page.waitForRequest(
+      (request) => request.url().includes('/api/setup/draft') && request.method() === 'GET',
+    )
+    releaseScripts()
+    await draftRequested
+    await expect(tokenField).toBeDisabled()
+    await expect(emailField).toBeDisabled()
+    await expect(continueButton).toBeDisabled()
+    releaseDraft()
+
+    await expect(tokenField).toBeEnabled({ timeout: 60_000 })
+    await tokenField.fill(token)
+    await emailField.fill('hydration-test@owner.test')
+    await expect(continueButton).toBeEnabled()
+    await continueButton.click()
+    await expect(
+      page.getByRole('heading', { name: 'Site identity, domain & locale' }),
+    ).toBeVisible()
+    await expect.poll(async () => (await readServerDraft(page))?.currentStep).toBe(1)
+  } finally {
+    releaseScripts()
+    releaseDraft()
+  }
+})
+
 test('UXF-033 single tab: rapid step-through never false-conflicts and every checkpoint persists', async ({
   page,
 }) => {
