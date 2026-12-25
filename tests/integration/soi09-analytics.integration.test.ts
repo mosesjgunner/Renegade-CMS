@@ -389,8 +389,26 @@ describe('SOI-09 — ingestion honesty (A30)', () => {
     // not Facebook-matrix metrics: unavailable, never the fake's numbers.
     expect(post.metrics.views?.status).toBe('unavailable')
     expect(post.metrics.saves?.status).toBe('unavailable')
-    expect(JSON.stringify(report.platform)).not.toContain('9999')
-    expect(JSON.stringify(report.platform)).not.toContain('777')
+    // The fake's marker metrics (views: 9999, saves: 777) must never
+    // appear AS metric values anywhere in the platform report.
+    // Assert on the metric values themselves, not on substrings of
+    // the serialized report: the report also carries random account
+    // UUIDs, and a UUID can contain '777' by chance — that flaked
+    // CI on PR #388 (UUID …9a60-77730547f16e) while every metric
+    // behaved correctly.
+    const metricValues: number[] = []
+    for (const network of report.platform.networks) {
+      const cells = [
+        ...Object.values(network.totals),
+        ...Object.values(network.accountMetrics),
+        ...network.posts.flatMap((networkPost) => Object.values(networkPost.metrics)),
+      ]
+      for (const cell of cells) {
+        if (cell.status === 'reported') metricValues.push(cell.value)
+      }
+    }
+    expect(metricValues).not.toContain(9999)
+    expect(metricValues).not.toContain(777)
   })
 
   it('never plans X or TikTok, and X ingest names the cap rule', async () => {
