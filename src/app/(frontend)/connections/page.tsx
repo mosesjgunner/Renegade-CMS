@@ -555,7 +555,9 @@ export default async function ConnectionsPage() {
       },
       depth: 0,
       limit: 100,
-      overrideAccess: true,
+      // The site directory has its own operator/tenant access policy.
+      overrideAccess: false,
+      user: auth?.user ?? undefined,
     })
     .then((result) => result.docs.map((site) => ({ id: String(site.id), name: site.name })))
     .catch(() => [])

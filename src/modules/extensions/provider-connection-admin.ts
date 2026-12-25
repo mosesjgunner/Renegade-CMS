@@ -1,4 +1,4 @@
-import type { Payload } from 'payload'
+import type { Payload, TypedUser } from 'payload'
 import type { Pool } from 'pg'
 
 import { assertTeamPermission } from '../collaboration/service'
@@ -27,12 +27,13 @@ export function extensionCredentialBoundary(env: Record<string, string | undefin
   }
 }
 
-type User = Parameters<typeof resolveOperatorGrantContext>[1]
+type User = TypedUser | null | undefined
 export class StockConnectionDenied extends Error {}
 
 async function authorize(payload: Payload, user: User, siteId: string, access: 'read' | 'manage') {
   const grant = await resolveOperatorGrantContext(payload, user)
   if (
+    !user ||
     !isConnectionId(siteId) ||
     !grant.authorized ||
     (!grant.isGlobalOwner && !grant.authorizedSiteIds.includes(siteId))
@@ -61,7 +62,11 @@ async function authorize(payload: Payload, user: User, siteId: string, access: '
   const site = await payload.count({
     collection: 'sites',
     where: { id: { equals: siteId } },
-    overrideAccess: true,
+    // Respect the canonical Sites collection's access rules as well as the
+    // explicit operator grant and management checks above.
+    overrideAccess: false,
+    user,
+    disableErrors: true,
   })
   if (site.totalDocs !== 1) throw new StockConnectionDenied()
 }

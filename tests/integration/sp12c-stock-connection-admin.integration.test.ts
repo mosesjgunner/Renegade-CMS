@@ -12,6 +12,7 @@ let pool: Pool
 let user: Record<string, unknown> | null
 let teamRole = 'administrator'
 let originAllowed = true
+let siteReadAllowed = true
 const mockPayload = {
   db: {
     get pool() {
@@ -25,8 +26,19 @@ const mockPayload = {
       return { docs: [{ role: teamRole, status: 'active', grants: [] }] }
     return { docs: [] }
   },
-  count: async (args: { collection: string; where: { id: { equals: string } } }) => {
+  count: async (args: {
+    collection: string
+    where: { id: { equals: string } }
+    overrideAccess?: boolean
+    user?: unknown
+    disableErrors?: boolean
+  }) => {
     if (args.collection === 'sites') {
+      // A privileged read must not bypass the collection access gate.
+      expect(args.overrideAccess).toBe(false)
+      expect(args.user).toBe(user)
+      expect(args.disableErrors).toBe(true)
+      if (!siteReadAllowed) return { totalDocs: 0 }
       const result = await pool.query('SELECT id FROM sites WHERE id=$1', [args.where.id.equals])
       return { totalDocs: result.rowCount }
     }
@@ -131,6 +143,17 @@ describe('Stock connection admin routes (real DB, fixture auth and origin; no pr
       ).status,
     ).toBe(400)
     expect(await (await get(siteA)).json()).toMatchObject({ connections: [] })
+  })
+  it('rejects a site denied by the native Sites read gate even with a grant', async () => {
+    user = admin()
+    teamRole = 'administrator'
+    siteReadAllowed = false
+    try {
+      expect((await get(siteA)).status).toBe(403)
+      expect((await configure(siteA)).status).toBe(403)
+    } finally {
+      siteReadAllowed = true
+    }
   })
   it('saves a real encrypted row without returning the key; isolates sites; disconnects even without vault', async () => {
     user = admin()
