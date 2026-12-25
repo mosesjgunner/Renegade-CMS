@@ -1,3 +1,4 @@
+import { layoutRevisionWriteContext } from '@/modules/presentation/layout-revision-history'
 import { withLayoutWriteLock } from '@/modules/presentation/layout-write-lock'
 import { checkOperatorRecordAccess } from '@/modules/operations/operator-grants'
 import config from '@payload-config'
@@ -222,7 +223,7 @@ export async function PATCH(request: Request, { params }: Args) {
       id,
       req,
       overrideAccess: false,
-      context: { publishPresentation: body.publish === true },
+      context: { ...layoutRevisionWriteContext(), publishPresentation: body.publish === true },
       data: {
         name: layout.name,
         themeId: layout.themeId,

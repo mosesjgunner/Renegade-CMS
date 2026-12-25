@@ -1,3 +1,4 @@
+import { layoutRevisionWriteContext } from '../../presentation/layout-revision-history'
 import { createHash } from 'node:crypto'
 import type { Payload, PayloadRequest } from 'payload'
 import type { LayoutBlock } from '../../public/page-builder'
@@ -137,7 +138,7 @@ export async function applyReviewedDesign(
     id: String(record.id),
     overrideAccess: false,
     req,
-    context: { publishPresentation: false },
+    context: { ...layoutRevisionWriteContext(), publishPresentation: false },
     data: {
       blocks: plan.merged,
       revision: nextRevision,

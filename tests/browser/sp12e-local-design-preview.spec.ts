@@ -117,6 +117,31 @@ test('local Figma preview is read-only until reviewed apply, then restores nativ
     expect(draft.revision).toBe(2)
     expect(draft.blocks).toHaveLength(2)
     expect(draft.publishedPresentation).toBeNull()
+    const nativeUpdate = await page.request.patch(`/api/page-layouts/${layout.id}`, {
+      headers: { origin: new URL(baseURL).origin },
+      data: { revisionHistory: [] },
+    })
+    expect(nativeUpdate.status(), await nativeUpdate.text()).toBe(200)
+    const afterNativeUpdate = await payload.findByID({
+      collection: 'page-layouts',
+      id: layout.id,
+      overrideAccess: true,
+    })
+    expect(afterNativeUpdate.revisionHistory).toEqual(draft.revisionHistory)
+    const nativePublish = await page.request.patch(`/api/page-layouts/${layout.id}`, {
+      headers: { origin: new URL(baseURL).origin },
+      data: { status: 'published', publishedRevision: draft.revision, revisionHistory: [] },
+    })
+    expect(nativePublish.status(), await nativePublish.text()).toBe(422)
+    expect(
+      (
+        await payload.findByID({
+          collection: 'page-layouts',
+          id: layout.id,
+          overrideAccess: true,
+        })
+      ).publishedPresentation,
+    ).toBeNull()
     await page.getByText('Revision history and rollback', { exact: true }).click()
     await page.getByLabel('Target revision number').fill('1')
     await page.getByRole('button', { name: 'Rollback Revision', exact: true }).click()

@@ -1,3 +1,4 @@
+import { layoutRevisionWriteContext } from './layout-revision-history'
 import { randomUUID } from 'node:crypto'
 import type { Payload, PayloadRequest } from 'payload'
 
@@ -1023,7 +1024,7 @@ export async function rollbackLayout(
     id: args.layoutId,
     overrideAccess: args.req ? false : true,
     req: args.req,
-    context: { publishPresentation: args.publish === true },
+    context: { ...layoutRevisionWriteContext(), publishPresentation: args.publish === true },
     data: {
       blocks: entry.blocks,
       revision: newRevision,
@@ -1691,6 +1692,7 @@ export async function importPresentationPackage(
             id: String(item.existing.id),
             overrideAccess,
             req,
+            context: layoutRevisionWriteContext(),
             data: { ...baseData, revisionHistory: [...priorHistory, historyEntry] },
           } as never)
           targetId = String((updated as unknown as Record<string, unknown>).id)
@@ -1699,6 +1701,7 @@ export async function importPresentationPackage(
             collection: 'page-layouts',
             overrideAccess,
             req,
+            context: layoutRevisionWriteContext(),
             data: { ...baseData, status: 'draft', revisionHistory: [historyEntry] },
           } as never)
           targetId = String((created as unknown as Record<string, unknown>).id)
