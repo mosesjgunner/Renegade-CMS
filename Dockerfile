@@ -65,6 +65,8 @@ RUN mkdir -p /app/media /app/backups /tmp/renegade-worker && chown -R nextjs:nod
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./standalone
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./standalone/.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./standalone/public
+# Source-based worker/CLI imports use the same approved font receipt as the web bundle.
+COPY --from=builder --chown=nextjs:nodejs /app/public/fonts/licenses ./public/fonts/licenses
 COPY --from=production-dependencies --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/package.json /app/package-lock.json ./
 COPY --from=builder --chown=nextjs:nodejs /app/build-provenance.json ./

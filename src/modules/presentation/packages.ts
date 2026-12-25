@@ -1,10 +1,85 @@
 import { createHash } from 'node:crypto'
-import { readdir, readFile, lstat, realpath } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { readdir, open, lstat, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { valid, validRange, satisfies } from 'semver'
 import { themes, validateManifest } from './registry'
 import { validateTokens, type DesignTokens } from './tokens'
 import { RENEGADE_PRESENTATION_VERSION, RESPONSIVE_POLICIES } from './contracts'
+import fontManifest from '../../../public/fonts/licenses/manifest.json'
+
+const MAX_PACKAGE_ASSET_BYTES = 25 * 1024 * 1024
+const MAX_FONT_NOTICE_BYTES = 16 * 1024
+const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+
+/** The deployment-catalogued, audited local font subset is the authority,
+ * not an uploaded manifest's self-asserted digest or filename. */
+function knownFont(digest: string) {
+  const font = fontManifest.fonts.find((row) => row.sha256 === digest && row.license === 'OFL-1.1')
+  if (!font)
+    throw new Error(
+      'Font is not in the verified local licensing catalog. Use an installed typography choice; arbitrary font packages are not supported.',
+    )
+  return font
+}
+
+/** Check the actual bytes and accompanying installation notice. A copied
+ * font does not register a new CSS family; the renderer remains deployment-owned. */
+export function verifyThemePackageFont(digest: string, bytes: Buffer, notice: Buffer | undefined) {
+  const font = knownFont(digest)
+  if (
+    bytes.length !== font.bytes ||
+    bytes.length < 48 ||
+    bytes.subarray(0, 4).toString('ascii') !== 'wOF2' ||
+    bytes.readUInt32BE(8) !== bytes.length ||
+    sha256(bytes) !== font.sha256
+  )
+    throw new Error('Font bytes do not match the verified WOFF2 catalog entry.')
+  if (!notice || notice.length > MAX_FONT_NOTICE_BYTES || sha256(notice) !== font.noticeSha256)
+    throw new Error(
+      'Verified local font license notice missing or changed. Reinstall the bundled notice.',
+    )
+}
+
+/** Bound actual file reads, not just reported metadata; do not follow a final
+ * symlink or allocate according to a malicious, oversized file. */
+async function readBoundedFile(filename: string, maxBytes: number): Promise<Buffer> {
+  const file = await open(filename, constants.O_RDONLY | constants.O_NOFOLLOW)
+  try {
+    const stat = await file.stat()
+    if (!stat.isFile() || stat.size > maxBytes) {
+      throw new Error('Package file exceeds the allowed size or is not a regular file.')
+    }
+    const result = Buffer.alloc(stat.size + 1)
+    let offset = 0
+    while (offset < result.length) {
+      const { bytesRead } = await file.read(result, offset, result.length - offset, offset)
+      if (!bytesRead) break
+      offset += bytesRead
+    }
+    if (offset !== stat.size)
+      throw new Error('Package file changed while being read. Reinstall the package.')
+    return result.subarray(0, offset)
+  } finally {
+    await file.close()
+  }
+}
+
+async function readFontNotice(
+  noticePath: string,
+  deploymentRoot: string,
+): Promise<Buffer | undefined> {
+  // Next standalone changes cwd to /app/standalone. The worker can retain
+  // /app; the Docker image places the verified notices in standalone/public.
+  for (const root of [deploymentRoot, path.join(deploymentRoot, 'standalone')]) {
+    try {
+      return await readBoundedFile(path.join(root, noticePath), MAX_FONT_NOTICE_BYTES)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+  }
+  return undefined
+}
 export type LocalTheme = {
   id: string
   version: string
@@ -74,6 +149,7 @@ export function validatePackage(value: unknown): LocalTheme {
       paths.has(asset.path)
     )
       throw new Error('Invalid or duplicate asset. Only declared inert assets are allowed.')
+    if (asset.path.endsWith('.woff2')) knownFont(asset.sha256)
     paths.add(asset.path)
   }
   const steps = new Set<string>()
@@ -155,6 +231,7 @@ export function validatePackage(value: unknown): LocalTheme {
 }
 export async function discoverThemes(
   root = process.env.RENEGADE_THEME_PACKAGES_DIR || path.join(process.cwd(), 'theme-packages'),
+  deploymentRoot = process.cwd(),
 ): Promise<InstalledTheme[]> {
   const result: InstalledTheme[] = []
   let boundary: string
@@ -179,7 +256,7 @@ export async function discoverThemes(
       const manifestPath = path.join(base, 'theme.json')
       if (!(await lstat(manifestPath)).isFile() || (await lstat(manifestPath)).size > 65536)
         throw new Error('Invalid manifest file.')
-      const bytes = await readFile(manifestPath)
+      const bytes = await readBoundedFile(manifestPath, 65536)
       const p = validatePackage(JSON.parse(bytes.toString()))
       const allowed = new Set(['theme.json', ...p.assets.map((a) => a.path)])
       const files = await readdir(base, { recursive: true })
@@ -195,9 +272,20 @@ export async function discoverThemes(
           throw new Error('Undeclared files or symlinks are forbidden.')
       }
       for (const asset of p.assets) {
-        const data = await readFile(path.join(base, asset.path))
-        if (createHash('sha256').update(data).digest('hex') !== asset.sha256)
+        const font = asset.path.endsWith('.woff2') ? knownFont(asset.sha256) : undefined
+        const data = await readBoundedFile(
+          path.join(base, asset.path),
+          font ? font.bytes : MAX_PACKAGE_ASSET_BYTES,
+        )
+        if (font) {
+          verifyThemePackageFont(
+            asset.sha256,
+            data,
+            await readFontNotice(font.notice, deploymentRoot),
+          )
+        } else if (sha256(data) !== asset.sha256) {
           throw new Error('Asset integrity mismatch. Reinstall the package.')
+        }
       }
       result.push({
         package: p,
