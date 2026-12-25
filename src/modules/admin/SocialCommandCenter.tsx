@@ -26,6 +26,7 @@ import SocialInboundPanel from './SocialInboundPanel'
 import SocialInboxPanel from './SocialInboxPanel'
 import SocialListeningPanel from './SocialListeningPanel'
 import SocialAnalyticsPanel from './SocialAnalyticsPanel'
+import SocialAdvocacyPanel from './SocialAdvocacyPanel'
 import SocialPublishingPanel from './SocialPublishingPanel'
 
 interface ConnectedAccountUI {
@@ -2379,6 +2380,10 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
           numbers, labeled separately, unavailable never shown as
           zero — fed by /api/admin/social/analytics. */}
       <SocialAnalyticsPanel />
+      {/* SOI-10: advocacy — voluntary sharing of approved public
+          content and the first-party conversion bridge, fed by
+          /api/admin/social/advocacy. */}
+      <SocialAdvocacyPanel />
       {/* SOI-13A: assisted X workbench — a view inside this command
           center, not another scheduler. */}
       <AssistedWorkbench />

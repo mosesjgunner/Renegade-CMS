@@ -405,6 +405,12 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
+      "file": "src/app/(frontend)/api/admin/social/advocacy/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus the operator grant context) before acting, and every action delegates to the scope-checked advocacy service; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-10: this route serves the advocacy library/settings/report and the opt-in, opt-out, record-share and handoff actions — there is no send-to-platform or external-DM action on it."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/social/analytics/route.ts",
       "class": "adminRoute",
       "count": 1,
@@ -4141,6 +4147,12 @@
       "class": "overrideAccess",
       "count": 18,
       "justification": "SOI-09 analytics report service: server-side only; every public entry point takes the operator grant scope resolved by the analytics admin route (or the system scope inside the weekly-summary job) and asserts the site is inside it before any read or write. The uses are the site-scoped reads (accounts, snapshots, posts, conversations, interaction items, inbox audit, inbox + analytics settings, listening observations) and the service-only writes (saved reports, weekly summary rows, settings upsert) on collections that are client-closed for create/update/delete. Care metrics are computed from directions, timestamps and audit actions only — no message body is ever read, so DM content cannot enter a report or export."
+    },
+    {
+      "file": "src/modules/social/advocacy.ts",
+      "class": "overrideAccess",
+      "count": 20,
+      "justification": "SOI-10 advocacy service: server-side only; every public entry point takes the operator grant scope resolved by the advocacy admin route and asserts the site is inside it before any read or write. The uses are the site-scoped reads (settings, items, enrollments, handoffs, tracked links) and the service-only writes (settings upsert, enrollment opt-in/opt-out flips, recorded shares, handoff offers and stage advances) on collections that are client-closed for create/update/delete. Eligibility is re-evaluated against the live enrollment at share time (opt-out is immediate), tracked links are minted only through ACQ-01C, handoff marketing consent is only ever written false, and conversions are read only through the ACQ-01F loader — a recorded share is never counted as a delivery or a conversion."
     }
   ]
 }
