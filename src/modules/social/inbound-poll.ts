@@ -2,6 +2,7 @@
 import type { Payload } from 'payload'
 
 import { ingestPolledItems, type NormalizedInboundItem } from './inbound'
+import { readReleaseSettingsRow, settingsFromRow } from './release'
 
 /**
  * SOI-02 — bounded polling fallback (charter §7 SOI-02, CONTRACTS
@@ -302,6 +303,16 @@ export async function runSocialInboundPoll(
     return { status: 'backoff', pages, ingested, duplicates }
   }
 
+  // SOI-12: the account schedule. The next run is stamped from
+  // the site's administrator poll interval (release settings);
+  // a site without a row gets the runtime default, exactly as
+  // SOI-02 shipped it.
+  const accountSiteId = String(
+    typeof account.site === 'object' && account.site ? account.site.id : (account.site ?? ''),
+  )
+  const releaseRow = accountSiteId ? await readReleaseSettingsRow(payload, accountSiteId) : null
+  const intervalMs =
+    settingsFromRow(releaseRow, accountSiteId).inboundPollIntervalMinutes * 60 * 1000
   await payload.update({
     collection: 'social-sync-checkpoints',
     id: checkpoint.id,
@@ -309,7 +320,7 @@ export async function runSocialInboundPoll(
       status: 'idle',
       leaseOwner: null,
       leaseUntil: null,
-      nextRunAt: new Date(now.getTime() + POLL_DEFAULTS.intervalMs).toISOString(),
+      nextRunAt: new Date(now.getTime() + intervalMs).toISOString(),
       quotaState: { day: today, events: eventsToday, failures: 0 },
       lastError: null,
     } as never,

@@ -203,3 +203,30 @@ status, and a dated doc link in this file; then mark the cell with the
 proof level actually achieved (`harness`, `live verified`, `assisted`,
 `blocked`). A cell may never move from **D** to a live claim without a
 receipt from a real account journey (charter A43).
+
+## SOI-12 refresh (2026-12-25)
+
+The release pass re-derived this matrix from the in-tree
+reference data (`NETWORK_REFERENCE` + `INBOUND_DOCUMENTED` in
+`src/modules/social/contracts.ts`) — the same source the new
+in-product matrix renders from, so the two cannot drift apart.
+
+- **States, in charter §14 vocabulary:** every coded network row
+  is `implemented-harness`; the WhatsApp row is
+  `implemented-harness` (inbound slice; owner-BYO, reply-first,
+  utility/auth templates only); Google Business reviews are
+  `implemented-harness`; X is `implemented-harness` behind an
+  owner-set hard cap (no cap = no spend); TikTok/YouTube manual
+  lanes are `assisted`; **Ads is `blocked`** (SOI-11 OFF by owner
+  ruling — held, never faked).
+- **Live-tested dates: none.** No cell in this matrix carries a
+  live-verified claim. A43 (one owner-approved account per
+  priority network, full journey per network) remains **blocked
+  on owner-supplied provider accounts/credentials** as of this
+  refresh; when it runs, its dated receipts are appended here
+  and the in-product matrix picks them up from the same record.
+- **Known limitations carried forward:** inbound coverage is
+  documented-candidate level per network (see the table above);
+  several networks' DMs are unavailable or assisted-only;
+  provider app review is the owner's chore per network and is
+  stated as such in the onboarding wizard.

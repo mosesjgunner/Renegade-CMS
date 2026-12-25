@@ -27,6 +27,7 @@ import SocialInboxPanel from './SocialInboxPanel'
 import SocialListeningPanel from './SocialListeningPanel'
 import SocialAnalyticsPanel from './SocialAnalyticsPanel'
 import SocialAdvocacyPanel from './SocialAdvocacyPanel'
+import SocialReleasePanel from './SocialReleasePanel'
 import SocialPublishingPanel from './SocialPublishingPanel'
 
 interface ConnectedAccountUI {
@@ -809,14 +810,51 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
         </div>
       </div>
 
+      {/* SOI-12: the single social operations workspace navigation
+          (charter §10). One product, progressive disclosure: the
+          sections below are the surfaces that already exist in
+          this command center — this nav names them, it does not
+          duplicate them. Ads is HELD: SOI-11 is off and not built,
+          so there is no ad surface to link to. */}
+      <nav
+        aria-label="Social operations workspace"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '10px',
+          fontSize: '13px',
+          fontWeight: 600,
+          marginBottom: '20px',
+        }}
+      >
+        <a href="#social-overview">Overview</a>
+        <a href="#social-composer">Composer</a>
+        <a href="#social-publishing">Calendar</a>
+        <a href="#social-inbox">Inbox</a>
+        <a href="#social-streams">Streams</a>
+        <a href="#social-analytics">Analytics</a>
+        <a href="#social-advocacy">Advocacy</a>
+        <span style={{ color: '#94a3b8' }} title="SOI-11 is off and not built in this release.">
+          Ads (held — SOI-11 off)
+        </span>
+        <a href="#social-settings">Settings</a>
+      </nav>
+
+      {/* SOI-12: Overview + onboarding wizard + capability matrix +
+          Settings (demo mode, kill switch, administrator defaults),
+          fed by /api/admin/social/release. */}
+      <div id="social-overview">
+        <SocialReleasePanel />
+      </div>
+
       {/* ACQ-01B: the repurpose workbench (source → campaign → drafts) */}
       <RepurposeWorkbenchPanel />
 
       {/* ACQ-01C: first-party tracked links, QR export, landing presets */}
       <TrackedLinksPanel />
 
-      {/* Connected Accounts Strip */}
-      <div style={{ marginBottom: '24px' }}>
+      {/* Connected Accounts Strip + the canonical composer below it */}
+      <div id="social-composer" style={{ marginBottom: '24px' }}>
         <h2
           style={{
             fontSize: '14px',
@@ -2368,22 +2406,32 @@ export default function SocialCommandCenter({ initialAccounts }: SocialCommandCe
       {/* SOI-05: the unified operations inbox — queue, thread,
           composer, notes and team workflows over the SOI-02..04
           runtime, fed by /api/admin/social/inbox. */}
-      <SocialPublishingPanel
-        selectedDraftId={selectedDraftId || undefined}
-        onSelectAccounts={setSelectedAccountIds}
-      />
-      <SocialInboxPanel />
+      <div id="social-publishing">
+        <SocialPublishingPanel
+          selectedDraftId={selectedDraftId || undefined}
+          onSelectAccounts={setSelectedAccountIds}
+        />
+      </div>
+      <div id="social-inbox">
+        <SocialInboxPanel />
+      </div>
       {/* SOI-07: listening streams, observations, alerts and the
           coverage dashboard, fed by /api/admin/social/listening. */}
-      <SocialListeningPanel />
+      <div id="social-streams">
+        <SocialListeningPanel />
+      </div>
       {/* SOI-09: analytics — platform-reported and first-party
           numbers, labeled separately, unavailable never shown as
           zero — fed by /api/admin/social/analytics. */}
-      <SocialAnalyticsPanel />
+      <div id="social-analytics">
+        <SocialAnalyticsPanel />
+      </div>
       {/* SOI-10: advocacy — voluntary sharing of approved public
           content and the first-party conversion bridge, fed by
           /api/admin/social/advocacy. */}
-      <SocialAdvocacyPanel />
+      <div id="social-advocacy">
+        <SocialAdvocacyPanel />
+      </div>
       {/* SOI-13A: assisted X workbench — a view inside this command
           center, not another scheduler. */}
       <AssistedWorkbench />

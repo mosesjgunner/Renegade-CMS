@@ -2,6 +2,7 @@
 import type { Payload } from 'payload'
 
 import { credentialsForSocialAccount } from './provider-runtime'
+import { readReleaseSettingsRow, settingsFromRow } from './release'
 import {
   providerEventKey,
   webhookVerifierFor,
@@ -772,6 +773,42 @@ export async function runSocialInboundRetention(
       overrideAccess: true,
     })
     envelopesExpired += 1
+  }
+  // SOI-12: a site's administrator retention setting may SHORTEN
+  // envelope retention below the stamped expiry — never extend
+  // it (the stamped expiry is a privacy ceiling). For each site
+  // with a release-settings row, envelopes older than the site's
+  // configured days are deleted even when their stamped expiry
+  // is still ahead. Sites without a row keep the stamped expiry
+  // exactly as SOI-02 shipped it.
+  const settingsRows: any = await payload.find({
+    collection: 'social-release-settings' as never,
+    limit: 500,
+    depth: 0,
+    overrideAccess: true,
+  } as never)
+  for (const row of (settingsRows as any).docs as any[]) {
+    const siteId = String(typeof row.site === 'object' && row.site ? row.site.id : (row.site ?? ''))
+    if (!siteId) continue
+    const days = settingsFromRow(row, siteId).inboundEnvelopeRetentionDays
+    const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString()
+    const aged: any = await payload.find({
+      collection: 'social-inbound-events',
+      where: {
+        and: [{ site: { equals: siteId } }, { createdAt: { less_than: cutoff } }],
+      },
+      limit: 200,
+      depth: 0,
+      overrideAccess: true,
+    })
+    for (const envelope of aged.docs) {
+      await payload.delete({
+        collection: 'social-inbound-events',
+        id: envelope.id,
+        overrideAccess: true,
+      })
+      envelopesExpired += 1
+    }
   }
   return { envelopesExpired }
 }

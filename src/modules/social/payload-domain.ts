@@ -40,6 +40,7 @@ import {
   SocialAdvocacyShares,
   SocialAdvocacyHandoffs,
   SocialAdvocacySettings,
+  SocialReleaseSettings,
 } from '../../collections/Social'
 import type { DomainDefinition } from '../core/payload-domains'
 import { socialTasks } from './tasks'
@@ -103,6 +104,11 @@ export const socialDomain: DomainDefinition = {
     SocialAdvocacyShares,
     SocialAdvocacyHandoffs,
     SocialAdvocacySettings,
+    // SOI-12: per-site release settings (demo mode, kill switch,
+    // onboarding state, schedule/retention/alert-cap defaults)
+    // belong to the social module with the rest of the operations
+    // family — a Lean install registers none of it.
+    SocialReleaseSettings,
   ],
   tasks: socialTasks,
 }

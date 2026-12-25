@@ -279,6 +279,10 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'social-advocacy-shares',
       'social-advocacy-handoffs',
       'social-advocacy-settings',
+      // SOI-12: per-site release settings ride the social module
+      // with the rest of the operations family — a Lean install
+      // registers none of it.
+      'social-release-settings',
     ],
     tasks: [
       'social-publish',

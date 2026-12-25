@@ -202,6 +202,7 @@ export interface Config {
     'social-advocacy-shares': SocialAdvocacyShare;
     'social-advocacy-handoffs': SocialAdvocacyHandoff;
     'social-advocacy-settings': SocialAdvocacySetting;
+    'social-release-settings': SocialReleaseSetting;
     events: Event;
     timelines: Timeline;
     'timeline-memberships': TimelineMembership;
@@ -492,6 +493,7 @@ export interface Config {
     'social-advocacy-shares': SocialAdvocacySharesSelect<false> | SocialAdvocacySharesSelect<true>;
     'social-advocacy-handoffs': SocialAdvocacyHandoffsSelect<false> | SocialAdvocacyHandoffsSelect<true>;
     'social-advocacy-settings': SocialAdvocacySettingsSelect<false> | SocialAdvocacySettingsSelect<true>;
+    'social-release-settings': SocialReleaseSettingsSelect<false> | SocialReleaseSettingsSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
     timelines: TimelinesSelect<false> | TimelinesSelect<true>;
     'timeline-memberships': TimelineMembershipsSelect<false> | TimelineMembershipsSelect<true>;
@@ -8962,6 +8964,53 @@ export interface SocialAdvocacySetting {
    * Whether first-party members may opt in as advocates when the program is on.
    */
   memberAdvocatesEnabled?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-release-settings".
+ */
+export interface SocialReleaseSetting {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  /**
+   * SOI-12: demo fixture mode for this site. The social workspace marks a demo site visibly, and demo figures are never mixed into a live site’s analytics.
+   */
+  demoModeEnabled?: boolean | null;
+  /**
+   * SOI-12: the incident kill switch. When on, every pending queue item for this site is held (paused, never rerouted) and the workspace reports operations as paused. Turning it off does not resume held work by itself.
+   */
+  operationsPaused?: boolean | null;
+  /**
+   * When the kill switch was last engaged for this site.
+   */
+  operationsPausedAt?: string | null;
+  /**
+   * When the social operations onboarding wizard was last completed for this site. Empty means the wizard has not been completed.
+   */
+  onboardingCompletedAt?: string | null;
+  /**
+   * Minutes between inbound polls for this site’s connected accounts (the account schedule). The runtime default is 5 when no row exists.
+   */
+  inboundPollIntervalMinutes?: number | null;
+  /**
+   * Days inbound envelopes are retained for this site. Can only shorten retention against an envelope’s stamped expiry, never extend it.
+   */
+  inboundEnvelopeRetentionDays?: number | null;
+  /**
+   * Default daily alert cap stamped onto new listening streams for this site that do not set their own cap.
+   */
+  defaultAlertDailyCap?: number | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -18384,6 +18433,25 @@ export interface SocialAdvocacySettingsSelect<T extends boolean = true> {
   enabled?: T;
   staffAdvocatesEnabled?: T;
   memberAdvocatesEnabled?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-release-settings_select".
+ */
+export interface SocialReleaseSettingsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  demoModeEnabled?: T;
+  operationsPaused?: T;
+  operationsPausedAt?: T;
+  onboardingCompletedAt?: T;
+  inboundPollIntervalMinutes?: T;
+  inboundEnvelopeRetentionDays?: T;
+  defaultAlertDailyCap?: T;
   updatedAt?: T;
   createdAt?: T;
 }
