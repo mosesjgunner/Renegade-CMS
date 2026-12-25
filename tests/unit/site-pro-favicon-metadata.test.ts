@@ -9,11 +9,7 @@ const f = vi.hoisted(() => ({
 
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', () => ({ getPayload: async () => ({}) }))
-vi.mock('next/font/google', () => ({
-  Inter: () => ({}),
-  Newsreader: () => ({}),
-  JetBrains_Mono: () => ({}),
-}))
+vi.mock('next/font/local', () => ({ default: () => ({}) }))
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: 'site.example.test' }) }))
 vi.mock('@/modules/core/site-settings', () => ({ resolveSiteSettings: f.readSettings }))
 vi.mock('@/modules/public/site-scope', () => ({ publicSiteForHost: f.resolveSite }))
