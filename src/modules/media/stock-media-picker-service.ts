@@ -2,7 +2,7 @@ import type { Payload, TypedUser } from 'payload'
 import type { Pool } from 'pg'
 
 import { assertTeamPermission } from '../collaboration/service'
-import type { Lookup } from '../core/external-boundary'
+import { validStockMediaTransport, type StockMediaTransport } from './stock-media-transport'
 import {
   extensionCredentialBoundary,
   isConnectionId,
@@ -21,14 +21,14 @@ type Permission = 'content.read' | 'content.edit'
 const denied = () => new StockSearchError('Stock-media access denied.', 403)
 
 /** Trusted, fixture-injected application service for the existing signed picker.
- * No route registration, default external transport, or acquisition path.
+ * Transport is selected server-side; acquisition remains a separate path.
  * Editors can use a verified site's connection but cannot manage its key.
  * Callers must supply the actual authenticated user, never client identity data. */
 export function createStockMediaPickerService(
   payload: Payload,
   user: TypedUser | null | undefined,
   siteId: string,
-  transport: { keySecret: string; fetcher: typeof fetch; resolve: Lookup },
+  transport: StockMediaTransport,
 ) {
   const actorId = String(user?.id ?? '')
   if (!actorId || !isConnectionId(siteId) || !user) throw denied()
@@ -38,7 +38,7 @@ export function createStockMediaPickerService(
   )
     throw new StockSearchError('Media Studio is not enabled on this install.', 503)
   const vault = extensionCredentialBoundary()
-  if (!vault.configured || transport.keySecret.length < 32)
+  if (!vault.configured || !validStockMediaTransport(transport))
     throw new StockSearchError('Stock-media connection storage unavailable.', 503)
 
   async function authorize(requestedSite: string, permission: Permission) {
@@ -73,7 +73,7 @@ export function createStockMediaPickerService(
 
   const pool = (payload.db as typeof payload.db & { pool: Pool }).pool
   const context = { actorId, siteId, secret: transport.keySecret }
-  const deps = (permission: Permission) => {
+  const scopedStore = (permission: Permission) => {
     const store = new PostgresProviderConnectionStore(pool, vault.cipher, {
       siteId,
       actorId,
@@ -82,6 +82,10 @@ export function createStockMediaPickerService(
         await authorize(requestedSite, permission)
       },
     })
+    return store
+  }
+  const deps = (permission: Permission) => {
+    const store = scopedStore(permission)
     return {
       cache: new PostgresStockSearchCache(pool),
       authorize: (requestedSite: string) => authorize(requestedSite, permission),
@@ -95,6 +99,27 @@ export function createStockMediaPickerService(
   }
 
   return {
+    async connections() {
+      const store = scopedStore('content.read')
+      const rows = await store.list()
+      const available: Array<{ id: string; providerKey: string; label: string }> = []
+      for (const row of rows) {
+        if (
+          row.status !== 'active' ||
+          !row.capabilities.some(
+            (capability) =>
+              capability.key === 'media.stock.search' && capability.support === 'supported',
+          )
+        )
+          continue
+        const current = await store.findConnection(siteId, row.id)
+        if (!current || current.status !== 'active') continue
+        const credential = await store.credential(current).catch(() => null)
+        if (!credential) continue
+        available.push({ id: current.id, providerKey: current.providerKey, label: current.label })
+      }
+      return available
+    },
     search: (input: Omit<StockSearchInput, 'siteId'>) =>
       searchStockPicker({ ...input, siteId }, context, deps('content.read')),
     /** Server-side only. An acquisition route must never return this candidate. */

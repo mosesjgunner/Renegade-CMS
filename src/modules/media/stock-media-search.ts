@@ -1,5 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
+import { validStockMediaTransport, type StockMediaTransport } from './stock-media-transport'
 import { readBoundedJson, safeFetch, type Lookup } from '../core/external-boundary'
 import {
   connectionState,
@@ -354,21 +355,20 @@ async function cachedStockPage(
 }
 
 /** Separate installation-owned credential verification adapter. This slice
- * deliberately has no registration, operator route or real-provider activation.
- * All probe transport must be explicitly injected by a trusted caller.
+ * uses a trusted transport selected server-side; native transport requires
+ * explicit installation opt-in. Fixture transport is never production fallback.
  * A cache hit is not a fresh receipt and cannot enable a connection.
  * An image search proves only that the documented image-search endpoint
  * responded safely; video output and acquisition remain independently gated. */
-export function createStockProbeAdapter(input: {
-  provider: StockProvider
-  siteId: string
-  connectionId: string
-  credential: { apiKey: string }
-  cache: PostgresStockSearchCache
-  keySecret: string
-  fetcher: typeof fetch
-  resolve: Lookup
-}): ProviderAdapter {
+export function createStockProbeAdapter(
+  input: {
+    provider: StockProvider
+    siteId: string
+    connectionId: string
+    credential: { apiKey: string }
+    cache: PostgresStockSearchCache
+  } & StockMediaTransport,
+): ProviderAdapter {
   const { provider, siteId, connectionId, cache, keySecret, fetcher, resolve } = input
   const { apiKey } = input.credential
   if (
@@ -378,9 +378,7 @@ export function createStockProbeAdapter(input: {
     !connectionId ||
     connectionId.length > 128 ||
     !/^[A-Za-z0-9_-]{4,256}$/.test(apiKey) ||
-    keySecret.length < 32 ||
-    typeof fetcher !== 'function' ||
-    typeof resolve !== 'function'
+    !validStockMediaTransport(input)
   )
     throw new StockSearchError('Stock-media verification unavailable.', 403)
   const key = `stock.${provider}` as const

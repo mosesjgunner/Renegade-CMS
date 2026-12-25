@@ -1,5 +1,6 @@
 import config from '@payload-config'
 import { getPayload } from 'payload'
+import type { Pool } from 'pg'
 import { NextResponse } from 'next/server'
 import { readBoundedJson } from '@/modules/core/external-boundary'
 import {
@@ -7,6 +8,11 @@ import {
   stockConnectionAdmin,
   StockConnectionDenied,
 } from '@/modules/extensions/provider-connection-admin'
+import {
+  createStockProbeAdapter,
+  PostgresStockSearchCache,
+} from '@/modules/media/stock-media-search'
+import { stockMediaTransport } from '@/modules/media/stock-media-transport'
 import { samePublicOrigin } from '@/modules/public/site-scope'
 
 export const runtime = 'nodejs'
@@ -28,7 +34,7 @@ export async function GET(request: Request) {
       connections: await admin.store.list(),
       canManage: admin.canManage,
       encryptionConfigured: admin.encryptionConfigured,
-      verificationAvailable: false,
+      verificationAvailable: admin.encryptionConfigured && !!stockMediaTransport(),
     })
   } catch (error) {
     return error instanceof StockConnectionDenied ? denied() : unavailable()
@@ -58,14 +64,37 @@ export async function POST(request: Request) {
       )
         return json({ error: 'Invalid stock provider or API key.' }, 400)
       const connection = await admin.store.configure(String(input.provider), input.apiKey)
-      return json({ connection, verificationAvailable: false })
+      return json({ connection, verificationAvailable: !!stockMediaTransport() })
     }
     if (input.action === 'disconnect' && isConnectionId(input.connectionId)) {
       const existing = await admin.store.findConnection(input.siteId, input.connectionId)
       if (!existing) return denied()
       return json({ connection: await admin.store.disconnect(input.connectionId) })
     }
-    // No provider probe, egress or enable action is registered by this slice.
+    if (input.action === 'test' && isConnectionId(input.connectionId)) {
+      const transport = stockMediaTransport()
+      if (!admin.encryptionConfigured || !transport)
+        return json({ error: 'Stock provider verification is disabled on this install.' }, 503)
+      const existing = await admin.store.findConnection(input.siteId, input.connectionId)
+      if (!existing || !['stock.pexels', 'stock.pixabay'].includes(existing.providerKey))
+        return denied()
+      const provider = existing.providerKey === 'stock.pexels' ? 'pexels' : 'pixabay'
+      const siteId = input.siteId
+      const connectionId = input.connectionId
+      const connection = await admin.store.testConnection(connectionId, (credential) =>
+        createStockProbeAdapter({
+          ...transport,
+          provider,
+          siteId,
+          connectionId,
+          credential,
+          cache: new PostgresStockSearchCache(
+            (payload.db as typeof payload.db & { pool: Pool }).pool,
+          ),
+        }),
+      )
+      return json({ connection, verificationAvailable: true })
+    }
     return json({ error: 'Stock connection operation unavailable.' }, 400)
   } catch (error) {
     return error instanceof StockConnectionDenied ? denied() : unavailable()
