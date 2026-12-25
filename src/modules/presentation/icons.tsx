@@ -7,12 +7,13 @@
  * color (`currentColor`) and ship no external asset, font, or script.
  * Icons are decorative by default (`aria-hidden`); `publisher.icon`
  * adds an accessible name only when the operator supplies a label.
- * No emoji, no icon font, no third-party library (PX-00 dependency
- * decisions: platform APIs first).
+ * No emoji, font or runtime library. The additive Tabler subset is
+ * validated path-only data with pinned source and MIT notice (SP-12D).
  */
 import type { ReactNode } from 'react'
+import tablerCatalog from './tabler-icon-catalog.json'
 
-export const KIT_ICON_NAMES = [
+const NATIVE_ICON_NAMES = [
   'check',
   'star',
   'heart',
@@ -35,9 +36,25 @@ export const KIT_ICON_NAMES = [
   'expand',
 ] as const
 
+type TablerIconName = keyof typeof tablerCatalog
+const TABLER_ICON_NAMES = Object.keys(tablerCatalog) as TablerIconName[]
+export const KIT_ICON_NAMES = [...NATIVE_ICON_NAMES, ...TABLER_ICON_NAMES] as const
 export type KitIconName = (typeof KIT_ICON_NAMES)[number]
+type NativeIconName = (typeof NATIVE_ICON_NAMES)[number]
 
-const PATHS: Record<KitIconName, ReactNode> = {
+const isTablerIcon = (value: string): value is TablerIconName => Object.hasOwn(tablerCatalog, value)
+
+/** Public names and licenses are install-local. Only a closed ID is persisted. */
+export function kitIconInfo(name: KitIconName) {
+  if (isTablerIcon(name))
+    return { label: tablerCatalog[name].label, license: '/icons/licenses/tabler-MIT.txt' }
+  return {
+    label: name.replaceAll('-', ' ').replace(/^./, (first) => first.toUpperCase()),
+    license: null,
+  }
+}
+
+const PATHS: Record<NativeIconName, ReactNode> = {
   check: <path d="M4 12.5l5 5L20 6.5" />,
   star: (
     <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z" />
@@ -146,7 +163,7 @@ export function KitIcon({
       height={size}
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth={isTablerIcon(name) ? 2 : 1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden={label ? undefined : 'true'}
@@ -156,7 +173,9 @@ export function KitIcon({
       className="rg-icon"
     >
       {label ? <title>{label}</title> : null}
-      {PATHS[name]}
+      {isTablerIcon(name)
+        ? tablerCatalog[name].paths.map((d, index) => <path key={index} d={d} />)
+        : PATHS[name]}
     </svg>
   )
 }

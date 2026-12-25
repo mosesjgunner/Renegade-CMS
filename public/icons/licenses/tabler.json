@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "package": "@tabler/icons@3.62.0",
+  "source": "https://registry.npmjs.org/@tabler/icons/-/icons-3.62.0.tgz",
+  "tarballSha256": "f29993e2339f7ab57936494bcd9b9c498e00d5a81936f17e51c42cde1c542016",
+  "license": "MIT",
+  "notice": "tabler-MIT.txt",
+  "noticeSha256": "b740a1d46122672da62833e97f7e7c8a13fa85cbc7445b584b297cc00dde93db",
+  "catalog": "src/modules/presentation/tabler-icon-catalog.json",
+  "catalogSha256": "17f0e11b8ddcc5258c2898c4a7e7daa906558c9ec751ff45de73827d75648636",
+  "transformation": "Exact d attributes only; inert canvas path and source class removed; rendered as inline React SVG.",
+  "reproduce": "python3 scripts/presentation/generate-curated-icons.py tabler-icons-3.62.0.tgz",
+  "icons": [
+    {
+      "id": "tabler-briefcase",
+      "source": "package/icons/outline/briefcase.svg",
+      "sourceSha256": "8a19072f902ab86d006c58fa89b7a7e2b4a0c14b10f43da293065e543241b024"
+    },
+    {
+      "id": "tabler-building-store",
+      "source": "package/icons/outline/building-store.svg",
+      "sourceSha256": "cd71cf844dcdf0ba2ce6f9df82d2619dc45e2225c84fa9bb70b6fb79aba0e112"
+    },
+    {
+      "id": "tabler-shopping-cart",
+      "source": "package/icons/outline/shopping-cart.svg",
+      "sourceSha256": "26d8fc190a20d614e1beafb2c2738bcb56ccc918ea8acf346a2490c97085934f"
+    },
+    {
+      "id": "tabler-world",
+      "source": "package/icons/outline/world.svg",
+      "sourceSha256": "25fd225860a3fefe84a028c0dc88b9335c9fca1d8e4b72f5f441f2e9c81c4a68"
+    },
+    {
+      "id": "tabler-book",
+      "source": "package/icons/outline/book.svg",
+      "sourceSha256": "4dabc6cd2e625790912e4e77d39488fdb9a13a7bd18f87e0b50c45f4f5d10dd5"
+    },
+    {
+      "id": "tabler-microphone",
+      "source": "package/icons/outline/microphone.svg",
+      "sourceSha256": "10c4a7750bd313376a3fe4edbd2e5e4d7d4a8b65cd4fee64eced54a951ac9d8c"
+    },
+    {
+      "id": "tabler-camera",
+      "source": "package/icons/outline/camera.svg",
+      "sourceSha256": "e2d695f97f075ccab08d13595aeb3e86c351d3736372cb88e69153cbaf233984"
+    },
+    {
+      "id": "tabler-video",
+      "source": "package/icons/outline/video.svg",
+      "sourceSha256": "205bc8d225cc07925d86f653d07b22c265ecabab18251a72f001d73232a9d9aa"
+    },
+    {
+      "id": "tabler-device-mobile",
+      "source": "package/icons/outline/device-mobile.svg",
+      "sourceSha256": "a8157b4a51e1e85f5e082ff649787273f63cd6cab58c37b97c15a5adc80c585a"
+    },
+    {
+      "id": "tabler-code",
+      "source": "package/icons/outline/code.svg",
+      "sourceSha256": "5346a2b3e357ae031abe7b4c256869099dfb63dcfc7866114fa2805c8a45deb3"
+    },
+    {
+      "id": "tabler-chart-bar",
+      "source": "package/icons/outline/chart-bar.svg",
+      "sourceSha256": "a1d87c710350f12cbf7b31de29074bb719ea9ebbd308ee842067cf62c1eb4fae"
+    },
+    {
+      "id": "tabler-settings",
+      "source": "package/icons/outline/settings.svg",
+      "sourceSha256": "f885061801bae8e3d0bcead9ee473f7831d8a5dfe78506a17f8202f7a1949505"
+    }
+  ]
+}
