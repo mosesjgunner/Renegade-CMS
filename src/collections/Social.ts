@@ -2766,3 +2766,426 @@ export const SocialAnalyticsSettings: CollectionConfig = {
     },
   ],
 }
+
+/**
+ * SOI-10 — advocacy library items (charter §8 SOI-10; gate A34).
+ * Curated, APPROVED, PUBLIC content a volunteer advocate may
+ * share. The shareability rules live in the shape of the row and
+ * in the advocacy service's eligibility check, never in the UI
+ * alone: an item is shareable only when status is `approved`,
+ * visibility is `public` and the destination is a safe same-site
+ * path (re-validated at share time with the redirect manager's
+ * discipline, the ACQ-01C rule). Members-only or draft material
+ * can be curated here but can never be handed out as a share
+ * card. Destinations are first-party kinds only — website
+ * content, an event, a product, a support/FAQ page, the
+ * community, or onboarding — never an external URL.
+ */
+export const SocialAdvocacyItems: CollectionConfig = {
+  ...base('social-advocacy-items', 'title'),
+  fields: [
+    ...ownerFields(),
+    { name: 'title', type: 'text', required: true },
+    {
+      name: 'summary',
+      type: 'textarea',
+      admin: {
+        description:
+          'What this item is, in the operator’s words. Shown on the share card; never sent anywhere by itself.',
+      },
+    },
+    {
+      name: 'destinationKind',
+      type: 'select',
+      required: true,
+      options: ['content', 'event', 'product', 'support', 'faq', 'community', 'onboarding'],
+      index: true,
+      admin: {
+        description:
+          'The kind of first-party destination this item points at (charter §8 SOI-10). Support/FAQ items double as reusable landing content for the inbox-to-first-party handoff.',
+      },
+    },
+    {
+      name: 'destinationPath',
+      type: 'text',
+      required: true,
+      admin: {
+        description:
+          'The same-site destination path (e.g. /articles/welcome, /support/faq). Validated as a safe same-site path by the advocacy service at share time; external URLs are refused.',
+      },
+    },
+    {
+      name: 'campaign',
+      type: 'relationship',
+      relationTo: 'campaigns' as never,
+      index: true,
+      admin: {
+        description:
+          'The ACQ campaign this item belongs to, when it belongs to one. Attribution rides the existing ACQ contracts — no second campaign engine.',
+      },
+    },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'draft',
+      options: ['draft', 'approved', 'archived'],
+      index: true,
+      admin: {
+        description:
+          'Only `approved` items can be shared. Approval is an operator act, recorded here.',
+      },
+    },
+    {
+      name: 'visibility',
+      type: 'select',
+      required: true,
+      defaultValue: 'public',
+      options: ['public', 'members-only'],
+      admin: {
+        description:
+          'Only `public` items can be shared. Members-only material is never scheduled or handed out publicly (the SOI-06 rule, carried into advocacy).',
+      },
+    },
+    {
+      name: 'shareText',
+      type: 'textarea',
+      admin: {
+        description:
+          'The suggested share wording. Advocates may edit it freely before sharing — it is a starting point, never a script they must post verbatim.',
+      },
+    },
+    {
+      name: 'variants',
+      type: 'json',
+      defaultValue: [],
+      admin: {
+        description:
+          'Editable wording variants the advocate can choose between: an array of { label, text }. Validated by the advocacy service when a share card is built.',
+      },
+    },
+  ],
+}
+
+/**
+ * SOI-10 — advocacy enrollments (charter §8 SOI-10; gate A34).
+ * One row per (site, participant). Participation is voluntary:
+ * a row exists only because the participant opted in (themselves
+ * or by accepting an operator invite through the service), and
+ * opt-out is a status flip the service applies immediately —
+ * after it, the eligibility check refuses every new share for
+ * that participant. No posting quota, no leaderboard and no
+ * incentive field exists here by design: paid incentives and
+ * commission changes need a separate owner decision and are NOT
+ * part of this pass. The participant is named by type + id so a
+ * staff user and a first-party member stay distinct identities;
+ * neither is ever a provider identity, and no personal external
+ * account is connected or granted by enrolling.
+ *
+ * Rows are written only by the advocacy service.
+ */
+export const SocialAdvocacyEnrollments: CollectionConfig = {
+  slug: 'social-advocacy-enrollments',
+  admin: { useAsTitle: 'participantId', group: 'Social Studio' },
+  access: {
+    read: operatorSiteReadAccess,
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  indexes: [{ fields: ['site', 'participantType', 'participantId'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'participantType',
+      type: 'select',
+      required: true,
+      options: ['staff', 'member'],
+      index: true,
+      admin: {
+        description:
+          'Staff advocates are `users`; member advocates are first-party `members`. The two identities are never merged.',
+      },
+    },
+    {
+      name: 'participantId',
+      type: 'text',
+      required: true,
+      index: true,
+      admin: {
+        description:
+          'The participant’s id in the collection named by participantType. An id only — no provider identity is stored or linked by enrolling.',
+      },
+    },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'opted-in',
+      options: ['opted-in', 'opted-out'],
+      index: true,
+      admin: {
+        description:
+          'Opt-out takes effect immediately: the share eligibility check reads this status at share time, not a cached copy.',
+      },
+    },
+    { name: 'optedInAt', type: 'date' },
+    { name: 'optedOutAt', type: 'date' },
+  ],
+}
+
+/**
+ * SOI-10 — recorded advocacy shares (charter §8 SOI-10; gate
+ * A34). One row per share action an opted-in advocate chose to
+ * record: the item, the variant wording they used (their edit,
+ * not the library text), the method (they copied it, or used
+ * their device’s native share sheet) and the ACQ-01C tracked
+ * link minted for that share.
+ *
+ * HONESTY RULE, in the shape of the data: a row proves only that
+ * the advocate took the share card. It is NOT proof the post was
+ * delivered on any platform, and it is never counted as a
+ * conversion — conversions are evidenced only by the trusted
+ * first-party events the analytics module already counts
+ * (ACQ-01F). There is deliberately no delivery or receipt field
+ * here to fabricate into.
+ *
+ * Rows are written only by the advocacy service.
+ */
+export const SocialAdvocacyShares: CollectionConfig = {
+  slug: 'social-advocacy-shares',
+  admin: { useAsTitle: 'linkKey', group: 'Social Studio' },
+  access: {
+    read: operatorSiteReadAccess,
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'item',
+      type: 'relationship',
+      relationTo: 'social-advocacy-items' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'enrollment',
+      type: 'relationship',
+      relationTo: 'social-advocacy-enrollments' as never,
+      required: true,
+      index: true,
+    },
+    {
+      name: 'trackedLink',
+      type: 'relationship',
+      relationTo: 'acquisition-links' as never,
+      index: true,
+      admin: {
+        description:
+          'The ACQ-01C tracked link minted for this share. Visits are counted by that service’s human-visit discipline, never here.',
+      },
+    },
+    {
+      name: 'linkKey',
+      type: 'text',
+      required: true,
+      index: true,
+      admin: { description: 'The tracked link’s opaque key (trk_…), copied for reporting joins.' },
+    },
+    {
+      name: 'method',
+      type: 'select',
+      required: true,
+      options: ['manual-copy', 'native-share'],
+      admin: {
+        description:
+          'How the advocate took the card: copied it themselves, or used the native share sheet. Both are the advocate’s own action on their own account — Renegade never posts for them.',
+      },
+    },
+    {
+      name: 'variantLabel',
+      type: 'text',
+      admin: { description: 'The library variant the advocate started from, when they used one.' },
+    },
+    {
+      name: 'sharedText',
+      type: 'textarea',
+      admin: {
+        description:
+          'The wording the advocate actually used (their edit). Kept so the report can show real wording, never presented as a delivered post.',
+      },
+    },
+    { name: 'recordedAt', type: 'date', required: true, index: true },
+  ],
+}
+
+/**
+ * SOI-10 — inbox-to-first-party handoffs (charter §8 SOI-10;
+ * gate A35). An operator working an external conversation offers
+ * ONE eligible first-party destination; the visitor initiates
+ * the visit themselves and signs up / consents through the
+ * existing native flow. The handoff records the offer and the
+ * visitor-initiated steps only.
+ *
+ * CONSENT RULE, in the shape of the data: `marketingConsent` is
+ * always false on this record and the service refuses to write
+ * any other value — a public or DM reply never consents anyone
+ * to email marketing. Marketing consent exists only where the
+ * existing consent service records it, earned in the native
+ * flow. Contact linking is likewise explicit-only: it happens
+ * only when the visitor themselves consents to it in that flow,
+ * recorded by `contactLinkConsented` + the participant id they
+ * linked — never inferred from a conversation.
+ *
+ * Rows are written only by the advocacy service.
+ */
+export const SocialAdvocacyHandoffs: CollectionConfig = {
+  slug: 'social-advocacy-handoffs',
+  admin: { useAsTitle: 'destinationPath', group: 'Social Studio' },
+  access: {
+    read: operatorSiteReadAccess,
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  },
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'conversation',
+      type: 'relationship',
+      relationTo: 'social-conversations' as never,
+      index: true,
+      admin: {
+        description:
+          'The external conversation this handoff was offered from, when it came from the inbox. The conversation’s content is never copied here.',
+      },
+    },
+    {
+      name: 'item',
+      type: 'relationship',
+      relationTo: 'social-advocacy-items' as never,
+      index: true,
+      admin: {
+        description:
+          'The approved advocacy item whose destination was offered, when the offer used the library (support/FAQ items are the usual case).',
+      },
+    },
+    {
+      name: 'destinationKind',
+      type: 'select',
+      required: true,
+      options: ['content', 'event', 'product', 'support', 'faq', 'community', 'onboarding'],
+      index: true,
+    },
+    {
+      name: 'destinationPath',
+      type: 'text',
+      required: true,
+      admin: {
+        description:
+          'The same-site destination offered. Validated as a safe same-site path at offer time; external URLs are refused.',
+      },
+    },
+    {
+      name: 'trackedLink',
+      type: 'relationship',
+      relationTo: 'acquisition-links' as never,
+      index: true,
+      admin: {
+        description: 'The ACQ-01C tracked link minted for this offer (channel `advocacy-handoff`).',
+      },
+    },
+    {
+      name: 'linkKey',
+      type: 'text',
+      index: true,
+      admin: { description: 'The tracked link’s opaque key (trk_…), copied for reporting joins.' },
+    },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'offered',
+      options: ['offered', 'initiated', 'participated'],
+      index: true,
+      admin: {
+        description:
+          'offered: the operator offered the link. initiated: the visitor themselves followed it (a countable human visit). participated: a trusted first-party event evidenced participation. A status is never advanced by the operator’s say-so.',
+      },
+    },
+    {
+      name: 'marketingConsent',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'Always false. A conversation, a reply or a handoff NEVER consents anyone to email marketing; consent is earned only in the native signup flow and recorded by the consent service.',
+      },
+    },
+    {
+      name: 'contactLinkConsented',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'True only when the visitor explicitly consented to link their contact in the native flow.',
+      },
+    },
+    {
+      name: 'linkedParticipantId',
+      type: 'text',
+      admin: {
+        description:
+          'The first-party participant id the visitor linked, only when contactLinkConsented is true.',
+      },
+    },
+    { name: 'offeredAt', type: 'date', required: true, index: true },
+    { name: 'initiatedAt', type: 'date' },
+    { name: 'participatedAt', type: 'date' },
+  ],
+}
+
+/**
+ * SOI-10 — per-site advocacy settings. One row per site. The
+ * program is OFF until the owner turns it on (an absent row
+ * reads as disabled): advocacy recruits people’s own voices, so
+ * it starts only on an explicit owner act. Staff and member
+ * participation can be opened independently. No tier gates, no
+ * quotas and no incentive settings live here — quotas are
+ * forbidden by the charter and incentives need a separate owner
+ * decision.
+ */
+export const SocialAdvocacySettings: CollectionConfig = {
+  ...base('social-advocacy-settings', 'id'),
+  indexes: [{ fields: ['site'], unique: true }],
+  fields: [
+    ...ownerFields(),
+    {
+      name: 'enabled',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'SOI-10: the advocacy program for this site. Off until the owner turns it on; an absent row reads as off.',
+      },
+    },
+    {
+      name: 'staffAdvocatesEnabled',
+      type: 'checkbox',
+      defaultValue: true,
+      admin: {
+        description: 'Whether staff (users) may opt in as advocates when the program is on.',
+      },
+    },
+    {
+      name: 'memberAdvocatesEnabled',
+      type: 'checkbox',
+      defaultValue: true,
+      admin: {
+        description: 'Whether first-party members may opt in as advocates when the program is on.',
+      },
+    },
+  ],
+}

@@ -197,6 +197,11 @@ export interface Config {
     'social-metric-snapshots': SocialMetricSnapshot;
     'social-analytics-reports': SocialAnalyticsReport;
     'social-analytics-settings': SocialAnalyticsSetting;
+    'social-advocacy-items': SocialAdvocacyItem;
+    'social-advocacy-enrollments': SocialAdvocacyEnrollment;
+    'social-advocacy-shares': SocialAdvocacyShare;
+    'social-advocacy-handoffs': SocialAdvocacyHandoff;
+    'social-advocacy-settings': SocialAdvocacySetting;
     events: Event;
     timelines: Timeline;
     'timeline-memberships': TimelineMembership;
@@ -482,6 +487,11 @@ export interface Config {
     'social-metric-snapshots': SocialMetricSnapshotsSelect<false> | SocialMetricSnapshotsSelect<true>;
     'social-analytics-reports': SocialAnalyticsReportsSelect<false> | SocialAnalyticsReportsSelect<true>;
     'social-analytics-settings': SocialAnalyticsSettingsSelect<false> | SocialAnalyticsSettingsSelect<true>;
+    'social-advocacy-items': SocialAdvocacyItemsSelect<false> | SocialAdvocacyItemsSelect<true>;
+    'social-advocacy-enrollments': SocialAdvocacyEnrollmentsSelect<false> | SocialAdvocacyEnrollmentsSelect<true>;
+    'social-advocacy-shares': SocialAdvocacySharesSelect<false> | SocialAdvocacySharesSelect<true>;
+    'social-advocacy-handoffs': SocialAdvocacyHandoffsSelect<false> | SocialAdvocacyHandoffsSelect<true>;
+    'social-advocacy-settings': SocialAdvocacySettingsSelect<false> | SocialAdvocacySettingsSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
     timelines: TimelinesSelect<false> | TimelinesSelect<true>;
     'timeline-memberships': TimelineMembershipsSelect<false> | TimelineMembershipsSelect<true>;
@@ -8727,6 +8737,231 @@ export interface SocialAnalyticsSetting {
    * The owner’s hard cap (USD) for metered X reads. X analytics stays off until a cap is recorded here — no cap, no paid reads (Dec 18 ruling).
    */
   xReadCapUsd?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-advocacy-items".
+ */
+export interface SocialAdvocacyItem {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  title: string;
+  /**
+   * What this item is, in the operator’s words. Shown on the share card; never sent anywhere by itself.
+   */
+  summary?: string | null;
+  /**
+   * The kind of first-party destination this item points at (charter §8 SOI-10). Support/FAQ items double as reusable landing content for the inbox-to-first-party handoff.
+   */
+  destinationKind: 'content' | 'event' | 'product' | 'support' | 'faq' | 'community' | 'onboarding';
+  /**
+   * The same-site destination path (e.g. /articles/welcome, /support/faq). Validated as a safe same-site path by the advocacy service at share time; external URLs are refused.
+   */
+  destinationPath: string;
+  /**
+   * The ACQ campaign this item belongs to, when it belongs to one. Attribution rides the existing ACQ contracts — no second campaign engine.
+   */
+  campaign?: (string | null) | Campaign;
+  /**
+   * Only `approved` items can be shared. Approval is an operator act, recorded here.
+   */
+  status: 'draft' | 'approved' | 'archived';
+  /**
+   * Only `public` items can be shared. Members-only material is never scheduled or handed out publicly (the SOI-06 rule, carried into advocacy).
+   */
+  visibility: 'public' | 'members-only';
+  /**
+   * The suggested share wording. Advocates may edit it freely before sharing — it is a starting point, never a script they must post verbatim.
+   */
+  shareText?: string | null;
+  /**
+   * Editable wording variants the advocate can choose between: an array of { label, text }. Validated by the advocacy service when a share card is built.
+   */
+  variants?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-advocacy-enrollments".
+ */
+export interface SocialAdvocacyEnrollment {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  /**
+   * Staff advocates are `users`; member advocates are first-party `members`. The two identities are never merged.
+   */
+  participantType: 'staff' | 'member';
+  /**
+   * The participant’s id in the collection named by participantType. An id only — no provider identity is stored or linked by enrolling.
+   */
+  participantId: string;
+  /**
+   * Opt-out takes effect immediately: the share eligibility check reads this status at share time, not a cached copy.
+   */
+  status: 'opted-in' | 'opted-out';
+  optedInAt?: string | null;
+  optedOutAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-advocacy-shares".
+ */
+export interface SocialAdvocacyShare {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  item: string | SocialAdvocacyItem;
+  enrollment: string | SocialAdvocacyEnrollment;
+  /**
+   * The ACQ-01C tracked link minted for this share. Visits are counted by that service’s human-visit discipline, never here.
+   */
+  trackedLink?: (string | null) | AcquisitionLink;
+  /**
+   * The tracked link’s opaque key (trk_…), copied for reporting joins.
+   */
+  linkKey: string;
+  /**
+   * How the advocate took the card: copied it themselves, or used the native share sheet. Both are the advocate’s own action on their own account — Renegade never posts for them.
+   */
+  method: 'manual-copy' | 'native-share';
+  /**
+   * The library variant the advocate started from, when they used one.
+   */
+  variantLabel?: string | null;
+  /**
+   * The wording the advocate actually used (their edit). Kept so the report can show real wording, never presented as a delivered post.
+   */
+  sharedText?: string | null;
+  recordedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-advocacy-handoffs".
+ */
+export interface SocialAdvocacyHandoff {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  /**
+   * The external conversation this handoff was offered from, when it came from the inbox. The conversation’s content is never copied here.
+   */
+  conversation?: (string | null) | SocialConversation;
+  /**
+   * The approved advocacy item whose destination was offered, when the offer used the library (support/FAQ items are the usual case).
+   */
+  item?: (string | null) | SocialAdvocacyItem;
+  destinationKind: 'content' | 'event' | 'product' | 'support' | 'faq' | 'community' | 'onboarding';
+  /**
+   * The same-site destination offered. Validated as a safe same-site path at offer time; external URLs are refused.
+   */
+  destinationPath: string;
+  /**
+   * The ACQ-01C tracked link minted for this offer (channel `advocacy-handoff`).
+   */
+  trackedLink?: (string | null) | AcquisitionLink;
+  /**
+   * The tracked link’s opaque key (trk_…), copied for reporting joins.
+   */
+  linkKey?: string | null;
+  /**
+   * offered: the operator offered the link. initiated: the visitor themselves followed it (a countable human visit). participated: a trusted first-party event evidenced participation. A status is never advanced by the operator’s say-so.
+   */
+  status: 'offered' | 'initiated' | 'participated';
+  /**
+   * Always false. A conversation, a reply or a handoff NEVER consents anyone to email marketing; consent is earned only in the native signup flow and recorded by the consent service.
+   */
+  marketingConsent?: boolean | null;
+  /**
+   * True only when the visitor explicitly consented to link their contact in the native flow.
+   */
+  contactLinkConsented?: boolean | null;
+  /**
+   * The first-party participant id the visitor linked, only when contactLinkConsented is true.
+   */
+  linkedParticipantId?: string | null;
+  offeredAt: string;
+  initiatedAt?: string | null;
+  participatedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-advocacy-settings".
+ */
+export interface SocialAdvocacySetting {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  /**
+   * SOI-10: the advocacy program for this site. Off until the owner turns it on; an absent row reads as off.
+   */
+  enabled?: boolean | null;
+  /**
+   * Whether staff (users) may opt in as advocates when the program is on.
+   */
+  staffAdvocatesEnabled?: boolean | null;
+  /**
+   * Whether first-party members may opt in as advocates when the program is on.
+   */
+  memberAdvocatesEnabled?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -18051,6 +18286,104 @@ export interface SocialAnalyticsSettingsSelect<T extends boolean = true> {
   owner?: T;
   weeklySummaryEnabled?: T;
   xReadCapUsd?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-advocacy-items_select".
+ */
+export interface SocialAdvocacyItemsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  title?: T;
+  summary?: T;
+  destinationKind?: T;
+  destinationPath?: T;
+  campaign?: T;
+  status?: T;
+  visibility?: T;
+  shareText?: T;
+  variants?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-advocacy-enrollments_select".
+ */
+export interface SocialAdvocacyEnrollmentsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  participantType?: T;
+  participantId?: T;
+  status?: T;
+  optedInAt?: T;
+  optedOutAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-advocacy-shares_select".
+ */
+export interface SocialAdvocacySharesSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  item?: T;
+  enrollment?: T;
+  trackedLink?: T;
+  linkKey?: T;
+  method?: T;
+  variantLabel?: T;
+  sharedText?: T;
+  recordedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-advocacy-handoffs_select".
+ */
+export interface SocialAdvocacyHandoffsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  conversation?: T;
+  item?: T;
+  destinationKind?: T;
+  destinationPath?: T;
+  trackedLink?: T;
+  linkKey?: T;
+  status?: T;
+  marketingConsent?: T;
+  contactLinkConsented?: T;
+  linkedParticipantId?: T;
+  offeredAt?: T;
+  initiatedAt?: T;
+  participatedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "social-advocacy-settings_select".
+ */
+export interface SocialAdvocacySettingsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  enabled?: T;
+  staffAdvocatesEnabled?: T;
+  memberAdvocatesEnabled?: T;
   updatedAt?: T;
   createdAt?: T;
 }

@@ -1260,6 +1260,11 @@ export const migrations = [
     name: '20261224_130000_stock_search_cache',
   },
   {
+    up: soi10Advocacy.up,
+    down: soi10Advocacy.down,
+    name: '20261224_130000_soi10_advocacy',
+  },
+  {
     up: extensionRuntimeConnections.up,
     down: extensionRuntimeConnections.down,
     name: '20261224_150000_extension_runtime_connections',
@@ -1336,4 +1341,5 @@ import * as soi07Listening from './20261222_120000_soi07_listening'
 import * as soi08AiAssist from './20261223_120000_soi08_ai_assist'
 import * as soi09Analytics from './20261224_120000_soi09_analytics'
 import * as stockSearchCache from './20261224_130000_stock_search_cache'
+import * as soi10Advocacy from './20261224_130000_soi10_advocacy'
 import * as extensionRuntimeConnections from './20261224_150000_extension_runtime_connections'

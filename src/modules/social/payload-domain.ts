@@ -35,6 +35,11 @@ import {
   SocialMetricSnapshots,
   SocialAnalyticsReports,
   SocialAnalyticsSettings,
+  SocialAdvocacyItems,
+  SocialAdvocacyEnrollments,
+  SocialAdvocacyShares,
+  SocialAdvocacyHandoffs,
+  SocialAdvocacySettings,
 } from '../../collections/Social'
 import type { DomainDefinition } from '../core/payload-domains'
 import { socialTasks } from './tasks'
@@ -90,6 +95,14 @@ export const socialDomain: DomainDefinition = {
     SocialMetricSnapshots,
     SocialAnalyticsReports,
     SocialAnalyticsSettings,
+    // SOI-10: the advocacy library, enrollments, recorded shares,
+    // handoffs and settings belong to the social module with the
+    // rest of the operations family.
+    SocialAdvocacyItems,
+    SocialAdvocacyEnrollments,
+    SocialAdvocacyShares,
+    SocialAdvocacyHandoffs,
+    SocialAdvocacySettings,
   ],
   tasks: socialTasks,
 }
