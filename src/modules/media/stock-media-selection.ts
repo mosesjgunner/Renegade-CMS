@@ -101,6 +101,17 @@ export async function resolveStockSelection(
   deps: StockSearchDependencies,
   now = Date.now(),
 ): Promise<StockCandidate> {
+  return (await resolveStockSelectionScope(token, context, deps, now)).candidate
+}
+
+/** Internal only: acquisition needs the exact site and connection that were
+ * signed into the selection. Never accept these from a separate browser field. */
+export async function resolveStockSelectionScope(
+  token: unknown,
+  context: Context,
+  deps: StockSearchDependencies,
+  now = Date.now(),
+) {
   if (typeof token !== 'string' || token.length > 4096 || context.secret.length < 32)
     throw invalid()
   const match = /^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{43})$/.exec(token)
@@ -132,5 +143,10 @@ export async function resolveStockSelection(
   const { results, connectionBinding } = await searchStockMedia(data.search, deps)
   const candidate = results.find((item) => item.providerId === data.providerId)
   if (!candidate || revision(candidate, connectionBinding) !== data.revision) throw invalid()
-  return candidate
+  return {
+    candidate,
+    siteId: data.search.siteId,
+    connectionId: data.search.connectionId,
+    revision: data.revision,
+  }
 }

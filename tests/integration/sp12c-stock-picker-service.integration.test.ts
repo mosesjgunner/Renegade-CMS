@@ -154,6 +154,61 @@ describe('SP12C content-scoped picker service (fixture authority and transport, 
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
+  it('prepares only the signed selection, rechecks edit access after the download and writes no asset', async () => {
+    teamRole = 'editor'
+    const id = await verified(siteA)
+    const png = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0,
+      1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 10, 0x49, 0x44, 0x41, 0x54,
+      0x78, 0x9c, 0x63, 0, 1, 0, 0, 5, 0, 1, 0x0d, 0x0a, 0x2d, 0xb4, 0, 0, 0, 0, 0x49, 0x45, 0x4e,
+      0x44, 0xae, 0x42, 0x60, 0x82,
+    ])
+    let searches = 0,
+      downloads = 0,
+      revoke = false
+    const fetcher = vi.fn(async (url: URL | string, init?: RequestInit) => {
+      if (new URL(String(url)).hostname === 'api.pexels.com') {
+        searches++
+        return json()
+      }
+      downloads++
+      expect(String(url)).toBe(photo.src.large)
+      expect(new Headers(init?.headers).has('Authorization')).toBe(false)
+      if (revoke) teamRole = 'moderator'
+      return new Response(new Uint8Array(png), { headers: { 'content-type': 'image/png' } })
+    })
+    const picker = service(fetcher as typeof fetch)
+    const page = await picker.search(input(id, 'selected download'))
+    const token = page.results[0].selection
+    teamRole = 'moderator'
+    await expect(picker.prepareForImport(token, 1024)).rejects.toMatchObject({ status: 403 })
+    expect(downloads).toBe(0)
+    teamRole = 'editor'
+    const prepared = await picker.prepareForImport(token, 1024)
+    expect(prepared.receipt).toMatchObject({
+      siteId: siteA,
+      connectionId: id,
+      providerId: '456',
+      redistribution: 'not-authorized',
+    })
+    expect(prepared.file.bytes).toEqual(Buffer.from(png))
+    expect(searches).toBe(1)
+    expect(downloads).toBe(1)
+    revoke = true
+    try {
+      await expect(picker.prepareForImport(token, 1024)).rejects.toMatchObject({ status: 403 })
+    } finally {
+      teamRole = 'editor'
+    }
+    expect(downloads).toBe(2)
+    expect(
+      (
+        await pool.query('SELECT count(*)::int AS count FROM media_assets WHERE site_id=$1', [
+          siteA,
+        ])
+      ).rows[0].count,
+    ).toBe(0)
+  })
   it('fails closed before provider calls for missing module, vault, site access and active connection', async () => {
     teamRole = 'editor'
     const id = (await store(siteA).configure('stock.pexels', fixtureKey)).id
