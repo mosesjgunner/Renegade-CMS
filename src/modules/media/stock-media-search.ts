@@ -6,6 +6,7 @@ import {
   type ProviderConnection,
   type ProviderConnectionRuntime,
 } from '../extensions/connection-runtime'
+import type { ProviderAdapter, ProviderContract } from '../extensions/contracts'
 import {
   normalizeStockCandidate,
   validateCachedStockCandidate,
@@ -205,11 +206,26 @@ export async function searchStockMedia(input: StockSearchInput, deps: StockSearc
     accountKey,
     connection.credentialRef,
   ])
+  const result = await cachedStockPage(input, query, page, apiKey, accountKey, deps)
+  return { ...result, connectionBinding }
+}
+
+/** The verification and search paths share the same exact cache/lease, account
+ * quota, cooldown, bounded host allowlist and reply parser. No second transport
+ * or special uncached health request. Only trusted server callers reach this. */
+async function cachedStockPage(
+  input: StockSearchInput,
+  query: string,
+  page: number,
+  apiKey: string,
+  accountKey: string,
+  deps: Pick<StockSearchDependencies, 'cache' | 'keySecret' | 'fetcher' | 'resolve'>,
+) {
   const key = digest(deps.keySecret, [
     'stock-cache:v1',
     STOCK_POLICY_VERSION,
     input.siteId,
-    connection.id,
+    input.connectionId,
     accountKey,
     input.provider,
     input.kind,
@@ -236,7 +252,7 @@ export async function searchStockMedia(input: StockSearchInput, deps: StockSearc
       )
     )
       throw new StockSearchError('Stock-media cache needs review.', 503)
-    return { results: results as StockCandidate[], cached: true, connectionBinding }
+    return { results: results as StockCandidate[], cached: true }
   }
 
   try {
@@ -313,11 +329,121 @@ export async function searchStockMedia(input: StockSearchInput, deps: StockSearc
       throw new StockSearchError('Stock-media results could not be safely interpreted.', 502)
     if (!(await deps.cache.complete(key, claim.token, results)))
       throw new StockSearchError('Stock-media cache lease expired. Try again.', 409)
-    return { results, cached: false, connectionBinding }
+    return { results, cached: false }
   } catch (error) {
     // Never expose raw transport/DB errors (Pixabay's credential is in the URL).
     await deps.cache.release(key, claim.token).catch(() => undefined)
     if (error instanceof StockSearchError) throw error
     throw new StockSearchError('Stock-media search could not be completed.', 502)
+  }
+}
+
+/** Separate installation-owned credential verification adapter. This slice
+ * deliberately has no registration, operator route or real-provider activation.
+ * All probe transport must be explicitly injected by a trusted caller.
+ * A cache hit is not a fresh receipt and cannot enable a connection.
+ * An image search proves only that the documented image-search endpoint
+ * responded safely; video output and acquisition remain independently gated. */
+export function createStockProbeAdapter(input: {
+  provider: StockProvider
+  siteId: string
+  connectionId: string
+  credential: { apiKey: string }
+  cache: PostgresStockSearchCache
+  keySecret: string
+  fetcher: typeof fetch
+  resolve: Lookup
+}): ProviderAdapter {
+  const { provider, siteId, connectionId, cache, keySecret, fetcher, resolve } = input
+  const { apiKey } = input.credential
+  if (
+    !['pexels', 'pixabay'].includes(provider) ||
+    !siteId ||
+    siteId.length > 128 ||
+    !connectionId ||
+    connectionId.length > 128 ||
+    !/^[A-Za-z0-9_-]{4,256}$/.test(apiKey) ||
+    keySecret.length < 32 ||
+    typeof fetcher !== 'function' ||
+    typeof resolve !== 'function'
+  )
+    throw new StockSearchError('Stock-media verification unavailable.', 403)
+  const key = `stock.${provider}` as const
+  const contract: ProviderContract = {
+    key,
+    version: '1.0.0',
+    family: 'provider',
+    contractVersion: 1,
+    group: 'Media',
+    compatibleCore: '^0.5.0',
+    compatibleSchema: '^1.0.0',
+    dependencies: [],
+    conflicts: [],
+    provides: ['media.stock.search'],
+    requires: [],
+    permissions: ['connections.manage'],
+    configSchema: { version: 1, jsonSchema: { type: 'object', additionalProperties: false } },
+    migrations: { owner: key, versions: [] },
+    failureMode: 'degraded',
+    dataOwner: 'renegade',
+    exportOwner: 'renegade',
+    retention: 'shared-policy-required',
+    uninstall: 'retain',
+    budget: {
+      baseline: 'none',
+      peak: 'one bounded request',
+      separateWorker: false,
+      externalProvider: true,
+      concurrency: 1,
+      degradedMode: 'search unavailable; acquired media remains governed',
+    },
+    authorization: { modes: ['api-key'], minimumScopes: ['stock.search'] },
+    rateLimits: { retryAfterHeader: 'Retry-After', idempotency: 'none' },
+    ownership: {
+      canonicalData: 'renegade',
+      remoteData: 'provider',
+      portability: 'governed media references only; no provider keys',
+    },
+    disconnect: { revokeRemote: false, preserveCanonicalData: true, callbackOwner: key },
+  }
+  return {
+    contract,
+    async test(connection) {
+      if (
+        connection.providerKey !== key ||
+        connection.siteId !== siteId ||
+        connection.id !== connectionId ||
+        !['configured', 'active', 'invalid'].includes(connection.status)
+      )
+        throw new StockSearchError('Stock-media verification unavailable.', 403)
+      const query = 'landscape'
+      const result = await cachedStockPage(
+        { provider, siteId, connectionId, kind: 'image', query },
+        query,
+        1,
+        apiKey,
+        digest(keySecret, ['stock-budget:v1', provider, apiKey]),
+        { cache, keySecret, fetcher, resolve },
+      )
+      if (result.cached)
+        throw new StockSearchError(
+          'Fresh provider verification is unavailable during the cache window.',
+          409,
+        )
+      // Empty results are a valid search response, but are not a receipt proving
+      // that a documented media result was actually readable.
+      if (result.results.length === 0)
+        throw new StockSearchError('No usable provider verification result.', 502)
+      return {
+        capabilities: [
+          { key: 'media.stock.search', support: 'supported', observedAt: new Date().toISOString() },
+        ],
+      }
+    },
+    async execute() {
+      // Search results are structured data, not a side-effect provider receipt.
+      // Use the existing authorized search/selection path; this adapter verifies only.
+      throw new StockSearchError('Use the authorized stock search path.', 403)
+    },
   }
 }
