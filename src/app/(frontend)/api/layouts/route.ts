@@ -1,3 +1,4 @@
+import { layoutRevisionWriteContext } from '@/modules/presentation/layout-revision-history'
 import config from '@payload-config'
 import { createLocalReq, getPayload } from 'payload'
 import { NextResponse } from 'next/server'
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
   const created = await payload.create({
     collection: 'page-layouts',
     req,
+    context: layoutRevisionWriteContext(),
     data: {
       site: body.siteId,
       path: body.path,

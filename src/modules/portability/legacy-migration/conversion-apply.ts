@@ -2,6 +2,11 @@ import { createHash } from 'node:crypto'
 import type { Payload, PayloadRequest } from 'payload'
 
 import { transactionPayload } from '../../core/transaction-payload'
+import {
+  activeConversionHistory,
+  layoutRevisionWriteContext,
+} from '../../presentation/layout-revision-history'
+export { activeConversionHistory } from '../../presentation/layout-revision-history'
 import { checkOperatorSiteAccess } from '../../operations/operator-grants'
 import type { LayoutBlock } from '../../public/page-builder'
 import { acquireLegacyMedia, type MediaStoreBoundary } from './media'
@@ -133,30 +138,6 @@ export const hashLayoutBlock = (block: LayoutBlock): string =>
       visible: block.visible ?? null,
     }),
   )
-
-/** A native rollback restores the conversion state of the selected historical
- * snapshot too. Preserve audit rows but exclude superseded review decisions.
- * First entry per revision matches the canonical rollback's snapshot lookup. */
-export function activeConversionHistory(record: { revisionHistory?: unknown }) {
-  const history = Array.isArray(record.revisionHistory)
-    ? (record.revisionHistory as Array<Record<string, unknown>>)
-    : []
-  type Link = { entry: Record<string, unknown>; previous: Link | null }
-  const snapshots = new Map<number, Link>()
-  let active: Link | null = null
-  for (const entry of history) {
-    if (entry?.action === 'rollback' && typeof entry.rollbackTo === 'number') {
-      const restored = snapshots.get(entry.rollbackTo)
-      if (restored) active = restored
-    }
-    active = { entry, previous: active }
-    if (typeof entry?.revision === 'number' && !snapshots.has(entry.revision))
-      snapshots.set(entry.revision, active)
-  }
-  const result: Array<Record<string, unknown>> = []
-  for (let link = active; link; link = link.previous) result.push(link.entry)
-  return result.reverse()
-}
 
 /** The last conversion binding recorded on a layout record, if any. */
 export function readConversionBinding(record: {
@@ -477,6 +458,7 @@ async function applyLocked(payload: Payload, args: ApplyArgs): Promise<Conversio
         id: String(target.id),
         overrideAccess,
         req,
+        context: layoutRevisionWriteContext(),
         data: {
           blocks: merged,
           revisionHistory: [
@@ -500,6 +482,7 @@ async function applyLocked(payload: Payload, args: ApplyArgs): Promise<Conversio
         collection: 'page-layouts',
         overrideAccess,
         req,
+        context: layoutRevisionWriteContext(),
         data: {
           site: args.siteId,
           name: args.name,

@@ -9,6 +9,7 @@ import { POST as decide } from '../../src/app/(frontend)/api/layouts/[id]/conver
 import { POST as rollback } from '../../src/app/(frontend)/api/layouts/[id]/rollback/route'
 import { readConversionReview } from '@/modules/portability/legacy-migration/conversion-review'
 import { readConversionBinding } from '@/modules/portability/legacy-migration/conversion-apply'
+import { executeDatabaseStep } from '@/modules/releases/saga'
 import { loadConfig } from '@/modules/core/config'
 import { createPasskeySession } from '@/modules/operations/passkey-auth'
 import { assertFixtureSafeDatabase } from '../fixtures/rc2-world'
@@ -406,5 +407,73 @@ describe('SP-12E reviewed apply and native revision rollback', () => {
       ]),
     })
     expect(await get()).toEqual(before)
+  }, 60_000)
+})
+
+describe('SP-12E canonical publication authority', () => {
+  it('refuses native collection and coordinated release publication until review is complete', async () => {
+    const row = await payload.create({
+      collection: 'page-layouts',
+      overrideAccess: true,
+      data: {
+        site: siteId,
+        path: `/design-authority-${suffix}`,
+        themeId: 'neutral-starter',
+        status: 'published',
+        blocks: [],
+        revision: 1,
+        publishedRevision: 1,
+      },
+    } as never)
+    const id = String(row.id)
+    const pre = await (await request(id)).json()
+    const applied = await request(
+      id,
+      source,
+      ownerCookie,
+      origin,
+      '1',
+      `&mode=apply&reviewedHash=${pre.preview.source.sha256}&receipt=${pre.receipt}`,
+    )
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    const get = () => payload.findByID({ collection: 'page-layouts', id, overrideAccess: true })
+    const before = await get()
+    expect(readConversionReview(before)?.blockers.length).toBeGreaterThan(0)
+    const { user } = await payload.auth({ headers: new Headers({ cookie: ownerCookie }) })
+    expect(user).toBeTruthy()
+    // Untrusted field input must not erase the review history or forge decisions.
+    await payload.update({
+      collection: 'page-layouts',
+      id,
+      user: user!,
+      overrideAccess: false,
+      data: { revisionHistory: [] },
+    })
+    expect((await get()).revisionHistory).toEqual(before.revisionHistory)
+    await expect(
+      payload.update({
+        collection: 'page-layouts',
+        id,
+        user: user!,
+        overrideAccess: false,
+        data: { status: 'published', publishedRevision: before.revision, revisionHistory: [] },
+      }),
+    ).rejects.toThrow(/review/i)
+    await expect(
+      executeDatabaseStep(
+        payload,
+        { id: 'designer-release' },
+        {
+          targetType: 'page',
+          targetId: id,
+          pinnedRevisionSequence: before.revision,
+        } as never,
+        String(user!.id),
+      ),
+    ).rejects.toThrow(/review/i)
+    const after = await get()
+    expect(after.publishedPresentation).toEqual(before.publishedPresentation)
+    expect(after.publishedRevision).toEqual(before.publishedRevision)
+    expect(readConversionReview(after)?.publishable).toBe(false)
   }, 60_000)
 })

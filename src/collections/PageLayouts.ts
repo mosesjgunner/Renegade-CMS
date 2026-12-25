@@ -5,6 +5,9 @@ import {
   preserveRecordRelationshipsAccess,
 } from '../modules/operations/operator-grants'
 import { assertSeoCanonicalConflictFree } from '../modules/editorial/publishing-pass'
+import { canWriteLayoutRevisionHistory } from '../modules/presentation/layout-revision-history'
+import { conversionPublicationBlockers } from '../modules/portability/conversion-review-state'
+import { APIError } from 'payload'
 import { snapshotLayout } from '../modules/presentation/snapshots'
 import { themes } from '../modules/presentation/registry'
 import { validateLayout, type PageLayout } from '../modules/public/page-builder'
@@ -100,6 +103,10 @@ export const PageLayouts: CollectionConfig = {
                 data.publishedRevision !== originalDoc?.publishedRevision)))
         data.publishedPresentation = originalDoc?.publishedPresentation ?? null
         if (publish) {
+          // This hook also runs for the native REST/admin and coordinated
+          // releases, not just the custom editor's PATCH route.
+          const blockers = conversionPublicationBlockers({ ...originalDoc, ...data })
+          if (blockers.length) throw new APIError('Conversion review has unresolved items.', 422)
           const snapshot = snapshotLayout({ ...originalDoc, ...data })
           data.publishedPresentation = snapshot
           data.publishedRevision = snapshot.revision
@@ -215,7 +222,12 @@ export const PageLayouts: CollectionConfig = {
     { name: 'publishedRevision', type: 'number' },
     {
       name: 'revisionHistory',
-      access: { read: staffOnly },
+      access: {
+        read: staffOnly,
+        create: canWriteLayoutRevisionHistory,
+        update: canWriteLayoutRevisionHistory,
+      },
+      admin: { readOnly: true },
       type: 'json',
       required: true,
       defaultValue: [],
