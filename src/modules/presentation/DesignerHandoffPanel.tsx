@@ -4,21 +4,38 @@ import { useEffect, useRef, useState } from 'react'
 import { renderLayout } from '../public/page-builder'
 import type { FigmaHandoffPreview } from '../portability/designer-handoff'
 
-type ResponseBody = { preview?: FigmaHandoffPreview; error?: string; baseRevision?: number }
+type ResponseBody = {
+  preview?: FigmaHandoffPreview
+  error?: string
+  baseRevision?: number
+  receipt?: string
+  layout?: Record<string, unknown>
+  applied?: boolean
+}
 const MAX_BYTES = 1_048_576
 
-/** Local read-only handoff; no draft mutation, provider login or asset fetch. */
+/** Local reviewed draft handoff; never publishes or contacts a provider. */
 export function DesignerHandoffPanel({
   layoutId,
   revision,
+  canApply = false,
+  onApplying,
+  onApplied,
 }: {
   layoutId: string
   revision: number
+  canApply?: boolean
+  onApplying?: (busy: boolean) => void
+  onApplied?: (layout: Record<string, unknown>, applied: boolean) => void
 }) {
   const [file, setFile] = useState<File | null>(null)
   const [frame, setFrame] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [receipt, setReceipt] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
+  const [sameSource, setSameSource] = useState(false)
+  const [applying, setApplying] = useState(false)
   const [preview, setPreview] = useState<FigmaHandoffPreview | null>(null)
   const [viewport, setViewport] = useState<'mobile' | 'tablet' | 'desktop'>('mobile')
   const pending = useRef<AbortController | null>(null)
@@ -33,6 +50,9 @@ export function DesignerHandoffPanel({
     pending.current?.abort()
     pending.current = null
     setPreview(null)
+    setReceipt('')
+    setConfirmed(false)
+    setSameSource(false)
     setBusy(false)
     setError('')
   }
@@ -64,6 +84,7 @@ export function DesignerHandoffPanel({
       if (!response.ok || !result.preview || result.baseRevision !== revision)
         throw new Error(result.error || 'Design preview unavailable. Try again.')
       setPreview(result.preview)
+      setReceipt(result.receipt ?? '')
     } catch (caught) {
       if (!controller.signal.aborted && pending.current === controller)
         setError(caught instanceof Error ? caught.message : 'Design preview unavailable.')
@@ -72,6 +93,44 @@ export function DesignerHandoffPanel({
         pending.current = null
         setBusy(false)
       }
+    }
+  }
+
+  async function applyDesign() {
+    if (!file || !preview || !receipt || !confirmed || !canApply || applying) return
+    setApplying(true)
+    onApplying?.(true)
+    setError('')
+    try {
+      const query = new URLSearchParams({
+        frameId: frame.trim(),
+        revision: String(revision),
+        mode: 'apply',
+        reviewedHash: preview.source.sha256,
+        receipt,
+        sameSource: String(sameSource),
+      })
+      const response = await fetch(
+        `/api/layouts/${encodeURIComponent(layoutId)}/design-preview?${query}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: file,
+        },
+      )
+      const result = (await response.json()) as ResponseBody
+      if (!response.ok || !result.layout)
+        throw new Error(
+          result.error || 'Design apply unavailable. Reload and review before retrying.',
+        )
+      onApplied?.(result.layout, result.applied === true)
+      clearPreview()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Design apply unavailable.')
+    } finally {
+      setApplying(false)
+      onApplying?.(false)
     }
   }
 
@@ -89,6 +148,7 @@ export function DesignerHandoffPanel({
           <input
             className="block"
             type="file"
+            disabled={applying}
             accept=".json,application/json"
             onChange={(event) => {
               clearPreview()
@@ -101,6 +161,7 @@ export function DesignerHandoffPanel({
           <input
             className="form-input block"
             value={frame}
+            disabled={applying}
             onChange={(event) => {
               clearPreview()
               setFrame(event.target.value)
@@ -113,7 +174,7 @@ export function DesignerHandoffPanel({
           type="button"
           className="btn btn-secondary"
           onClick={loadPreview}
-          disabled={busy || !file || !frame.trim()}
+          disabled={busy || applying || !file || !frame.trim()}
         >
           {busy ? 'Checking local design…' : 'Preview design'}
         </button>
@@ -178,6 +239,39 @@ export function DesignerHandoffPanel({
                 ))}
               </ul>
             </details>
+            <label className="block">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                disabled={applying}
+                onChange={(event) => setConfirmed(event.target.checked)}
+              />{' '}
+              I reviewed the mapping and want to apply these editable blocks to my saved draft.
+            </label>
+            <label className="block">
+              <input
+                type="checkbox"
+                checked={sameSource}
+                disabled={applying}
+                onChange={(event) => setSameSource(event.target.checked)}
+              />{' '}
+              This is an updated file from the same design frame (reimport only).
+            </label>
+            {!canApply ? (
+              <p>Save your current changes or resolve the draft conflict before applying.</p>
+            ) : null}
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!canApply || !confirmed || !receipt || applying}
+              onClick={applyDesign}
+            >
+              {applying ? 'Applying reviewed draft…' : 'Apply reviewed design to draft'}
+            </button>
+            <p>
+              Existing authored sections and the published version stay intact. Review
+              approximations and omissions before publishing.
+            </p>
           </section>
         ) : null}
       </div>

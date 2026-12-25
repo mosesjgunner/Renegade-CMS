@@ -2,7 +2,7 @@ import type { Payload, PayloadRequest } from 'payload'
 
 import { checkOperatorSiteAccess } from '../../operations/operator-grants'
 import type { LayoutBlock } from '../../public/page-builder'
-import { readConversionBinding, type ConversionBinding } from './conversion-apply'
+import { activeConversionHistory, type ConversionBinding } from './conversion-apply'
 import type { SourceRegionReport } from './wordpress-blocks'
 
 /**
@@ -76,7 +76,7 @@ const historyOf = (record: LayoutRecordLike) =>
 /** All review decisions ever recorded, latest per location winning. */
 export function readConversionDecisions(record: LayoutRecordLike): ConversionReviewDecision[] {
   const byLocation = new Map<string, ConversionReviewDecision>()
-  for (const entry of historyOf(record)) {
+  for (const entry of activeConversionHistory(record)) {
     if (entry?.action !== 'conversion-review') continue
     const decisions = (entry.review as { decisions?: ConversionReviewDecision[] } | undefined)
       ?.decisions
@@ -89,11 +89,11 @@ export function readConversionDecisions(record: LayoutRecordLike): ConversionRev
 function latestApplyEntry(
   record: LayoutRecordLike,
 ): { report: SourceRegionReport[]; binding: ConversionBinding } | null {
-  const history = historyOf(record)
+  const history = activeConversionHistory(record)
   for (let index = history.length - 1; index >= 0; index--) {
     const entry = history[index]
     if (entry?.action !== 'conversion-apply') continue
-    const binding = readConversionBinding({ revisionHistory: history.slice(0, index + 1) })
+    const binding = entry.conversion as ConversionBinding | undefined
     if (!binding) continue
     const report = Array.isArray(entry.report) ? (entry.report as SourceRegionReport[]) : []
     return { report, binding }
@@ -109,7 +109,13 @@ export function readConversionReview(record: LayoutRecordLike): ConversionReview
     readConversionDecisions(record).map((decision) => [decision.location, decision]),
   )
   const blocks = Array.isArray(record.blocks) ? (record.blocks as LayoutBlock[]) : []
-  const blockById = new Map(blocks.map((block) => [block.id, block]))
+  const blockById = new Map<string, LayoutBlock>()
+  const add = (block: LayoutBlock) => {
+    blockById.set(block.id, block)
+    const children = block.props?.children
+    if (Array.isArray(children)) children.forEach((child) => add(child as LayoutBlock))
+  }
+  blocks.forEach(add)
   const boundByLocation = new Map(binding.regions.map((region) => [region.location, region]))
 
   const items: ConversionReviewItem[] = report
@@ -189,6 +195,7 @@ export async function recordConversionReviewDecision(
     location: string
     decision: ConversionReviewDecisionKind
     replacementBlockId?: string
+    expectedSourceHash?: string
   },
 ): Promise<ConversionReview> {
   const record = (await payload.findByID({
@@ -209,6 +216,14 @@ export async function recordConversionReviewDecision(
   if (!review) throw new ConversionReviewError('Layout has no conversion review.')
   const item = review.items.find((candidate) => candidate.location === args.location)
   if (!item) throw new ConversionReviewError(`Unknown conversion region ${args.location}.`)
+  if (args.expectedSourceHash !== undefined && args.expectedSourceHash !== item.sourceHash)
+    throw new ConversionReviewError('Source changed; reload the current conversion review.')
+  if (review.sourceId.startsWith('figma-local:') && args.expectedSourceHash !== item.sourceHash)
+    throw new ConversionReviewError('Review the current design source before accepting this item.')
+  if (item.state === 'conflict-unresolved')
+    throw new ConversionReviewError('Resolve the local edit conflict through re-import first.')
+  if (!['accepted', 'replaced', 'media-resolved'].includes(args.decision))
+    throw new ConversionReviewError('Unknown conversion decision.')
   if (
     (args.decision === 'replaced' || args.decision === 'media-resolved') &&
     !args.replacementBlockId
@@ -242,7 +257,9 @@ export async function recordConversionReviewDecision(
           blocks: Array.isArray(record.blocks) ? record.blocks : [],
           unknownBlocks: [],
           action: 'conversion-review',
-          source: 'wordpress-conversion',
+          source: review.sourceId.startsWith('figma-local:')
+            ? 'figma-conversion'
+            : 'wordpress-conversion',
           savedAt: decision.decidedAt,
           review: { decisions: [decision] },
         },

@@ -4,6 +4,7 @@ import config from '@payload-config'
 import { createLocalReq, getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
+import { conversionPublicationBlockers } from '@/modules/portability/designer-handoff'
 import { rollbackLayout } from '@/modules/presentation/composition'
 
 type Args = { params: Promise<{ id: string }> }
@@ -41,6 +42,26 @@ export async function POST(request: Request, { params }: Args) {
     })
     if (body.expectedRevision !== current.revision)
       return NextResponse.json({ error: 'Draft revision conflict.', current }, { status: 409 })
+    if (body.publish === true) {
+      const history = Array.isArray(current.revisionHistory) ? current.revisionHistory : []
+      const index = history.findIndex(
+        (entry) => (entry as { revision?: number }).revision === targetRevision,
+      )
+      if (
+        index >= 0 &&
+        conversionPublicationBlockers({
+          blocks: (history[index] as { blocks?: unknown }).blocks,
+          revisionHistory: history.slice(0, index + 1),
+        }).length
+      )
+        return NextResponse.json(
+          {
+            error:
+              'Restore this conversion as a draft and review unresolved items before publishing.',
+          },
+          { status: 422 },
+        )
+    }
     try {
       const rolledBack = await rollbackLayout(payload, {
         layoutId: id,
