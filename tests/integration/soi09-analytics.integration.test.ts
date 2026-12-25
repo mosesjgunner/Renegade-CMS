@@ -57,6 +57,7 @@ const ORIGIN = `http://${HOST}`
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'
 const KEY = 'acq_abcdefghjkmnpqrstuvw'
+const REMOTE_POST_ID = `soi09-fb-post-777-9999-${nonce}`
 const PRIVATE_BODY = ['DM', 'BODY', 'MUST', 'NOT', 'LEAK', nonce].join('-')
 
 let payload: Payload
@@ -229,7 +230,7 @@ beforeAll(async () => {
     data: {
       variant: String(variant.id),
       account: String(fbAccount.id),
-      remoteId: `soi09-fb-post-${nonce}`,
+      remoteId: REMOTE_POST_ID,
       deliveryMethod: 'provider-api',
       remoteState: 'published',
       publishedAt,
@@ -387,28 +388,14 @@ describe('SOI-09 — ingestion honesty (A30)', () => {
     const post = facebook.posts[0]!
     // Views/saves/comments/shares were returned by the fake but are
     // not Facebook-matrix metrics: unavailable, never the fake's numbers.
-    expect(post.metrics.views?.status).toBe('unavailable')
-    expect(post.metrics.saves?.status).toBe('unavailable')
-    // The fake's marker metrics (views: 9999, saves: 777) must never
-    // appear AS metric values anywhere in the platform report.
-    // Assert on the metric values themselves, not on substrings of
-    // the serialized report: the report also carries random account
-    // UUIDs, and a UUID can contain '777' by chance — that flaked
-    // CI on PR #388 (UUID …9a60-77730547f16e) while every metric
-    // behaved correctly.
-    const metricValues: number[] = []
-    for (const network of report.platform.networks) {
-      const cells = [
-        ...Object.values(network.totals),
-        ...Object.values(network.accountMetrics),
-        ...network.posts.flatMap((networkPost) => Object.values(networkPost.metrics)),
-      ]
-      for (const cell of cells) {
-        if (cell.status === 'reported') metricValues.push(cell.value)
+    // IDs may legitimately contain the same digits as unsupported metric values.
+    expect(post.remoteId).toBe(REMOTE_POST_ID)
+    for (const metric of ['views', 'saves', 'comments', 'shares']) {
+      for (const cell of [post.metrics[metric], facebook.totals[metric]]) {
+        expect(cell).toMatchObject({ status: 'unavailable', reason: expect.any(String) })
+        expect(cell).not.toHaveProperty('value')
       }
     }
-    expect(metricValues).not.toContain(9999)
-    expect(metricValues).not.toContain(777)
   })
 
   it('never plans X or TikTok, and X ingest names the cap rule', async () => {

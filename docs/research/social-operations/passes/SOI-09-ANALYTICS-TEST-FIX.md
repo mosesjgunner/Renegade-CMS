@@ -148,3 +148,68 @@ conflicts between site … and site …` — leftover site
   detail uncaptured (see above); 11 consecutive green
   runs followed, but the two failures stay unexplained
   rather than explained away.
+
+## Recomposition — the SOI-09 half landed independently (2026-12-25)
+
+After R1 was delivered as PR #393, the dots merged PRs
+#391, #392, and #394. The SOI-09 fix arrived with **PR
+#391** (merge `3c08561f`; branch-head commit `89838482`,
+"Fix SOI-09 metrics assertion to ignore legitimate
+identifier digits"), independently fixing the same flake.
+#393 then conflicted with main on
+`tests/integration/soi09-analytics.integration.test.ts`,
+so this branch was recomposed onto fresh main `305e2018`:
+
+- **The SOI-09 file takes main's version wholesale.** The
+  dots' fix was verified from the code before deferring
+  to it: the whole-document substring assertions are
+  gone; the seeded post's `remoteId` is deliberately
+  `soi09-fb-post-777-9999-${nonce}` and asserted
+  verbatim, proving identifiers may legitimately contain
+  the marker digits; and for views / saves / comments /
+  shares, both the per-post cell and the per-network
+  totals cell are asserted
+  `{ status: 'unavailable', reason }` with **no `value`
+  property at all**. That is the honesty property this
+  pass exists to protect — the fake adapter's marker
+  metrics never surface as metric values — asserted, for
+  those cells, more strictly than R1's version (no value
+  of any kind, not merely a value unequal to 9999 /
+  777). R1's broader sweep (collecting every `reported`
+  value across all networks and account metrics and
+  excluding 9999 / 777) is not carried over: the markers
+  can only enter this report through the cells the dots'
+  assertions pin down, so nothing that matters is lost.
+  Verdict: equivalent where it counts. R1's SOI-09 change
+  is dropped, not blended or "improved"; the file on this
+  branch is byte-identical to main's (blob `e1b379a9`).
+  No credit is claimed here for the dots' fix — the
+  sections above remain as the record of R1's own build
+  and verification, and this section supersedes them for
+  the SOI-09 half.
+- **What remains of R1 / #393 is the RC-03 cousin fix.**
+  Main had not touched
+  `tests/integration/rc03-restart-recovery.integration.test.ts`
+  (verified by `git log` over the range), so the fix
+  from commit `59902697` carries over unchanged. The
+  branch's delta against fresh main is exactly two
+  files: that test and this note.
+
+### Recomposition re-verification (local, on the recomposed tree)
+
+- Environment: dedicated migrations-built database
+  `r1recompose_release_acceptance`; fresh migration
+  acceptance PASS (full chain on fresh main). Suites ran
+  one at a time, after the CSI-05B lane's full-suite run
+  finished — no other lane's suites were active.
+- RC-03 fixed file, repeated: **5 consecutive runs**,
+  2/2 tests PASS each — 5/5.
+- SOI-09 file (main's version, unmodified): 3 runs,
+  8/8 PASS each — the dots' fix is green here too.
+- Neighbour integration suites (one run each):
+  federation-inbox-retry 1/1, federation-inbox-site-binding
+  12/12, rc03-core-orchestration 4/4 — all PASS.
+- Typecheck: PASS (4096 MB heap). Format
+  (`prettier --check .`, repo-wide): PASS. Lint on the
+  changed test file (`eslint --max-warnings=0`): PASS.
+- Production build: NOT RUN locally — CI is the arbiter.
