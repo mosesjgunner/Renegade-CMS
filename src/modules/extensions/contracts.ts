@@ -149,6 +149,15 @@ export type ProviderReceipt = {
   observedAt: Iso8601Instant
   rawStatus?: string
 }
+/** A trusted adapter could not make a fresh observation without violating its
+ * cache policy. This is neither provider failure nor a new health receipt. */
+export class ProviderVerificationDeferred extends Error {
+  constructor() {
+    super('Fresh provider verification is unavailable during the cache window.')
+    this.name = 'ProviderVerificationDeferred'
+  }
+}
+
 export type ProviderAdapter = {
   contract: ProviderContract
   test(connection: ConnectionRecord): Promise<{ capabilities: readonly Capability[] }>

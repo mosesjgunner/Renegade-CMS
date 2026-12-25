@@ -8,7 +8,7 @@ import type {
   ExtensionManifest,
   ProviderAdapter,
 } from './contracts'
-import { normalizeProviderError } from './contracts'
+import { normalizeProviderError, ProviderVerificationDeferred } from './contracts'
 
 const extensionLabel = (manifest: ExtensionManifest) =>
   `Extension ${JSON.stringify(manifest.key)} version ${JSON.stringify(manifest.version)}`
@@ -133,6 +133,7 @@ export async function testConnection(
       lastError: null,
     }
   } catch (error) {
+    if (error instanceof ProviderVerificationDeferred) throw error
     // Mirror ProviderConnectionRuntime.failure(): only a recognizable
     // credential failure is 'expired_credentials'; anything else is a
     // retryable 'unavailable'.

@@ -14,7 +14,11 @@ import {
   validateExtensionManifest,
   validateEnable,
 } from '../../src/modules/extensions/registry'
-import type { ConnectionRecord, ExtensionManifest } from '../../src/modules/extensions/contracts'
+import {
+  ProviderVerificationDeferred,
+  type ConnectionRecord,
+  type ExtensionManifest,
+} from '../../src/modules/extensions/contracts'
 import { ExtensionLifecycleService } from '../../src/modules/extensions/lifecycle'
 import { PROFILE_GUIDANCE, recommendProfile } from '../../src/modules/extensions/profiles'
 
@@ -102,6 +106,21 @@ describe('extension kernel', () => {
         '2026-08-24T00:00:00.000Z',
       ),
     ).toBe(false)
+  })
+  it('does not map a deferred observation to a failed or active connection', async () => {
+    const adapter = {
+      ...developmentEmailAdapter,
+      async test() {
+        throw new ProviderVerificationDeferred()
+      },
+    }
+    await expect(
+      testConnection(
+        adapter,
+        connection('email.development', 'email.transactional'),
+        '2026-08-24T00:00:00.000Z',
+      ),
+    ).rejects.toBeInstanceOf(ProviderVerificationDeferred)
   })
   it('maps a non-credential test failure to retryable unavailable, not expired_credentials', async () => {
     const broken = {

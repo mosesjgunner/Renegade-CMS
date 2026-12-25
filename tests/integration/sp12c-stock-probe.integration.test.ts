@@ -143,6 +143,34 @@ describe('SP-12C shared, unregistered stock verification adapter (fixture transp
           ])
         ).rows[0].used,
       ).toBe(1)
+      const prior = (await store(siteA).list()).find((item) => item.id === connection.id)!
+      const before = (
+        await pool.query(
+          'SELECT revision, tested_at FROM extension_runtime_connections WHERE id=$1',
+          [connection.id],
+        )
+      ).rows[0]
+      const deferred = await store(siteA, secondPool).testConnection(
+        connection.id,
+        probe(provider, siteA, connection.id, fetcher as typeof fetch, secondPool),
+      )
+      expect(deferred).toEqual({ ...prior, verificationDeferred: true })
+      expect(
+        (
+          await pool.query(
+            'SELECT revision, tested_at FROM extension_runtime_connections WHERE id=$1',
+            [connection.id],
+          )
+        ).rows[0],
+      ).toEqual(before)
+      expect(
+        (
+          await pool.query(
+            "SELECT count(*)::int AS count FROM integration_audit_events WHERE site_id=$1 AND action='connection.tested' AND subject->>'connectionId'=$2",
+            [siteA, connection.id],
+          )
+        ).rows[0].count,
+      ).toBe(1)
       // Re-entering the same key creates a new unverified credential reference.
       // The cached result cannot be promoted to a new external-health proof.
       await store(siteA).configure(`stock.${provider}`, key)
@@ -151,10 +179,51 @@ describe('SP-12C shared, unregistered stock verification adapter (fixture transp
           connection.id,
           probe(provider, siteA, connection.id, fetcher as typeof fetch, secondPool),
         ),
-      ).toMatchObject({ status: 'degraded', capabilities: [] })
+      ).toMatchObject({
+        status: 'unconfigured',
+        capabilities: [],
+        lastHealthCheckAt: null,
+        verificationDeferred: true,
+      })
       expect(fetcher).toHaveBeenCalledTimes(1)
     })
   }
+  it('rechecks current authority and revision before reporting a cached result', async () => {
+    const key = fixtureKey('pexels')
+    const c = await store(siteA).configure('stock.pexels', key)
+    const fetcher = vi.fn(async () => json({ photos: [photo] }))
+    await store(siteA).testConnection(c.id, probe('pexels', siteA, c.id, fetcher as typeof fetch))
+    let checks = 0
+    const denied = new PostgresProviderConnectionStore(secondPool, cipher, {
+      siteId: siteA,
+      actorId: 'probe-deferred-fixture',
+      authorize: async (_site, action) => {
+        if (action === 'manage' && ++checks === 2) throw Error('Denied after cache lookup')
+      },
+    })
+    await expect(
+      denied.testConnection(c.id, probe('pexels', siteA, c.id, fetcher as typeof fetch)),
+    ).rejects.toThrow(/Denied after cache lookup/)
+    expect((await store(siteA).findConnection(siteA, c.id))?.status).toBe('active')
+    checks = 0
+    const rotated = new PostgresProviderConnectionStore(secondPool, cipher, {
+      siteId: siteA,
+      actorId: 'probe-rotating-fixture',
+      authorize: async (_site, action) => {
+        if (action === 'manage' && ++checks === 2)
+          await store(siteA).configure('stock.pexels', fixtureKey('pexels'))
+      },
+    })
+    await expect(
+      rotated.testConnection(c.id, probe('pexels', siteA, c.id, fetcher as typeof fetch)),
+    ).rejects.toThrow(/changed/)
+    expect(await store(siteA).findConnection(siteA, c.id)).toMatchObject({
+      status: 'unconfigured',
+      lastHealthCheckAt: null,
+      capabilities: [],
+    })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
   it('rejects wrong site/connection binding before transport and denies a missing budget', async () => {
     const key = fixtureKey('pexels')
     const connection = await store(siteA).configure('stock.pexels', key)
