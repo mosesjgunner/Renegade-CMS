@@ -1259,6 +1259,11 @@ export const migrations = [
     down: stockSearchCache.down,
     name: '20261224_130000_stock_search_cache',
   },
+  {
+    up: extensionRuntimeConnections.up,
+    down: extensionRuntimeConnections.down,
+    name: '20261224_150000_extension_runtime_connections',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1331,3 +1336,4 @@ import * as soi07Listening from './20261222_120000_soi07_listening'
 import * as soi08AiAssist from './20261223_120000_soi08_ai_assist'
 import * as soi09Analytics from './20261224_120000_soi09_analytics'
 import * as stockSearchCache from './20261224_130000_stock_search_cache'
+import * as extensionRuntimeConnections from './20261224_150000_extension_runtime_connections'
