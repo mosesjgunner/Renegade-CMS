@@ -55,6 +55,7 @@ export function ConversionReviewPanel({
         body: JSON.stringify({
           location: item.location,
           decision,
+          expectedSourceHash: item.sourceHash,
           replacementBlockId:
             decision === 'replaced' || decision === 'media-resolved'
               ? replacements[item.location]

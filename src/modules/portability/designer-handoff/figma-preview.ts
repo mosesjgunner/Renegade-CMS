@@ -17,6 +17,8 @@ type Outcome = 'mapped' | 'approximated' | 'unsupported' | 'excluded'
 type Report = {
   sourceId: string
   sourceType: string
+  sourceHash: string
+  sourceBytes: number
   outcome: Outcome
   targetIds: string[]
   reason: string
@@ -139,7 +141,16 @@ function opaqueSolid(node: Node): string | undefined {
 }
 
 function mappingReport(node: Node, outcome: Outcome, targetIds: string[], reason: string): Report {
-  return { sourceId: node.id, sourceType: node.type, outcome, targetIds, reason }
+  const source = JSON.stringify(node.raw)
+  return {
+    sourceId: node.id,
+    sourceType: node.type,
+    sourceHash: `sha256:${hash(source)}`,
+    sourceBytes: Buffer.byteLength(source),
+    outcome,
+    targetIds,
+    reason,
+  }
 }
 
 function excludedSubtree(node: Node, report: Report[], reason: string, outcome: Outcome) {

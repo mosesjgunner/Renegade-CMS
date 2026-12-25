@@ -127,6 +127,7 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
   const [busy, setBusy] = useState(false)
   const [publishingNow, setPublishingNow] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const designApplyEdits = useRef(0)
   const [conflict, setConflict] = useState<PageLayout | null>(null)
   const [conflictVisibility, setConflictVisibility] = useState<string>()
   const [serverRevision, setServerRevision] = useState(0)
@@ -1095,12 +1096,40 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
       {(!layout.surface || layout.surface === 'page') &&
       (!layout.slot || layout.slot === 'main') ? (
         <DesignerHandoffPanel
-          key={`${layoutId}:${serverRevision}`}
+          key={`designer:${layoutId}:${serverRevision}`}
           layoutId={layoutId}
           revision={serverRevision}
+          canApply={!dirty && !busy && !conflict && !requiresSignIn}
+          onApplying={(applying) => {
+            if (applying) designApplyEdits.current = edits.current
+            setBusy(applying)
+          }}
+          onApplied={(row, applied) => {
+            const saved = toLayout(row)
+            if (designApplyEdits.current !== edits.current) {
+              setConflict(saved)
+              setMessage(
+                'Design applied on the server. Your newer local edits were preserved; resolve the draft conflict.',
+              )
+              return
+            }
+            setEditorEpoch((value) => value + 1)
+            setLayout(saved)
+            setServerRevision(saved.revision)
+            setDirty(false)
+            setLastSaved(typeof row.updatedAt === 'string' ? row.updatedAt : undefined)
+            setPublishReview(null)
+            setMessage(
+              applied
+                ? 'Design applied to draft. Review conversion items before publishing.'
+                : 'This exact design was already applied. No duplicate blocks created.',
+            )
+            fetchHistory()
+          }}
         />
       ) : null}
       <ConversionReviewPanel
+        key={`conversion-review:${layoutId}:${serverRevision}`}
         layoutId={layoutId}
         blocks={(layout.blocks ?? []).map((block) => ({
           id: block.id,

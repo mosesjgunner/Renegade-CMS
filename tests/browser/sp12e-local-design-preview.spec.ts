@@ -6,7 +6,7 @@ import { loadConfig } from '@/modules/core/config'
 import { createPasskeySession } from '@/modules/operations/passkey-auth'
 import { bindPresentationSite } from './support/presentation-site'
 
-test('local Figma file preview maps into native builder without saving or publishing', async ({
+test('local Figma preview is read-only until reviewed apply, then restores native draft history', async ({
   page,
   context,
   baseURL,
@@ -101,6 +101,38 @@ test('local Figma file preview maps into native builder without saving or publis
     expect(stored.revision).toBe(1)
     expect(stored.blocks).toEqual([])
     expect(stored.status).toBe('draft')
+    const apply = result.getByRole('button', { name: 'Apply reviewed design to draft' })
+    await expect(apply).toBeDisabled()
+    await result.getByLabel('I reviewed the mapping', { exact: false }).check()
+    await expect(apply).toBeEnabled()
+    await apply.click()
+    const review = page.getByRole('region', { name: 'Conversion review' })
+    await expect(review).toBeVisible({ timeout: 60_000 })
+    await expect(review.getByRole('alert')).toContainText('must be resolved before publishing')
+    const draft = await payload.findByID({
+      collection: 'page-layouts',
+      id: layout.id,
+      overrideAccess: true,
+    })
+    expect(draft.revision).toBe(2)
+    expect(draft.blocks).toHaveLength(2)
+    expect(draft.publishedPresentation).toBeNull()
+    await page.getByText('Revision history and rollback', { exact: true }).click()
+    await page.getByLabel('Target revision number').fill('1')
+    await page.getByRole('button', { name: 'Rollback Revision', exact: true }).click()
+    await page.getByRole('button', { name: 'Confirm draft restore' }).click()
+    await expect(
+      page.getByText('Rolled back to revision 1 as a draft.', { exact: false }),
+    ).toBeVisible({ timeout: 60_000 })
+    await expect(review).toHaveCount(0)
+    const restored = await payload.findByID({
+      collection: 'page-layouts',
+      id: layout.id,
+      overrideAccess: true,
+    })
+    expect(restored.revision).toBe(3)
+    expect(restored.blocks).toEqual([])
+    expect(restored.publishedPresentation).toBeNull()
     expect(remote).toBe(0)
   } finally {
     await undo()

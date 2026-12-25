@@ -134,16 +134,196 @@ export const hashLayoutBlock = (block: LayoutBlock): string =>
     }),
   )
 
+/** A native rollback restores the conversion state of the selected historical
+ * snapshot too. Preserve audit rows but exclude superseded review decisions.
+ * First entry per revision matches the canonical rollback's snapshot lookup. */
+export function activeConversionHistory(record: { revisionHistory?: unknown }) {
+  const history = Array.isArray(record.revisionHistory)
+    ? (record.revisionHistory as Array<Record<string, unknown>>)
+    : []
+  type Link = { entry: Record<string, unknown>; previous: Link | null }
+  const snapshots = new Map<number, Link>()
+  let active: Link | null = null
+  for (const entry of history) {
+    if (entry?.action === 'rollback' && typeof entry.rollbackTo === 'number') {
+      const restored = snapshots.get(entry.rollbackTo)
+      if (restored) active = restored
+    }
+    active = { entry, previous: active }
+    if (typeof entry?.revision === 'number' && !snapshots.has(entry.revision))
+      snapshots.set(entry.revision, active)
+  }
+  const result: Array<Record<string, unknown>> = []
+  for (let link = active; link; link = link.previous) result.push(link.entry)
+  return result.reverse()
+}
+
 /** The last conversion binding recorded on a layout record, if any. */
 export function readConversionBinding(record: {
   revisionHistory?: unknown
 }): ConversionBinding | null {
-  const history = Array.isArray(record.revisionHistory) ? record.revisionHistory : []
+  const history = activeConversionHistory(record)
   for (let index = history.length - 1; index >= 0; index--) {
     const entry = history[index] as { action?: string; conversion?: ConversionBinding }
     if (entry?.action === 'conversion-apply' && entry.conversion) return entry.conversion
   }
   return null
+}
+
+/** Shared native three-way reconciliation. Reports may contain child accounting,
+ * but the ownership report must bind only top-level generated blocks. */
+export function planConversionMerge(
+  currentBlocks: LayoutBlock[],
+  binding: ConversionBinding | null,
+  conversion: WordpressConversion,
+  resolutions?: Record<string, 'accept-source' | 'keep-local'>,
+  ownershipReport = conversion.report,
+) {
+  const currentById = new Map(currentBlocks.map((block) => [block.id, block]))
+  const boundByLocation = new Map(
+    (binding?.regions ?? []).map((region) => [region.location, region]),
+  )
+  const generatedById = new Map(conversion.blocks.map((block) => [block.id, block]))
+
+  /* 5. Three-way merge. */
+  const conflicts: ConversionConflict[] = []
+  const decisions: ConversionDecision[] = []
+  const merged: LayoutBlock[] = []
+  const ownedTargetIds = new Set<string>()
+  const newRegions: ConversionBindingRegion[] = []
+  const seenLocations = new Set<string>()
+
+  for (const entry of ownershipReport) {
+    if (!entry.targetIds.length) continue
+    seenLocations.add(entry.location)
+    const bound = boundByLocation.get(entry.location)
+    const generated = entry.targetIds
+      .map((id) => generatedById.get(id))
+      .filter((block): block is LayoutBlock => Boolean(block))
+    if (!bound) {
+      merged.push(...generated)
+      for (const block of generated) ownedTargetIds.add(block.id)
+      newRegions.push({
+        location: entry.location,
+        sourceHash: entry.sourceHash,
+        targetIds: generated.map((block) => block.id),
+        appliedHashes: generated.map(hashLayoutBlock),
+      })
+      decisions.push({ location: entry.location, outcome: 'created' })
+      continue
+    }
+    const resolution = resolutions?.[entry.location]
+    const sourceChanged = bound.sourceHash !== entry.sourceHash
+    const finalBlocks: LayoutBlock[] = []
+    let regionOutcome: ConversionDecision['outcome'] = 'unchanged'
+    bound.targetIds.forEach((targetId, position) => {
+      ownedTargetIds.add(targetId)
+      const current = currentById.get(targetId)
+      const fresh = generated[position]
+      if (!current) {
+        conflicts.push({
+          location: entry.location,
+          targetId,
+          kind: 'target-deleted',
+          detail: 'The target block was deleted locally; the converted region was not resurrected.',
+        })
+        regionOutcome = 'kept-local'
+        return
+      }
+      const locallyEdited = hashLayoutBlock(current) !== bound.appliedHashes[position]
+      if (!locallyEdited) {
+        if (!sourceChanged) {
+          finalBlocks.push(current)
+        } else if (fresh) {
+          finalBlocks.push({ ...fresh, id: targetId })
+          regionOutcome = 'updated'
+        } else {
+          finalBlocks.push(current)
+        }
+        return
+      }
+      /* Locally edited: local content wins unless explicitly resolved. */
+      if (resolution === 'accept-source' && fresh) {
+        finalBlocks.push({ ...fresh, id: targetId })
+        regionOutcome = 'updated'
+        return
+      }
+      finalBlocks.push(current)
+      regionOutcome = 'kept-local'
+      if (resolution !== 'keep-local') {
+        conflicts.push({
+          location: entry.location,
+          targetId,
+          kind: sourceChanged ? 'local-edit-source-changed' : 'local-edit',
+          detail: sourceChanged
+            ? 'The source region changed and the target block carries local edits; the local edit was preserved.'
+            : 'The target block carries local edits on top of the last applied conversion.',
+        })
+      }
+    })
+    /* Extra generated blocks when a region grew (e.g. a longer split). */
+    if (!conflicts.some((conflict) => conflict.location === entry.location)) {
+      for (const extra of generated.slice(bound.targetIds.length)) {
+        finalBlocks.push(extra)
+        ownedTargetIds.add(extra.id)
+        if (regionOutcome === 'unchanged') regionOutcome = 'updated'
+      }
+    }
+    merged.push(...finalBlocks)
+    decisions.push({ location: entry.location, outcome: regionOutcome })
+    const conflicted = conflicts.some((conflict) => conflict.location === entry.location)
+    if (conflicted) {
+      /* Binding untouched: the conflict must re-surface next run. */
+      newRegions.push(bound)
+    } else if (resolutions?.[entry.location] === 'keep-local') {
+      newRegions.push({
+        location: entry.location,
+        sourceHash: entry.sourceHash,
+        targetIds: finalBlocks.map((block) => block.id),
+        appliedHashes: finalBlocks.map(hashLayoutBlock),
+      })
+    } else {
+      newRegions.push({
+        location: entry.location,
+        sourceHash: entry.sourceHash,
+        targetIds: finalBlocks.map((block) => block.id),
+        appliedHashes: finalBlocks.map(hashLayoutBlock),
+      })
+    }
+  }
+
+  /* Regions the source no longer contains. */
+  for (const bound of binding?.regions ?? []) {
+    if (seenLocations.has(bound.location)) continue
+    let removedAll = true
+    bound.targetIds.forEach((targetId, position) => {
+      ownedTargetIds.add(targetId)
+      const current = currentById.get(targetId)
+      if (!current) return
+      if (hashLayoutBlock(current) === bound.appliedHashes[position]) return
+      removedAll = false
+      merged.push(current)
+      conflicts.push({
+        location: bound.location,
+        targetId,
+        kind: 'deleted-in-source',
+        detail:
+          'The source region was deleted but the target block carries local edits; it was kept.',
+      })
+    })
+    decisions.push({ location: bound.location, outcome: removedAll ? 'removed' : 'kept' })
+    if (!removedAll) newRegions.push(bound)
+  }
+
+  /* Operator-added blocks are not conversion-owned: preserve them,
+     spliced back near their original positions. */
+  currentBlocks.forEach((block, index) => {
+    if (ownedTargetIds.has(block.id)) return
+    if (merged.some((candidate) => candidate.id === block.id)) return
+    merged.splice(Math.min(index, merged.length), 0, block)
+  })
+
+  return { merged, conflicts, decisions, newRegions }
 }
 
 /* Per-process apply serialization: one apply per site+path at a time. */
@@ -232,150 +412,12 @@ async function applyLocked(payload: Payload, args: ApplyArgs): Promise<Conversio
   const currentBlocks: LayoutBlock[] = target
     ? ((target.blocks as LayoutBlock[] | undefined) ?? [])
     : []
-  const currentById = new Map(currentBlocks.map((block) => [block.id, block]))
-  const binding = target ? readConversionBinding(target) : null
-  const boundByLocation = new Map(
-    (binding?.regions ?? []).map((region) => [region.location, region]),
+  const { merged, conflicts, decisions, newRegions } = planConversionMerge(
+    currentBlocks,
+    target ? readConversionBinding(target) : null,
+    conversion,
+    args.resolutions,
   )
-  const generatedById = new Map(conversion.blocks.map((block) => [block.id, block]))
-
-  /* 5. Three-way merge. */
-  const conflicts: ConversionConflict[] = []
-  const decisions: ConversionDecision[] = []
-  const merged: LayoutBlock[] = []
-  const ownedTargetIds = new Set<string>()
-  const newRegions: ConversionBindingRegion[] = []
-  const seenLocations = new Set<string>()
-
-  for (const entry of conversion.report) {
-    if (!entry.targetIds.length) continue
-    seenLocations.add(entry.location)
-    const bound = boundByLocation.get(entry.location)
-    const generated = entry.targetIds
-      .map((id) => generatedById.get(id))
-      .filter((block): block is LayoutBlock => Boolean(block))
-    if (!bound) {
-      merged.push(...generated)
-      for (const block of generated) ownedTargetIds.add(block.id)
-      newRegions.push({
-        location: entry.location,
-        sourceHash: entry.sourceHash,
-        targetIds: generated.map((block) => block.id),
-        appliedHashes: generated.map(hashLayoutBlock),
-      })
-      decisions.push({ location: entry.location, outcome: 'created' })
-      continue
-    }
-    const resolution = args.resolutions?.[entry.location]
-    const sourceChanged = bound.sourceHash !== entry.sourceHash
-    const finalBlocks: LayoutBlock[] = []
-    let regionOutcome: ConversionDecision['outcome'] = 'unchanged'
-    bound.targetIds.forEach((targetId, position) => {
-      ownedTargetIds.add(targetId)
-      const current = currentById.get(targetId)
-      const fresh = generated[position]
-      if (!current) {
-        conflicts.push({
-          location: entry.location,
-          targetId,
-          kind: 'target-deleted',
-          detail: 'The target block was deleted locally; the converted region was not resurrected.',
-        })
-        regionOutcome = 'kept-local'
-        return
-      }
-      const locallyEdited = hashLayoutBlock(current) !== bound.appliedHashes[position]
-      if (!locallyEdited) {
-        if (!sourceChanged) {
-          finalBlocks.push(current)
-        } else if (fresh) {
-          finalBlocks.push({ ...fresh, id: targetId })
-          regionOutcome = 'updated'
-        } else {
-          finalBlocks.push(current)
-        }
-        return
-      }
-      /* Locally edited: local content wins unless explicitly resolved. */
-      if (resolution === 'accept-source' && fresh) {
-        finalBlocks.push({ ...fresh, id: targetId })
-        regionOutcome = 'updated'
-        return
-      }
-      finalBlocks.push(current)
-      regionOutcome = 'kept-local'
-      if (resolution !== 'keep-local') {
-        conflicts.push({
-          location: entry.location,
-          targetId,
-          kind: sourceChanged ? 'local-edit-source-changed' : 'local-edit',
-          detail: sourceChanged
-            ? 'The source region changed and the target block carries local edits; the local edit was preserved.'
-            : 'The target block carries local edits on top of the last applied conversion.',
-        })
-      }
-    })
-    /* Extra generated blocks when a region grew (e.g. a longer split). */
-    if (!conflicts.some((conflict) => conflict.location === entry.location)) {
-      for (const extra of generated.slice(bound.targetIds.length)) {
-        finalBlocks.push(extra)
-        ownedTargetIds.add(extra.id)
-        if (regionOutcome === 'unchanged') regionOutcome = 'updated'
-      }
-    }
-    merged.push(...finalBlocks)
-    decisions.push({ location: entry.location, outcome: regionOutcome })
-    const conflicted = conflicts.some((conflict) => conflict.location === entry.location)
-    if (conflicted) {
-      /* Binding untouched: the conflict must re-surface next run. */
-      newRegions.push(bound)
-    } else if (args.resolutions?.[entry.location] === 'keep-local') {
-      newRegions.push({
-        location: entry.location,
-        sourceHash: entry.sourceHash,
-        targetIds: finalBlocks.map((block) => block.id),
-        appliedHashes: finalBlocks.map(hashLayoutBlock),
-      })
-    } else {
-      newRegions.push({
-        location: entry.location,
-        sourceHash: entry.sourceHash,
-        targetIds: finalBlocks.map((block) => block.id),
-        appliedHashes: finalBlocks.map(hashLayoutBlock),
-      })
-    }
-  }
-
-  /* Regions the source no longer contains. */
-  for (const bound of binding?.regions ?? []) {
-    if (seenLocations.has(bound.location)) continue
-    let removedAll = true
-    bound.targetIds.forEach((targetId, position) => {
-      ownedTargetIds.add(targetId)
-      const current = currentById.get(targetId)
-      if (!current) return
-      if (hashLayoutBlock(current) === bound.appliedHashes[position]) return
-      removedAll = false
-      merged.push(current)
-      conflicts.push({
-        location: bound.location,
-        targetId,
-        kind: 'deleted-in-source',
-        detail:
-          'The source region was deleted but the target block carries local edits; it was kept.',
-      })
-    })
-    decisions.push({ location: bound.location, outcome: removedAll ? 'removed' : 'kept' })
-    if (!removedAll) newRegions.push(bound)
-  }
-
-  /* Operator-added blocks are not conversion-owned: preserve them,
-     spliced back near their original positions. */
-  currentBlocks.forEach((block, index) => {
-    if (ownedTargetIds.has(block.id)) return
-    if (merged.some((candidate) => candidate.id === block.id)) return
-    merged.splice(Math.min(index, merged.length), 0, block)
-  })
 
   const unchanged =
     Boolean(target) &&

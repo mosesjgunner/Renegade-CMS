@@ -1,4 +1,10 @@
-import { checkOperatorRecordAccess } from '@/modules/operations/operator-grants'
+import {
+  checkOperatorRecordAccess,
+  resolveOperatorGrantContext,
+} from '@/modules/operations/operator-grants'
+import { assertTeamPermission } from '@/modules/collaboration/service'
+import { samePublicOrigin } from '@/modules/public/site-scope'
+import { withLayoutWriteLock } from '@/modules/presentation/layout-write-lock'
 import {
   ConversionReviewError,
   readConversionReview,
@@ -44,24 +50,63 @@ export async function POST(request: Request, { params }: Args) {
     location?: string
     decision?: ConversionReviewDecisionKind
     replacementBlockId?: string
+    expectedSourceHash?: string
   }
   if (!body.location || !body.decision)
     return NextResponse.json({ error: 'A location and a decision are required.' }, { status: 400 })
-  const req = await createLocalReq({ user: auth.user ?? undefined }, payload)
-  try {
-    const review = await recordConversionReviewDecision(payload, {
-      layoutId: id,
-      user: auth.user,
-      req,
-      location: body.location,
-      decision: body.decision,
-      replacementBlockId: body.replacementBlockId,
-    })
-    return NextResponse.json({ review })
-  } catch (error) {
-    if (error instanceof ConversionReviewError) {
-      return NextResponse.json({ error: error.message }, { status: 422 })
+  const { location, decision } = body
+  return withLayoutWriteLock(payload, id, async () => {
+    try {
+      const freshAuth = await payload.auth({ headers: request.headers })
+      if (!staff(freshAuth.user) || freshAuth.user?.id !== auth.user?.id)
+        return NextResponse.json({ error: 'Layout access denied.' }, { status: 403 })
+      const req = await createLocalReq({ user: freshAuth.user ?? undefined }, payload)
+      const record = await payload.findByID({
+        collection: 'page-layouts',
+        id,
+        depth: 0,
+        req,
+        overrideAccess: false,
+      })
+      const current = readConversionReview(record as never)
+      if (current?.sourceId.startsWith('figma-local:')) {
+        const siteId = typeof record.site === 'string' ? record.site : String(record.site?.id ?? '')
+        const grant = await resolveOperatorGrantContext(payload, freshAuth.user)
+        if (
+          !(await samePublicOrigin(payload, request, true)) ||
+          !grant.authorized ||
+          (!grant.isGlobalOwner &&
+            (!grant.authorizedSiteIds.includes(siteId) || !grant.user.member))
+        )
+          return NextResponse.json({ error: 'Layout access denied.' }, { status: 403 })
+        if (!grant.isGlobalOwner) {
+          try {
+            await assertTeamPermission(
+              payload as never,
+              grant.user.member!,
+              { kind: 'site', siteId },
+              'content.edit',
+            )
+          } catch {
+            return NextResponse.json({ error: 'Layout access denied.' }, { status: 403 })
+          }
+        }
+      }
+      const review = await recordConversionReviewDecision(payload, {
+        layoutId: id,
+        user: freshAuth.user,
+        req,
+        location,
+        decision,
+        replacementBlockId: body.replacementBlockId,
+        expectedSourceHash: body.expectedSourceHash,
+      })
+      return NextResponse.json({ review })
+    } catch (error) {
+      if (error instanceof ConversionReviewError) {
+        return NextResponse.json({ error: error.message }, { status: 422 })
+      }
+      throw error
     }
-    throw error
-  }
+  })
 }
