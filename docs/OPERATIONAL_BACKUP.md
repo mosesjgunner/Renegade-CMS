@@ -55,6 +55,7 @@ Backups never contain secrets (see the exclusions above), so a restored installa
 **Must be rebound by the operator (values live only in the operator's secret manager / `.env.production`):**
 
 - Provider credentials: email sending provider keys, OAuth/social app secrets, payment provider keys (e.g. Stripe), storage/provider API keys, and AI provider keys — reconnect each in Admin Studio / the environment file; encrypted credentials stored in the database cannot be decrypted without the original keys and must be re-entered.
+- Optional stock-media connections: `EXTENSION_CREDENTIAL_KEY_BASE64URL` is an independent installation key, never part of the archive. Stock API-key envelopes are encrypted in PostgreSQL and may be present as ciphertext in the database dump. Keep the installation key in the operator's separate secret store; do not rotate or replace it in place expecting old envelopes to decrypt. An isolated restore defaults to no extension key; saved stock credentials can be disconnected locally without decrypting them, then re-entered after provisioning a new key. Stock search and provider verification are not enabled by the credential-storage slice. Do not mistake a saved connection or recovered ciphertext for a verified provider.
 - Webhook signing secrets for connected integrations.
 - **Live destination credentials — see the warning below.**
 

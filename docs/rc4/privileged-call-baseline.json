@@ -297,6 +297,12 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
+      "file": "src/app/(frontend)/api/admin/integrations/stock/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Stock credential administration only: Payload authentication, scoped operator and Sites read access, plus team-management authority for non-installation owners. Mutations also require same public origin; keys remain encrypted, responses are private/no-store, and no provider activation or outbound call is registered."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/interviews/route.ts",
       "class": "adminRoute",
       "count": 1,

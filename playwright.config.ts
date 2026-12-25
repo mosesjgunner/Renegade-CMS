@@ -29,6 +29,7 @@ const e2eEnv = {
   RENEGADE_MODULES: 'all',
   RENEGADE_ALLOW_UNSAFE_COLLECTION_COUNT: 'true',
   MEDIA_DIR: process.env.E2E_MEDIA_DIR ?? path.resolve('media'),
+  EXTENSION_CREDENTIAL_KEY_BASE64URL: Buffer.alloc(32, 11).toString('base64url'),
   AI_CREDENTIAL_KEY_BASE64URL:
     process.env.AI_CREDENTIAL_KEY_BASE64URL ?? Buffer.alloc(32, 9).toString('base64url'),
 }
