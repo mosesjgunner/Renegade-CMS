@@ -161,6 +161,28 @@ export async function searchStockMedia(input: StockSearchInput, deps: StockSearc
   const page = input.page ?? 1
   if (!query || query.length > 100 || !Number.isInteger(page) || page < 1 || page > 10)
     throw new StockSearchError('Use a short search and a valid page.', 400)
+  const { connection, apiKey } = await authorizedStockConnection(input, deps)
+  const accountKey = digest(deps.keySecret, ['stock-budget:v1', input.provider, apiKey])
+  // Internal proof binds the reviewed result to the currently resolved credential.
+  // Never forward this binding, or raw normalized results, to the browser.
+  const connectionBinding = digest(deps.keySecret, [
+    'stock-selection-connection:v1',
+    input.siteId,
+    connection.id,
+    accountKey,
+    connection.credentialRef,
+  ])
+  const result = await cachedStockPage(input, query, page, apiKey, accountKey, deps)
+  // A search can outlive a site grant or the connection's credential revision.
+  // Never issue a picker result or selection from authority that ended while
+  // the provider/cache was being read.
+  const current = await authorizedStockConnection(input, deps)
+  if (current.connection.credentialRef !== connection.credentialRef || current.apiKey !== apiKey)
+    throw new StockSearchError('Stock-media connection changed. Search again.', 409)
+  return { ...result, connectionBinding }
+}
+
+async function authorizedStockConnection(input: StockSearchInput, deps: StockSearchDependencies) {
   try {
     await deps.authorize(input.siteId)
   } catch {
@@ -200,18 +222,7 @@ export async function searchStockMedia(input: StockSearchInput, deps: StockSearc
     deps.keySecret.length < 32
   )
     throw new StockSearchError('Stock-media credential is unavailable.', 403)
-  const accountKey = digest(deps.keySecret, ['stock-budget:v1', input.provider, apiKey])
-  // Internal proof binds the reviewed result to the currently resolved credential.
-  // Never forward this binding, or raw normalized results, to the browser.
-  const connectionBinding = digest(deps.keySecret, [
-    'stock-selection-connection:v1',
-    input.siteId,
-    connection.id,
-    accountKey,
-    connection.credentialRef,
-  ])
-  const result = await cachedStockPage(input, query, page, apiKey, accountKey, deps)
-  return { ...result, connectionBinding }
+  return { connection, apiKey }
 }
 
 /** The verification and search paths share the same exact cache/lease, account
