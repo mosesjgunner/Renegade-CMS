@@ -29,20 +29,24 @@ const ADAPTER_CHOICES = [
   { key: 'facebook-groups', label: 'Facebook Groups — assisted (supplied bundle)' },
   { key: 'bbpress', label: 'bbPress — owner-supplied structured export' },
   { key: 'discourse', label: 'Discourse — owner-supplied structured export' },
+  { key: 'phpbb', label: 'phpBB — owner-supplied structured export' },
   { key: 'custom', label: 'Other source system (generic adapter)' },
 ] as const
 const FACEBOOK_BUNDLE_KIND = 'facebook-group-bundle'
 const BBPRESS_BUNDLE_KIND = 'bbpress-bundle'
 const DISCOURSE_BUNDLE_KIND = 'discourse-bundle'
+const PHPBB_BUNDLE_KIND = 'phpbb-bundle'
 const BUNDLE_KINDS: readonly string[] = [
   FACEBOOK_BUNDLE_KIND,
   BBPRESS_BUNDLE_KIND,
   DISCOURSE_BUNDLE_KIND,
+  PHPBB_BUNDLE_KIND,
 ]
 const BUNDLE_LABELS: Record<string, string> = {
   [FACEBOOK_BUNDLE_KIND]: 'Facebook Groups bundle',
   [BBPRESS_BUNDLE_KIND]: 'bbPress export',
   [DISCOURSE_BUNDLE_KIND]: 'Discourse export',
+  [PHPBB_BUNDLE_KIND]: 'phpBB export',
 }
 const DESTINATION_FIELDS: Record<string, string[]> = {
   suppression: ['externalId', 'email', 'reason', 'occurredAt'],
@@ -179,13 +183,16 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
   const isFacebookProject = currentProject?.sourceSystem === 'facebook-groups'
   const isBbPressProject = currentProject?.sourceSystem === 'bbpress'
   const isDiscourseProject = currentProject?.sourceSystem === 'discourse'
+  const isPhpbbProject = currentProject?.sourceSystem === 'phpbb'
   const projectBundleKind = isFacebookProject
     ? FACEBOOK_BUNDLE_KIND
     : isBbPressProject
       ? BBPRESS_BUNDLE_KIND
       : isDiscourseProject
         ? DISCOURSE_BUNDLE_KIND
-        : null
+        : isPhpbbProject
+          ? PHPBB_BUNDLE_KIND
+          : null
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 p-6">
@@ -195,12 +202,12 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
           Bring a community home from a lawful export — CSV or JSON, an assisted Facebook Groups
           migration from material the group owner supplies, a bbPress forum community from a
           structured export its owner assembles (bbPress only — not a WordPress migration), or a
-          Discourse community from a structured export its admin assembles. Imports land staged,
-          never published, and members arrive as invitation candidates only: no accounts, no roles,
-          no subscriptions are created by an import, and nothing is sent. Passwords, hashes and
-          session material are refused outright. Facebook Groups has no member extraction and no
-          posting API: what cannot be automated becomes a manual handoff task with ready copy, never
-          a fake delivery.
+          Discourse community from a structured export its admin assembles, or a phpBB board from a
+          structured export its owner assembles. Imports land staged, never published, and members
+          arrive as invitation candidates only: no accounts, no roles, no subscriptions are created
+          by an import, and nothing is sent. Passwords, hashes and session material are refused
+          outright. Facebook Groups has no member extraction and no posting API: what cannot be
+          automated becomes a manual handoff task with ready copy, never a fake delivery.
         </p>
       </header>
       {message && (
@@ -304,6 +311,16 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
               Discourse admin backup — it is a database dump and is refused. Private messages are
               excluded, credential material refuses the file, and every imported user arrives as a
               NOT-subscribed invitation candidate.
+            </p>
+          )}
+          {adapterChoice === 'phpbb' && (
+            <p className="text-sm text-neutral-600 sm:col-span-2">
+              Supply one structured JSON export assembled from your own board&apos;s data:
+              categories, forums, topics, posts, users and attachments. Do not upload a phpBB backup
+              — it is a database dump and is refused. Password hashes, session keys and other
+              credential material refuse the file before any dry run, and every imported user
+              arrives as an invitation candidate — subscribed only where you recorded an explicit
+              opt-in.
             </p>
           )}
           <label className="block text-sm">
