@@ -228,11 +228,12 @@ union (main's `bbpress` export kept verbatim, this pass's `invitations`
 export added). Union proof: composed-vs-main diff = exactly this pass's
 17 files; every non-index file byte-identical to the parked v2 delivery;
 the `src/migrations/index.ts` diff vs main shows ONLY the CSI-05H import
-+ entry appended after `20261225_130000_csi05b_adapter_registry` (fresh
-main's tail — no sibling added a migration; chain is 230). Golden counts
-recomputed honestly against fresh main: main alone is Lean 86 /
-all-modules 283, so this pass's +1 collection gives **Lean 87 /
-all-modules 284** — the park numbers, re-derived, not copied.
+
+- entry appended after `20261225_130000_csi05b_adapter_registry` (fresh
+  main's tail — no sibling added a migration; chain is 230). Golden counts
+  recomputed honestly against fresh main: main alone is Lean 86 /
+  all-modules 283, so this pass's +1 collection gives **Lean 87 /
+  all-modules 284** — the park numbers, re-derived, not copied.
 
 **Recomposed-tree verification (all PASS, CI order, commit
 `4ae71662`, tree `dfcd9dc4` before this addendum):** fresh migrations —

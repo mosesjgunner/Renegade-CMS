@@ -181,7 +181,7 @@ export type NormalizedItem = {
 /** Complete normalized WXR dataset */
 export type NormalizedWxr = {
   sourceWarnings?: string[]
-  sourceFormat?: 'wordpress-rest-snapshot'
+  sourceFormat?: 'wordpress-rest-snapshot' | 'joomla-rest-snapshot'
   site: {
     title: string
     link: string
@@ -288,7 +288,7 @@ export type QuarantineRecord = {
 /** Comprehensive audit and migration report */
 export type MigrationReport = {
   snapshotRevisions?: Record<string, string>
-  sourceFormat?: 'wordpress-rest-snapshot'
+  sourceFormat?: 'wordpress-rest-snapshot' | 'joomla-rest-snapshot'
   runId: string
   stage: PipelineStage
   siteId: string
