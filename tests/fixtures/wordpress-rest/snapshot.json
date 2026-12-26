@@ -1,0 +1,155 @@
+{
+  "format": "renegade-wordpress-rest-snapshot-v1",
+  "sourceOrigin": "https://source.example.test",
+  "siteTitle": "REST Synthetic Site",
+  "collections": {
+    "posts": [
+      {
+        "page": 1,
+        "totalPages": 2,
+        "records": [
+          {
+            "id": 1,
+            "slug": "rest-article",
+            "title": {
+              "rendered": "REST article"
+            },
+            "content": {
+              "rendered": "<p>Verified public source story.</p><script>alert(1)</script>",
+              "protected": false
+            },
+            "excerpt": {
+              "rendered": "A synthetic excerpt.",
+              "protected": false
+            },
+            "status": "publish",
+            "link": "https://source.example.test/rest-article",
+            "date_gmt": "2026-01-01T00:00:00",
+            "categories": [10],
+            "tags": [20],
+            "featured_media": 30
+          }
+        ],
+        "next": "https://source.example.test/wp-json/wp/v2/posts?page=2"
+      },
+      {
+        "page": 2,
+        "totalPages": 2,
+        "records": [
+          {
+            "id": 2,
+            "slug": "private-secret",
+            "title": {
+              "rendered": "PRIVATE SOURCE SECRET"
+            },
+            "content": {
+              "rendered": "<p>PRIVATE BODY SECRET</p>",
+              "protected": false
+            },
+            "excerpt": {
+              "rendered": "A synthetic excerpt.",
+              "protected": false
+            },
+            "status": "private",
+            "link": "https://source.example.test/private-secret",
+            "date_gmt": "2026-01-01T00:00:00"
+          },
+          {
+            "id": 4,
+            "slug": "secret-protected",
+            "title": {
+              "rendered": "PROTECTED SOURCE SECRET"
+            },
+            "content": {
+              "rendered": "<p>PRIVATE BODY SECRET</p>",
+              "protected": true
+            },
+            "excerpt": {
+              "rendered": "A synthetic excerpt.",
+              "protected": false
+            },
+            "status": "publish",
+            "link": "https://source.example.test/secret-protected",
+            "date_gmt": "2026-01-01T00:00:00"
+          }
+        ]
+      }
+    ],
+    "pages": [
+      {
+        "page": 1,
+        "totalPages": 1,
+        "records": [
+          {
+            "id": 3,
+            "slug": "rest-page",
+            "title": {
+              "rendered": "REST page"
+            },
+            "content": {
+              "rendered": "<!-- wp:paragraph --><p>Editable public page.</p><!-- /wp:paragraph -->",
+              "protected": false
+            },
+            "excerpt": {
+              "rendered": "A synthetic excerpt.",
+              "protected": false
+            },
+            "status": "publish",
+            "link": "https://source.example.test/rest-page",
+            "date_gmt": "2026-01-01T00:00:00",
+            "parent": 0
+          }
+        ]
+      }
+    ],
+    "categories": [
+      {
+        "page": 1,
+        "totalPages": 1,
+        "records": [
+          {
+            "id": 10,
+            "slug": "rest-category",
+            "name": "REST Category",
+            "parent": 0
+          }
+        ]
+      }
+    ],
+    "tags": [
+      {
+        "page": 1,
+        "totalPages": 1,
+        "records": [
+          {
+            "id": 20,
+            "slug": "rest-tag",
+            "name": "REST Tag"
+          }
+        ]
+      }
+    ],
+    "media": [
+      {
+        "page": 1,
+        "totalPages": 1,
+        "records": [
+          {
+            "id": 30,
+            "status": "inherit",
+            "post": 1,
+            "source_url": "https://source.example.test/wp-content/uploads/rest-image.png",
+            "alt_text": "Synthetic image"
+          },
+          {
+            "id": 31,
+            "status": "inherit",
+            "post": 2,
+            "source_url": "https://source.example.test/private-secret.png",
+            "alt_text": "PRIVATE MEDIA SECRET"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { acquireLegacyMedia, rewireMediaUrls } from './media'
 import { parseWxr } from './parser'
+import { parseWordpressRestSnapshot } from './wordpress-rest'
 import { reconstructPresentation } from './presentation'
-import type { LegacyMigrationStore } from './store'
+import type { LegacyMigrationStore, SnapshotEntity } from './store'
 import type {
   LegacyMigrationOptions,
   LegacySitePackage,
@@ -16,6 +17,51 @@ import { buildUrlAndRedirectPlan } from './urls'
 
 export function computeSha256(content: string): string {
   return `sha256:${createHash('sha256').update(content).digest('hex')}`
+}
+
+/** Historical wxr field carries either XML or an explicitly versioned local REST snapshot. */
+function parseLegacySource(source: string): NormalizedWxr {
+  return source.trimStart().startsWith('{') ? parseWordpressRestSnapshot(source) : parseWxr(source)
+}
+
+async function snapshotRevisions(
+  report: MigrationReport,
+  store: LegacyMigrationStore,
+): Promise<Record<string, string>> {
+  const ids = report.createdEntityIds
+  const records: [SnapshotEntity, string[]][] = [
+    ['sites', ids.siteId ? [ids.siteId] : []],
+    ['content', ids.contentIds],
+    ['authors', ids.authorIds],
+    ['categories', ids.categoryIds],
+    ['tags', ids.tagIds],
+    ['media-assets', ids.mediaIds],
+    ['public-redirects', ids.redirectIds],
+    ['page-layouts', ids.layoutIds],
+  ]
+  const revisions = await store.snapshotSitePublicationRevisions(report.siteId)
+  for (const [collection, values] of records)
+    for (const id of values)
+      revisions[collection + ':' + id] = await store.snapshotEntityRevision(collection, id)
+  return revisions
+}
+
+async function requireUnchangedSnapshot(
+  report: MigrationReport,
+  store: LegacyMigrationStore,
+  actorId: string,
+) {
+  if (report.options.actorId !== actorId)
+    throw new Error('REST snapshot requires the importing operator.')
+  const current = await snapshotRevisions(report, store)
+  if (
+    !report.snapshotRevisions ||
+    Object.keys(current).length !== Object.keys(report.snapshotRevisions).length ||
+    Object.entries(current).some(([key, hash]) => report.snapshotRevisions?.[key] !== hash)
+  )
+    throw new Error(
+      'Imported records changed. Review them manually; automatic activation or rollback is refused.',
+    )
 }
 
 /** Stage 1: Inspect legacy archive/package */
@@ -46,7 +92,7 @@ export function inspectLegacySite(pkg: LegacySitePackage): {
       },
       detectedUnsupportedCount: 0,
       warnings: [],
-      errors: ['Legacy package does not contain valid WXR XML content.'],
+      errors: ['Legacy package does not contain valid WXR XML or a versioned REST snapshot.'],
     }
   }
 
@@ -54,7 +100,7 @@ export function inspectLegacySite(pkg: LegacySitePackage): {
   let normalized: NormalizedWxr
 
   try {
-    normalized = parseWxr(pkg.wxr)
+    normalized = parseLegacySource(pkg.wxr)
   } catch (err) {
     return {
       valid: false,
@@ -71,10 +117,13 @@ export function inspectLegacySite(pkg: LegacySitePackage): {
       },
       detectedUnsupportedCount: 0,
       warnings: [],
-      errors: [`Failed to parse WXR XML: ${err instanceof Error ? err.message : String(err)}`],
+      errors: [
+        `Failed to parse legacy source: ${err instanceof Error ? err.message : String(err)}`,
+      ],
     }
   }
 
+  warnings.push(...(normalized.sourceWarnings ?? []))
   const posts = normalized.items.filter((i) => i.postType === 'post').length
   const pages = normalized.items.filter((i) => i.postType === 'page').length
   const unsupportedCount = normalized.items.reduce((acc, item) => acc + item.unsupported.length, 0)
@@ -156,14 +205,42 @@ export function planLegacyMigration(
   runId: string
 } {
   const sourceChecksum = computeSha256(pkg.wxr)
-  const normalized = parseWxr(pkg.wxr)
+  const normalized = parseLegacySource(pkg.wxr)
+  if (
+    normalized.sourceFormat &&
+    (options.targetSiteMode === 'existing-site' ||
+      options.targetSiteId ||
+      options.remoteMediaDownloadAllowed ||
+      options.autoActivate)
+  )
+    throw new Error(
+      'REST snapshots require a new isolated site, local media and deliberate activation.',
+    )
+  if (normalized.sourceFormat && pkg.mediaFiles !== undefined) {
+    const expected = new Set(normalized.media.map((media) => media.fileName))
+    let bytes = 0
+    for (const [key, file] of Object.entries(pkg.mediaFiles)) {
+      if (!expected.has(key) || file?.fileName !== key)
+        throw new Error('Supply only reviewed public media with exact snapshot filenames.')
+      const raw = file.buffer as Buffer | { type?: string; data?: number[] }
+      if (Buffer.isBuffer(raw)) bytes += raw.length
+      else if (
+        raw?.type === 'Buffer' &&
+        Array.isArray(raw.data) &&
+        raw.data.every((v) => Number.isInteger(v) && v >= 0 && v <= 255)
+      )
+        bytes += raw.data.length
+      else throw new Error('Invalid snapshot media bytes.')
+      if (bytes > 25 * 1024 * 1024) throw new Error('Snapshot media exceeds 25 MiB.')
+    }
+  }
   const runId = `mig-${randomUUID().slice(0, 12)}`
 
   // URL & redirect plan
   const urlPlan = buildUrlAndRedirectPlan(normalized.items)
 
   // Presentation plan
-  const pages = normalized.items.filter((i) => i.postType === 'page')
+  const pages = normalized.sourceFormat ? [] : normalized.items.filter((i) => i.postType === 'page')
   const presentation = reconstructPresentation(
     pkg.themeMapping,
     pkg.capturedHtml,
@@ -280,7 +357,9 @@ export async function dryRunPreflight(
   const { normalized, sourceChecksum, urlPlan, presentation, quarantineRecords, runId } =
     planLegacyMigration(pkg, options)
 
-  const warnings: Array<{ code: string; message: string; sourceId?: string }> = []
+  const warnings: Array<{ code: string; message: string; sourceId?: string }> = (
+    normalized.sourceWarnings ?? []
+  ).map((message) => ({ code: 'REST_SOURCE_LIMITATION', message }))
   const errors: Array<{ code: string; message: string; sourceId?: string }> = []
 
   // Check target site
@@ -333,7 +412,7 @@ export async function dryRunPreflight(
       sourceExcerpt: item.excerpt,
       renegadeTitle: item.title,
       renegadePath: canonicalPath,
-      renegadeStatus: item.status === 'publish' ? 'published' : 'draft',
+      renegadeStatus: !normalized.sourceFormat && item.status === 'publish' ? 'published' : 'draft',
       previewUrl: `/builder/preview?path=${encodeURIComponent(canonicalPath)}`,
       repairUrl: `/builder?path=${encodeURIComponent(canonicalPath)}`,
       status:
@@ -352,6 +431,7 @@ export async function dryRunPreflight(
   const report: MigrationReport = {
     runId,
     stage: 'dry-run',
+    sourceFormat: normalized.sourceFormat,
     siteId: targetSiteId,
     proposedSiteSlug,
     targetSiteMode: options.targetSiteMode ?? 'new-isolated-site',
@@ -452,10 +532,24 @@ export async function executeLegacyMigration(
   ) {
     throw new Error('Migration checkpoint belongs to different source XML or target site.')
   }
+  if (normalized.sourceFormat && existingReport) {
+    if (
+      existingReport.sourceFormat !== normalized.sourceFormat ||
+      existingReport.options.actorId !== options.actorId
+    )
+      throw new Error('REST snapshot checkpoint belongs to a different operator or source format.')
+    if (['imported', 'verified', 'activated'].includes(existingReport.stage)) return existingReport
+    throw new Error('Review and roll back the previous REST import before retrying.')
+  }
   const completedSet = new Set<string>(existingReport?.resumableCheckpoint.completedSourceIds ?? [])
 
   const warnings: Array<{ code: string; message: string; sourceId?: string }> =
-    existingReport?.warnings ? [...existingReport.warnings] : []
+    existingReport?.warnings
+      ? [...existingReport.warnings]
+      : (normalized.sourceWarnings ?? []).map((message) => ({
+          code: 'REST_SOURCE_LIMITATION',
+          message,
+        }))
   const errors: Array<{ code: string; message: string; sourceId?: string }> = []
 
   const createdEntityIds = existingReport?.createdEntityIds ?? {
@@ -661,7 +755,7 @@ export async function executeLegacyMigration(
       pkg.capturedHtml,
       normalized.menus,
       normalized.site,
-      normalized.items.filter((i) => i.postType === 'page'),
+      normalized.sourceFormat ? [] : normalized.items.filter((i) => i.postType === 'page'),
       options.themeId || 'neutral-starter',
       { mediaByUrl },
     )
@@ -740,7 +834,7 @@ export async function executeLegacyMigration(
             canonicalPath,
             excerpt: item.excerpt,
             body: rewiredBody,
-            status: item.status === 'publish' ? 'published' : 'draft',
+            status: !normalized.sourceFormat && item.status === 'publish' ? 'published' : 'draft',
             publishedAt: item.publishedAt,
             authorIds,
             categoryIds,
@@ -997,6 +1091,7 @@ export async function executeLegacyMigration(
   const report: MigrationReport = {
     runId: actualRunId,
     stage: errors.length > 0 ? 'failed' : 'imported',
+    sourceFormat: normalized.sourceFormat,
     siteId,
     targetSiteName:
       options.targetSiteMode !== 'existing-site'
@@ -1064,6 +1159,7 @@ export async function executeLegacyMigration(
     updatedAt: new Date().toISOString(),
   }
 
+  if (report.sourceFormat) report.snapshotRevisions = await snapshotRevisions(report, store)
   report.checksums.report = computeSha256(JSON.stringify(report))
   await store.saveMigrationRun(report)
 
@@ -1089,6 +1185,8 @@ export async function verifyLegacyMigration(
   const report = await store.getMigrationRun(runId)
   if (!report) throw new Error(`Migration run ${runId} was not found.`)
 
+  if (report.sourceFormat && (report.stage === 'activated' || report.stage === 'rolled-back'))
+    return report
   // Verify URL loops
   const urlCheck = buildUrlAndRedirectPlan(
     report.sideBySide.map((s) => ({
@@ -1163,6 +1261,12 @@ export async function activateLegacyMigration(
     throw new Error(
       'Migration acceptance checks are incomplete; repair the report before activation.',
     )
+  if (report.sourceFormat === 'wordpress-rest-snapshot' && report.stage !== 'activated') {
+    await requireUnchangedSnapshot(report, store, actorId)
+    for (const contentId of report.createdEntityIds.contentIds)
+      await store.publishSnapshotContent(contentId, report.siteId)
+  }
+  if (report.sourceFormat && report.stage === 'activated') return report
   // Publish all created draft layouts
   for (const layoutId of report.createdEntityIds.layoutIds) {
     await store.publishLayout(layoutId)
@@ -1177,6 +1281,7 @@ export async function activateLegacyMigration(
   report.activatedAt = new Date().toISOString()
   report.activatedBy = actorId
   report.updatedAt = new Date().toISOString()
+  if (report.sourceFormat) report.snapshotRevisions = await snapshotRevisions(report, store)
   report.checksums.report = computeSha256(JSON.stringify(report))
   await store.saveMigrationRun(report)
   return report
@@ -1191,6 +1296,10 @@ export async function rollbackLegacyMigration(
   const report = await store.getMigrationRun(runId)
   if (!report) throw new Error(`Migration run ${runId} was not found.`)
 
+  if (report.sourceFormat) {
+    if (report.stage === 'rolled-back') return report
+    await requireUnchangedSnapshot(report, store, actorId)
+  }
   // Native deletion may refuse retained/referenced content. Do not disable
   // database constraints or report rollback success after a failed operation.
   // Rollback first clears the references its own lifecycle created between

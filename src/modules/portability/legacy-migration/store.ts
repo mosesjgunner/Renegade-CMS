@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { Payload } from 'payload'
 import { loadConfig } from '../../core/config'
 import { uploadMedia } from '../../media/workflow'
@@ -7,7 +7,19 @@ import { legacyBodyToLexical } from './body'
 import type { LayoutBlock, PageLayout } from '../../public/page-builder'
 import type { MigrationReport, QuarantineRecord } from './types'
 
+export type SnapshotEntity =
+  | 'sites'
+  | 'content'
+  | 'authors'
+  | 'categories'
+  | 'tags'
+  | 'media-assets'
+  | 'public-redirects'
+  | 'page-layouts'
+
 export interface LegacyMigrationStore {
+  snapshotSitePublicationRevisions(siteId: string): Promise<Record<string, string>>
+  snapshotEntityRevision(collection: SnapshotEntity, id: string): Promise<string>
   createSite(data: {
     name: string
     slug: string
@@ -98,6 +110,7 @@ export interface LegacyMigrationStore {
   }): Promise<{ id: string }>
   findLayout(siteId: string, path: string): Promise<{ id: string } | null>
 
+  publishSnapshotContent(id: string, siteId: string): Promise<void>
   publishLayout(id: string): Promise<void>
   deleteEntity(collection: string, id: string): Promise<void>
   /**
@@ -312,6 +325,40 @@ export class MemoryLegacyMigrationStore implements LegacyMigrationStore {
       if (l.siteId === siteId && l.path === path) return { id: String(l.id) }
     }
     return null
+  }
+
+  async snapshotSitePublicationRevisions(siteId: string): Promise<Record<string, string>> {
+    return Object.fromEntries(
+      [...this.publications.values()]
+        .filter((p) => p.siteId === siteId)
+        .map((p) => [
+          'publication:' + p.id,
+          createHash('sha256').update(JSON.stringify(p)).digest('hex'),
+        ]),
+    )
+  }
+
+  async snapshotEntityRevision(collection: SnapshotEntity, id: string): Promise<string> {
+    const maps = {
+      sites: this.sites,
+      content: this.content,
+      authors: this.authors,
+      categories: this.categories,
+      tags: this.tags,
+      'media-assets': this.media,
+      'public-redirects': this.redirects,
+      'page-layouts': this.layouts,
+    }
+    const map = maps[collection]
+    const doc = map.get(id) ?? [...map.values()].find((value) => String(value.id) === id)
+    if (!doc) throw new Error('Migration record is no longer available.')
+    return createHash('sha256').update(JSON.stringify(doc)).digest('hex')
+  }
+
+  async publishSnapshotContent(id: string, siteId: string): Promise<void> {
+    const item = this.content.get(id)
+    if (!item || item.siteId !== siteId) throw new Error('Migration content not found.')
+    item.status = 'published'
   }
 
   async publishLayout(id: string): Promise<void> {
@@ -745,6 +792,58 @@ export class PayloadLegacyMigrationStore implements LegacyMigrationStore {
       overrideAccess: true,
     })
     return res.docs[0] ? { id: String(res.docs[0].id) } : null
+  }
+
+  async snapshotSitePublicationRevisions(siteId: string): Promise<Record<string, string>> {
+    const result = await this.payload.find({
+      collection: 'publications',
+      where: { site: { equals: siteId } },
+      depth: 0,
+      limit: 100,
+      overrideAccess: false,
+      user: this.actor,
+    })
+    if (result.totalDocs !== result.docs.length)
+      throw new Error('Too many publications for isolated migration rollback.')
+    return Object.fromEntries(
+      result.docs.map((p) => [
+        'publication:' + p.id,
+        createHash('sha256').update(JSON.stringify(p)).digest('hex'),
+      ]),
+    )
+  }
+
+  async snapshotEntityRevision(collection: SnapshotEntity, id: string): Promise<string> {
+    const doc = await this.payload.findByID({
+      collection,
+      id,
+      depth: 0,
+      overrideAccess: false,
+      user: this.actor,
+    })
+    if (!doc) throw new Error('Migration record is no longer available.')
+    return createHash('sha256').update(JSON.stringify(doc)).digest('hex')
+  }
+
+  async publishSnapshotContent(id: string, siteId: string): Promise<void> {
+    const item = await this.payload.findByID({
+      collection: 'content',
+      id,
+      depth: 0,
+      overrideAccess: false,
+      user: this.actor,
+    })
+    const actualSite = typeof item.site === 'object' ? item.site.id : item.site
+    if (String(actualSite) !== siteId || !['draft', 'published'].includes(item.status))
+      throw new Error('Migration content scope or status has changed.')
+    if (item.status === 'draft')
+      await this.payload.update({
+        collection: 'content',
+        id,
+        overrideAccess: false,
+        user: this.actor,
+        data: { status: 'published' },
+      })
   }
 
   async publishLayout(id: string): Promise<void> {

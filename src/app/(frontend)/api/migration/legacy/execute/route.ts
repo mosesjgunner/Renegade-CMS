@@ -1,3 +1,5 @@
+import { readLegacyRequest } from '@/modules/portability/legacy-migration'
+import { tryWithExecutionLock } from '@/modules/operations/execution-lock'
 import { canMigrateLegacySite } from '@/modules/portability/legacy-migration/access'
 import config from '@payload-config'
 import { getPayload } from 'payload'
@@ -20,13 +22,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Legacy migration requires staff access.' }, { status: 403 })
   }
 
-  const body = (await request.json()) as {
+  let body: {
     pkg?: LegacySitePackage
     options?: Partial<LegacyMigrationOptions>
     runId?: string
   }
 
-  if (!body.pkg?.wxr) {
+  try {
+    body = await readLegacyRequest(request)
+  } catch {
+    return NextResponse.json({ error: 'Invalid or oversized migration request.' }, { status: 400 })
+  }
+  if (typeof body.pkg?.wxr !== 'string' || !body.pkg.wxr) {
     return NextResponse.json({ error: 'Legacy package with WXR is required.' }, { status: 400 })
   }
 
@@ -58,7 +65,26 @@ export async function POST(request: Request) {
   }
 
   try {
-    const report = await executeLegacyMigration(body.pkg, store, options, body.runId)
+    const pkg = body.pkg
+    if (typeof pkg.wxr === 'string' && pkg.wxr.trimStart().startsWith('{')) {
+      if (
+        body.runId !== undefined &&
+        (typeof body.runId !== 'string' || !/^mig-[a-f0-9-]{12}$/.test(body.runId))
+      )
+        return NextResponse.json({ error: 'Invalid snapshot run ID.' }, { status: 400 })
+      const result = await tryWithExecutionLock(payload, 'legacy-rest-snapshot-import', () =>
+        executeLegacyMigration(pkg, store, options, body.runId),
+      )
+      if (!result.acquired)
+        return NextResponse.json(
+          { error: 'A REST snapshot import is running. Retry after it finishes.' },
+          { status: 409 },
+        )
+      return NextResponse.json(result.value, {
+        status: result.value.stage === 'failed' ? 422 : 200,
+      })
+    }
+    const report = await executeLegacyMigration(pkg, store, options, body.runId)
     return NextResponse.json(report, { status: report.stage === 'failed' ? 422 : 200 })
   } catch (error) {
     return NextResponse.json(

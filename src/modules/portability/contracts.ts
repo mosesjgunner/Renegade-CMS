@@ -101,11 +101,17 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
   {
     key: 'wordpress-api',
     version: 1,
-    acceptedInputs: ['authorized WP REST API'],
+    acceptedInputs: [
+      'renegade-wordpress-rest-snapshot-v1 JSON',
+      'authorized WP REST API (live unverified)',
+    ],
     access: 'authorized-api',
     status: 'requires-source-fixture',
     preserves: ['public API records'],
-    limitations: ['requires source authorization; no access-control bypass'],
+    limitations: [
+      'local snapshot staged through legacy migration; live capture is not verified',
+      'requires source authorization; no access-control bypass',
+    ],
   },
   {
     key: 'ghost-export',

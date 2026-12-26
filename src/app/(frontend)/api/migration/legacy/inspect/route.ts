@@ -1,3 +1,4 @@
+import { readLegacyRequest } from '@/modules/portability/legacy-migration'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
@@ -14,8 +15,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Legacy migration requires staff access.' }, { status: 403 })
   }
 
-  const body = (await request.json()) as { wxr?: string }
-  if (!body.wxr) {
+  let body: { wxr?: string }
+  try {
+    body = await readLegacyRequest(request, true)
+  } catch {
+    return NextResponse.json({ error: 'Invalid or oversized migration request.' }, { status: 400 })
+  }
+  if (typeof body.wxr !== 'string' || !body.wxr) {
     return NextResponse.json({ error: 'WXR content is required.' }, { status: 400 })
   }
 

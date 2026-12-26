@@ -46,7 +46,7 @@ export default function LegacyMigrationReview({
       const data = await res.json()
       if (res.ok) {
         setActionMessage(
-          `Inspection passed: ${data.summary.posts} posts, ${data.summary.pages} pages, ${data.summary.unsupported} unsupported items detected.`,
+          `Inspection passed: ${data.summary.posts} posts, ${data.summary.pages} pages, ${data.summary.unsupported} unsupported items detected. ${(data.warnings ?? []).join(' ')}`,
         )
       } else {
         setActionMessage(`Inspection error: ${data.errors?.join(', ') || data.error}`)
@@ -94,6 +94,7 @@ export default function LegacyMigrationReview({
         body: JSON.stringify({
           pkg: { wxr: wxrText, mediaFiles },
           options: { targetSiteMode: 'new-isolated-site', remoteMediaDownloadAllowed: false },
+          ...(report?.sourceFormat === 'wordpress-rest-snapshot' ? { runId: report.runId } : {}),
         }),
       })
       const data = await res.json()
@@ -343,12 +344,13 @@ export default function LegacyMigrationReview({
           }}
         >
           <h2 style={{ fontSize: '18px', fontWeight: 600, marginTop: 0, color: '#0f172a' }}>
-            Import Legacy WordPress Export (WXR)
+            Import Legacy WordPress Export (WXR or REST snapshot)
           </h2>
           <p style={{ fontSize: '14px', color: '#475569', marginBottom: '12px' }}>
-            Paste the XML content of a WordPress eXtended RSS (WXR) export or upload a file. The
-            pipeline will inspect, normalize, map, dry-run preflight, and import safely into an
-            isolated site.
+            Paste WordPress WXR XML or upload an authorized local REST snapshot JSON file. The
+            pipeline will inspect, normalize, map, dry-run preflight, and import into an isolated
+            site. REST snapshots must be supplied lawfully; live REST capture is disabled. Only
+            public content and locally supplied media are staged as drafts.
           </p>
           <p style={{ fontSize: '14px', color: '#475569' }}>
             Supports WXR 1.0?1.2 articles, pages, author mapping, taxonomy, acquired images and URL
@@ -358,17 +360,17 @@ export default function LegacyMigrationReview({
             identities are global.
           </p>
           <label style={{ display: 'block', minWidth: 0 }}>
-            WordPress WXR XML file
+            WordPress WXR XML or REST snapshot JSON file
             <input
               style={{ display: 'block', maxWidth: '100%' }}
               type="file"
-              accept=".xml,text/xml,application/xml"
+              accept=".xml,text/xml,application/xml,.json,application/json"
               disabled={loading}
               onChange={async (event) => {
                 const file = event.target.files?.[0]
                 if (!file) return
                 if (file.size > 10 * 1024 * 1024) {
-                  setActionMessage('WXR file exceeds the 10 MB limit.')
+                  setActionMessage('Migration file exceeds the 10 MB limit.')
                   return
                 }
                 invalidatePreflight()
@@ -421,7 +423,7 @@ export default function LegacyMigrationReview({
           </label>
           <textarea
             data-testid="wxr-input-textarea"
-            placeholder="Paste WordPress WXR XML export content here..."
+            placeholder="Paste WordPress WXR XML or REST snapshot JSON here..."
             value={wxrInput}
             aria-label="WordPress XML content"
             disabled={loading}
