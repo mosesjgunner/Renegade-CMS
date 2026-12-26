@@ -166,6 +166,7 @@ describe('M15 portability contracts', () => {
       'facebook-groups',
       'bbpress-export',
       'discourse-export',
+      'phpbb-export',
     ] as const)
       expect(status.get(key)).toBe('implemented-contract')
     for (const key of [
@@ -174,7 +175,6 @@ describe('M15 portability contracts', () => {
       'ghost-export',
       'event-timeline-map',
       'legacy-cms-map',
-      'phpbb-export',
     ] as const)
       expect(status.get(key)).toBe('contract-only')
   })

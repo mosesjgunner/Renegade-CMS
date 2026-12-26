@@ -205,11 +205,27 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
   {
     key: 'phpbb-export',
     version: 1,
-    acceptedInputs: ['authorized phpBB database/export'],
+    acceptedInputs: [
+      "owner-supplied structured JSON export (renegade-phpbb-supplied-export v1), assembled from the board owner's own backup-derived data",
+    ],
     access: 'local-export',
-    status: 'contract-only',
-    preserves: ['forum hierarchy', 'threads', 'posts', 'quotes', 'attachments'],
-    limitations: ['extension-specific fields are reported'],
+    status: 'implemented-contract',
+    preserves: [
+      'categories as forum sections and forums (subforums keep their parent link)',
+      'topics with their first posts',
+      'replies with threading where the export records it',
+      'user references as invitation candidates',
+      'suppressions',
+    ],
+    limitations: [
+      'a phpBB backup (a database dump) is never accepted — charter §6 forbids imported SQL dumps and the intake gate refuses archives',
+      'credential or session material anywhere in the file (password hashes, session keys, tokens) refuses the file before any dry run',
+      'only an explicit recorded opt-in counts as consent: everyone else arrives NOT subscribed, as an invitation candidate only',
+      'deleted topics and posts are named in the dry run and left behind; unapproved content is staged private; members-only forums stay members-only',
+      'post text is carried as its BBCode source into staged drafts for operator review',
+      'attachments are references only — media moves through a manual task, never by remote fetching',
+      'announcements on the source board are manual handoff tasks, never provider-verified deliveries',
+    ],
   },
   {
     key: 'bbpress-export',
