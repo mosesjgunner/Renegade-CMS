@@ -26,6 +26,7 @@ describe('CSI-05E bbPress adapter registration (the 05B seam, unchanged)', () =>
       'json-csv',
       'facebook-groups',
       'bbpress',
+      'phpbb',
     ])
     expect(BBPRESS_ADAPTER.frameworkKey).toBe('bbpress-export')
     expect(resolveMigrationAdapter('bbpress')).toBe(BBPRESS_ADAPTER)

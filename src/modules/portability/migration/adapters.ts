@@ -13,6 +13,13 @@ import {
   inspectBbPressExport,
 } from './bbpress'
 import {
+  PHPBB_BUNDLE_KIND,
+  PHPBB_DEFAULT_MAPPINGS,
+  PHPBB_OPERATOR_INSTRUCTIONS,
+  convertPhpbbExport,
+  inspectPhpbbExport,
+} from './phpbb'
+import {
   FACEBOOK_GROUP_BUNDLE_KIND,
   FACEBOOK_GROUP_DEFAULT_MAPPINGS,
   FACEBOOK_GROUP_OPERATOR_INSTRUCTIONS,
@@ -167,10 +174,35 @@ export const BBPRESS_ADAPTER: MigrationAdapter = {
   inspectBundle: (sourceText) => inspectBbPressExport(sourceText),
 }
 
+/**
+ * phpBB (CSI-05D) — owner-supplied structured export assembled
+ * from the board owner's own backup-derived data. See phpbb.ts
+ * for the supplied format and its credential-refusal rules.
+ */
+export const PHPBB_ADAPTER: MigrationAdapter = {
+  key: 'phpbb',
+  label: 'phpBB (owner-supplied structured export)',
+  frameworkKey: 'phpbb-export',
+  acceptedFormats: ['json'],
+  bundleKinds: [PHPBB_BUNDLE_KIND],
+  supportedKinds: ['suppression', 'member', 'post', 'forum-section', 'forum', 'topic', 'reply'],
+  defaultMappings: PHPBB_DEFAULT_MAPPINGS,
+  operatorInstructions: PHPBB_OPERATOR_INSTRUCTIONS,
+  preConvert: ({ recordKind, sourceText }) => {
+    if (recordKind !== PHPBB_BUNDLE_KIND)
+      throw new MigrationInputError(
+        'The phpBB adapter accepts a single supplied structured export file. Upload the export with record kind "phpbb-bundle".',
+      )
+    return convertPhpbbExport(sourceText)
+  },
+  inspectBundle: (sourceText) => inspectPhpbbExport(sourceText),
+}
+
 export const MIGRATION_ADAPTERS: readonly MigrationAdapter[] = [
   GENERIC_MIGRATION_ADAPTER,
   FACEBOOK_GROUPS_ADAPTER,
   BBPRESS_ADAPTER,
+  PHPBB_ADAPTER,
 ]
 
 const ADAPTERS_BY_KEY = new Map(MIGRATION_ADAPTERS.map((adapter) => [adapter.key, adapter]))

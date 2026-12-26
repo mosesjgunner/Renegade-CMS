@@ -1,0 +1,275 @@
+{
+  "announcement": {
+    "text": "Hill Country Gardeners is moving to our own home on the web. Our categories, forums and history are coming with us. Follow the invitation when it arrives to claim your place — you will create an independent login, no phpBB account needed."
+  },
+  "attachments": [
+    { "extension": "jpg", "filename": "prize-tomato.jpg", "id": 401, "post_id": 302 },
+    { "extension": "pdf", "filename": "planting-calendar.pdf", "id": 402, "post_id": 301 }
+  ],
+  "board": {
+    "baseUrl": "https://phpbb.example.test",
+    "description": "A friendly phpBB board for home gardeners in the Texas Hill Country.",
+    "id": "hill-country-gardeners",
+    "name": "Hill Country Gardeners"
+  },
+  "categories": [
+    {
+      "description": "Everyday gardening talk.",
+      "id": 11,
+      "name": "Around the Garden",
+      "position": 0
+    },
+    {
+      "description": "Projects, tools and compost.",
+      "id": 12,
+      "name": "The Workshop",
+      "position": 1
+    }
+  ],
+  "exportedAt": "2026-12-20T15:00:00Z",
+  "format": "renegade-phpbb-supplied-export",
+  "forums": [
+    {
+      "category_id": 11,
+      "description": "Announcements and everyday discussion.",
+      "id": 21,
+      "name": "General Gardening",
+      "parent_id": null,
+      "position": 0,
+      "restricted": false
+    },
+    {
+      "category_id": 11,
+      "description": "Trade seeds with neighbours.",
+      "id": 22,
+      "name": "Seed Swaps",
+      "parent_id": null,
+      "position": 1,
+      "restricted": false
+    },
+    {
+      "category_id": 11,
+      "description": "Coordination for plot holders.",
+      "groups": ["plot-holders"],
+      "id": 23,
+      "name": "Members' Plots",
+      "parent_id": null,
+      "position": 2,
+      "restricted": true
+    },
+    {
+      "category_id": 11,
+      "description": "Tools and repairs, a subforum of General Gardening.",
+      "id": 24,
+      "name": "Tool Shed",
+      "parent_id": 21,
+      "position": 3,
+      "restricted": false
+    },
+    {
+      "category_id": 12,
+      "description": "Compost piles and soil mixes.",
+      "id": 25,
+      "name": "Compost Corner",
+      "parent_id": null,
+      "position": 0,
+      "restricted": false
+    }
+  ],
+  "posts": [
+    {
+      "created_at": "2025-08-05T10:00:00Z",
+      "id": 301,
+      "text": "Pin your tomato questions here. Varieties, blight, watering — all fair game.",
+      "topic_id": 201,
+      "user_id": 101,
+      "visibility": 1
+    },
+    {
+      "created_at": "2025-08-05T11:00:00Z",
+      "id": 302,
+      "text": "Deep watering twice a week fixed my cracking.",
+      "topic_id": 201,
+      "user_id": 102,
+      "visibility": 1
+    },
+    {
+      "created_at": "2025-08-05T12:30:00Z",
+      "id": 303,
+      "reply_to_post_id": 302,
+      "text": "Same here — the morning soak made the difference.",
+      "topic_id": 201,
+      "user_id": 101,
+      "visibility": 1
+    },
+    {
+      "created_at": "2025-09-01T09:00:00Z",
+      "id": 304,
+      "text": "Plot-holders only: December planting rota.",
+      "topic_id": 202,
+      "user_id": 105,
+      "visibility": 1
+    },
+    {
+      "created_at": "2025-09-01T10:00:00Z",
+      "id": 305,
+      "text": "An unapproved reply naming a supplier that stays private.",
+      "topic_id": 202,
+      "user_id": 102,
+      "visibility": 0
+    },
+    {
+      "created_at": "2025-10-02T08:00:00Z",
+      "id": 306,
+      "text": "Draft notes for a post that was never approved.",
+      "topic_id": 203,
+      "user_id": 101,
+      "visibility": 1
+    },
+    {
+      "created_at": "2025-10-03T08:00:00Z",
+      "id": 307,
+      "text": "A post in a topic whose forum was not supplied.",
+      "topic_id": 204,
+      "user_id": 101,
+      "visibility": 1
+    },
+    {
+      "created_at": "2025-08-08T09:00:00Z",
+      "id": 308,
+      "text": "A reply to a topic the export does not include.",
+      "topic_id": 777,
+      "user_id": 102,
+      "visibility": 1
+    },
+    {
+      "created_at": "2025-08-06T09:00:00Z",
+      "id": 309,
+      "text": "A reply its author deleted.",
+      "topic_id": 201,
+      "user_id": 102,
+      "visibility": 2
+    },
+    {
+      "created_at": "2025-07-15T08:00:00Z",
+      "id": 310,
+      "text": "My pile hit 65 degrees this week — turning schedule inside.",
+      "topic_id": 206,
+      "user_id": 102,
+      "visibility": 1
+    }
+  ],
+  "suppressions": [
+    { "email": "dave@example.test", "occurredAt": "2025-11-01T00:00:00Z", "reason": "unsubscribe" }
+  ],
+  "topics": [
+    {
+      "created_at": "2025-08-05T10:00:00Z",
+      "first_post_id": 301,
+      "forum_id": 21,
+      "id": 201,
+      "title": "Tomato troubles, troubleshooting",
+      "user_id": 101,
+      "visibility": 1
+    },
+    {
+      "created_at": "2025-09-01T09:00:00Z",
+      "first_post_id": 304,
+      "forum_id": 23,
+      "id": 202,
+      "title": "December planting rota",
+      "user_id": 105,
+      "visibility": 1
+    },
+    {
+      "created_at": "2025-10-02T08:00:00Z",
+      "first_post_id": 306,
+      "forum_id": 21,
+      "id": 203,
+      "title": "Unapproved announcement draft",
+      "user_id": 101,
+      "visibility": 0
+    },
+    {
+      "created_at": "2025-10-04T08:00:00Z",
+      "forum_id": 999,
+      "id": 204,
+      "title": "Thread for a forum that was not supplied",
+      "user_id": 101,
+      "visibility": 1
+    },
+    {
+      "created_at": "2025-07-01T08:00:00Z",
+      "forum_id": 22,
+      "id": 205,
+      "title": "A deleted swap offer",
+      "user_id": 105,
+      "visibility": 2
+    },
+    {
+      "created_at": "2025-07-15T08:00:00Z",
+      "forum_id": 25,
+      "id": 206,
+      "title": "Compost temperatures",
+      "user_id": 102,
+      "visibility": 1
+    }
+  ],
+  "users": [
+    {
+      "displayName": "Alice Able",
+      "email": "alice@example.test",
+      "group": "REGISTERED",
+      "id": 101,
+      "invitationConsent": "2025-11-15T00:00:00Z",
+      "registered_at": "2024-01-15T10:00:00Z",
+      "user_type": 0,
+      "username": "alice"
+    },
+    {
+      "displayName": "Bob Baker",
+      "email": "bob@example.test",
+      "group": "REGISTERED",
+      "id": 102,
+      "registered_at": "2024-03-02T10:00:00Z",
+      "user_type": 0,
+      "username": "bob"
+    },
+    {
+      "displayName": "Alice Second Account",
+      "email": "alice@example.test",
+      "group": "REGISTERED",
+      "id": 103,
+      "registered_at": "2024-05-20T10:00:00Z",
+      "user_type": 0,
+      "username": "alice2"
+    },
+    {
+      "displayName": "No Email Ned",
+      "group": "REGISTERED",
+      "id": 104,
+      "registered_at": "2024-06-11T10:00:00Z",
+      "user_type": 0,
+      "username": "ned"
+    },
+    {
+      "displayName": "Carol Cook",
+      "email": "carol@example.test",
+      "group": "ADMINISTRATORS",
+      "id": 105,
+      "registered_at": "2023-12-01T10:00:00Z",
+      "user_type": 3,
+      "username": "carol"
+    },
+    {
+      "displayName": "Feed Bot",
+      "email": "bot@example.test",
+      "group": "BOTS",
+      "id": 106,
+      "registered_at": "2024-01-01T00:00:00Z",
+      "user_type": 2,
+      "username": "feedbot"
+    }
+  ],
+  "version": 1
+}
