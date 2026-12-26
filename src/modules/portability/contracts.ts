@@ -12,6 +12,7 @@ export type ImportAdapterKey =
   | 'wordpress-export'
   | 'wordpress-api'
   | 'joomla-api'
+  | 'drupal-api'
   | 'ghost-export'
   | 'medium-export'
   | 'substack-export'
@@ -124,6 +125,18 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     limitations: [
       'local snapshot only; live source authorization and capture unverified',
       'no template, plugin or menu execution',
+    ],
+  },
+  {
+    key: 'drupal-api',
+    version: 1,
+    acceptedInputs: ['renegade-drupal-jsonapi-snapshot-v1 JSON'],
+    access: 'local-export',
+    status: 'requires-source-fixture',
+    preserves: ['public articles and basic pages', 'tags', 'authorized local images'],
+    limitations: [
+      'local Drupal 11 snapshot only; live capture unverified',
+      'custom bundles are reported, not imported',
     ],
   },
   {

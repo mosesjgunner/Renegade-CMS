@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { acquireLegacyMedia, rewireMediaUrls } from './media'
 import { parseWxr } from './parser'
+import { DRUPAL_JSONAPI_SNAPSHOT, parseDrupalJsonApiSnapshot } from './drupal-jsonapi'
 import { JOOMLA_REST_SNAPSHOT, parseJoomlaRestSnapshot } from './joomla-rest'
 import { parseWordpressRestSnapshot } from './wordpress-rest'
 import { reconstructPresentation } from './presentation'
@@ -26,6 +27,7 @@ function parseLegacySource(source: string): NormalizedWxr {
   if (Buffer.byteLength(source, 'utf8') > 1024 * 1024)
     throw new Error('REST snapshot exceeds 1 MiB.')
   const format = JSON.parse(source)?.format
+  if (format === DRUPAL_JSONAPI_SNAPSHOT) return parseDrupalJsonApiSnapshot(source)
   return format === JOOMLA_REST_SNAPSHOT
     ? parseJoomlaRestSnapshot(source)
     : parseWordpressRestSnapshot(source)

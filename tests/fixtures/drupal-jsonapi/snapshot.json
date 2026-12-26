@@ -1,0 +1,200 @@
+{
+  "format": "renegade-drupal-jsonapi-snapshot-v1",
+  "sourceOrigin": "https://drupal.example.test",
+  "siteTitle": "Drupal fixture",
+  "sourceVersion": "11.3.0",
+  "capturedAt": "2026-12-26T00:00:00Z",
+  "collections": {
+    "article": [
+      {
+        "jsonapi": {
+          "version": "1.0"
+        },
+        "links": {
+          "self": {
+            "href": "https://drupal.example.test/jsonapi/node/article?page%5Boffset%5D=0&page%5Blimit%5D=2"
+          },
+          "next": {
+            "href": "https://drupal.example.test/jsonapi/node/article?page%5Boffset%5D=2&page%5Blimit%5D=2"
+          }
+        },
+        "data": [
+          {
+            "type": "node--article",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "attributes": {
+              "status": true,
+              "title": "Drupal public article",
+              "path": {
+                "alias": "/news/drupal-article",
+                "pid": 1,
+                "langcode": "en"
+              },
+              "created": "2026-12-01T12:00:00+00:00",
+              "body": {
+                "value": "<p>Verified Drupal public story.</p>",
+                "processed": "<p>Verified Drupal public story.</p>",
+                "summary": ""
+              }
+            },
+            "relationships": {
+              "field_tags": {
+                "data": [
+                  {
+                    "type": "taxonomy_term--tags",
+                    "id": "00000000-0000-4000-8000-000000000005"
+                  }
+                ]
+              },
+              "field_image": {
+                "data": {
+                  "type": "file--file",
+                  "id": "00000000-0000-4000-8000-000000000006",
+                  "meta": {
+                    "alt": "Drupal fixture image"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "included": [
+          {
+            "type": "taxonomy_term--tags",
+            "id": "00000000-0000-4000-8000-000000000005",
+            "attributes": {
+              "status": true,
+              "name": "Drupal tag"
+            }
+          },
+          {
+            "type": "file--file",
+            "id": "00000000-0000-4000-8000-000000000006",
+            "attributes": {
+              "uri": {
+                "value": "public://drupal-image.png",
+                "url": "/sites/default/files/drupal-image.png"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "jsonapi": {
+          "version": "1.0"
+        },
+        "links": {
+          "self": {
+            "href": "https://drupal.example.test/jsonapi/node/article?page%5Boffset%5D=2&page%5Blimit%5D=2"
+          }
+        },
+        "data": [
+          {
+            "type": "node--article",
+            "id": "00000000-0000-4000-8000-000000000003",
+            "attributes": {
+              "status": false,
+              "title": "PRIVATE SOURCE SECRET",
+              "path": {
+                "alias": "/private-secret",
+                "pid": 3,
+                "langcode": "en"
+              },
+              "created": "2026-12-01T12:00:00+00:00",
+              "body": {
+                "value": "<p>PRIVATE BODY SECRET</p>",
+                "processed": "<p>PRIVATE BODY SECRET</p>",
+                "summary": ""
+              }
+            },
+            "relationships": {
+              "field_tags": {
+                "data": []
+              },
+              "field_image": {
+                "data": null
+              }
+            }
+          },
+          {
+            "type": "node--article",
+            "id": "00000000-0000-4000-8000-000000000004",
+            "attributes": {
+              "status": true,
+              "title": "PROTECTED SOURCE SECRET",
+              "path": {
+                "alias": "/protected-secret",
+                "pid": 4,
+                "langcode": "en"
+              },
+              "created": "2026-12-01T12:00:00+00:00",
+              "body": {
+                "value": "<p>protected</p>",
+                "processed": "<p>protected</p>",
+                "summary": ""
+              }
+            },
+            "relationships": {
+              "field_tags": {
+                "data": []
+              },
+              "field_image": {
+                "data": null
+              }
+            }
+          }
+        ],
+        "included": []
+      }
+    ],
+    "page": [
+      {
+        "jsonapi": {
+          "version": "1.0"
+        },
+        "links": {
+          "self": {
+            "href": "https://drupal.example.test/jsonapi/node/page?page%5Boffset%5D=0&page%5Blimit%5D=2"
+          }
+        },
+        "data": [
+          {
+            "type": "node--page",
+            "id": "00000000-0000-4000-8000-000000000002",
+            "attributes": {
+              "status": true,
+              "title": "Drupal public page",
+              "path": {
+                "alias": "/about/drupal-page",
+                "pid": 2,
+                "langcode": "en"
+              },
+              "created": "2026-12-01T12:00:00+00:00",
+              "body": {
+                "value": "<p>Editable Drupal public page.</p>",
+                "processed": "<p>Editable Drupal public page.</p>",
+                "summary": ""
+              }
+            },
+            "relationships": {}
+          }
+        ],
+        "included": []
+      }
+    ]
+  },
+  "anonymousNodeRoutes": {
+    "00000000-0000-4000-8000-000000000001": "https://drupal.example.test/news/drupal-article",
+    "00000000-0000-4000-8000-000000000002": "https://drupal.example.test/about/drupal-page",
+    "00000000-0000-4000-8000-000000000003": "https://drupal.example.test/private-secret"
+  },
+  "mediaInventory": {
+    "00000000-0000-4000-8000-000000000006": {
+      "sourceUrl": "https://drupal.example.test/sites/default/files/drupal-image.png",
+      "anonymousRead": true
+    }
+  },
+  "unsupportedBundles": {
+    "recipe": 10
+  }
+}
