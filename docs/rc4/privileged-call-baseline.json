@@ -4173,6 +4173,18 @@
       "justification": "SOI-06 bulk-import route: preview/confirm sit behind payload.auth + resolveOperatorGrantContext site checks, and confirm additionally requires the owner/administrator role (it approves and schedules). The four overrideAccess reads are the site's account list, per-row source-content checks, the deterministic-key existence check, and the collision-warning read; all writes flow through the publishing service."
     },
     {
+      "file": "src/app/(frontend)/api/migration/center/projects/[projectId]/invitations/route.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "Route handler reads APP_URL from process.env at the request trust boundary to build the invitation claim-link origin for the send action — a route-local deployment value with no config-module indirection (same pattern as the admin audience campaign route)."
+    },
+    {
+      "file": "src/modules/portability/migration/invitations.ts",
+      "class": "overrideAccess",
+      "count": 23,
+      "justification": "CSI-05H invitation service: prepare/approve/send/revoke/opt-out run server-side with no request user by design; authorization is established at the route layer first (staff role + canUseMigrationCenter operator grant for the site on every action). The calls write only the durable migration-invitations records, the canonical suppressions ledger (opt-outs), and email-intents enqueued through the existing outbox — each keyed to the migration project and site the grant covers."
+    },
+    {
       "file": "src/modules/social/analytics-ingest.ts",
       "class": "overrideAccess",
       "count": 6,

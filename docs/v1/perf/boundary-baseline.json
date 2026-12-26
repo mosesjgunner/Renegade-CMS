@@ -87,6 +87,14 @@
       "target": "src/modules/portability/migration/index.ts"
     },
     {
+      "source": "src/app/(frontend)/api/migration/center/projects/[projectId]/invitations/route.ts",
+      "target": "src/modules/portability/migration/access.ts"
+    },
+    {
+      "source": "src/app/(frontend)/api/migration/center/projects/[projectId]/invitations/route.ts",
+      "target": "src/modules/portability/migration/index.ts"
+    },
+    {
       "source": "src/app/(frontend)/api/migration/center/projects/[projectId]/plans/route.ts",
       "target": "src/modules/portability/migration/access.ts"
     },
@@ -487,6 +495,14 @@
       "target": "src/modules/presentation/themes/identity.ts"
     },
     {
+      "source": "src/modules/creator-studio/MediaEditWorkspace.tsx",
+      "target": "src/modules/media/image-editor/ImageEditorModal.tsx"
+    },
+    {
+      "source": "src/modules/creator-studio/MediaEditWorkspace.tsx",
+      "target": "src/modules/podcast-studio/intelligence/caption-codec.ts"
+    },
+    {
       "source": "src/modules/creator-studio/capture-browser.ts",
       "target": "src/modules/podcast-studio/capture/levels.ts"
     },
@@ -509,14 +525,6 @@
     {
       "source": "src/modules/creator-studio/media-edit-render.ts",
       "target": "src/modules/podcast-studio/intelligence/cleanup.ts"
-    },
-    {
-      "source": "src/modules/creator-studio/MediaEditWorkspace.tsx",
-      "target": "src/modules/media/image-editor/ImageEditorModal.tsx"
-    },
-    {
-      "source": "src/modules/creator-studio/MediaEditWorkspace.tsx",
-      "target": "src/modules/podcast-studio/intelligence/caption-codec.ts"
     },
     {
       "source": "src/modules/creator-studio/synthetic-dub.ts",
@@ -567,6 +575,14 @@
       "target": "src/modules/provenance/ipfs/task.ts"
     },
     {
+      "source": "src/scripts/hard08-lock-exercises.ts",
+      "target": "src/migrations/index.ts"
+    },
+    {
+      "source": "src/scripts/run-migrations.ts",
+      "target": "src/migrations/index.ts"
+    },
+    {
       "source": "src/scripts/verify-commerce-migrations.ts",
       "target": "src/migrations/index.ts"
     },
@@ -580,14 +596,6 @@
     },
     {
       "source": "src/scripts/verify-upgrade-migration.ts",
-      "target": "src/migrations/index.ts"
-    },
-    {
-      "source": "src/scripts/hard08-lock-exercises.ts",
-      "target": "src/migrations/index.ts"
-    },
-    {
-      "source": "src/scripts/run-migrations.ts",
       "target": "src/migrations/index.ts"
     }
   ]

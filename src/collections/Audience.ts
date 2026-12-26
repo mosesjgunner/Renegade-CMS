@@ -872,6 +872,7 @@ export const EmailIntents: CollectionConfig = {
         'member-sign-in',
         'member-email-link',
         'staff-invitation',
+        'migration-invitation',
         'account-recovery',
         'order-receipt',
         'community-notification',
@@ -932,6 +933,81 @@ export const EmailIntents: CollectionConfig = {
     { name: 'events', type: 'json', defaultValue: [] },
     { name: 'lastError', type: 'json' },
   ],
+}
+/**
+ * CSI-05H: the durable per-recipient record for migration invitations.
+ * One row per (site, migration project, recipient address). A row is
+ * created only by the invitation service (src/modules/portability/
+ * migration/invitations.ts) from a contact the migration imported as
+ * an invitation candidate; it is never an account, a subscription or
+ * an affiliate artifact. Eligibility is consent-with-evidence ONLY:
+ * unknown-consent candidates are recorded as `blocked`, never silently
+ * dropped, and suppression/consent are re-checked at send time before
+ * an email intent is enqueued. Only the SHA-256 hash of the single-use
+ * invitation token is stored; the token itself appears once, inside
+ * the encrypted intent payload. Rows are service-written only —
+ * operators read them, they do not hand-edit sending state.
+ */
+export const MigrationInvitations: CollectionConfig = {
+  ...base('migration-invitations', 'email', 'Audience'),
+  access: {
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+    read: operatorSiteReadAccess,
+  },
+  fields: [
+    ...scope(),
+    { name: 'migrationProjectId', type: 'text', required: true, index: true },
+    ref('contact', 'contacts', true),
+    ref('subscriber', 'subscribers'),
+    { name: 'email', type: 'email', required: true, access: { read: staffOnly } },
+    { name: 'emailHash', type: 'text', required: true, index: true },
+    status(
+      'status',
+      [
+        'candidate',
+        'blocked',
+        'approved',
+        'queued',
+        'sent',
+        'failed',
+        'suppressed',
+        'revoked',
+        'expired',
+      ],
+      'candidate',
+    ),
+    {
+      name: 'blockReason',
+      type: 'text',
+      admin: {
+        description:
+          'Why this recipient is not being invited (consent, suppression or send-time re-check). Blocked recipients are always counted, never silently dropped.',
+      },
+    },
+    { name: 'consentBasis', type: 'text', required: true },
+    { name: 'consentEvidence', type: 'text' },
+    { name: 'consentCapturedAt', type: 'date' },
+    {
+      name: 'tokenHash',
+      type: 'text',
+      unique: true,
+      index: true,
+      access: { read: () => false },
+      admin: {
+        description: 'SHA-256 of the single-use invitation token. The token is never stored.',
+      },
+    },
+    { name: 'tokenExpiresAt', type: 'date' },
+    { name: 'tokenUsedAt', type: 'date' },
+    ref('emailIntent', 'email-intents'),
+    ref('approvedBy', 'users'),
+    { name: 'approvedAt', type: 'date' },
+    { name: 'sentAt', type: 'date' },
+    { name: 'events', type: 'json', defaultValue: [] },
+  ],
+  indexes: [{ fields: ['site', 'migrationProjectId', 'emailHash'], unique: true }],
 }
 /**
  * RC3-EMAIL-01: pause controls evaluated immediately before every dispatch

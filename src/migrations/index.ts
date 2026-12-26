@@ -1279,6 +1279,11 @@ export const migrations = [
     down: csi05bAdapterRegistry.down,
     name: '20261225_130000_csi05b_adapter_registry',
   },
+  {
+    up: csi05hInvitations.up,
+    down: csi05hInvitations.down,
+    name: '20261225_140000_csi05h_invitations',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1355,3 +1360,4 @@ import * as soi10Advocacy from './20261224_130000_soi10_advocacy'
 import * as extensionRuntimeConnections from './20261224_150000_extension_runtime_connections'
 import * as soi12Release from './20261225_120000_soi12_release'
 import * as csi05bAdapterRegistry from './20261225_130000_csi05b_adapter_registry'
+import * as csi05hInvitations from './20261225_140000_csi05h_invitations'

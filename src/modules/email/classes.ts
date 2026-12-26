@@ -13,6 +13,7 @@ export type EmailPurpose =
   | 'member-sign-in'
   | 'member-email-link'
   | 'staff-invitation'
+  | 'migration-invitation'
   | 'account-recovery'
   | 'order-receipt'
   | 'community-notification'
@@ -28,6 +29,13 @@ export const PURPOSE_TO_CLASS: Readonly<Record<EmailPurpose, EmailTrafficClass>>
   'member-sign-in': 'account',
   'member-email-link': 'account',
   'staff-invitation': 'account',
+  // CSI-05H: a migration invitation is a service transition notice to a
+  // person whose consent-with-evidence the migration imported — it is
+  // NOT marketing and never rides the audience boundary. It dispatches
+  // through the durable email-intents outbox as operational mail, with
+  // suppression and consent re-checked at send time by the invitation
+  // service before any intent is enqueued.
+  'migration-invitation': 'operational',
   'account-recovery': 'account',
   'order-receipt': 'operational',
   'community-notification': 'operational',
