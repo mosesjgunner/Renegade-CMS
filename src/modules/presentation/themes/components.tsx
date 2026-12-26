@@ -44,6 +44,7 @@ import { MediaLightbox } from '../MediaLightbox'
 import { MotionReveal } from '../MotionReveal'
 import { PlaylistPlayer } from '../PlaylistPlayer'
 import { Tabs } from '../Tabs'
+import { publicDirectionsUrl } from '../directions'
 
 /** Human label for an approved embed provider id (PX-05 consent
  * facade). The media policy currently approves YouTube only; the
@@ -2380,7 +2381,8 @@ starterComponents['publisher.service-list'] = {
 /** Contact info — the site's own phone, email, address, and website,
  * each row rendered only when filled. The map embed stays BLOCKED on
  * the sovereign provider decision (PX-00): the address is text here,
- * never a third-party map iframe. */
+ * never a third-party map iframe. Directions are owner-authored text or a plain
+ * visitor-initiated external link; no provider interaction on page load. */
 starterComponents['publisher.contact-info'] = {
   id: 'publisher.contact-info',
   version: 1,
@@ -2397,17 +2399,24 @@ starterComponents['publisher.contact-info'] = {
     email: textField('Email address', 160),
     address: longField('Street address', 400),
     website: { type: 'link', label: 'Website' },
+    directionsNote: longField('Directions and arrival information', 400),
+    directionsUrl: textField('Optional HTTPS directions link', 2048),
   },
-  validate: () => [],
+  validate: (props) =>
+    props.directionsUrl && !publicDirectionsUrl(props.directionsUrl)
+      ? ['Directions must be a public HTTPS link without credentials.']
+      : [],
   render: (props) => {
     const phone = propText(props, 'phone')
     const email = propText(props, 'email')
     const address = propText(props, 'address')
+    const directions = propText(props, 'directionsNote')
+    const directionsUrl = publicDirectionsUrl(props.directionsUrl)
     const website =
       props.website && typeof props.website === 'object'
         ? (props.website as { href?: string; label?: string })
         : null
-    if (!phone && !email && !address && !website?.href)
+    if (!phone && !email && !address && !website?.href && !directions && !directionsUrl)
       return kitShell(
         'publisher.contact-info',
         'Contact info',
@@ -2434,6 +2443,19 @@ starterComponents['publisher.contact-info'] = {
         {address ? (
           <li>
             <KitIcon name="map-pin" /> <span>{address}</span>
+          </li>
+        ) : null}
+        {directions ? (
+          <li>
+            <KitIcon name="map-pin" /> <span>{directions}</span>
+          </li>
+        ) : null}
+        {directionsUrl ? (
+          <li>
+            <KitIcon name="map-pin" />{' '}
+            <a href={directionsUrl} rel="noreferrer noopener">
+              Directions (external website)
+            </a>
           </li>
         ) : null}
         {website?.href ? (
