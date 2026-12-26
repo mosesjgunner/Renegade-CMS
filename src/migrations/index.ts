@@ -1284,6 +1284,11 @@ export const migrations = [
     down: csi05hInvitations.down,
     name: '20261225_140000_csi05h_invitations',
   },
+  {
+    up: discussionPostPermalinkScope.up,
+    down: discussionPostPermalinkScope.down,
+    name: '20261226_120000_discussion_post_permalink_scope',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1361,3 +1366,4 @@ import * as extensionRuntimeConnections from './20261224_150000_extension_runtim
 import * as soi12Release from './20261225_120000_soi12_release'
 import * as csi05bAdapterRegistry from './20261225_130000_csi05b_adapter_registry'
 import * as csi05hInvitations from './20261225_140000_csi05h_invitations'
+import * as discussionPostPermalinkScope from './20261226_120000_discussion_post_permalink_scope'

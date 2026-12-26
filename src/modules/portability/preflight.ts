@@ -44,7 +44,7 @@ import type { PortableStore } from './workflow'
  * - media-usages: usageKey globally unique (derived).
  * - forums: (site, parent, slug) unique.
  * - discussions: (site, canonicalPath) unique.
- * - discussion-posts: permalink globally unique.
+ * - discussion-posts: (discussion, permalink) unique.
  * - calendar-entries: canonicalPath globally unique.
  * - products: (site, slug) and (site, canonicalPath) unique.
  * - creator-projects: (site, canonicalPath) unique.
@@ -100,7 +100,7 @@ export const PORTABLE_UNIQUE_KEYS: Readonly<Record<string, readonly PortableUniq
   'media-usages': [key(['usageKey'])],
   forums: [key(['site', 'parent', 'slug'], true)],
   discussions: [key(['site', 'canonicalPath'])],
-  'discussion-posts': [key(['permalink'])],
+  'discussion-posts': [key(['discussion', 'permalink'])],
   'calendar-entries': [key(['canonicalPath'])],
   products: [key(['site', 'slug'], true), key(['site', 'canonicalPath'])],
   'creator-projects': [key(['site', 'canonicalPath'])],
