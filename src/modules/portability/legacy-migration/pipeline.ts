@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { acquireLegacyMedia, rewireMediaUrls } from './media'
 import { parseWxr } from './parser'
+import { SQUARESPACE_WXR_SNAPSHOT, parseSquarespaceWxrSnapshot } from './squarespace-wxr'
 import { FRAMER_DATA_SNAPSHOT, parseFramerDataSnapshot } from './framer-data'
 import { WIX_DATA_SNAPSHOT, parseWixDataSnapshot } from './wix-data'
 import { WEBFLOW_DATA_SNAPSHOT, parseWebflowDataSnapshot } from './webflow-data'
@@ -30,6 +31,7 @@ function parseLegacySource(source: string): NormalizedWxr {
   if (Buffer.byteLength(source, 'utf8') > 1024 * 1024)
     throw new Error('REST snapshot exceeds 1 MiB.')
   const format = JSON.parse(source)?.format
+  if (format === SQUARESPACE_WXR_SNAPSHOT) return parseSquarespaceWxrSnapshot(source)
   if (format === FRAMER_DATA_SNAPSHOT) return parseFramerDataSnapshot(source)
   if (format === WIX_DATA_SNAPSHOT) return parseWixDataSnapshot(source)
   if (format === WEBFLOW_DATA_SNAPSHOT) return parseWebflowDataSnapshot(source)

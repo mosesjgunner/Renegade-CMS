@@ -16,6 +16,7 @@ export type ImportAdapterKey =
   | 'webflow-api'
   | 'wix-api'
   | 'framer-api'
+  | 'squarespace-export'
   | 'ghost-export'
   | 'medium-export'
   | 'substack-export'
@@ -182,6 +183,18 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     limitations: [
       'local capture only; live authorization unverified',
       'no plugin-managed content, layouts, commerce or membership',
+    ],
+  },
+  {
+    key: 'squarespace-export',
+    version: 1,
+    acceptedInputs: ['renegade-squarespace-wxr-snapshot-v1 JSON'],
+    access: 'local-export',
+    status: 'requires-source-fixture',
+    preserves: ['reviewed public WXR posts and pages', 'referenced terms and local images'],
+    limitations: [
+      'one blog in native export; live source unverified',
+      'no authors, comments, layouts, commerce or members',
     ],
   },
   {
