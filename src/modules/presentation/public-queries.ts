@@ -2,6 +2,10 @@ import type { Album, MediaAsset } from '@/payload-types'
 import { publishedPortfolio, resolvePortfolioAsset } from '../creator-studio/portfolio-public'
 import { portfolioMediaKind } from '../creator-studio/portfolio-service'
 import type { Payload } from 'payload'
+import type { Pool } from 'pg'
+import { resolveSiteSettings } from '../core/site-settings'
+import { extensionCredentialBoundary } from '../extensions/provider-connection-admin'
+import { readVerifiedPublicMap } from '../location/map-connection-store'
 import type { HydratedGalleryItem, PresentationDocument } from './contracts'
 import { slotFieldNames, type LayoutBlock } from '../public/page-builder'
 import {
@@ -622,10 +626,37 @@ async function resolveBindingBlock(context: VisitContext, block: LayoutBlock) {
   }
 }
 
+async function resolveContactMap(payload: Payload, siteId: string, block: LayoutBlock) {
+  delete block.props.hydratedMap
+  if (block.props.showMap !== true || typeof block.props.address !== 'string') return
+  try {
+    const { configured, cipher } = extensionCredentialBoundary()
+    if (!configured) return
+    const origin = (await resolveSiteSettings(payload, { includeTheme: false }))
+      .canonicalOriginsBySite[siteId]
+    if (!origin) return
+    const map = await readVerifiedPublicMap(
+      (payload.db as typeof payload.db & { pool: Pool }).pool,
+      cipher,
+      {
+        siteId,
+        origin,
+        address: block.props.address,
+        now: new Date().toISOString(),
+      },
+    )
+    if (map?.verification === 'real-provider')
+      block.props.hydratedMap = { src: map.src, address: map.address }
+  } catch {
+    // Missing table/configuration or a revoked provider never breaks contact information.
+  }
+}
+
 const compositionResolvers: Record<
   string,
   (payload: Payload, siteId: string, block: LayoutBlock) => Promise<void>
 > = {
+  'publisher.contact-info': resolveContactMap,
   'publisher.album-and-gallery': resolveGalleryBlock,
   'publisher.form': resolveFormBlock,
   'publisher.custom-embed': resolveEmbedBlock,

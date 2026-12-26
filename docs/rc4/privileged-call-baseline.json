@@ -291,6 +291,12 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
+      "file": "src/app/(frontend)/api/admin/integrations/location/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Location map credential administration authenticates via Payload, resolves canonical site operator grants and Sites collection access, and requires team-management authority and a same-origin request for configure/disconnect. Only the classified display key is encrypted in the canonical extension connection table; private no-store responses never return it. No live verification or provider mutation route exists."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/integrations/route.ts",
       "class": "adminRoute",
       "count": 1,
