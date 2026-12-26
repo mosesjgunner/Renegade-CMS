@@ -5,3 +5,5 @@ export * from './urls'
 export * from './presentation'
 export * from './store'
 export * from './pipeline'
+
+export * from './request'

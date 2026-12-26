@@ -1,3 +1,4 @@
+import { tryWithExecutionLock } from '@/modules/operations/execution-lock'
 import { canMigrateLegacySite } from '@/modules/portability/legacy-migration/access'
 import config from '@payload-config'
 import { getPayload } from 'payload'
@@ -29,6 +30,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ run
     return NextResponse.json({ error: 'Migration site access denied.' }, { status: 403 })
 
   try {
+    if (existing.sourceFormat === 'wordpress-rest-snapshot') {
+      const result = await tryWithExecutionLock(payload, 'legacy-rest-snapshot-import', () =>
+        activateLegacyMigration(runId, store, String(auth.user?.id ?? 'staff')),
+      )
+      if (!result.acquired)
+        return NextResponse.json(
+          { error: 'A REST snapshot operation is running. Retry after it finishes.' },
+          { status: 409 },
+        )
+      return NextResponse.json(result.value)
+    }
     const report = await activateLegacyMigration(runId, store, String(auth.user?.id ?? 'staff'))
     return NextResponse.json(report, { status: 200 })
   } catch (err) {

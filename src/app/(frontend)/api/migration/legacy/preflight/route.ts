@@ -1,3 +1,4 @@
+import { readLegacyRequest } from '@/modules/portability/legacy-migration'
 import { canMigrateLegacySite } from '@/modules/portability/legacy-migration/access'
 import config from '@payload-config'
 import { getPayload } from 'payload'
@@ -20,12 +21,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Legacy migration requires staff access.' }, { status: 403 })
   }
 
-  const body = (await request.json()) as {
+  let body: {
     pkg?: LegacySitePackage
     options?: Partial<LegacyMigrationOptions>
   }
 
-  if (!body.pkg?.wxr) {
+  try {
+    body = await readLegacyRequest(request)
+  } catch {
+    return NextResponse.json({ error: 'Invalid or oversized migration request.' }, { status: 400 })
+  }
+  if (typeof body.pkg?.wxr !== 'string' || !body.pkg.wxr) {
     return NextResponse.json({ error: 'Legacy package with WXR is required.' }, { status: 400 })
   }
 
