@@ -228,9 +228,16 @@ describe('RC03 real durable jobs and local federation boundary', () => {
         limit: 100,
         overrideAccess: true,
       })
-      expect(attempts.docs.some((attempt) => JSON.stringify(attempt.outcome).includes('503'))).toBe(
-        true,
-      )
+      expect(
+        attempts.docs.some((attempt) => {
+          const outcome = attempt.outcome as { status?: number; error?: string } | null
+          return (
+            outcome?.status === 503 ||
+            (typeof outcome?.error === 'string' &&
+              outcome.error.includes('Remote inbox returned 503'))
+          )
+        }),
+      ).toBe(true)
       mkdirSync('scratch/integration-evidence', { recursive: true })
       writeFileSync(
         'scratch/integration-evidence/federation-boundary.json',
