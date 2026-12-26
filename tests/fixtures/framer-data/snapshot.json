@@ -1,0 +1,290 @@
+{
+  "format": "renegade-framer-cms-snapshot-v1",
+  "sdkVersion": "5.2.1",
+  "authorizedContentExport": true,
+  "capturedAt": "2026-12-26T12:00:00Z",
+  "sourceOrigin": "https://framer.example.test",
+  "project": {
+    "id": "fixture-project",
+    "origin": "https://framer.example.test",
+    "language": "en-US"
+  },
+  "projectInfo": {
+    "projectId": "fixture-project",
+    "method": "getProjectInfo",
+    "response": {
+      "id": "fixture-project",
+      "name": "Framer Fixture"
+    }
+  },
+  "collections": {
+    "projectId": "fixture-project",
+    "method": "getCollections",
+    "response": [
+      {
+        "id": "News",
+        "name": "News",
+        "managedBy": "user"
+      },
+      {
+        "id": "Pages",
+        "name": "Pages",
+        "managedBy": "user"
+      },
+      {
+        "id": "Topics",
+        "name": "Topics",
+        "managedBy": "user"
+      },
+      {
+        "id": "Plugin",
+        "name": "Plugin",
+        "managedBy": "anotherPlugin"
+      }
+    ]
+  },
+  "captures": {
+    "News": {
+      "fields": {
+        "projectId": "fixture-project",
+        "method": "Collection.getFields",
+        "response": [
+          {
+            "id": "title",
+            "name": "title",
+            "type": "string"
+          },
+          {
+            "id": "body",
+            "name": "body",
+            "type": "formattedText"
+          },
+          {
+            "id": "tags",
+            "name": "tags",
+            "type": "multiCollectionReference",
+            "collectionId": "Topics"
+          },
+          {
+            "id": "image",
+            "name": "image",
+            "type": "image"
+          },
+          {
+            "id": "unknown",
+            "name": "unknown",
+            "type": "string"
+          }
+        ],
+        "collectionId": "News"
+      },
+      "items": {
+        "projectId": "fixture-project",
+        "method": "Collection.getItems",
+        "response": [
+          {
+            "id": "article",
+            "nodeId": "node-article",
+            "createdAt": "2026-01-01T12:00:00.000Z",
+            "slug": "framer-article",
+            "draft": false,
+            "fieldData": {
+              "title": {
+                "type": "string",
+                "value": "Framer public article"
+              },
+              "body": {
+                "type": "formattedText",
+                "value": "<p>Verified Framer public story.</p>"
+              },
+              "tags": {
+                "type": "multiCollectionReference",
+                "value": ["local-news"]
+              },
+              "image": {
+                "type": "image",
+                "value": {
+                  "id": "asset-one",
+                  "url": "https://assets.example.test/framer-image.png",
+                  "altText": "Framer fixture image"
+                }
+              },
+              "unknown": {
+                "type": "string",
+                "value": "PRIVATE SOURCE SECRET"
+              }
+            }
+          },
+          {
+            "id": "draft",
+            "nodeId": "node-draft",
+            "createdAt": "2026-01-01T12:00:00.000Z",
+            "slug": "private-secret",
+            "draft": true,
+            "fieldData": {
+              "title": {
+                "type": "string",
+                "value": "PRIVATE SOURCE SECRET"
+              },
+              "body": {
+                "type": "formattedText",
+                "value": "<p>PRIVATE BODY SECRET</p>"
+              }
+            }
+          },
+          {
+            "id": "protected",
+            "nodeId": "node-protected",
+            "createdAt": "2026-01-01T12:00:00.000Z",
+            "slug": "protected-secret",
+            "draft": false,
+            "fieldData": {
+              "title": {
+                "type": "string",
+                "value": "PROTECTED SOURCE SECRET"
+              },
+              "body": {
+                "type": "formattedText",
+                "value": "<p>PROTECTED BODY SECRET</p>"
+              }
+            }
+          }
+        ],
+        "collectionId": "News"
+      },
+      "capturedItemCount": 3,
+      "mapping": {
+        "role": "post",
+        "reviewedPublicContent": true,
+        "title": "title",
+        "body": "body",
+        "tags": "tags",
+        "image": "image"
+      },
+      "anonymousItems": {
+        "article": {
+          "anonymousRead": true,
+          "route": "https://framer.example.test/news/framer-article",
+          "publicFields": ["title", "body", "tags", "image"]
+        },
+        "draft": {
+          "anonymousRead": true,
+          "route": "https://framer.example.test/news/private-secret",
+          "publicFields": ["title", "body", "tags", "image"]
+        }
+      }
+    },
+    "Pages": {
+      "fields": {
+        "projectId": "fixture-project",
+        "method": "Collection.getFields",
+        "response": [
+          {
+            "id": "title",
+            "name": "title",
+            "type": "string"
+          },
+          {
+            "id": "body",
+            "name": "body",
+            "type": "formattedText"
+          }
+        ],
+        "collectionId": "Pages"
+      },
+      "items": {
+        "projectId": "fixture-project",
+        "method": "Collection.getItems",
+        "response": [
+          {
+            "id": "page",
+            "nodeId": "node-page",
+            "createdAt": "2026-01-01T12:00:00.000Z",
+            "slug": "framer-page",
+            "draft": false,
+            "fieldData": {
+              "title": {
+                "type": "string",
+                "value": "Framer public page"
+              },
+              "body": {
+                "type": "formattedText",
+                "value": "<p>Editable Framer public page.</p>"
+              }
+            }
+          }
+        ],
+        "collectionId": "Pages"
+      },
+      "capturedItemCount": 1,
+      "mapping": {
+        "role": "page",
+        "reviewedPublicContent": true,
+        "title": "title",
+        "body": "body"
+      },
+      "anonymousItems": {
+        "page": {
+          "anonymousRead": true,
+          "route": "https://framer.example.test/framer-page",
+          "publicFields": ["title", "body"]
+        }
+      }
+    },
+    "Topics": {
+      "fields": {
+        "projectId": "fixture-project",
+        "method": "Collection.getFields",
+        "response": [
+          {
+            "id": "title",
+            "name": "title",
+            "type": "string"
+          }
+        ],
+        "collectionId": "Topics"
+      },
+      "items": {
+        "projectId": "fixture-project",
+        "method": "Collection.getItems",
+        "response": [
+          {
+            "id": "tag",
+            "nodeId": "node-tag",
+            "createdAt": "2026-01-01T12:00:00.000Z",
+            "slug": "local-news",
+            "draft": false,
+            "fieldData": {
+              "title": {
+                "type": "string",
+                "value": "Local news"
+              }
+            }
+          }
+        ],
+        "collectionId": "Topics"
+      },
+      "capturedItemCount": 1,
+      "mapping": {
+        "role": "tag",
+        "reviewedPublicContent": true,
+        "title": "title"
+      },
+      "anonymousItems": {
+        "tag": {
+          "anonymousRead": true,
+          "route": "https://framer.example.test/topics/local-news",
+          "publicFields": ["title"]
+        }
+      }
+    }
+  },
+  "mediaInventory": {
+    "asset-one": {
+      "assetId": "asset-one",
+      "sourceUrl": "https://assets.example.test/framer-image.png",
+      "anonymousRead": true,
+      "rightsConfirmed": true
+    }
+  }
+}
