@@ -1,0 +1,456 @@
+{
+  "format": "renegade-wix-data-v2-snapshot-v1",
+  "apiVersion": "v2",
+  "authorizedContentExport": true,
+  "sourceOrigin": "https://wix.example.test",
+  "capturedAt": "2026-12-26T00:00:00Z",
+  "site": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "origin": "https://wix.example.test",
+    "title": "Wix fixture",
+    "language": "en-US"
+  },
+  "captures": {
+    "News": {
+      "schema": {
+        "siteId": "00000000-0000-4000-8000-000000000001",
+        "requestUrl": "https://www.wixapis.com/wix-data/v2/collections/News",
+        "response": {
+          "collection": {
+            "id": "News",
+            "collectionType": "NATIVE",
+            "ownerAppId": null,
+            "permissions": {
+              "read": "ANYONE"
+            },
+            "fields": [
+              {
+                "key": "title",
+                "type": "TEXT"
+              },
+              {
+                "key": "slug",
+                "type": "SLUG"
+              },
+              {
+                "key": "body",
+                "type": "RICH_TEXT"
+              },
+              {
+                "key": "summary",
+                "type": "TEXT"
+              },
+              {
+                "key": "hero",
+                "type": "IMAGE"
+              },
+              {
+                "key": "topics",
+                "type": "MULTI_REFERENCE",
+                "typeMetadata": {
+                  "multiReference": {
+                    "referencedCollectionId": "Topics"
+                  }
+                }
+              },
+              {
+                "key": "email",
+                "type": "EMAIL"
+              }
+            ],
+            "plugins": [
+              {
+                "type": "PUBLISH"
+              }
+            ]
+          }
+        }
+      },
+      "mapping": {
+        "role": "post",
+        "reviewedPublicContent": true,
+        "title": "title",
+        "slug": "slug",
+        "body": "body",
+        "summary": "summary",
+        "image": "hero",
+        "tags": "topics"
+      },
+      "pages": [
+        {
+          "siteId": "00000000-0000-4000-8000-000000000001",
+          "requestUrl": "https://www.wixapis.com/wix-data/v2/items/query",
+          "request": {
+            "dataCollectionId": "News",
+            "query": {
+              "sort": [
+                {
+                  "fieldName": "_id",
+                  "order": "ASC"
+                }
+              ],
+              "fields": [
+                "title",
+                "slug",
+                "body",
+                "summary",
+                "hero",
+                "_id",
+                "_createdDate",
+                "_publishStatus"
+              ],
+              "paging": {
+                "limit": 2,
+                "offset": 0
+              }
+            },
+            "returnTotalCount": true,
+            "publishPluginOptions": {
+              "includeDraftItems": false
+            }
+          },
+          "response": {
+            "dataItems": [
+              {
+                "id": "00000000-0000-4000-8000-000000000002",
+                "dataCollectionId": "News",
+                "data": {
+                  "_id": "00000000-0000-4000-8000-000000000002",
+                  "_createdDate": {
+                    "$date": "2026-12-01T12:00:00.000Z"
+                  },
+                  "title": "Wix public article",
+                  "slug": "wix-article",
+                  "body": "<p>Verified Wix public story.</p>",
+                  "summary": "Summary",
+                  "hero": "wix:image://v1/fixture.png/wix-image.png#originWidth=4&originHeight=4",
+                  "_publishStatus": "PUBLISHED",
+                  "_owner": "PRIVATE UNMAPPED OWNER"
+                }
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000003",
+                "dataCollectionId": "News",
+                "data": {
+                  "_id": "00000000-0000-4000-8000-000000000003",
+                  "_createdDate": {
+                    "$date": "2026-12-01T12:00:00.000Z"
+                  },
+                  "title": "PRIVATE SOURCE SECRET",
+                  "slug": "private-secret",
+                  "body": "<p>PRIVATE BODY SECRET</p>",
+                  "_publishStatus": "DRAFT"
+                }
+              }
+            ],
+            "pagingMetadata": {
+              "count": 2,
+              "offset": 0,
+              "total": 3
+            }
+          }
+        },
+        {
+          "siteId": "00000000-0000-4000-8000-000000000001",
+          "requestUrl": "https://www.wixapis.com/wix-data/v2/items/query",
+          "request": {
+            "dataCollectionId": "News",
+            "query": {
+              "sort": [
+                {
+                  "fieldName": "_id",
+                  "order": "ASC"
+                }
+              ],
+              "fields": [
+                "title",
+                "slug",
+                "body",
+                "summary",
+                "hero",
+                "_id",
+                "_createdDate",
+                "_publishStatus"
+              ],
+              "paging": {
+                "limit": 2,
+                "offset": 2
+              }
+            },
+            "returnTotalCount": true,
+            "publishPluginOptions": {
+              "includeDraftItems": false
+            }
+          },
+          "response": {
+            "dataItems": [
+              {
+                "id": "00000000-0000-4000-8000-000000000004",
+                "dataCollectionId": "News",
+                "data": {
+                  "_id": "00000000-0000-4000-8000-000000000004",
+                  "_createdDate": {
+                    "$date": "2026-12-01T12:00:00.000Z"
+                  },
+                  "title": "PROTECTED SOURCE SECRET",
+                  "slug": "protected-secret",
+                  "body": "<p>PROTECTED BODY SECRET</p>",
+                  "_publishStatus": "PUBLISHED"
+                }
+              }
+            ],
+            "pagingMetadata": {
+              "count": 1,
+              "offset": 2,
+              "total": 3
+            }
+          }
+        }
+      ],
+      "anonymousItems": {
+        "00000000-0000-4000-8000-000000000002": {
+          "route": "https://wix.example.test/news/wix-article",
+          "anonymousRead": true,
+          "publicFields": ["title", "slug", "body", "summary", "hero", "topics"]
+        },
+        "00000000-0000-4000-8000-000000000003": {
+          "route": "https://wix.example.test/news/private-secret",
+          "anonymousRead": true,
+          "publicFields": ["title", "slug", "body", "summary", "hero", "topics"]
+        }
+      },
+      "references": {
+        "00000000-0000-4000-8000-000000000002": [
+          {
+            "siteId": "00000000-0000-4000-8000-000000000001",
+            "requestUrl": "https://www.wixapis.com/wix-data/v2/items/query-referenced",
+            "request": {
+              "dataCollectionId": "News",
+              "referringItemId": "00000000-0000-4000-8000-000000000002",
+              "referringItemFieldName": "topics",
+              "fields": ["_id"],
+              "order": "ASC",
+              "paging": {
+                "offset": 0,
+                "limit": 100
+              },
+              "returnTotalCount": true,
+              "publishPluginOptions": {
+                "includeDraftItems": false
+              }
+            },
+            "response": {
+              "results": [
+                {
+                  "referringItemId": "00000000-0000-4000-8000-000000000002",
+                  "dataItem": {
+                    "id": "00000000-0000-4000-8000-000000000006",
+                    "dataCollectionId": "Topics",
+                    "data": {
+                      "_id": "00000000-0000-4000-8000-000000000006"
+                    }
+                  }
+                }
+              ],
+              "pagingMetadata": {
+                "count": 1,
+                "offset": 0,
+                "total": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    "Information": {
+      "schema": {
+        "siteId": "00000000-0000-4000-8000-000000000001",
+        "requestUrl": "https://www.wixapis.com/wix-data/v2/collections/Information",
+        "response": {
+          "collection": {
+            "id": "Information",
+            "collectionType": "NATIVE",
+            "ownerAppId": null,
+            "permissions": {
+              "read": "ANYONE"
+            },
+            "fields": [
+              {
+                "key": "title",
+                "type": "TEXT"
+              },
+              {
+                "key": "slug",
+                "type": "SLUG"
+              },
+              {
+                "key": "body",
+                "type": "RICH_TEXT"
+              }
+            ],
+            "plugins": []
+          }
+        }
+      },
+      "mapping": {
+        "role": "page",
+        "reviewedPublicContent": true,
+        "title": "title",
+        "slug": "slug",
+        "body": "body"
+      },
+      "pages": [
+        {
+          "siteId": "00000000-0000-4000-8000-000000000001",
+          "requestUrl": "https://www.wixapis.com/wix-data/v2/items/query",
+          "request": {
+            "dataCollectionId": "Information",
+            "query": {
+              "sort": [
+                {
+                  "fieldName": "_id",
+                  "order": "ASC"
+                }
+              ],
+              "fields": ["title", "slug", "body", "_id", "_createdDate"],
+              "paging": {
+                "limit": 100,
+                "offset": 0
+              }
+            },
+            "returnTotalCount": true,
+            "publishPluginOptions": {
+              "includeDraftItems": false
+            }
+          },
+          "response": {
+            "dataItems": [
+              {
+                "id": "00000000-0000-4000-8000-000000000005",
+                "dataCollectionId": "Information",
+                "data": {
+                  "_id": "00000000-0000-4000-8000-000000000005",
+                  "_createdDate": {
+                    "$date": "2026-12-01T12:00:00.000Z"
+                  },
+                  "title": "Wix public page",
+                  "slug": "wix-page",
+                  "body": "<p>Editable Wix public page.</p>"
+                }
+              }
+            ],
+            "pagingMetadata": {
+              "count": 1,
+              "offset": 0,
+              "total": 1
+            }
+          }
+        }
+      ],
+      "anonymousItems": {
+        "00000000-0000-4000-8000-000000000005": {
+          "route": "https://wix.example.test/information/wix-page",
+          "anonymousRead": true,
+          "publicFields": ["title", "slug", "body"]
+        }
+      }
+    },
+    "Topics": {
+      "schema": {
+        "siteId": "00000000-0000-4000-8000-000000000001",
+        "requestUrl": "https://www.wixapis.com/wix-data/v2/collections/Topics",
+        "response": {
+          "collection": {
+            "id": "Topics",
+            "collectionType": "NATIVE",
+            "ownerAppId": null,
+            "permissions": {
+              "read": "ANYONE"
+            },
+            "fields": [
+              {
+                "key": "title",
+                "type": "TEXT"
+              },
+              {
+                "key": "slug",
+                "type": "SLUG"
+              }
+            ],
+            "plugins": []
+          }
+        }
+      },
+      "mapping": {
+        "role": "tag",
+        "reviewedPublicContent": true,
+        "title": "title",
+        "slug": "slug"
+      },
+      "pages": [
+        {
+          "siteId": "00000000-0000-4000-8000-000000000001",
+          "requestUrl": "https://www.wixapis.com/wix-data/v2/items/query",
+          "request": {
+            "dataCollectionId": "Topics",
+            "query": {
+              "sort": [
+                {
+                  "fieldName": "_id",
+                  "order": "ASC"
+                }
+              ],
+              "fields": ["title", "slug", "_id", "_createdDate"],
+              "paging": {
+                "limit": 100,
+                "offset": 0
+              }
+            },
+            "returnTotalCount": true,
+            "publishPluginOptions": {
+              "includeDraftItems": false
+            }
+          },
+          "response": {
+            "dataItems": [
+              {
+                "id": "00000000-0000-4000-8000-000000000006",
+                "dataCollectionId": "Topics",
+                "data": {
+                  "_id": "00000000-0000-4000-8000-000000000006",
+                  "_createdDate": {
+                    "$date": "2026-12-01T12:00:00.000Z"
+                  },
+                  "title": "Wix tag",
+                  "slug": "wix-tag"
+                }
+              }
+            ],
+            "pagingMetadata": {
+              "count": 1,
+              "offset": 0,
+              "total": 1
+            }
+          }
+        }
+      ],
+      "anonymousItems": {
+        "00000000-0000-4000-8000-000000000006": {
+          "route": "https://wix.example.test/topics/wix-tag",
+          "anonymousRead": true,
+          "publicFields": ["title", "slug"]
+        }
+      }
+    }
+  },
+  "omittedCollections": 1,
+  "mediaInventory": {
+    "d6909cd119a41726868103fa5fdd94a40652841f6d7695dcaf8541a55e840b58": {
+      "sourceValue": "wix:image://v1/fixture.png/wix-image.png#originWidth=4&originHeight=4",
+      "sourceUrl": "https://assets.example.test/wix-image.png",
+      "anonymousRead": true,
+      "rightsConfirmed": true,
+      "alt": "Wix fixture image"
+    }
+  }
+}

@@ -14,6 +14,7 @@ export type ImportAdapterKey =
   | 'joomla-api'
   | 'drupal-api'
   | 'webflow-api'
+  | 'wix-api'
   | 'ghost-export'
   | 'medium-export'
   | 'substack-export'
@@ -150,6 +151,21 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     limitations: [
       'primary locale only; live capture unverified',
       'no layout, commerce or membership import',
+    ],
+  },
+  {
+    key: 'wix-api',
+    version: 1,
+    acceptedInputs: ['renegade-wix-data-v2-snapshot-v1 JSON'],
+    access: 'local-export',
+    status: 'requires-source-fixture',
+    preserves: [
+      'mapped public native CMS articles and pages',
+      'reviewed tag references and local images',
+    ],
+    limitations: [
+      'local snapshot only; live capture unverified',
+      'no Wix apps, layouts, members or commerce',
     ],
   },
   {
