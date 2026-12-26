@@ -15,6 +15,7 @@ export type ImportAdapterKey =
   | 'drupal-api'
   | 'webflow-api'
   | 'wix-api'
+  | 'framer-api'
   | 'ghost-export'
   | 'medium-export'
   | 'substack-export'
@@ -166,6 +167,21 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     limitations: [
       'local snapshot only; live capture unverified',
       'no Wix apps, layouts, members or commerce',
+    ],
+  },
+  {
+    key: 'framer-api',
+    version: 1,
+    acceptedInputs: ['renegade-framer-cms-snapshot-v1 JSON'],
+    access: 'local-export',
+    status: 'requires-source-fixture',
+    preserves: [
+      'reviewed user-managed public CMS content',
+      'public tag references and local images',
+    ],
+    limitations: [
+      'local capture only; live authorization unverified',
+      'no plugin-managed content, layouts, commerce or membership',
     ],
   },
   {

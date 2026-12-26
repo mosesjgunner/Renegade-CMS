@@ -344,11 +344,11 @@ export default function LegacyMigrationReview({
           }}
         >
           <h2 style={{ fontSize: '18px', fontWeight: 600, marginTop: 0, color: '#0f172a' }}>
-            Import legacy site exports (WordPress, Joomla, Drupal, Webflow or Wix)
+            Import legacy site exports (WordPress, Joomla, Drupal, Webflow, Wix or Framer)
           </h2>
           <p style={{ fontSize: '14px', color: '#475569', marginBottom: '12px' }}>
-            Paste WordPress WXR XML or upload an authorized WordPress, Joomla, Drupal, Webflow or
-            Wix API snapshot JSON file. The pipeline will inspect, normalize, map, dry-run
+            Paste WordPress WXR XML or upload an authorized WordPress, Joomla, Drupal, Webflow, Wix
+            or Framer API snapshot JSON file. The pipeline will inspect, normalize, map, dry-run
             preflight, and import into an isolated site. REST snapshots must be supplied lawfully;
             live REST capture is disabled. Only public content and locally supplied media are staged
             as drafts.

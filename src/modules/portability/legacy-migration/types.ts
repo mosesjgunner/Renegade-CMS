@@ -187,6 +187,7 @@ export type NormalizedWxr = {
     | 'drupal-jsonapi-snapshot'
     | 'webflow-data-snapshot'
     | 'wix-data-snapshot'
+    | 'framer-cms-snapshot'
   site: {
     title: string
     link: string
@@ -299,6 +300,7 @@ export type MigrationReport = {
     | 'drupal-jsonapi-snapshot'
     | 'webflow-data-snapshot'
     | 'wix-data-snapshot'
+    | 'framer-cms-snapshot'
   runId: string
   stage: PipelineStage
   siteId: string
