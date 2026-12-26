@@ -262,6 +262,7 @@ export interface Config {
     'email-delivery-events': EmailDeliveryEvent;
     'email-intents': EmailIntent;
     'email-pauses': EmailPause;
+    'migration-invitations': MigrationInvitation;
     'telecom-messages': TelecomMessage;
     'telecom-deliveries': TelecomDelivery;
     'telecom-delivery-events': TelecomDeliveryEvent;
@@ -553,6 +554,7 @@ export interface Config {
     'email-delivery-events': EmailDeliveryEventsSelect<false> | EmailDeliveryEventsSelect<true>;
     'email-intents': EmailIntentsSelect<false> | EmailIntentsSelect<true>;
     'email-pauses': EmailPausesSelect<false> | EmailPausesSelect<true>;
+    'migration-invitations': MigrationInvitationsSelect<false> | MigrationInvitationsSelect<true>;
     'telecom-messages': TelecomMessagesSelect<false> | TelecomMessagesSelect<true>;
     'telecom-deliveries': TelecomDeliveriesSelect<false> | TelecomDeliveriesSelect<true>;
     'telecom-delivery-events': TelecomDeliveryEventsSelect<false> | TelecomDeliveryEventsSelect<true>;
@@ -11075,6 +11077,7 @@ export interface EmailIntent {
     | 'member-sign-in'
     | 'member-email-link'
     | 'staff-invitation'
+    | 'migration-invitation'
     | 'account-recovery'
     | 'order-receipt'
     | 'community-notification'
@@ -11148,6 +11151,57 @@ export interface EmailPause {
   campaignId?: string | null;
   reason: string;
   active?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "migration-invitations".
+ */
+export interface MigrationInvitation {
+  id: string;
+  site: string | Site;
+  /**
+   * The outlet this runs in. Leave empty — most posts are just the website’s own.
+   */
+  publication?: (string | null) | Publication;
+  /**
+   * A member’s own space — their page and their posts. Most posts don’t need one; a person’s own posts live in their space automatically.
+   */
+  space?: (string | null) | Space;
+  owner?: (string | null) | Member;
+  migrationProjectId: string;
+  contact: string | Contact;
+  subscriber?: (string | null) | Subscriber;
+  email: string;
+  emailHash: string;
+  status: 'candidate' | 'blocked' | 'approved' | 'queued' | 'sent' | 'failed' | 'suppressed' | 'revoked' | 'expired';
+  /**
+   * Why this recipient is not being invited (consent, suppression or send-time re-check). Blocked recipients are always counted, never silently dropped.
+   */
+  blockReason?: string | null;
+  consentBasis: string;
+  consentEvidence?: string | null;
+  consentCapturedAt?: string | null;
+  /**
+   * SHA-256 of the single-use invitation token. The token is never stored.
+   */
+  tokenHash?: string | null;
+  tokenExpiresAt?: string | null;
+  tokenUsedAt?: string | null;
+  emailIntent?: (string | null) | EmailIntent;
+  approvedBy?: (string | null) | User;
+  approvedAt?: string | null;
+  sentAt?: string | null;
+  events?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -15286,6 +15340,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'email-pauses';
         value: string | EmailPause;
+      } | null)
+    | ({
+        relationTo: 'migration-invitations';
+        value: string | MigrationInvitation;
       } | null)
     | ({
         relationTo: 'recipient-snapshots';
@@ -19706,6 +19764,36 @@ export interface EmailPausesSelect<T extends boolean = true> {
   campaignId?: T;
   reason?: T;
   active?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "migration-invitations_select".
+ */
+export interface MigrationInvitationsSelect<T extends boolean = true> {
+  site?: T;
+  publication?: T;
+  space?: T;
+  owner?: T;
+  migrationProjectId?: T;
+  contact?: T;
+  subscriber?: T;
+  email?: T;
+  emailHash?: T;
+  status?: T;
+  blockReason?: T;
+  consentBasis?: T;
+  consentEvidence?: T;
+  consentCapturedAt?: T;
+  tokenHash?: T;
+  tokenExpiresAt?: T;
+  tokenUsedAt?: T;
+  emailIntent?: T;
+  approvedBy?: T;
+  approvedAt?: T;
+  sentAt?: T;
+  events?: T;
   updatedAt?: T;
   createdAt?: T;
 }
