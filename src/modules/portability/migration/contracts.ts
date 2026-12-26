@@ -185,7 +185,11 @@ export type MigrationRecordIssue = {
  * refusal, dry run, pinned approval) sees them. A bundle kind never
  * reaches a destination writer itself.
  */
-export type MigrationArtifactKind = MigrationRecordKind | 'facebook-group-bundle' | 'bbpress-bundle'
+export type MigrationArtifactKind =
+  | MigrationRecordKind
+  | 'facebook-group-bundle'
+  | 'bbpress-bundle'
+  | 'discourse-bundle'
 
 /**
  * A manual handoff task (CSI-05 §7): a step with no supported

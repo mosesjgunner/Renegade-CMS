@@ -1,0 +1,305 @@
+{
+  "categories": [
+    {
+      "description": "Announcements and everyday discussion.",
+      "id": 11,
+      "name": "General Discussion",
+      "parent_category_id": null,
+      "position": 0,
+      "read_restricted": false,
+      "slug": "general"
+    },
+    {
+      "description": "Recipes and bake-alongs.",
+      "id": 12,
+      "name": "Recipes",
+      "parent_category_id": null,
+      "position": 1,
+      "read_restricted": false,
+      "slug": "recipes"
+    },
+    {
+      "description": "Coordination for the baking crew.",
+      "groups": ["baking-crew"],
+      "id": 13,
+      "name": "Crew Lounge",
+      "parent_category_id": 11,
+      "position": 2,
+      "read_restricted": true,
+      "slug": "crew-lounge"
+    }
+  ],
+  "exportedAt": "2026-12-20T15:00:00Z",
+  "format": "renegade-discourse-supplied-export",
+  "posts": [
+    {
+      "created_at": "2025-08-05T10:00:00Z",
+      "hidden": false,
+      "id": 301,
+      "like_count": 18,
+      "post_number": 1,
+      "post_type": 1,
+      "raw": "Pin your starter questions here. Feeding schedules, rise times, flour choices — all fair game.",
+      "topic_id": 201,
+      "user_id": 101
+    },
+    {
+      "created_at": "2025-08-05T11:00:00Z",
+      "hidden": false,
+      "id": 302,
+      "like_count": 4,
+      "post_number": 2,
+      "post_type": 1,
+      "raw": "Feeding twice a day fixed my rise.",
+      "topic_id": 201,
+      "user_id": 102
+    },
+    {
+      "created_at": "2025-08-05T12:30:00Z",
+      "hidden": false,
+      "id": 303,
+      "like_count": 2,
+      "post_number": 3,
+      "post_type": 1,
+      "raw": "Same here — the evening feed made the difference.",
+      "reply_to_post_number": 2,
+      "topic_id": 201,
+      "user_id": 101
+    },
+    {
+      "created_at": "2025-09-01T09:00:00Z",
+      "hidden": false,
+      "id": 304,
+      "like_count": 7,
+      "post_number": 1,
+      "post_type": 1,
+      "raw": "Crew-only ratios for the December bake-along batch.",
+      "topic_id": 202,
+      "user_id": 105
+    },
+    {
+      "created_at": "2025-09-01T10:00:00Z",
+      "hidden": true,
+      "id": 305,
+      "like_count": 0,
+      "post_number": 2,
+      "post_type": 1,
+      "raw": "A hidden reply with a supplier name that stays private.",
+      "topic_id": 202,
+      "user_id": 102
+    },
+    {
+      "created_at": "2025-10-02T08:00:00Z",
+      "hidden": false,
+      "id": 306,
+      "like_count": 1,
+      "post_number": 1,
+      "post_type": 1,
+      "raw": "Draft notes for an announcement that was never listed.",
+      "topic_id": 203,
+      "user_id": 101
+    },
+    {
+      "created_at": "2025-10-03T08:00:00Z",
+      "hidden": false,
+      "id": 307,
+      "like_count": 0,
+      "post_number": 1,
+      "post_type": 1,
+      "raw": "A private message between two members — never community content.",
+      "topic_id": 204,
+      "user_id": 101
+    },
+    {
+      "created_at": "2025-08-05T13:00:00Z",
+      "hidden": false,
+      "id": 308,
+      "like_count": 0,
+      "post_number": 4,
+      "post_type": 4,
+      "raw": "A whisper only staff could see.",
+      "topic_id": 201,
+      "user_id": 105
+    },
+    {
+      "created_at": "2025-08-05T14:00:00Z",
+      "hidden": false,
+      "id": 309,
+      "like_count": 0,
+      "post_number": 5,
+      "post_type": 3,
+      "raw": "Topic timer updated.",
+      "topic_id": 201,
+      "user_id": 105
+    },
+    {
+      "created_at": "2025-08-06T09:00:00Z",
+      "deleted_at": "2025-08-07T09:00:00Z",
+      "hidden": false,
+      "id": 310,
+      "like_count": 0,
+      "post_number": 6,
+      "post_type": 1,
+      "raw": "A reply its author deleted.",
+      "topic_id": 201,
+      "user_id": 102
+    },
+    {
+      "created_at": "2025-08-08T09:00:00Z",
+      "hidden": false,
+      "id": 311,
+      "like_count": 0,
+      "post_number": 2,
+      "post_type": 1,
+      "raw": "A reply to a topic the export does not include.",
+      "topic_id": 777,
+      "user_id": 102
+    }
+  ],
+  "site": {
+    "baseUrl": "https://discourse.example.test",
+    "description": "A friendly forum for home bakers in the Texas Hill Country.",
+    "id": "hill-country-bakers",
+    "title": "Hill Country Bakers"
+  },
+  "suppressions": [
+    { "email": "dave@example.test", "occurredAt": "2025-11-01T00:00:00Z", "reason": "unsubscribe" }
+  ],
+  "topics": [
+    {
+      "archetype": "regular",
+      "category_id": 11,
+      "created_at": "2025-08-05T10:00:00Z",
+      "id": 201,
+      "like_count": 24,
+      "title": "Sourdough starters, troubleshooting",
+      "user_id": 101,
+      "views": 512,
+      "visible": true
+    },
+    {
+      "archetype": "regular",
+      "category_id": 13,
+      "created_at": "2025-09-01T09:00:00Z",
+      "id": 202,
+      "like_count": 9,
+      "title": "Secret sauce ratios",
+      "user_id": 105,
+      "views": 87,
+      "visible": true
+    },
+    {
+      "archetype": "regular",
+      "category_id": 11,
+      "created_at": "2025-10-02T08:00:00Z",
+      "id": 203,
+      "like_count": 1,
+      "title": "Unlisted announcement draft",
+      "user_id": 101,
+      "views": 12,
+      "visible": false
+    },
+    {
+      "archetype": "private_message",
+      "category_id": null,
+      "created_at": "2025-10-03T08:00:00Z",
+      "id": 204,
+      "like_count": 0,
+      "title": "A private question",
+      "user_id": 101,
+      "views": 3,
+      "visible": true
+    },
+    {
+      "archetype": "regular",
+      "category_id": 12,
+      "created_at": "2025-07-01T08:00:00Z",
+      "deleted_at": "2025-07-02T08:00:00Z",
+      "id": 205,
+      "like_count": 0,
+      "title": "A deleted announcement",
+      "user_id": 105,
+      "views": 40,
+      "visible": true
+    },
+    {
+      "archetype": "regular",
+      "category_id": 999,
+      "created_at": "2025-10-04T08:00:00Z",
+      "id": 206,
+      "like_count": 0,
+      "title": "Thread for a category that was not supplied",
+      "user_id": 101,
+      "views": 5,
+      "visible": true
+    }
+  ],
+  "uploads": [
+    {
+      "extension": "jpg",
+      "id": 401,
+      "original_filename": "winning-loaf.jpg",
+      "post_id": 302,
+      "url": "/uploads/default/original/1X/winning-loaf.jpg"
+    },
+    {
+      "extension": "pdf",
+      "id": 402,
+      "original_filename": "starter-log.pdf",
+      "post_id": 301,
+      "url": "/uploads/default/original/1X/starter-log.pdf"
+    }
+  ],
+  "users": [
+    {
+      "admin": false,
+      "created_at": "2024-01-15T10:00:00Z",
+      "email": "alice@example.test",
+      "id": 101,
+      "moderator": false,
+      "name": "Alice Able",
+      "trust_level": 3,
+      "username": "alice"
+    },
+    {
+      "admin": false,
+      "created_at": "2024-03-02T10:00:00Z",
+      "email": "bob@example.test",
+      "id": 102,
+      "moderator": false,
+      "name": "Bob Baker",
+      "trust_level": 2,
+      "username": "bob"
+    },
+    {
+      "admin": false,
+      "created_at": "2024-05-20T10:00:00Z",
+      "email": "alice@example.test",
+      "id": 103,
+      "moderator": false,
+      "name": "Alice Second Account",
+      "trust_level": 1,
+      "username": "alice2"
+    },
+    {
+      "admin": false,
+      "created_at": "2024-06-11T10:00:00Z",
+      "id": 104,
+      "moderator": false,
+      "name": "No Email Ned",
+      "trust_level": 0,
+      "username": "ned"
+    },
+    {
+      "admin": true,
+      "created_at": "2023-12-01T10:00:00Z",
+      "email": "carol@example.test",
+      "id": 105,
+      "moderator": false,
+      "name": "Carol Cook",
+      "trust_level": 4,
+      "username": "carol"
+    }
+  ],
+  "version": 1
+}
