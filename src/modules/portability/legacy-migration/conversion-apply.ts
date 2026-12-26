@@ -197,11 +197,22 @@ export function planConversionMerge(
     const sourceChanged = bound.sourceHash !== entry.sourceHash
     const finalBlocks: LayoutBlock[] = []
     let regionOutcome: ConversionDecision['outcome'] = 'unchanged'
+    let keptDeletion = false
     bound.targetIds.forEach((targetId, position) => {
       ownedTargetIds.add(targetId)
       const current = currentById.get(targetId)
       const fresh = generated[position]
       if (!current) {
+        if (resolution === 'accept-source' && fresh) {
+          finalBlocks.push({ ...fresh, id: targetId })
+          regionOutcome = 'updated'
+          return
+        }
+        if (resolution === 'keep-local') {
+          keptDeletion = true
+          regionOutcome = 'kept-local'
+          return
+        }
         conflicts.push({
           location: entry.location,
           targetId,
@@ -256,12 +267,28 @@ export function planConversionMerge(
     if (conflicted) {
       /* Binding untouched: the conflict must re-surface next run. */
       newRegions.push(bound)
-    } else if (resolutions?.[entry.location] === 'keep-local') {
+    } else if (keptDeletion) {
+      // Retain the missing target identity as a tombstone. A later import
+      // must ask again rather than silently resurrecting a deleted block.
+      const present = new Map(finalBlocks.map((block) => [block.id, block]))
       newRegions.push({
-        location: entry.location,
+        ...bound,
         sourceHash: entry.sourceHash,
-        targetIds: finalBlocks.map((block) => block.id),
-        appliedHashes: finalBlocks.map(hashLayoutBlock),
+        targetIds: [
+          ...bound.targetIds,
+          ...finalBlocks
+            .filter((block) => !bound.targetIds.includes(block.id))
+            .map((block) => block.id),
+        ],
+        appliedHashes: [
+          ...bound.targetIds.map((targetId, position) => {
+            const block = present.get(targetId)
+            return block ? hashLayoutBlock(block) : bound.appliedHashes[position]
+          }),
+          ...finalBlocks
+            .filter((block) => !bound.targetIds.includes(block.id))
+            .map(hashLayoutBlock),
+        ],
       })
     } else {
       newRegions.push({
@@ -282,8 +309,10 @@ export function planConversionMerge(
       const current = currentById.get(targetId)
       if (!current) return
       if (hashLayoutBlock(current) === bound.appliedHashes[position]) return
+      if (resolutions?.[bound.location] === 'accept-source') return
       removedAll = false
       merged.push(current)
+      if (resolutions?.[bound.location] === 'keep-local') return
       conflicts.push({
         location: bound.location,
         targetId,
@@ -293,7 +322,8 @@ export function planConversionMerge(
       })
     })
     decisions.push({ location: bound.location, outcome: removedAll ? 'removed' : 'kept' })
-    if (!removedAll) newRegions.push(bound)
+    // An explicitly retained, deleted-in-source block becomes independent.
+    if (!removedAll && resolutions?.[bound.location] !== 'keep-local') newRegions.push(bound)
   }
 
   /* Operator-added blocks are not conversion-owned: preserve them,

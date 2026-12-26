@@ -15,7 +15,9 @@ import {
   applyWordpressConversion,
   ConversionApplyAccessError,
   readConversionBinding,
+  planConversionMerge,
 } from '@/modules/portability/legacy-migration/conversion-apply'
+import { convertWordpressBlocks } from '@/modules/portability/legacy-migration/wordpress-blocks'
 import type { MediaStoreBoundary } from '@/modules/portability/legacy-migration/media'
 import type { LayoutBlock } from '@/modules/public/page-builder'
 
@@ -321,5 +323,53 @@ describe('S2-13 conversion apply and re-import', () => {
       }),
     ).rejects.toBeInstanceOf(ConversionApplyAccessError)
     expect(world.layouts.length).toBe(layoutsBefore)
+  })
+})
+
+describe('Explicit deletion conflict choices in the shared planner', () => {
+  it('keeps a local deletion as a tombstone or deliberately restores the source block', () => {
+    const original = convertWordpressBlocks(
+      '<!-- wp:paragraph --><p>Original.</p><!-- /wp:paragraph -->',
+    )
+    const first = planConversionMerge([], null, original)
+    const binding = { sourceId: 'source', path: '/', appliedAt: '', regions: first.newRegions }
+    const location = binding.regions[0].location
+    const incoming = convertWordpressBlocks(
+      '<!-- wp:paragraph --><p>Updated.</p><!-- /wp:paragraph -->',
+    )
+    expect(planConversionMerge([], binding, incoming).conflicts[0].kind).toBe('target-deleted')
+    const kept = planConversionMerge([], binding, incoming, { [location]: 'keep-local' })
+    expect(kept.conflicts).toEqual([])
+    expect(kept.merged).toEqual([])
+    expect(kept.newRegions[0].targetIds).toEqual(binding.regions[0].targetIds)
+    expect(
+      planConversionMerge([], { ...binding, regions: kept.newRegions }, incoming).conflicts[0].kind,
+    ).toBe('target-deleted')
+    const restored = planConversionMerge([], binding, incoming, { [location]: 'accept-source' })
+    expect(restored.conflicts).toEqual([])
+    expect(restored.merged[0].id).toEqual(first.merged[0].id)
+    expect(JSON.stringify(restored.merged)).toContain('Updated.')
+  })
+
+  it('detaches a retained local region when the source deletes it, or removes it explicitly', () => {
+    const original = convertWordpressBlocks(
+      '<!-- wp:paragraph --><p>Original.</p><!-- /wp:paragraph -->',
+    )
+    const first = planConversionMerge([], null, original)
+    const binding = { sourceId: 'source', path: '/', appliedAt: '', regions: first.newRegions }
+    const local = structuredClone(first.merged)
+    local[0].props.body = 'Edited by operator.'
+    const incoming = { ...original, blocks: [], report: [] }
+    const location = binding.regions[0].location
+    expect(planConversionMerge(local, binding, incoming).conflicts[0].kind).toBe(
+      'deleted-in-source',
+    )
+    const kept = planConversionMerge(local, binding, incoming, { [location]: 'keep-local' })
+    expect(kept.conflicts).toEqual([])
+    expect(kept.merged).toEqual(local)
+    expect(kept.newRegions).toEqual([])
+    const removed = planConversionMerge(local, binding, incoming, { [location]: 'accept-source' })
+    expect(removed.conflicts).toEqual([])
+    expect(removed.merged).toEqual([])
   })
 })
