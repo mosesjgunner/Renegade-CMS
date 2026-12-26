@@ -333,6 +333,12 @@ export const DiscussionPosts: CollectionConfig = {
       },
     ],
   },
+  // Permalink uniqueness is scoped to the discussion, mirroring the
+  // discussions collection's (site, canonicalPath) composite above:
+  // a permalink is `${discussion.canonicalPath}#post-N`, and two
+  // different discussions (e.g. on two sites with the same forum and
+  // topic titles) legitimately produce the same permalink string.
+  indexes: [{ fields: ['discussion', 'permalink'], unique: true }],
   fields: [
     {
       name: 'discussion',
@@ -351,7 +357,6 @@ export const DiscussionPosts: CollectionConfig = {
       name: 'permalink',
       type: 'text',
       required: true,
-      unique: true,
       admin: { description: 'Stable post URL key; do not derive it from editable text.' },
     },
     { name: 'paginationAnchor', type: 'text', required: true },
