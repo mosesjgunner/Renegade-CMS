@@ -6,6 +6,13 @@ import type {
   MigrationRecordKind,
 } from './contracts'
 import {
+  BBPRESS_BUNDLE_KIND,
+  BBPRESS_DEFAULT_MAPPINGS,
+  BBPRESS_OPERATOR_INSTRUCTIONS,
+  convertBbPressExport,
+  inspectBbPressExport,
+} from './bbpress'
+import {
   FACEBOOK_GROUP_BUNDLE_KIND,
   FACEBOOK_GROUP_DEFAULT_MAPPINGS,
   FACEBOOK_GROUP_OPERATOR_INSTRUCTIONS,
@@ -135,9 +142,35 @@ export const FACEBOOK_GROUPS_ADAPTER: MigrationAdapter = {
   inspectBundle: (sourceText) => inspectFacebookGroupBundle(sourceText),
 }
 
+/**
+ * bbPress (CSI-05E) — owner-supplied structured export of a
+ * WordPress site's bbPress forums. See bbpress.ts for the supplied
+ * format and the plain scope call: bbPress forum data only, NOT a
+ * WordPress migration.
+ */
+export const BBPRESS_ADAPTER: MigrationAdapter = {
+  key: 'bbpress',
+  label: 'bbPress (owner-supplied structured export)',
+  frameworkKey: 'bbpress-export',
+  acceptedFormats: ['json'],
+  bundleKinds: [BBPRESS_BUNDLE_KIND],
+  supportedKinds: ['suppression', 'member', 'post', 'forum-section', 'forum', 'topic', 'reply'],
+  defaultMappings: BBPRESS_DEFAULT_MAPPINGS,
+  operatorInstructions: BBPRESS_OPERATOR_INSTRUCTIONS,
+  preConvert: ({ recordKind, sourceText }) => {
+    if (recordKind !== BBPRESS_BUNDLE_KIND)
+      throw new MigrationInputError(
+        'The bbPress adapter accepts a single supplied structured export file. Upload the export with record kind "bbpress-bundle".',
+      )
+    return convertBbPressExport(sourceText)
+  },
+  inspectBundle: (sourceText) => inspectBbPressExport(sourceText),
+}
+
 export const MIGRATION_ADAPTERS: readonly MigrationAdapter[] = [
   GENERIC_MIGRATION_ADAPTER,
   FACEBOOK_GROUPS_ADAPTER,
+  BBPRESS_ADAPTER,
 ]
 
 const ADAPTERS_BY_KEY = new Map(MIGRATION_ADAPTERS.map((adapter) => [adapter.key, adapter]))

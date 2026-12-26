@@ -1,0 +1,208 @@
+{
+  "exportedAt": "2026-12-20T15:00:00Z",
+  "format": "renegade-bbpress-supplied-export",
+  "forums": [
+    {
+      "bbp_forum_topic_count": 42,
+      "description": "Announcements and everyday discussion.",
+      "id": 11,
+      "menu_order": 0,
+      "parent_id": null,
+      "slug": "general-discussion",
+      "status": "publish",
+      "title": "General Discussion"
+    },
+    {
+      "description": "Recipes and bake-alongs.",
+      "id": 12,
+      "menu_order": 1,
+      "parent_id": null,
+      "slug": "recipes",
+      "status": "publish",
+      "title": "Recipes"
+    },
+    {
+      "description": "Coordination for the baking crew.",
+      "id": 13,
+      "menu_order": 2,
+      "parent_id": 11,
+      "slug": "crew-lounge",
+      "status": "private",
+      "title": "Crew Lounge"
+    },
+    {
+      "description": "Staff-only archive.",
+      "id": 14,
+      "menu_order": 3,
+      "parent_id": null,
+      "slug": "vault",
+      "status": "hidden",
+      "title": "The Vault"
+    }
+  ],
+  "replies": [
+    {
+      "author_id": 102,
+      "content": "Feeding twice a day fixed my rise.",
+      "created_at": "2025-08-05T11:00:00Z",
+      "id": 301,
+      "like_count": 4,
+      "status": "publish",
+      "topic_id": 201
+    },
+    {
+      "author_id": 101,
+      "content": "Same here — the evening feed made the difference.",
+      "created_at": "2025-08-05T12:30:00Z",
+      "id": 302,
+      "status": "publish",
+      "topic_id": 201
+    },
+    {
+      "author_id": 102,
+      "content": "Crew-only ratios for the December bake-along batch.",
+      "created_at": "2025-09-01T10:00:00Z",
+      "id": 303,
+      "status": "publish",
+      "topic_id": 202
+    },
+    {
+      "author_id": 101,
+      "content": "A reply inside a spam topic that never lands.",
+      "created_at": "2025-08-06T09:00:00Z",
+      "id": 304,
+      "status": "publish",
+      "topic_id": 204
+    },
+    {
+      "author_id": 102,
+      "content": "Cheap loans, act now.",
+      "created_at": "2025-08-07T09:00:00Z",
+      "id": 305,
+      "status": "spam",
+      "topic_id": 201
+    },
+    {
+      "author_id": 101,
+      "content": "A reply whose topic is absent from the export.",
+      "created_at": "2025-08-08T09:00:00Z",
+      "id": 306,
+      "status": "publish",
+      "topic_id": 999
+    }
+  ],
+  "site": {
+    "baseUrl": "https://bakers.example.test",
+    "description": "A sourdough community that started as bbPress forums on a WordPress site.",
+    "id": "hill-country-bakers-wp",
+    "title": "Hill Country Bakers Forums"
+  },
+  "suppressions": [
+    { "email": "dave@example.test", "occurredAt": "2025-06-01T00:00:00Z", "reason": "unsubscribe" }
+  ],
+  "topics": [
+    {
+      "author_id": 101,
+      "content": "Pin your starter questions here. Feeding schedules, rise times, flour choices — all fair game.",
+      "created_at": "2025-08-05T10:00:00Z",
+      "forum_id": 11,
+      "id": 201,
+      "status": "publish",
+      "title": "Sourdough starters, troubleshooting",
+      "type": "normal"
+    },
+    {
+      "author_id": 105,
+      "content": "Crew-only ratios for the December bake-along batch.",
+      "created_at": "2025-09-01T09:00:00Z",
+      "forum_id": 13,
+      "id": 202,
+      "status": "publish",
+      "title": "Secret sauce ratios",
+      "type": "normal"
+    },
+    {
+      "author_id": 101,
+      "content": "Vault notes that stay private.",
+      "created_at": "2025-10-02T08:00:00Z",
+      "forum_id": 14,
+      "id": 203,
+      "status": "publish",
+      "title": "Vault notes",
+      "type": "normal"
+    },
+    {
+      "author_id": 101,
+      "content": "Win a prize, click here.",
+      "created_at": "2025-10-03T08:00:00Z",
+      "forum_id": 11,
+      "id": 204,
+      "status": "spam",
+      "title": "Spam giveaway",
+      "type": "normal"
+    },
+    {
+      "author_id": 101,
+      "content": "A topic whose forum is not in the export.",
+      "created_at": "2025-10-04T08:00:00Z",
+      "forum_id": 99,
+      "id": 205,
+      "status": "publish",
+      "title": "Homeless topic",
+      "type": "normal"
+    },
+    {
+      "author_id": 102,
+      "content": "The December bake-along thread — closed to new replies, history preserved.",
+      "created_at": "2025-11-01T08:00:00Z",
+      "forum_id": 12,
+      "id": 206,
+      "status": "closed",
+      "title": "December bake-along (closed)",
+      "type": "sticky"
+    }
+  ],
+  "users": [
+    {
+      "display_name": "Alice Able",
+      "email": "alice@example.test",
+      "id": 101,
+      "registered": "2024-03-01T00:00:00Z",
+      "role": "keymaster",
+      "username": "alice"
+    },
+    {
+      "consent": "2025-01-15",
+      "display_name": "Bob Baker",
+      "email": "bob@example.test",
+      "id": 102,
+      "registered": "2024-04-01T00:00:00Z",
+      "role": "participant",
+      "username": "bob"
+    },
+    {
+      "display_name": "Carol Cope",
+      "email": "bob@example.test",
+      "id": 103,
+      "registered": "2024-05-01T00:00:00Z",
+      "role": "participant",
+      "username": "carol"
+    },
+    {
+      "display_name": "Dave Dole",
+      "id": 104,
+      "registered": "2024-06-01T00:00:00Z",
+      "role": "participant",
+      "username": "dave"
+    },
+    {
+      "display_name": "Erin Eames",
+      "email": "erin@example.test",
+      "id": 105,
+      "registered": "2024-07-01T00:00:00Z",
+      "role": "moderator",
+      "username": "erin"
+    }
+  ],
+  "version": 1
+}
