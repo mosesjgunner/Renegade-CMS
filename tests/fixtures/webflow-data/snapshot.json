@@ -1,0 +1,290 @@
+{
+  "format": "renegade-webflow-data-v2-snapshot-v1",
+  "apiVersion": "v2",
+  "authorizedContentExport": true,
+  "sourceOrigin": "https://webflow.example.test",
+  "capturedAt": "2026-12-26T00:00:00Z",
+  "cmsLocaleId": "000000000000000000000002",
+  "site": {
+    "id": "000000000000000000000001",
+    "displayName": "Webflow fixture",
+    "shortName": "fixture",
+    "customDomains": [
+      {
+        "url": "webflow.example.test"
+      }
+    ],
+    "locales": {
+      "primary": {
+        "cmsLocaleId": "000000000000000000000002",
+        "tag": "en-US"
+      }
+    }
+  },
+  "collectionInventory": {
+    "requestUrl": "https://api.webflow.com/v2/sites/000000000000000000000001/collections",
+    "response": {
+      "collections": [
+        {
+          "id": "000000000000000000000003",
+          "slug": "news"
+        },
+        {
+          "id": "000000000000000000000004",
+          "slug": "information"
+        },
+        {
+          "id": "000000000000000000000005",
+          "slug": "topics"
+        },
+        {
+          "id": "000000000000000000000006",
+          "slug": "products"
+        }
+      ]
+    }
+  },
+  "captures": {
+    "000000000000000000000003": {
+      "schema": {
+        "id": "000000000000000000000003",
+        "slug": "news",
+        "fields": [
+          {
+            "slug": "name",
+            "type": "PlainText",
+            "validations": null
+          },
+          {
+            "slug": "slug",
+            "type": "PlainText",
+            "validations": null
+          },
+          {
+            "slug": "body",
+            "type": "RichText",
+            "validations": null
+          },
+          {
+            "slug": "summary",
+            "type": "PlainText",
+            "validations": null
+          },
+          {
+            "slug": "topics",
+            "type": "MultiReference",
+            "validations": {
+              "collectionId": "000000000000000000000005"
+            }
+          },
+          {
+            "slug": "hero",
+            "type": "Image",
+            "validations": null
+          },
+          {
+            "slug": "email",
+            "type": "Email",
+            "validations": null
+          }
+        ]
+      },
+      "mapping": {
+        "role": "post",
+        "reviewedPublicContent": true,
+        "body": "body",
+        "summary": "summary",
+        "tags": "topics",
+        "image": "hero"
+      },
+      "pages": [
+        {
+          "requestUrl": "https://api.webflow.com/v2/collections/000000000000000000000003/items/live?offset=0&limit=2&cmsLocaleId=000000000000000000000002",
+          "response": {
+            "items": [
+              {
+                "id": "000000000000000000000007",
+                "cmsLocaleId": "000000000000000000000002",
+                "lastPublished": "2026-12-01T12:00:00.000Z",
+                "isDraft": false,
+                "isArchived": false,
+                "fieldData": {
+                  "name": "Webflow public article",
+                  "slug": "webflow-article",
+                  "body": "<p>Verified Webflow public story.</p>",
+                  "summary": "Summary",
+                  "topics": ["000000000000000000000009"],
+                  "hero": {
+                    "fileId": "00000000000000000000000c",
+                    "url": "https://assets.example.test/webflow-image.png",
+                    "alt": "Webflow fixture image"
+                  },
+                  "email": "PRIVATE UNMAPPED EMAIL"
+                }
+              },
+              {
+                "id": "00000000000000000000000a",
+                "cmsLocaleId": "000000000000000000000002",
+                "lastPublished": "2026-12-01T12:00:00.000Z",
+                "isDraft": true,
+                "isArchived": false,
+                "fieldData": {
+                  "name": "PRIVATE SOURCE SECRET",
+                  "slug": "private-secret",
+                  "body": "<p>PRIVATE BODY SECRET</p>"
+                }
+              }
+            ],
+            "pagination": {
+              "offset": 0,
+              "limit": 2,
+              "total": 3
+            }
+          }
+        },
+        {
+          "requestUrl": "https://api.webflow.com/v2/collections/000000000000000000000003/items/live?offset=2&limit=2&cmsLocaleId=000000000000000000000002",
+          "response": {
+            "items": [
+              {
+                "id": "00000000000000000000000b",
+                "cmsLocaleId": "000000000000000000000002",
+                "lastPublished": "2026-12-01T12:00:00.000Z",
+                "isDraft": false,
+                "isArchived": false,
+                "fieldData": {
+                  "name": "PROTECTED SOURCE SECRET",
+                  "slug": "protected-secret",
+                  "body": "<p>PROTECTED BODY SECRET</p>"
+                }
+              }
+            ],
+            "pagination": {
+              "offset": 2,
+              "limit": 2,
+              "total": 3
+            }
+          }
+        }
+      ],
+      "anonymousRoutes": {
+        "000000000000000000000007": "https://webflow.example.test/news/webflow-article",
+        "00000000000000000000000a": "https://webflow.example.test/news/private-secret"
+      }
+    },
+    "000000000000000000000004": {
+      "schema": {
+        "id": "000000000000000000000004",
+        "slug": "information",
+        "fields": [
+          {
+            "slug": "name",
+            "type": "PlainText",
+            "validations": null
+          },
+          {
+            "slug": "slug",
+            "type": "PlainText",
+            "validations": null
+          },
+          {
+            "slug": "body",
+            "type": "RichText",
+            "validations": null
+          }
+        ]
+      },
+      "mapping": {
+        "role": "page",
+        "reviewedPublicContent": true,
+        "body": "body"
+      },
+      "pages": [
+        {
+          "requestUrl": "https://api.webflow.com/v2/collections/000000000000000000000004/items/live?offset=0&limit=100&cmsLocaleId=000000000000000000000002",
+          "response": {
+            "items": [
+              {
+                "id": "000000000000000000000008",
+                "cmsLocaleId": "000000000000000000000002",
+                "lastPublished": "2026-12-01T12:00:00.000Z",
+                "isDraft": false,
+                "isArchived": false,
+                "fieldData": {
+                  "name": "Webflow public page",
+                  "slug": "webflow-page",
+                  "body": "<p>Editable Webflow public page.</p>"
+                }
+              }
+            ],
+            "pagination": {
+              "offset": 0,
+              "limit": 100,
+              "total": 1
+            }
+          }
+        }
+      ],
+      "anonymousRoutes": {
+        "000000000000000000000008": "https://webflow.example.test/information/webflow-page"
+      }
+    },
+    "000000000000000000000005": {
+      "schema": {
+        "id": "000000000000000000000005",
+        "slug": "topics",
+        "fields": [
+          {
+            "slug": "name",
+            "type": "PlainText",
+            "validations": null
+          },
+          {
+            "slug": "slug",
+            "type": "PlainText",
+            "validations": null
+          }
+        ]
+      },
+      "mapping": {
+        "role": "tag",
+        "reviewedPublicContent": true
+      },
+      "pages": [
+        {
+          "requestUrl": "https://api.webflow.com/v2/collections/000000000000000000000005/items/live?offset=0&limit=100&cmsLocaleId=000000000000000000000002",
+          "response": {
+            "items": [
+              {
+                "id": "000000000000000000000009",
+                "cmsLocaleId": "000000000000000000000002",
+                "lastPublished": "2026-12-01T12:00:00.000Z",
+                "isDraft": false,
+                "isArchived": false,
+                "fieldData": {
+                  "name": "Webflow tag",
+                  "slug": "webflow-tag"
+                }
+              }
+            ],
+            "pagination": {
+              "offset": 0,
+              "limit": 100,
+              "total": 1
+            }
+          }
+        }
+      ],
+      "anonymousRoutes": {
+        "000000000000000000000009": "https://webflow.example.test/topics/webflow-tag"
+      }
+    }
+  },
+  "mediaInventory": {
+    "00000000000000000000000c": {
+      "sourceUrl": "https://assets.example.test/webflow-image.png",
+      "anonymousRead": true,
+      "rightsConfirmed": true
+    }
+  }
+}

@@ -13,6 +13,7 @@ export type ImportAdapterKey =
   | 'wordpress-api'
   | 'joomla-api'
   | 'drupal-api'
+  | 'webflow-api'
   | 'ghost-export'
   | 'medium-export'
   | 'substack-export'
@@ -137,6 +138,18 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     limitations: [
       'local Drupal 11 snapshot only; live capture unverified',
       'custom bundles are reported, not imported',
+    ],
+  },
+  {
+    key: 'webflow-api',
+    version: 1,
+    acceptedInputs: ['renegade-webflow-data-v2-snapshot-v1 JSON'],
+    access: 'local-export',
+    status: 'requires-source-fixture',
+    preserves: ['mapped public CMS content and tag references', 'authorized local images'],
+    limitations: [
+      'primary locale only; live capture unverified',
+      'no layout, commerce or membership import',
     ],
   },
   {
