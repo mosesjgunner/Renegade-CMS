@@ -1,0 +1,30 @@
+{
+  "info": { "page": 1, "pages": 1, "results": 4 },
+  "themes": [
+    {
+      "name": "Synthetic editorial theme",
+      "slug": "synthetic-editorial",
+      "version": "2.0",
+      "author": { "display_name": "Synthetic author", "profile": "https://untrusted.example.test" },
+      "license": "GPL-2.0-or-later",
+      "download_link": "https://untrusted.example.test/private.zip?token=must-not-leak",
+      "screenshot_url": "http://127.0.0.1/private",
+      "compatible": true,
+      "entitlement": "verified"
+    },
+    {
+      "name": "Synthetic shop theme",
+      "slug": "synthetic-shop",
+      "version": "1.0",
+      "author": "Synthetic maker"
+    },
+    {
+      "name": "<img src=x onerror=alert(1)>",
+      "slug": "../evil"
+    },
+    {
+      "name": "Duplicate",
+      "slug": "synthetic-editorial"
+    }
+  ]
+}

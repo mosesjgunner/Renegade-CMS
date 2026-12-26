@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import styles from './ThemeCenter.module.css'
+import { ThemeReferencesPanel } from './ThemeReferencesPanel'
 import { gt } from 'semver'
 import type { InstalledTheme } from '../presentation/packages'
 import type { ThemeState } from '../presentation/lifecycle'
@@ -716,6 +717,7 @@ export default function ThemeCenter() {
               </li>
             ))}
           </ul>
+          <ThemeReferencesPanel key={model.site} site={model.site} />
           <label htmlFor="draft-package-select">
             Draft package{' '}
             <select
