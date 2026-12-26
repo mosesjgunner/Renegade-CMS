@@ -190,6 +190,7 @@ export type MigrationArtifactKind =
   | 'facebook-group-bundle'
   | 'bbpress-bundle'
   | 'discourse-bundle'
+  | 'phpbb-bundle'
 
 /**
  * A manual handoff task (CSI-05 §7): a step with no supported
