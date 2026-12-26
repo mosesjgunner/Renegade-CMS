@@ -1,5 +1,5 @@
 import config from '@payload-config'
-import { getPayload } from 'payload'
+import { getPayload, type Payload } from 'payload'
 import { NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { discoverThemes } from '@/modules/presentation/packages'
@@ -12,7 +12,13 @@ import {
 } from '@/modules/presentation/lifecycle'
 import { themes } from '@/modules/presentation/registry'
 import { tokenDefaults } from '@/modules/presentation/tokens'
-import { publicSiteForHost } from '@/modules/public/site-scope'
+import { readBoundedText } from '@/modules/core/external-boundary'
+import {
+  inspectThemeReferences,
+  MAX_THEME_REFERENCE_BYTES,
+  MAX_THEME_REFERENCE_QUERY,
+} from '@/modules/packages/theme-references'
+import { publicSiteForHost, samePublicOrigin } from '@/modules/public/site-scope'
 import { resolveOperatorGrantContext } from '@/modules/operations/operator-grants'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -66,19 +72,75 @@ export async function GET(request: Request) {
     { headers: { 'Cache-Control': 'private, no-store' } },
   )
 }
+const json = (body: unknown, status = 200) =>
+  NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
+
+/** Local metadata inspection through the existing theme management route. */
+async function inspectReferences(
+  payload: Payload,
+  user: NonNullable<Awaited<ReturnType<Payload['auth']>>['user']>,
+  request: Request,
+) {
+  if (!(await samePublicOrigin(payload, request, true)))
+    return json({ error: 'Theme reference access denied.' }, 403)
+  const { searchParams } = new URL(request.url)
+  const siteId = searchParams.get('site')
+  const query = searchParams.get('query') ?? ''
+  const grant = await resolveOperatorGrantContext(payload, user)
+  if (!siteId || !grant.authorized || !grant.authorizedSiteIds.includes(siteId))
+    return json({ error: 'Site access denied.' }, 403)
+  const site = await payload
+    .findByID({ collection: 'sites', id: siteId, overrideAccess: false, user, depth: 0 })
+    .catch(() => null)
+  if (!site) return json({ error: 'Site access denied.' }, 403)
+  if (query.length > MAX_THEME_REFERENCE_QUERY)
+    return json({ error: 'Search must be at most 100 characters.' }, 400)
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_THEME_REFERENCE_BYTES)
+    return json({ error: 'Directory JSON exceeds 1 MiB.' }, 413)
+  let source: string | null
+  try {
+    source = await readBoundedText(request, MAX_THEME_REFERENCE_BYTES)
+  } catch {
+    return json({ error: 'Directory JSON exceeds 1 MiB or could not be read.' }, 413)
+  }
+  if (!source) return json({ error: 'Choose a local directory JSON file.' }, 400)
+  try {
+    return json(inspectThemeReferences(source, query))
+  } catch (error) {
+    return json(
+      {
+        error:
+          error instanceof SyntaxError
+            ? 'Invalid directory JSON.'
+            : error instanceof Error
+              ? error.message
+              : 'Invalid directory metadata.',
+      },
+      422,
+    )
+  }
+}
+
 export async function POST(request: Request) {
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: request.headers })
   if (user?.role !== 'owner')
     return NextResponse.json({ error: 'Owner access is required.' }, { status: 403 })
+  if (new URL(request.url).searchParams.get('mode') === 'inspect-references')
+    return inspectReferences(payload, user, request)
   // Next may use its internal hostname in request.url behind the standalone server.
   const publicURL = new URL(request.url)
   publicURL.host = request.headers.get('host') ?? publicURL.host
   if (request.headers.get('origin') !== publicURL.origin)
     return NextResponse.json({ error: 'Same-origin request required.' }, { status: 403 })
   try {
-    const text = await request.text()
-    if (text.length > 65536) throw new Error('Theme request is too large.')
+    let text: string | null
+    try {
+      text = await readBoundedText(request, 65_536)
+    } catch {
+      throw new Error('Theme request is too large or could not be read.')
+    }
+    if (!text) throw new Error('Select a theme operation.')
     const body = JSON.parse(text)
     if (
       !['draft', 'activate', 'rollback', 'preview', 'end-preview'].includes(body.action) ||
