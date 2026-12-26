@@ -182,11 +182,27 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
   {
     key: 'bbpress-export',
     version: 1,
-    acceptedInputs: ['WordPress/bbPress export'],
+    acceptedInputs: [
+      'owner-supplied structured JSON export (renegade-bbpress-supplied-export v1), assembled from WP-CLI or an equivalent admin export of the bbPress forum, topic, reply and user tables',
+    ],
     access: 'local-export',
-    status: 'contract-only',
-    preserves: ['forums', 'topics', 'replies'],
-    limitations: ['plugin fields are reported'],
+    status: 'implemented-contract',
+    preserves: [
+      'forums as forums (nested forums keep their parent link)',
+      'topics with their own content as the opening body',
+      'replies flat under their topics',
+      'user references as invitation candidates',
+      'suppressions',
+    ],
+    limitations: [
+      'bbPress forum data only — this is NOT a WordPress migration: pages, posts, comments, themes, plugins and site settings do not move here',
+      'a WordPress WXR file (XML) or a database dump is never accepted — the intake gate refuses XML and charter §6 forbids imported SQL dumps',
+      'spam, trashed, pending and draft records are named in the dry run and left behind; bbPress/WordPress plugin fields are reported, never fabricated as local actions',
+      'a bbPress export carries no marketing consent: every imported user without explicit opt-in evidence on their own record arrives NOT subscribed, as an invitation candidate only',
+      'credential material anywhere in the file (password hashes, tokens, cookies, sessions) refuses the file before any dry run',
+      'attachments are not transferred — media moves through a manual task, never by remote fetching',
+      'announcements inside the source forums are manual handoff tasks, never provider-verified deliveries',
+    ],
   },
   {
     key: 'discourse-export',

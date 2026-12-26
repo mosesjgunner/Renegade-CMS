@@ -159,7 +159,13 @@ describe('M15 portability contracts', () => {
   })
   it('labels parser-less registry adapters contract-only, executable ones implemented', () => {
     const status = new Map(IMPORT_ADAPTERS.map((adapter) => [adapter.key, adapter.status]))
-    for (const key of ['json-csv', 'wordpress-export', 'podcast-rss', 'facebook-groups'] as const)
+    for (const key of [
+      'json-csv',
+      'wordpress-export',
+      'podcast-rss',
+      'facebook-groups',
+      'bbpress-export',
+    ] as const)
       expect(status.get(key)).toBe('implemented-contract')
     for (const key of [
       'markdown',
@@ -168,7 +174,6 @@ describe('M15 portability contracts', () => {
       'event-timeline-map',
       'legacy-cms-map',
       'phpbb-export',
-      'bbpress-export',
       'discourse-export',
     ] as const)
       expect(status.get(key)).toBe('contract-only')

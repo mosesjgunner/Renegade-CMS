@@ -27,9 +27,16 @@ const KINDS = ['member', 'suppression', 'post', 'forum-section', 'forum', 'topic
 const ADAPTER_CHOICES = [
   { key: 'json-csv', label: 'Generic CSV/JSON export' },
   { key: 'facebook-groups', label: 'Facebook Groups — assisted (supplied bundle)' },
+  { key: 'bbpress', label: 'bbPress — owner-supplied structured export' },
   { key: 'custom', label: 'Other source system (generic adapter)' },
 ] as const
 const FACEBOOK_BUNDLE_KIND = 'facebook-group-bundle'
+const BBPRESS_BUNDLE_KIND = 'bbpress-bundle'
+const BUNDLE_KINDS: readonly string[] = [FACEBOOK_BUNDLE_KIND, BBPRESS_BUNDLE_KIND]
+const BUNDLE_LABELS: Record<string, string> = {
+  [FACEBOOK_BUNDLE_KIND]: 'Facebook Groups bundle',
+  [BBPRESS_BUNDLE_KIND]: 'bbPress export',
+}
 const DESTINATION_FIELDS: Record<string, string[]> = {
   suppression: ['externalId', 'email', 'reason', 'occurredAt'],
   member: ['externalId', 'email', 'displayName', 'consentState', 'createdAt'],
@@ -163,18 +170,26 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
   const activeRun = runs[0]
   const currentProject = projects.find((project) => project.id === projectId)
   const isFacebookProject = currentProject?.sourceSystem === 'facebook-groups'
+  const isBbPressProject = currentProject?.sourceSystem === 'bbpress'
+  const projectBundleKind = isFacebookProject
+    ? FACEBOOK_BUNDLE_KIND
+    : isBbPressProject
+      ? BBPRESS_BUNDLE_KIND
+      : null
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 p-6">
       <header>
         <h1 className="text-2xl font-semibold">Migration Center</h1>
         <p className="mt-1 text-sm text-neutral-600">
-          Bring a community home from a lawful export — CSV or JSON, or an assisted Facebook Groups
-          migration from material the group owner supplies. Imports land staged, never published,
-          and members arrive as invitation candidates only: no accounts, no roles, no subscriptions
-          are created by an import, and nothing is sent. Passwords, hashes and session material are
-          refused outright. Facebook Groups has no member extraction and no posting API: what cannot
-          be automated becomes a manual handoff task with ready copy, never a fake delivery.
+          Bring a community home from a lawful export — CSV or JSON, an assisted Facebook Groups
+          migration from material the group owner supplies, or a bbPress forum community from a
+          structured export its owner assembles (bbPress only — not a WordPress migration). Imports
+          land staged, never published, and members arrive as invitation candidates only: no
+          accounts, no roles, no subscriptions are created by an import, and nothing is sent.
+          Passwords, hashes and session material are refused outright. Facebook Groups has no member
+          extraction and no posting API: what cannot be automated becomes a manual handoff task with
+          ready copy, never a fake delivery.
         </p>
       </header>
       {message && (
@@ -262,6 +277,15 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
               refused.
             </p>
           )}
+          {adapterChoice === 'bbpress' && (
+            <p className="text-sm text-neutral-600 sm:col-span-2">
+              Supply one structured JSON export assembled from your WordPress admin tooling (WP-CLI
+              or equivalent): bbPress forums, topics, replies and users. Do not upload a WXR file —
+              it is XML and is refused. This moves bbPress forum data only, not the WordPress site.
+              Credential material refuses the file, and every imported user arrives as a
+              NOT-subscribed invitation candidate.
+            </p>
+          )}
           <label className="block text-sm">
             Source instance
             <input
@@ -310,8 +334,8 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
           <section aria-label="Step 2: upload" className="space-y-3">
             <h2 className="text-lg font-medium">2 · Upload &amp; inspect</h2>
             <p className="text-sm text-neutral-600">
-              {isFacebookProject
-                ? 'Upload the single supplied bundle (record kind: facebook-group-bundle). The adapter splits it into structure, posts, topics, candidates and suppressions before the same dry run and approval gate — nothing bypasses it.'
+              {projectBundleKind
+                ? `Upload the single supplied export (record kind: ${projectBundleKind}). The adapter splits it into structure, members, topics, replies and suppressions before the same dry run and approval gate — nothing bypasses it.`
                 : 'One file per record kind. Archives and XML/HTML are refused — upload the CSV or JSON export itself.'}{' '}
               Files are inspected as hostile input and expire after 30 days.
             </p>
@@ -335,13 +359,11 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
               <label className="block text-sm">
                 Record kind
                 <select name="kind" className="mt-1 block rounded border p-2">
-                  {(isFacebookProject ? [FACEBOOK_BUNDLE_KIND, ...KINDS] : [...KINDS]).map(
-                    (kind) => (
-                      <option key={kind} value={kind}>
-                        {kind}
-                      </option>
-                    ),
-                  )}
+                  {(projectBundleKind ? [projectBundleKind, ...KINDS] : [...KINDS]).map((kind) => (
+                    <option key={kind} value={kind}>
+                      {kind}
+                    </option>
+                  ))}
                 </select>
               </label>
               <label className="block text-sm">
@@ -374,17 +396,18 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
           <section aria-label="Step 3 and 4: mapping and dry run" className="space-y-3">
             <h2 className="text-lg font-medium">3 · Map columns &amp; 4 · Dry run</h2>
             {artifacts.map((artifact) => {
-              if (artifact.recordKind === FACEBOOK_BUNDLE_KIND)
+              if (BUNDLE_KINDS.includes(artifact.recordKind))
                 return (
                   <div key={artifact.id} className="rounded border p-3 text-sm">
                     <p className="font-medium">
-                      Facebook Groups bundle ({artifact.rowCount} source records)
+                      {BUNDLE_LABELS[artifact.recordKind] ?? 'Adapter bundle'} ({artifact.rowCount}{' '}
+                      source records)
                     </p>
                     <p className="mt-1 text-neutral-600">
-                      The adapter supplies its own mapping for the bundle&apos;s structure, posts,
-                      topics, replies, candidates and suppressions — no column mapping is needed.
-                      The dry run below shows exactly what will be imported, rejected or left
-                      unresolved before anything is approved.
+                      The adapter supplies its own mapping for the export&apos;s structure, members,
+                      topics, replies and suppressions — no column mapping is needed. The dry run
+                      below shows exactly what will be imported, rejected or left unresolved before
+                      anything is approved.
                     </p>
                   </div>
                 )
@@ -500,7 +523,7 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
                         datasets: artifacts
                           .filter(
                             (artifact) =>
-                              artifact.recordKind === FACEBOOK_BUNDLE_KIND ||
+                              BUNDLE_KINDS.includes(artifact.recordKind) ||
                               (mappings[artifact.id] ?? []).length > 0,
                           )
                           .map((artifact) => ({
