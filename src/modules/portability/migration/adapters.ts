@@ -13,6 +13,13 @@ import {
   inspectBbPressExport,
 } from './bbpress'
 import {
+  DISCOURSE_BUNDLE_KIND,
+  DISCOURSE_DEFAULT_MAPPINGS,
+  DISCOURSE_OPERATOR_INSTRUCTIONS,
+  convertDiscourseExport,
+  inspectDiscourseExport,
+} from './discourse'
+import {
   FACEBOOK_GROUP_BUNDLE_KIND,
   FACEBOOK_GROUP_DEFAULT_MAPPINGS,
   FACEBOOK_GROUP_OPERATOR_INSTRUCTIONS,
@@ -167,10 +174,36 @@ export const BBPRESS_ADAPTER: MigrationAdapter = {
   inspectBundle: (sourceText) => inspectBbPressExport(sourceText),
 }
 
+/**
+ * Discourse (CSI-05C) — owner-authorized structured export assembled
+ * from Discourse's own admin tooling. See discourse.ts for the
+ * supplied format, the input-format call (never the native backup
+ * dump) and its exclusion rules.
+ */
+export const DISCOURSE_ADAPTER: MigrationAdapter = {
+  key: 'discourse',
+  label: 'Discourse (owner-supplied structured export)',
+  frameworkKey: 'discourse-export',
+  acceptedFormats: ['json'],
+  bundleKinds: [DISCOURSE_BUNDLE_KIND],
+  supportedKinds: ['suppression', 'member', 'post', 'forum-section', 'forum', 'topic', 'reply'],
+  defaultMappings: DISCOURSE_DEFAULT_MAPPINGS,
+  operatorInstructions: DISCOURSE_OPERATOR_INSTRUCTIONS,
+  preConvert: ({ recordKind, sourceText }) => {
+    if (recordKind !== DISCOURSE_BUNDLE_KIND)
+      throw new MigrationInputError(
+        'The Discourse adapter accepts a single supplied structured export file. Upload the export with record kind "discourse-bundle".',
+      )
+    return convertDiscourseExport(sourceText)
+  },
+  inspectBundle: (sourceText) => inspectDiscourseExport(sourceText),
+}
+
 export const MIGRATION_ADAPTERS: readonly MigrationAdapter[] = [
   GENERIC_MIGRATION_ADAPTER,
   FACEBOOK_GROUPS_ADAPTER,
   BBPRESS_ADAPTER,
+  DISCOURSE_ADAPTER,
 ]
 
 const ADAPTERS_BY_KEY = new Map(MIGRATION_ADAPTERS.map((adapter) => [adapter.key, adapter]))

@@ -28,14 +28,21 @@ const ADAPTER_CHOICES = [
   { key: 'json-csv', label: 'Generic CSV/JSON export' },
   { key: 'facebook-groups', label: 'Facebook Groups — assisted (supplied bundle)' },
   { key: 'bbpress', label: 'bbPress — owner-supplied structured export' },
+  { key: 'discourse', label: 'Discourse — owner-supplied structured export' },
   { key: 'custom', label: 'Other source system (generic adapter)' },
 ] as const
 const FACEBOOK_BUNDLE_KIND = 'facebook-group-bundle'
 const BBPRESS_BUNDLE_KIND = 'bbpress-bundle'
-const BUNDLE_KINDS: readonly string[] = [FACEBOOK_BUNDLE_KIND, BBPRESS_BUNDLE_KIND]
+const DISCOURSE_BUNDLE_KIND = 'discourse-bundle'
+const BUNDLE_KINDS: readonly string[] = [
+  FACEBOOK_BUNDLE_KIND,
+  BBPRESS_BUNDLE_KIND,
+  DISCOURSE_BUNDLE_KIND,
+]
 const BUNDLE_LABELS: Record<string, string> = {
   [FACEBOOK_BUNDLE_KIND]: 'Facebook Groups bundle',
   [BBPRESS_BUNDLE_KIND]: 'bbPress export',
+  [DISCOURSE_BUNDLE_KIND]: 'Discourse export',
 }
 const DESTINATION_FIELDS: Record<string, string[]> = {
   suppression: ['externalId', 'email', 'reason', 'occurredAt'],
@@ -171,11 +178,14 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
   const currentProject = projects.find((project) => project.id === projectId)
   const isFacebookProject = currentProject?.sourceSystem === 'facebook-groups'
   const isBbPressProject = currentProject?.sourceSystem === 'bbpress'
+  const isDiscourseProject = currentProject?.sourceSystem === 'discourse'
   const projectBundleKind = isFacebookProject
     ? FACEBOOK_BUNDLE_KIND
     : isBbPressProject
       ? BBPRESS_BUNDLE_KIND
-      : null
+      : isDiscourseProject
+        ? DISCOURSE_BUNDLE_KIND
+        : null
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 p-6">
@@ -183,13 +193,14 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
         <h1 className="text-2xl font-semibold">Migration Center</h1>
         <p className="mt-1 text-sm text-neutral-600">
           Bring a community home from a lawful export — CSV or JSON, an assisted Facebook Groups
-          migration from material the group owner supplies, or a bbPress forum community from a
-          structured export its owner assembles (bbPress only — not a WordPress migration). Imports
-          land staged, never published, and members arrive as invitation candidates only: no
-          accounts, no roles, no subscriptions are created by an import, and nothing is sent.
-          Passwords, hashes and session material are refused outright. Facebook Groups has no member
-          extraction and no posting API: what cannot be automated becomes a manual handoff task with
-          ready copy, never a fake delivery.
+          migration from material the group owner supplies, a bbPress forum community from a
+          structured export its owner assembles (bbPress only — not a WordPress migration), or a
+          Discourse community from a structured export its admin assembles. Imports land staged,
+          never published, and members arrive as invitation candidates only: no accounts, no roles,
+          no subscriptions are created by an import, and nothing is sent. Passwords, hashes and
+          session material are refused outright. Facebook Groups has no member extraction and no
+          posting API: what cannot be automated becomes a manual handoff task with ready copy, never
+          a fake delivery.
         </p>
       </header>
       {message && (
@@ -283,6 +294,15 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
               or equivalent): bbPress forums, topics, replies and users. Do not upload a WXR file —
               it is XML and is refused. This moves bbPress forum data only, not the WordPress site.
               Credential material refuses the file, and every imported user arrives as a
+              NOT-subscribed invitation candidate.
+            </p>
+          )}
+          {adapterChoice === 'discourse' && (
+            <p className="text-sm text-neutral-600 sm:col-span-2">
+              Supply one structured JSON export assembled from your Discourse admin tooling (Data
+              Explorer or equivalent): categories, topics, posts and users. Do not upload a
+              Discourse admin backup — it is a database dump and is refused. Private messages are
+              excluded, credential material refuses the file, and every imported user arrives as a
               NOT-subscribed invitation candidate.
             </p>
           )}

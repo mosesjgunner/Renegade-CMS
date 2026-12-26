@@ -213,11 +213,26 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
   {
     key: 'discourse-export',
     version: 1,
-    acceptedInputs: ['official Discourse export'],
+    acceptedInputs: [
+      'owner-supplied structured JSON export (renegade-discourse-supplied-export v1), assembled from Discourse admin tooling (Data Explorer or equivalent)',
+    ],
     access: 'local-export',
-    status: 'contract-only',
-    preserves: ['categories', 'topics', 'posts', 'users'],
-    limitations: ['only official supplied exports are accepted'],
+    status: 'implemented-contract',
+    preserves: [
+      'categories as forums (subcategories keep their parent link)',
+      'topics with their opening posts',
+      'replies with threading',
+      'user references as invitation candidates',
+      'suppressions',
+    ],
+    limitations: [
+      'the native Discourse admin backup (a tar.gz database dump) is never accepted — charter §6 forbids imported SQL dumps and the intake gate refuses archives',
+      'private messages are excluded as private communications; whispers, small actions, moderator actions and deleted records are named in the dry run and left behind',
+      'a Discourse export carries no marketing consent: every imported user arrives NOT subscribed, as an invitation candidate only',
+      'credential material anywhere in the file (password hashes, tokens, sessions) refuses the file before any dry run',
+      'attachments are references only — media moves through a manual task, never by remote fetching',
+      'announcements inside the source Discourse are manual handoff tasks, never provider-verified deliveries',
+    ],
   },
 ]
 /** The generic adapter's framework key — named once here so callers never hard-code it. */
