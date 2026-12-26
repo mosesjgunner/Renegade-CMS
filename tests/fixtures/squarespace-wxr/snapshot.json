@@ -1,0 +1,51 @@
+{
+  "format": "renegade-squarespace-wxr-snapshot-v1",
+  "authorizedContentExport": true,
+  "sourceOrigin": "https://squarespace.example.test",
+  "wxr": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss version=\"2.0\" xmlns:wp=\"http://wordpress.org/export/1.2/\" xmlns:content=\"http://purl.org/rss/1.0/modules/content/\" xmlns:excerpt=\"http://wordpress.org/export/1.2/excerpt/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n<channel><title>Squarespace example</title><link>https://squarespace.example.test</link><wp:wxr_version>1.2</wp:wxr_version><wp:base_site_url>https://squarespace.example.test</wp:base_site_url><wp:base_blog_url>https://squarespace.example.test</wp:base_blog_url><wp:author><wp:author_email>PRIVATE_AUTHOR_EMAIL</wp:author_email></wp:author><item><title><![CDATA[Squarespace public article]]></title><link>https://squarespace.example.test/old/squarespace-article</link><wp:post_id>1</wp:post_id><wp:post_type>post</wp:post_type><wp:post_name>squarespace-article</wp:post_name><wp:status>publish</wp:status><wp:post_password></wp:post_password><wp:post_date_gmt>2026-01-02 12:00:00</wp:post_date_gmt><dc:creator>PRIVATE_AUTHOR_LOGIN</dc:creator><content:encoded><![CDATA[<p>Public story.</p>]]></content:encoded><excerpt:encoded><![CDATA[Public excerpt.]]></excerpt:encoded><wp:postmeta><wp:meta_key>_thumbnail_id</wp:meta_key><wp:meta_value>5</wp:meta_value></wp:postmeta><category domain=\"post_tag\" nicename=\"news\"><![CDATA[News]]></category><wp:comment><wp:comment_author_email>PRIVATE_COMMENT_EMAIL</wp:comment_author_email><wp:comment_content>PRIVATE_COMMENT_BODY</wp:comment_content></wp:comment></item><item><title><![CDATA[Squarespace public page]]></title><link>https://squarespace.example.test/old/squarespace-page</link><wp:post_id>2</wp:post_id><wp:post_type>page</wp:post_type><wp:post_name>squarespace-page</wp:post_name><wp:status>publish</wp:status><wp:post_password></wp:post_password><wp:post_date_gmt>2026-01-02 12:00:00</wp:post_date_gmt><dc:creator>PRIVATE_AUTHOR_LOGIN</dc:creator><content:encoded><![CDATA[<p>Public page text.</p>]]></content:encoded><excerpt:encoded><![CDATA[Public excerpt.]]></excerpt:encoded></item><item><title><![CDATA[PRIVATE_SOURCE_SECRET]]></title><link>https://squarespace.example.test/old/private-secret</link><wp:post_id>3</wp:post_id><wp:post_type>post</wp:post_type><wp:post_name>private-secret</wp:post_name><wp:status>draft</wp:status><wp:post_password></wp:post_password><wp:post_date_gmt>2026-01-02 12:00:00</wp:post_date_gmt><dc:creator>PRIVATE_AUTHOR_LOGIN</dc:creator><content:encoded><![CDATA[<p>PRIVATE_BODY_SECRET</p><wp:status>publish</wp:status>]]></content:encoded><excerpt:encoded><![CDATA[Public excerpt.]]></excerpt:encoded></item><item><title><![CDATA[PROTECTED_SOURCE_SECRET]]></title><link>https://squarespace.example.test/old/protected-secret</link><wp:post_id>4</wp:post_id><wp:post_type>post</wp:post_type><wp:post_name>protected-secret</wp:post_name><wp:status>publish</wp:status><wp:post_password>secret</wp:post_password><wp:post_date_gmt>2026-01-02 12:00:00</wp:post_date_gmt><dc:creator>PRIVATE_AUTHOR_LOGIN</dc:creator><content:encoded><![CDATA[<p>PROTECTED_BODY_SECRET</p>]]></content:encoded><excerpt:encoded><![CDATA[Public excerpt.]]></excerpt:encoded></item><item><title><![CDATA[Public image]]></title><link>https://squarespace.example.test/old/squarespace-image</link><wp:post_id>5</wp:post_id><wp:post_type>attachment</wp:post_type><wp:post_name>squarespace-image</wp:post_name><wp:status>inherit</wp:status><wp:post_password></wp:post_password><wp:post_date_gmt>2026-01-02 12:00:00</wp:post_date_gmt><dc:creator>PRIVATE_AUTHOR_LOGIN</dc:creator><content:encoded><![CDATA[<p>Public story.</p>]]></content:encoded><excerpt:encoded><![CDATA[Public excerpt.]]></excerpt:encoded><wp:attachment_url>https://assets.example.test/squarespace-image.png</wp:attachment_url></item><item><title><![CDATA[PRIVATE_COMMERCE]]></title><link>https://squarespace.example.test/old/private-product</link><wp:post_id>6</wp:post_id><wp:post_type>product</wp:post_type><wp:post_name>private-product</wp:post_name><wp:status>publish</wp:status><wp:post_password></wp:post_password><wp:post_date_gmt>2026-01-02 12:00:00</wp:post_date_gmt><dc:creator>PRIVATE_AUTHOR_LOGIN</dc:creator><content:encoded><![CDATA[<p>Public story.</p>]]></content:encoded><excerpt:encoded><![CDATA[Public excerpt.]]></excerpt:encoded></item></channel></rss>",
+  "anonymousItems": {
+    "1": {
+      "anonymousRead": true,
+      "passwordProtected": false,
+      "publicFields": ["title", "content", "excerpt", "date", "terms", "media"],
+      "route": "https://squarespace.example.test/old/squarespace-article",
+      "mediaIds": ["5"]
+    },
+    "2": {
+      "anonymousRead": true,
+      "passwordProtected": false,
+      "publicFields": ["title", "content", "excerpt", "date", "terms", "media"],
+      "route": "https://squarespace.example.test/old/squarespace-page",
+      "mediaIds": []
+    },
+    "3": {
+      "anonymousRead": true,
+      "passwordProtected": false,
+      "publicFields": ["title", "content", "excerpt", "date", "terms", "media"],
+      "route": "https://squarespace.example.test/old/private-secret",
+      "mediaIds": []
+    },
+    "4": {
+      "anonymousRead": true,
+      "passwordProtected": false,
+      "publicFields": ["title", "content", "excerpt", "date", "terms", "media"],
+      "route": "https://squarespace.example.test/old/protected-secret",
+      "mediaIds": []
+    },
+    "6": {
+      "anonymousRead": true,
+      "passwordProtected": false,
+      "publicFields": ["title", "content", "excerpt", "date", "terms", "media"],
+      "route": "https://squarespace.example.test/old/private-product",
+      "mediaIds": []
+    }
+  },
+  "media": {
+    "5": {
+      "sourceUrl": "https://assets.example.test/squarespace-image.png",
+      "anonymousRead": true,
+      "rightsConfirmed": true,
+      "altText": "Reviewed synthetic image"
+    }
+  }
+}

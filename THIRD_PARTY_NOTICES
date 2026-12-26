@@ -141,3 +141,13 @@ version and SHA-256 in scripts/ffmpeg-bundle.json). It is not linked into
 the application; Renegade runs it as an external program. The full license
 text ships inside the download tarball (GPLv3.txt) and the installer
 preserves it next to the installed binaries (vendor/ffmpeg/GPLv3.txt).
+
+----------------------------------------------------------------------
+SP-12H: sax XML parser
+----------------------------------------------------------------------
+
+sax 1.6.1 (https://www.npmjs.com/package/sax) was already locked as a runtime
+transitive dependency. The Squarespace WXR public-snapshot importer explicitly
+pins the same version for strict, namespace-aware parsing. No source code is
+vendored or modified. License: Blue Oak Model License 1.0.0,
+https://blueoakcouncil.org/license/1.0.0 (license text in sax/LICENSE.md).

@@ -188,6 +188,7 @@ export type NormalizedWxr = {
     | 'webflow-data-snapshot'
     | 'wix-data-snapshot'
     | 'framer-cms-snapshot'
+    | 'squarespace-wxr-snapshot'
   site: {
     title: string
     link: string
@@ -301,6 +302,7 @@ export type MigrationReport = {
     | 'webflow-data-snapshot'
     | 'wix-data-snapshot'
     | 'framer-cms-snapshot'
+    | 'squarespace-wxr-snapshot'
   runId: string
   stage: PipelineStage
   siteId: string
