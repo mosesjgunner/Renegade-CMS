@@ -1,58 +1,22 @@
+import {
+  type Row,
+  fail,
+  record,
+  boundedText,
+  id,
+  optionalId,
+  slug,
+  plain,
+  publicUrl,
+  cycleCheck,
+} from './snapshot-fields'
 import { parseContentAndArtifacts } from './parser'
 import type { NormalizedItem, NormalizedMedia, NormalizedTaxonomy, NormalizedWxr } from './types'
 
 export const WORDPRESS_REST_SNAPSHOT = 'renegade-wordpress-rest-snapshot-v1'
 export const MAX_WORDPRESS_REST_BYTES = 1024 * 1024
-type Row = Record<string, unknown>
-const fail = (message: string): never => {
-  throw new Error(message)
-}
-const record = (v: unknown): Row => {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return fail('Expected a REST object.')
-  return v as Row
-}
-function boundedText(v: unknown, max: number, name: string): string {
-  if (typeof v !== 'string' || v.length > max) return fail('Invalid ' + name + '.')
-  return v
-}
-function id(v: unknown): string {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 1) return fail('Invalid source ID.')
-  return String(v)
-}
-function optionalId(v: unknown): string | undefined {
-  return v === undefined || v === 0 ? undefined : id(v)
-}
-function slug(v: unknown): string {
-  const s = boundedText(v, 160, 'source slug')
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)) return fail('Unsupported source slug.')
-  return s
-}
-const plain = (s: string) =>
-  s
-    .replace(/<[^>]*>/g, '')
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
-    .trim()
 function rendered(v: unknown, label: string): string {
   return boundedText(record(v).rendered, 256_000, label)
-}
-function publicUrl(v: unknown, origin?: string): URL {
-  let url: URL
-  try {
-    url = new URL(boundedText(v, 2048, 'source URL'))
-  } catch {
-    return fail('Invalid source URL.')
-  }
-  if (
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    url.hash ||
-    (origin && url.origin !== origin) ||
-    !url.hostname.includes('.') ||
-    /^(?:\d+\.|localhost\.|.*\.local$)/i.test(url.hostname)
-  )
-    return fail('Source URL must be same-origin public HTTPS.')
-  return url
 }
 function pages(input: unknown, key: string, origin: string): Row[] {
   if (!Array.isArray(input) || input.length < 1 || input.length > 10)
@@ -88,19 +52,6 @@ function pages(input: unknown, key: string, origin: string): Row[] {
   }
   return rows
 }
-function cycleCheck(edges: Map<string, string | undefined>) {
-  for (const key of edges.keys()) {
-    const seen = new Set<string>()
-    let cursor: string | undefined = key
-    while (cursor) {
-      if (seen.has(cursor)) return fail('Cyclic source hierarchy.')
-      if (!edges.has(cursor)) return fail('Missing source parent.')
-      seen.add(cursor)
-      cursor = edges.get(cursor)
-    }
-  }
-}
-
 /** Local, authorized snapshot of wp/v2 list responses. No HTTP, credentials, or source writes.
  * Only explicit public posts/pages and their attached public media are accepted. */
 export function parseWordpressRestSnapshot(source: string): NormalizedWxr {

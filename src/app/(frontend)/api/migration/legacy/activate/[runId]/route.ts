@@ -30,7 +30,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ run
     return NextResponse.json({ error: 'Migration site access denied.' }, { status: 403 })
 
   try {
-    if (existing.sourceFormat === 'wordpress-rest-snapshot') {
+    if (existing.sourceFormat) {
       const result = await tryWithExecutionLock(payload, 'legacy-rest-snapshot-import', () =>
         activateLegacyMigration(runId, store, String(auth.user?.id ?? 'staff')),
       )

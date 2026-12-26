@@ -1,0 +1,266 @@
+{
+  "format": "renegade-joomla-rest-snapshot-v1",
+  "sourceVersion": "5.4.12",
+  "sourceOrigin": "https://joomla.example.test",
+  "siteTitle": "Joomla Synthetic Site",
+  "capturedAt": "2026-12-01T12:00:00Z",
+  "anonymousViewLevelIds": [7],
+  "categoryRootId": 1,
+  "anonymousArticleRoutes": {
+    "10": "https://joomla.example.test/news/joomla-article",
+    "11": "https://joomla.example.test/news/joomla-second",
+    "12": "https://joomla.example.test/private-secret",
+    "13": "https://joomla.example.test/unpublished-private",
+    "14": "https://joomla.example.test/scheduled-private"
+  },
+  "collections": {
+    "articles": [
+      {
+        "offset": 0,
+        "limit": 2,
+        "total": 5,
+        "data": [
+          {
+            "type": "articles",
+            "id": "10",
+            "attributes": {
+              "title": "Joomla public article",
+              "alias": "joomla-article",
+              "state": 1,
+              "access": 7,
+              "publish_up": "2026-01-01 00:00:00",
+              "publish_down": null,
+              "text": "<p>Verified Joomla public story.</p> <p>Joomla article continuation.</p>"
+            },
+            "relationships": {
+              "category": {
+                "data": {
+                  "type": "categories",
+                  "id": "3"
+                }
+              },
+              "tags": {
+                "data": [
+                  {
+                    "type": "tags",
+                    "id": "8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "articles",
+            "id": "11",
+            "attributes": {
+              "title": "Joomla second public article",
+              "alias": "joomla-second",
+              "state": 1,
+              "access": 7,
+              "publish_up": "2026-01-01 00:00:00",
+              "publish_down": null,
+              "text": "<p>Second Joomla public article.</p><script>alert(1)</script> <p>Joomla article continuation.</p>"
+            },
+            "relationships": {
+              "category": {
+                "data": {
+                  "type": "categories",
+                  "id": "3"
+                }
+              },
+              "tags": {
+                "data": [
+                  {
+                    "type": "tags",
+                    "id": "8"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "next": "https://joomla.example.test/api/index.php/v1/content/articles?page%5Boffset%5D=2&page%5Blimit%5D=2"
+      },
+      {
+        "offset": 2,
+        "limit": 2,
+        "total": 5,
+        "data": [
+          {
+            "type": "articles",
+            "id": "12",
+            "attributes": {
+              "title": "PRIVATE SOURCE SECRET",
+              "alias": "private-secret",
+              "state": 1,
+              "access": 2,
+              "publish_up": "2026-01-01 00:00:00",
+              "publish_down": null,
+              "text": "PRIVATE BODY SECRET <p>Joomla article continuation.</p>"
+            },
+            "relationships": {
+              "category": {
+                "data": {
+                  "type": "categories",
+                  "id": "3"
+                }
+              },
+              "tags": {
+                "data": [
+                  {
+                    "type": "tags",
+                    "id": "8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "articles",
+            "id": "13",
+            "attributes": {
+              "title": "PRIVATE DRAFT SECRET",
+              "alias": "unpublished-private",
+              "state": 0,
+              "access": 7,
+              "publish_up": "2026-01-01 00:00:00",
+              "publish_down": null,
+              "text": "<p>Verified Joomla public story.</p> <p>Joomla article continuation.</p>"
+            },
+            "relationships": {
+              "category": {
+                "data": {
+                  "type": "categories",
+                  "id": "3"
+                }
+              },
+              "tags": {
+                "data": [
+                  {
+                    "type": "tags",
+                    "id": "8"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "next": "https://joomla.example.test/api/index.php/v1/content/articles?page%5Boffset%5D=4&page%5Blimit%5D=2"
+      },
+      {
+        "offset": 4,
+        "limit": 2,
+        "total": 5,
+        "data": [
+          {
+            "type": "articles",
+            "id": "14",
+            "attributes": {
+              "title": "PRIVATE FUTURE SECRET",
+              "alias": "scheduled-private",
+              "state": 1,
+              "access": 7,
+              "publish_up": "2027-01-01 00:00:00",
+              "publish_down": null,
+              "text": "<p>Verified Joomla public story.</p> <p>Joomla article continuation.</p>"
+            },
+            "relationships": {
+              "category": {
+                "data": {
+                  "type": "categories",
+                  "id": "3"
+                }
+              },
+              "tags": {
+                "data": [
+                  {
+                    "type": "tags",
+                    "id": "8"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "categories": [
+      {
+        "offset": 0,
+        "limit": 100,
+        "total": 3,
+        "data": [
+          {
+            "type": "categories",
+            "id": "2",
+            "attributes": {
+              "title": "News",
+              "alias": "news",
+              "published": 1,
+              "access": 7,
+              "parent_id": 1
+            }
+          },
+          {
+            "type": "categories",
+            "id": "3",
+            "attributes": {
+              "title": "Local",
+              "alias": "local",
+              "published": 1,
+              "access": 7,
+              "parent_id": 2
+            }
+          },
+          {
+            "type": "categories",
+            "id": "4",
+            "attributes": {
+              "title": "PRIVATE CATEGORY SECRET",
+              "alias": "private-category",
+              "published": 1,
+              "access": 2,
+              "parent_id": 1
+            }
+          }
+        ]
+      }
+    ],
+    "tags": [
+      {
+        "offset": 0,
+        "limit": 100,
+        "total": 1,
+        "data": [
+          {
+            "type": "tags",
+            "id": "8",
+            "attributes": {
+              "title": "Joomla Tag",
+              "alias": "joomla-tag",
+              "published": 1,
+              "access": 7
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mediaInventory": [
+    {
+      "id": "101",
+      "articleId": "10",
+      "anonymousRead": true,
+      "sourceUrl": "https://joomla.example.test/images/joomla-image.png",
+      "altText": "Synthetic public image",
+      "featured": true
+    },
+    {
+      "id": "102",
+      "articleId": "12",
+      "anonymousRead": true,
+      "sourceUrl": "https://joomla.example.test/images/private-image.png",
+      "altText": "PRIVATE MEDIA SECRET"
+    }
+  ]
+}

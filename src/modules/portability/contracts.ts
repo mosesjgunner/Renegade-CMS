@@ -11,6 +11,7 @@ export type ImportAdapterKey =
   | 'facebook-groups'
   | 'wordpress-export'
   | 'wordpress-api'
+  | 'joomla-api'
   | 'ghost-export'
   | 'medium-export'
   | 'substack-export'
@@ -111,6 +112,18 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     limitations: [
       'local snapshot staged through legacy migration; live capture is not verified',
       'requires source authorization; no access-control bypass',
+    ],
+  },
+  {
+    key: 'joomla-api',
+    version: 1,
+    acceptedInputs: ['renegade-joomla-rest-snapshot-v1 JSON'],
+    access: 'local-export',
+    status: 'requires-source-fixture',
+    preserves: ['public articles', 'categories', 'tags', 'authorized local media'],
+    limitations: [
+      'local snapshot only; live source authorization and capture unverified',
+      'no template, plugin or menu execution',
     ],
   },
   {
