@@ -15,21 +15,6 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        # Docker Official Image mirror; digest matches Docker Hub postgres:17.6-alpine.
-        image: public.ecr.aws/docker/library/postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94
-        env:
-          POSTGRES_DB: renegade_release_acceptance
-          POSTGRES_USER: renegade
-          POSTGRES_PASSWORD: ci_test_only
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U renegade -d renegade_release_acceptance"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 20
     env:
       DATABASE_URL: postgresql://renegade:ci_test_only@127.0.0.1:5432/renegade_release_acceptance
       PAYLOAD_SECRET: ci-only-test-value-with-at-least-32-characters
@@ -60,6 +45,40 @@ jobs:
         run: node scripts/install-bundled-ffmpeg.mjs
       - name: Show the audio engine CI will test against
         run: '"$FFMPEG_PATH" -version | head -n 1 && "$FFPROBE_PATH" -version | head -n 1'
+      - name: Start the pinned PostgreSQL acceptance database
+        # Both sources serve the very same Docker Official Image OCI index.
+        # A service container is initialized before steps and cannot fall back
+        # when its registry quota is exhausted. Keep the digest fixed and try
+        # the alternate source once; never substitute an unpinned version.
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94
+          image="docker.io/library/postgres:17.6-alpine@$digest"
+          if ! docker pull "$image"; then
+            image="public.ecr.aws/docker/library/postgres:17.6-alpine@$digest"
+            docker pull "$image"
+          fi
+          docker run --detach --rm --pull never --name renegade-ci-postgres \
+            --env POSTGRES_DB=renegade_release_acceptance \
+            --env POSTGRES_USER=renegade \
+            --env POSTGRES_PASSWORD=ci_test_only \
+            --publish 127.0.0.1:5432:5432 \
+            --health-cmd 'pg_isready -h 127.0.0.1 -U renegade -d renegade_release_acceptance' \
+            --health-interval 2s --health-timeout 3s --health-retries 20 \
+            "$image"
+          for attempt in {1..30}; do
+            status=$(docker inspect --format '{{.State.Health.Status}}' renegade-ci-postgres)
+            if [[ "$status" == healthy ]]; then
+              exit 0
+            fi
+            if [[ "$status" == unhealthy ]]; then
+              break
+            fi
+            sleep 2
+          done
+          docker logs renegade-ci-postgres
+          exit 1
       - name: Create upgrade migration acceptance database
         run: >-
           PGPASSWORD=ci_test_only psql
@@ -68,3 +87,6 @@ jobs:
           --command='CREATE DATABASE renegade_upgrade_acceptance'
       - name: Run canonical clean-clone release verification
         run: npm run verify:release
+      - name: Stop the acceptance database
+        if: always()
+        run: docker rm -f renegade-ci-postgres || true
