@@ -4,7 +4,7 @@
 
 ### The Sovereign Content Operating System
 
-[![Release: RC3](https://img.shields.io/badge/Release-RC3%20Shipped-green.svg?style=for-the-badge)](docs/release/RC3_RELEASE_NOTES.md)
+[![Development: 0.x](https://img.shields.io/badge/Development-0.x-blue.svg?style=for-the-badge)](docs/current/STATUS.md)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg?style=for-the-badge)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6.svg?style=for-the-badge&logo=typescript)](tsconfig.json)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16%20Turbopack-black.svg?style=for-the-badge&logo=nextdotjs)](https://nextjs.org)
@@ -21,7 +21,7 @@
   <a href="#-production-deployment">Production Deployment</a> •
   <a href="#-architecture--principles">Architecture</a> •
   <a href="#-documentation">Docs</a> •
-  <a href="docs/release/RC3_RELEASE_NOTES.md">RC3 Release Notes</a>
+  <a href="docs/current/STATUS.md">Release Status</a>
 </p>
 
 ---
@@ -32,7 +32,7 @@
 
 > **Built for someone with ideas and not much else.** SEO, templates, and community — the three things the average builder gets fleeced on, wrapped in hype, scams, and rugpulls — are in the box, on a server you own. The hope is simple: this lands hard enough that a young builder with no budget finds it and makes something really cool with little friction.
 
-> **Current release: RC3** — the breadth release, shipped November 27, 2026. Every one of the 90 feature areas exists and works at least at a proven first level; what is proven, and to what level, is recorded per area in the [RC3 90-area ledger](docs/rc3/RC3-90-AREA-LEDGER.md). See the [RC3 release notes](docs/release/RC3_RELEASE_NOTES.md).
+> **Development line: 0.x.** The current package version is 0.5.1; this is not a version 1.0 release claim. Start with the [current product manual](docs/) and [release status and evidence](docs/current/STATUS.md).
 
 Traditional web publishing has degraded into **SaaS sprawl**: a WordPress site tethered to Substack or Mailchimp for newsletters, Discourse or Circle for forums, Cloudinary or S3 for assets, Shopify or Gumroad for commerce, and Zapier to glue them together.
 
@@ -42,7 +42,7 @@ Traditional web publishing has degraded into **SaaS sprawl**: a WordPress site t
 
 ## 🏛️ The Nine Product Surfaces
 
-Renegade CMoS is organized into nine product surfaces; current acceptance is recorded per area in the [RC3 90-area ledger](docs/rc3/RC3-90-AREA-LEDGER.md):
+Renegade CMoS is organized into nine product surfaces; historical RC3 acceptance is recorded per area in the [RC3 90-area ledger](docs/rc3/RC3-90-AREA-LEDGER.md):
 
 ```mermaid
 graph TD
@@ -80,7 +80,7 @@ graph TD
 | **8** | **Commerce Command Center**           | `Shipped in RC3` | Server-authoritative totals, cart tamper-proofing, deterministic payment webhooks, subscription dunning, donation anonymity walls, affiliate referral tracking, and POD preflight.                                   |
 | **9** | **Operations, Backup & Restore**      | `Shipped in RC3` | Migration, backup and restore tooling; acceptance and recovery limits are recorded in the release ledger.                                                                                                            |
 
-"Shipped" means the surface is part of the RC3 release — not that every area in it is at full operational proof. Per-area proof levels (E0–E4) live in the [RC3 90-area ledger](docs/rc3/RC3-90-AREA-LEDGER.md); RC4 takes all 90 areas to E3.
+"Shipped" means the surface is part of the RC3 release — not that every area in it is at full operational proof. Per-area proof levels (E0–E4) live in the [RC3 90-area ledger](docs/rc3/RC3-90-AREA-LEDGER.md); The subsequent RC4 program targeted E3 for all 90 areas; consult its ledger and current receipts rather than inferring completion.
 
 ---
 
@@ -253,7 +253,7 @@ Renegade-CMS/
 Start with the [documentation guide](docs/README.md) for development, operations, UX work and release evidence.
 
 - **[RC3 Release Notes](docs/release/RC3_RELEASE_NOTES.md)**: What RC3 is, in plain language.
-- **[RC3 90-Area Ledger](docs/rc3/RC3-90-AREA-LEDGER.md)**: The single source for per-area proof levels.
+- **[RC3 90-Area Ledger](docs/rc3/RC3-90-AREA-LEDGER.md)**: Historical RC3 proof levels.
 - **[RC1 Subpass Ledger](docs/rc/RC1-70-SUBPASS-LEDGER.md)**: Historical RC1-era acceptance record.
 - **[Beta UX Audit](docs/beta/GUI-01A-UX-AUDIT.md)**: Interface inventory and implementation priorities.
 - **[Beta Release Notes (historical)](docs/release/BETA_RELEASE_NOTES.md)**: RC1-era release draft, kept as a historical snapshot.
