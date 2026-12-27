@@ -17,7 +17,8 @@ test('SP12K builder: reviewed local AI creates editable pages and improves a sec
   test.setTimeout(240_000)
   page.setDefaultTimeout(30_000)
   if (!baseURL || process.env.LOCAL_E2E_TEST_MODE !== 'true') throw new Error('Local fixture only.')
-  const payload = await getPayload({ config })
+  // Own this Payload instance: destroying the default cache poisons later browser specs.
+  const payload = await getPayload({ config, key: 'sp12k-ai-design-' + randomUUID() })
   const suffix = randomUUID().slice(0, 8)
   let calls = 0
   let output: unknown = {
