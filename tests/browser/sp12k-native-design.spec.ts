@@ -16,7 +16,8 @@ test('SP-12K native design suggestions preserve locked sections and publish only
   page.setDefaultTimeout(30_000)
   if (!baseURL || process.env.LOCAL_E2E_TEST_MODE !== 'true')
     throw new Error('Local fixture required.')
-  const payload = await getPayload({ config })
+  // Own this Payload instance: destroying the default cache poisons later browser specs.
+  const payload = await getPayload({ config, key: 'sp12k-native-design-' + randomUUID() })
   const suffix = randomUUID().slice(0, 8)
   const path = '/design-' + suffix
   const site = await payload.create({
