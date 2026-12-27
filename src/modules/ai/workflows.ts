@@ -2,6 +2,11 @@ import type { Payload } from 'payload'
 import { extractPlainText } from '../editorial/presentation'
 import type { AiContext, AiTaskKey } from './contracts'
 import { relationId } from './connections'
+import {
+  isSiteDesignTask,
+  loadSiteDesignTarget,
+  type SiteDesignInput,
+} from '../presentation/ai-design-target'
 
 export const AI_WORKFLOW_TASKS = [
   'editor.improve-selection',
@@ -10,6 +15,8 @@ export const AI_WORKFLOW_TASKS = [
   'intelligence.related-links',
   'media.alt-text',
   'distribution.copy-variants',
+  'site.design-draft',
+  'site.improve-section',
 ] as const satisfies readonly AiTaskKey[]
 export type AiWorkflowTask = (typeof AI_WORKFLOW_TASKS)[number]
 type Doc = Record<string, unknown> & { id: string }
@@ -58,7 +65,7 @@ function replaceExactTextNode(value: unknown, selection: string, replacement: st
 
 export type AiWorkflowTarget = {
   task: AiWorkflowTask
-  collection: 'content' | 'media-assets' | 'social-network-variants'
+  collection: 'content' | 'media-assets' | 'social-network-variants' | 'page-layouts'
   doc: Doc
   siteId: string
   publicationId: string | null
@@ -75,7 +82,10 @@ export async function loadAiWorkflowTarget(
   id: string,
   selection?: string,
   expectedSiteId?: string,
+  designInput?: SiteDesignInput,
 ): Promise<AiWorkflowTarget> {
+  if (isSiteDesignTask(task))
+    return loadSiteDesignTarget(payload, task, id, designInput, expectedSiteId)
   if (
     task === 'editor.improve-selection' ||
     task === 'intelligence.metadata-seo' ||
@@ -315,6 +325,8 @@ export function aiWorkflowUpdate(
   output: unknown,
   variantIndex = 0,
 ): Record<string, unknown> {
+  if (isSiteDesignTask(target.task))
+    throw new Error('Use the native layout review and draft save workflow.')
   if (target.task === 'editor.improve-selection') {
     if (
       typeof output !== 'string' ||

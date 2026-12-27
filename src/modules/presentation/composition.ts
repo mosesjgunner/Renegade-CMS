@@ -47,7 +47,7 @@ export type ImportValidationResult = {
   }
 }
 
-function docToLayout(row: Record<string, unknown>): PageLayout {
+export function docToLayout(row: Record<string, unknown>): PageLayout {
   return {
     version: 1,
     id: String(row.id),
