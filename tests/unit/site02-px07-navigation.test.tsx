@@ -278,14 +278,16 @@ describe('PX-07 — header-nav block', () => {
 })
 
 describe('PX-07 — NavMenu island: drawer focus behavior and route state', () => {
-  it('server-renders the panel visible with a truthful expanded toggle (no-JS state)', () => {
+  it('server-renders a closed native disclosure that works without JavaScript', () => {
     const html = renderToStaticMarkup(createElement(NavMenu, { label: 'Site', items: menuItems }))
-    expect(html).toContain('aria-expanded="true"')
+    expect(html).toContain('<details class="rg-nav-mobile">')
+    expect(html).toContain('<summary class="rg-nav-toggle"')
+    expect(html).not.toContain('aria-expanded=')
     expect(html).not.toContain('hidden')
     expect(html).toContain('rg-nav-dropdown')
   })
 
-  it('collapses on mount, opens with focus-in, Esc closes and returns focus', () => {
+  it('keeps the closed native disclosure stable, opens with focus-in, Esc closes and returns focus', () => {
     const host = mount(createElement(NavMenu, { label: 'Site', items: menuItems }))
     const toggle = host.querySelector<HTMLButtonElement>('.rg-nav-toggle')!
     const panel = host.querySelector<HTMLElement>('.rg-nav-panel')!

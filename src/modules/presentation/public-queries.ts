@@ -21,7 +21,7 @@ import { isHiddenEverywhere } from './responsive'
 import { readPublishedPresentation } from './snapshots'
 import { loadPublicForm } from '../audience/form-runtime'
 import { canRenderPodcast, publicVideo } from '../media/publishing'
-import { publicMedia } from '../media/workflow'
+import { publicMedia, resolveMediaReplacement } from '../media/workflow'
 import { importedImageCredit } from './image-credit'
 import type { HydratedAudio, HydratedPlaylist, HydratedVideo } from './contracts'
 
@@ -220,8 +220,15 @@ async function resolveGalleryBlock(payload: Payload, siteId: string, block: Layo
  * carries no canonical reference is left untouched (the renderer's
  * own configuration state).
  */
-async function resolveImageBlock(payload: Payload, siteId: string, block: LayoutBlock) {
+async function resolveImageBlock(
+  payload: Payload,
+  siteId: string,
+  block: LayoutBlock,
+  cache: Map<string, Promise<StoreDoc | undefined>>,
+) {
   delete block.props.importedImageCredit
+  delete block.props.hydratedImageDimensions
+  delete block.props.imageUnavailable
   const media =
     block.props.media && typeof block.props.media === 'object'
       ? (block.props.media as StoreDoc)
@@ -236,28 +243,51 @@ async function resolveImageBlock(payload: Payload, siteId: string, block: Layout
     block.props.imageUnavailable = 'The selected image belongs to another site.'
     return
   }
-  const found = await payload.find({
-    collection: 'media-assets',
-    where: { and: [{ id: { equals: mediaId } }, { site: { equals: siteId } }] },
-    limit: 1,
-    depth: 0,
-    overrideAccess: true,
-  } as never)
-  const asset = (found.docs as unknown as StoreDoc[])[0]
-  if (!asset) {
+  // The document is already site-scoped. Reuse one canonical lookup per
+  // distinct image across hero/image blocks, including linked pattern instances.
+  let lookup = cache.get(mediaId)
+  if (!lookup) {
+    lookup = (async () => {
+      const found = await payload.find({
+        collection: 'media-assets',
+        where: { and: [{ id: { equals: mediaId } }, { site: { equals: siteId } }] },
+        limit: 1,
+        depth: 0,
+        overrideAccess: true,
+      } as never)
+      const asset = (found.docs as unknown as StoreDoc[])[0]
+      if (!asset || docSite(asset) !== siteId) return undefined
+      // Resolve the same bounded replacement chain as the delivery route,
+      // including rights, quarantine, private and retirement checks. It does
+      // not grant delivery: /media still independently verifies public use.
+      if (['Openverse', 'Wikimedia Commons'].includes(String(asset.source))) {
+        return publicMedia(payload, mediaId)
+      }
+      return resolveMediaReplacement(payload, asset, true)
+    })()
+    cache.set(mediaId, lookup)
+  }
+  const deliverable = await lookup
+  if (!deliverable || docSite(deliverable) !== siteId) {
     block.props.imageUnavailable = 'The selected image is not available on this site.'
     return
   }
-  // Use the canonical public asset, including any approved replacement, not
-  // private/draft metadata or the editor's stored label. Ordinary uploads do
-  // not incur this additional rights and delivery lookup.
-  if (hrefId !== mediaId || !['Openverse', 'Wikimedia Commons'].includes(String(asset.source)))
-    return
-  const deliverable = await publicMedia(payload, mediaId)
-  if (deliverable) {
-    const credit = importedImageCredit(deliverable, siteId)
-    if (credit) block.props.importedImageCredit = credit
+  if (hrefId !== mediaId) return
+  const width = deliverable.width
+  const height = deliverable.height
+  // Only dimensions of the resolved image, never its private metadata or
+  // arbitrary author-provided dimensions, are projected into public output.
+  if (
+    reference?.id === mediaId &&
+    Number.isSafeInteger(width) &&
+    Number.isSafeInteger(height) &&
+    Number(width) > 0 &&
+    Number(height) > 0
+  ) {
+    block.props.hydratedImageDimensions = { id: mediaId, width, height }
   }
+  const credit = importedImageCredit(deliverable, siteId)
+  if (credit) block.props.importedImageCredit = credit
 }
 
 /** Resolve a form block through the audience runtime: published, site-scoped, consent intact. */
@@ -679,7 +709,6 @@ const compositionResolvers: Record<
   'publisher.portfolio-grid': resolvePortfolioGridBlock,
   // SITE-04 CE-04 (CE04-01): the image block resolves its media
   // reference so a deleted asset degrades to an explicit reason.
-  'publisher.image': resolveImageBlock,
 }
 
 const MAX_PATTERN_DEPTH = 5
@@ -714,6 +743,7 @@ type VisitContext = {
   /** SITE-02 PX-08: the document's shared query-adapter cache, so
    * identical bound queries across blocks execute exactly once. */
   cache: QueryAdapterCache
+  imageCache: Map<string, Promise<StoreDoc | undefined>>
 }
 
 /**
@@ -787,6 +817,8 @@ async function visitBlock(
   await resolveBindingBlock(context, block)
   const resolver = compositionResolvers[block.component]
   if (resolver) await resolver(context.payload, context.siteId, block)
+  if (block.component === 'publisher.hero' || block.component === 'publisher.image')
+    await resolveImageBlock(context.payload, context.siteId, block, context.imageCache)
   if (block.component === 'publisher.pattern') await resolvePatternBlock(context, block, chain)
   const definition = context.theme.componentRegistry[block.component]
   if (!definition) return
@@ -814,6 +846,7 @@ export async function hydratePublicComposition(
     siteId: document.siteId,
     theme: resolveTheme(document.theme.id),
     cache: createQueryAdapterCache(),
+    imageCache: new Map(),
   }
   for (const blocks of Object.values(next.slots))
     for (const block of blocks ?? []) await visitBlock(context, block, [])
@@ -835,6 +868,7 @@ export async function hydrateLayoutPatterns(
     siteId: layout.siteId,
     theme: resolveTheme(layout.themeId),
     cache: createQueryAdapterCache(),
+    imageCache: new Map(),
   }
   for (const block of blocks) await visitBlock(context, block, [])
   return blocks

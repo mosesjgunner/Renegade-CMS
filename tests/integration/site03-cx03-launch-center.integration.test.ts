@@ -277,7 +277,7 @@ describe('SITE-03 CX-03 — seeded launch blockers', () => {
     const audit = bySource('rendered-audit')
     expect(audit).toHaveLength(1)
     expect(audit[0].route).toContain(`missing-${suffix}`)
-    expect(audit[0].repairUrl).toBe('public-redirects')
+    expect(audit[0].repairUrl).toBe('/admin/redirects')
 
     // (d) The draft is not publicly reachable — asserted twice: the
     // preflight produced no staging-exposure finding, and a direct

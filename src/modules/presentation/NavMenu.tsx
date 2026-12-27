@@ -62,11 +62,9 @@ export function NavCurrentScope({ children }: { children: ReactNode }) {
  * Menu chrome for the PX-07 navigation blocks — a desktop menu with
  * CSS dropdowns plus a mobile drawer, platform-first (no library).
  *
- * Progressive shape, the Tabs/Accordion rule: the server render is
- * complete and truthful with no JavaScript — the desktop list and the
- * mobile panel both render, and the toggle states
- * `aria-expanded="true"` because the panel IS visible in that render.
- * This island then collapses the panel and wires the drawer: opening
+ * Native details/summary is a functional, initially closed mobile menu
+ * even without JavaScript. It has the same layout before hydration, so
+ * loading the event handlers cannot shift the entire public page. Opening
  * moves focus to the first panel link, Escape closes and returns
  * focus to the toggle, Tab cycles within toggle+panel while open,
  * activating a panel link closes, and switching to the desktop
@@ -91,21 +89,26 @@ export function NavMenu({
     const root = ref.current
     if (!root) return
     markCurrentLinks(root)
-    const toggle = root.querySelector<HTMLButtonElement>('.rg-nav-toggle')
+    const disclosure = root.querySelector<HTMLDetailsElement>('.rg-nav-mobile')
+    const toggle = root.querySelector<HTMLElement>('.rg-nav-toggle')
     const panel = root.querySelector<HTMLElement>('.rg-nav-panel')
-    if (!toggle || !panel) return
-    let open = false
+    if (!disclosure || !toggle || !panel) return
+    let open = disclosure.open
 
     const panelLinks = () => Array.from(panel.querySelectorAll<HTMLAnchorElement>('a[href]'))
     const setOpen = (next: boolean, moveFocus = false) => {
       open = next
+      disclosure.open = next
       toggle.setAttribute('aria-expanded', next ? 'true' : 'false')
       if (next) panel.removeAttribute('hidden')
       else panel.setAttribute('hidden', '')
       if (next && moveFocus) panelLinks()[0]?.focus()
       if (!next && moveFocus) toggle.focus()
     }
-    const onToggleClick = () => setOpen(!open, true)
+    const onToggleClick = (event: Event) => {
+      event.preventDefault()
+      setOpen(!open, true)
+    }
     const onPanelClick = (event: Event) => {
       if ((event.target as HTMLElement).closest('a')) setOpen(false)
     }
@@ -137,13 +140,16 @@ export function NavMenu({
     root.addEventListener('keydown', onKeyDown)
     desktop.addEventListener('change', onBreakpoint)
     window.addEventListener('popstate', onPopState)
-    setOpen(false)
+    // Keep any menu opened natively before hydration; never collapse it on load.
+    setOpen(disclosure.open)
     return () => {
       toggle.removeEventListener('click', onToggleClick)
       panel.removeEventListener('click', onPanelClick)
       root.removeEventListener('keydown', onKeyDown)
       desktop.removeEventListener('change', onBreakpoint)
       window.removeEventListener('popstate', onPopState)
+      toggle.removeAttribute('aria-expanded')
+      panel.removeAttribute('hidden')
     }
   }, [items])
 
@@ -166,27 +172,29 @@ export function NavMenu({
           </li>
         ))}
       </ul>
-      <button type="button" className="rg-nav-toggle" aria-expanded={true} aria-controls={panelId}>
-        {toggleLabel}
-      </button>
-      <div className="rg-nav-panel" id={panelId}>
-        <ul className="rg-nav-panel-list">
-          {items.map((item) => (
-            <li key={`${item.label}:${item.href}`}>
-              <a href={item.href}>{item.label}</a>
-              {item.children?.length ? (
-                <ul className="rg-nav-panel-children">
-                  {item.children.map((child) => (
-                    <li key={`${child.label}:${child.href}`}>
-                      <a href={child.href}>{child.label}</a>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </div>
+      <details className="rg-nav-mobile">
+        <summary className="rg-nav-toggle" aria-controls={panelId}>
+          {toggleLabel}
+        </summary>
+        <div className="rg-nav-panel" id={panelId}>
+          <ul className="rg-nav-panel-list">
+            {items.map((item) => (
+              <li key={`${item.label}:${item.href}`}>
+                <a href={item.href}>{item.label}</a>
+                {item.children?.length ? (
+                  <ul className="rg-nav-panel-children">
+                    {item.children.map((child) => (
+                      <li key={`${child.label}:${child.href}`}>
+                        <a href={child.href}>{child.label}</a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </details>
     </nav>
   )
 }

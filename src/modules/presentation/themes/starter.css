@@ -1804,6 +1804,9 @@ section[data-component='publisher.hero-media'][data-overlay='strong'] .rg-hero-m
   display: block;
   padding: 0.35rem 0.5rem;
 }
+.rg-nav-mobile {
+  display: none;
+}
 .rg-nav-toggle {
   display: none;
   font: inherit;
@@ -1844,13 +1847,21 @@ section[data-component='publisher.hero-media'][data-overlay='strong'] .rg-hero-m
   .rg-nav-list {
     display: none;
   }
+  .rg-nav-mobile {
+    display: block;
+  }
   .rg-nav-toggle {
     display: inline-block;
+    list-style: none;
+  }
+  .rg-nav-toggle::-webkit-details-marker {
+    display: none;
   }
   .rg-nav-panel {
     display: block;
     flex-basis: 100%;
   }
+  .rg-nav-mobile:not([open]) .rg-nav-panel,
   .rg-nav-panel[hidden] {
     display: none;
   }

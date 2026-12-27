@@ -38,6 +38,7 @@ import { querySearchProjection } from '../../src/modules/public/search-projectio
 import { getSitemapEntries } from '../../src/modules/public/sitemap-projection'
 import { runRenderedAudit } from '../../src/modules/public/discovery-audit'
 import { persistRenderedAuditLifecycle } from '../../src/modules/public/discovery-lifecycle'
+import { attachRenderedAuditRepairs } from '../../src/modules/public/rendered-audit-repair'
 import { executeQualityScan, queueQualityScan } from '../../src/modules/quality/service'
 
 const SEARCH_P95_BOUND_MS = 1000
@@ -607,7 +608,13 @@ describe('RC4-04 #5 Complete SEO', () => {
         (issue) => issue.url === brokenUrl && issue.ruleId === 'DISC-05-INTERNAL-LINK-UNREACHABLE',
       ),
     ).toBe(true)
-    const lifecycle = await persistRenderedAuditLifecycle(payload, siteSeo.siteId, audit.issues, {
+    const brokenDoc = await resolveDiscoveryDocument(payload, {
+      siteId: siteSeo.siteId,
+      path: paths.seobroken,
+    })
+    expect(brokenDoc?.revisions.collection).toBe('content')
+    const repairedIssues = attachRenderedAuditRepairs(audit.issues, brokenDoc ? [brokenDoc] : [])
+    const lifecycle = await persistRenderedAuditLifecycle(payload, siteSeo.siteId, repairedIssues, {
       state: audit.scope.state,
       eligible: audit.scope.eligible,
       examined: audit.scope.examined,
@@ -624,7 +631,11 @@ describe('RC4-04 #5 Complete SEO', () => {
         where: {
           and: [
             { site: { equals: siteSeo.siteId } },
-            { dedupeKey: { equals: `disc-05:DISC-05-INTERNAL-LINK-UNREACHABLE:${brokenUrl}` } },
+            {
+              dedupeKey: {
+                equals: `disc-05:${siteSeo.siteId}:DISC-05-INTERNAL-LINK-UNREACHABLE:${brokenUrl}`,
+              },
+            },
           ],
         },
         limit: 1,
@@ -636,7 +647,7 @@ describe('RC4-04 #5 Complete SEO', () => {
     expect(row.status).toBe('open')
     // Actionable: the row carries the finding evidence and a repair target.
     expect(String(row.message ?? '')).not.toBe('')
-    expect(String(row.repairUrl ?? '')).not.toBe('')
+    expect(row.repairUrl).toBe(`/admin/collections/content/${brokenDoc?.revisions.entityId}`)
   })
 
   it('negative case: a noindex page is excluded from the sitemap and carries the noindex directive', async () => {

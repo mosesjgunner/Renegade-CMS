@@ -8,6 +8,7 @@ import { getAllIndexableDiscoveryDocuments } from '@/modules/public/discovery'
 import { crossCheckDiscoveryOutputs } from '@/modules/public/discovery-cross-checks'
 import { analyzeCannibalization } from '@/modules/public/cannibalization'
 import { generateSeoAiSuggestions } from '@/modules/public/ai-boundary-suggestions'
+import { attachRenderedAuditRepairs } from '@/modules/public/rendered-audit-repair'
 import { persistRenderedAuditLifecycle } from '@/modules/public/discovery-lifecycle'
 import { checkOperatorSiteAccess } from '@/modules/operations/operator-grants'
 
@@ -106,7 +107,10 @@ export async function POST(request: Request) {
     const cannibalization = analyzeCannibalization(audit.pages)
 
     // Combine all issues
-    const allIssues = [...audit.issues, ...crossChecks.issues, ...cannibalization.issues]
+    const allIssues = attachRenderedAuditRepairs(
+      [...audit.issues, ...crossChecks.issues, ...cannibalization.issues],
+      documents,
+    )
 
     // 3. AI Boundary Suggestions
     const aiSuggestions = generateSeoAiSuggestions(audit.pages, allIssues)
