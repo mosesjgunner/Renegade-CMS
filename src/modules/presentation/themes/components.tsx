@@ -45,6 +45,7 @@ import { MotionReveal } from '../MotionReveal'
 import { PlaylistPlayer } from '../PlaylistPlayer'
 import { Tabs } from '../Tabs'
 import { publicDirectionsUrl } from '../directions'
+import { MapConsentFacade } from '../../location/MapConsentFacade'
 
 /** Human label for an approved embed provider id (PX-05 consent
  * facade). The media policy currently approves YouTube only; the
@@ -2401,6 +2402,7 @@ starterComponents['publisher.contact-info'] = {
     website: { type: 'link', label: 'Website' },
     directionsNote: longField('Directions and arrival information', 400),
     directionsUrl: textField('Optional HTTPS directions link', 2048),
+    showMap: { type: 'boolean', label: 'Show optional verified Google Maps' },
   },
   validate: (props) =>
     props.directionsUrl && !publicDirectionsUrl(props.directionsUrl)
@@ -2412,6 +2414,10 @@ starterComponents['publisher.contact-info'] = {
     const address = propText(props, 'address')
     const directions = propText(props, 'directionsNote')
     const directionsUrl = publicDirectionsUrl(props.directionsUrl)
+    const map =
+      props.hydratedMap && typeof props.hydratedMap === 'object'
+        ? (props.hydratedMap as { src?: string; address?: string })
+        : null
     const website =
       props.website && typeof props.website === 'object'
         ? (props.website as { href?: string; label?: string })
@@ -2429,41 +2435,47 @@ starterComponents['publisher.contact-info'] = {
       'publisher.contact-info',
       'Contact info',
       props,
-      <ul className="rg-contact">
-        {phone ? (
-          <li>
-            <KitIcon name="phone" /> <a href={`tel:${phone.replaceAll(/[^+\d]/g, '')}`}>{phone}</a>
-          </li>
+      <>
+        <ul className="rg-contact">
+          {phone ? (
+            <li>
+              <KitIcon name="phone" />{' '}
+              <a href={`tel:${phone.replaceAll(/[^+\d]/g, '')}`}>{phone}</a>
+            </li>
+          ) : null}
+          {email ? (
+            <li>
+              <KitIcon name="mail" /> <a href={`mailto:${email}`}>{email}</a>
+            </li>
+          ) : null}
+          {address ? (
+            <li>
+              <KitIcon name="map-pin" /> <span>{address}</span>
+            </li>
+          ) : null}
+          {directions ? (
+            <li>
+              <KitIcon name="map-pin" /> <span>{directions}</span>
+            </li>
+          ) : null}
+          {directionsUrl ? (
+            <li>
+              <KitIcon name="map-pin" />{' '}
+              <a href={directionsUrl} rel="noreferrer noopener">
+                Directions (external website)
+              </a>
+            </li>
+          ) : null}
+          {website?.href ? (
+            <li>
+              <KitIcon name="spark" /> <a href={website.href}>{website.label ?? website.href}</a>
+            </li>
+          ) : null}
+        </ul>
+        {props.showMap === true && map?.src && map.address ? (
+          <MapConsentFacade src={map.src} address={map.address} />
         ) : null}
-        {email ? (
-          <li>
-            <KitIcon name="mail" /> <a href={`mailto:${email}`}>{email}</a>
-          </li>
-        ) : null}
-        {address ? (
-          <li>
-            <KitIcon name="map-pin" /> <span>{address}</span>
-          </li>
-        ) : null}
-        {directions ? (
-          <li>
-            <KitIcon name="map-pin" /> <span>{directions}</span>
-          </li>
-        ) : null}
-        {directionsUrl ? (
-          <li>
-            <KitIcon name="map-pin" />{' '}
-            <a href={directionsUrl} rel="noreferrer noopener">
-              Directions (external website)
-            </a>
-          </li>
-        ) : null}
-        {website?.href ? (
-          <li>
-            <KitIcon name="spark" /> <a href={website.href}>{website.label ?? website.href}</a>
-          </li>
-        ) : null}
-      </ul>,
+      </>,
     )
   },
   fallback: kitFallback,

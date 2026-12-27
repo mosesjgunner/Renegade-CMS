@@ -1289,6 +1289,11 @@ export const migrations = [
     down: discussionPostPermalinkScope.down,
     name: '20261226_120000_discussion_post_permalink_scope',
   },
+  {
+    up: locationGoogleEmbed.up,
+    down: locationGoogleEmbed.down,
+    name: '20261226_180000_location_google_embed',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1367,3 +1372,4 @@ import * as soi12Release from './20261225_120000_soi12_release'
 import * as csi05bAdapterRegistry from './20261225_130000_csi05b_adapter_registry'
 import * as csi05hInvitations from './20261225_140000_csi05h_invitations'
 import * as discussionPostPermalinkScope from './20261226_120000_discussion_post_permalink_scope'
+import * as locationGoogleEmbed from './20261226_180000_location_google_embed'

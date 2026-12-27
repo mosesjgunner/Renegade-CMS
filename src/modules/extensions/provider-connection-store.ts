@@ -81,7 +81,7 @@ export class PostgresProviderConnectionStore {
   async list() {
     await this.authorize('read')
     const result = await this.pool.query<Row>(
-      `SELECT ${fields} FROM extension_runtime_connections WHERE site_id = $1 ORDER BY provider_key`,
+      `SELECT ${fields} FROM extension_runtime_connections WHERE site_id = $1 AND provider_key IN ('stock.pexels','stock.pixabay') ORDER BY provider_key`,
       [this.scope.siteId],
     )
     return result.rows.map((row) => connectionProjection(shape(row)))
@@ -96,7 +96,7 @@ export class PostgresProviderConnectionStore {
   private async findRow(connectionId: string) {
     const row = (
       await this.pool.query<Row>(
-        `SELECT ${fields} FROM extension_runtime_connections WHERE site_id = $1 AND id = $2`,
+        `SELECT ${fields} FROM extension_runtime_connections WHERE site_id = $1 AND id = $2 AND provider_key IN ('stock.pexels','stock.pixabay')`,
         [this.scope.siteId, connectionId],
       )
     ).rows[0]
@@ -208,6 +208,7 @@ export class PostgresProviderConnectionStore {
 
   async credential(connection: ProviderConnection) {
     await this.authorize('read')
+    if (!allowedProvider(connection.providerKey)) return null
     return this.readCredential(connection)
   }
 
@@ -295,7 +296,7 @@ export class PostgresProviderConnectionStore {
       `WITH changed AS (
         UPDATE extension_runtime_connections SET status = 'disconnected', credential_ref = NULL,
           credential_envelope = NULL, tested_at = NULL, revision = gen_random_uuid(), updated_at = now()
-        WHERE site_id = $1 AND id = $2
+        WHERE site_id = $1 AND id = $2 AND provider_key IN ('stock.pexels','stock.pixabay')
         RETURNING ${fields}
       ), audit AS (
         INSERT INTO integration_audit_events (id, site_id, action, outcome, subject, occurred_at)

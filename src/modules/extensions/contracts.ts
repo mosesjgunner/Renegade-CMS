@@ -35,6 +35,8 @@ export const CAPABILITY_KEYS = [
   'content.hash.anchor',
   'storage.object',
   'media.stock.search',
+  'location.map.embed',
+  'location.profile.read',
   'commerce.orders',
   'hosting.instance.provision',
   'hosting.instance.lifecycle',

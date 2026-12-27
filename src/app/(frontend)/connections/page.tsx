@@ -10,6 +10,7 @@ import {
   type IntegrationAuditItem,
 } from '@/modules/extensions/ConnectionsCenter'
 import { StockConnectionsPanel } from '@/modules/extensions/StockConnectionsPanel'
+import { MapConnectionsPanel } from '@/modules/location/MapConnectionsPanel'
 import type { ConnectionGroup } from '@/modules/extensions/contracts'
 import {
   diagnoseWebhookDelivery,
@@ -565,6 +566,7 @@ export default async function ConnectionsPage() {
   return (
     <>
       <StockConnectionsPanel sites={stockSites} />
+      <MapConnectionsPanel sites={stockSites} />
       <ConnectionsCenter
         connections={connections}
         deliveries={deliveries}
