@@ -15,7 +15,8 @@ test('SP12K theme palette reroll previews native style without saving or activat
   page.setDefaultTimeout(30_000)
   if (!baseURL || new URL(baseURL).hostname !== 'localhost')
     throw Error('Isolated localhost fixture required.')
-  const payload = await getPayload({ config })
+  // Own this Payload instance: destroying the default cache poisons later browser specs.
+  const payload = await getPayload({ config, key: 'sp12k-theme-style-' + randomUUID() })
   const suffix = randomUUID().slice(0, 8)
   const site = await payload.create({
     collection: 'sites',
