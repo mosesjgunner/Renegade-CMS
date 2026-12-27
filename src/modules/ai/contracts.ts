@@ -36,6 +36,8 @@ export type AiTaskKey =
   | 'distribution.copy-variants'
   | 'inbox.reply-draft'
   | 'inbox.triage'
+  | 'site.design-draft'
+  | 'site.improve-section'
 export type AiTaskDefinition = {
   key: AiTaskKey
   capability: 'ai.text.rewrite' | 'ai.text.structured' | 'ai.image.assist'
@@ -134,6 +136,11 @@ export const AI_TASKS: Readonly<Record<AiTaskKey, AiTaskDefinition>> = Object.fr
   // stays on the SOI-03 action-intent family.
   ['inbox.reply-draft', task('inbox.reply-draft', 'ai.text.rewrite', ['conversation'])],
   ['inbox.triage', task('inbox.triage', 'ai.text.structured', ['conversation'])],
+  ['site.design-draft', task('site.design-draft', 'ai.text.structured', ['design-brief'])],
+  [
+    'site.improve-section',
+    task('site.improve-section', 'ai.text.structured', ['design-brief', 'design-section']),
+  ],
 ]) as Record<AiTaskKey, AiTaskDefinition>
 export type AiContextControls = {
   includeArticle: boolean
@@ -162,6 +169,8 @@ export type AiContext = {
     status?: 'published' | 'draft'
   }[]
   privateNotes?: string
+  designBrief?: string
+  designSection?: { kind: string; heading: string; body: string }
   visiblePosts?: readonly {
     id: string
     text: string

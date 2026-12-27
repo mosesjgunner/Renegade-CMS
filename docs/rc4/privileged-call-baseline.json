@@ -677,14 +677,14 @@
     {
       "file": "src/app/(frontend)/api/admin/ai/proposals/[id]/route.ts",
       "class": "overrideAccess",
-      "count": 5,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "count": 6,
+      "justification": "Existing authorized proposal decision transaction; new applied design audit record is written only after canonical site-scoped native layout draft saves; normal layout writes enforce collection permissions."
     },
     {
       "file": "src/app/(frontend)/api/admin/ai/proposals/route.ts",
       "class": "overrideAccess",
-      "count": 3,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "count": 7,
+      "justification": "Existing authorized AI workflow/connection/proposal reads and writes; new site-design receipt is scoped to reviewed site, actor and connection, with durable request intent/replay before provider call."
     },
     {
       "file": "src/app/(frontend)/api/admin/ai/sites/route.ts",
@@ -4207,6 +4207,30 @@
       "class": "overrideAccess",
       "count": 20,
       "justification": "SOI-10 advocacy service: server-side only; every public entry point takes the operator grant scope resolved by the advocacy admin route and asserts the site is inside it before any read or write. The uses are the site-scoped reads (settings, items, enrollments, handoffs, tracked links) and the service-only writes (settings upsert, enrollment opt-in/opt-out flips, recorded shares, handoff offers and stage advances) on collections that are client-closed for create/update/delete. Eligibility is re-evaluated against the live enrollment at share time (opt-out is immediate), tracked links are minted only through ACQ-01C, handoff marketing consent is only ever written false, and conversions are read only through the ACQ-01F loader — a recorded share is never counted as a delivery or a conversion."
+    },
+    {
+      "file": "src/modules/presentation/ai-design-apply.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Inside authorized site/record-scoped reviewed proposal transaction; strict same-site path collision check, native page writes use overrideAccess false."
+    },
+    {
+      "file": "src/modules/presentation/ai-design-target.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Read only the exact layout ID and authorized site after operator record permission; provider context restricted to explicit brief and selected text section."
+    },
+    {
+      "file": "src/modules/presentation/layout-reference-validation.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Factored from native PATCH; resolves only typed canonical references and rejects foreign site or mismatched href; no record write."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/ai/proposals/route.ts",
+      "class": "payloadDb",
+      "count": 1,
+      "justification": "Parameterized lookup of hashed, actor/site-bound reviewed design request intent under existing execution lock; prevents duplicate external model requests."
     }
   ]
 }

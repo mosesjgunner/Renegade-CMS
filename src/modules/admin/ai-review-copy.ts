@@ -1,6 +1,8 @@
 export function aiProposalStatus(status: string) {
   const labels: Record<string, string> = {
     ready: 'Suggestion ready for review',
+    requesting: 'Request recorded; check proposal history and usage before retrying',
+    'request-uncertain': 'Provider outcome uncertain; check usage before requesting again',
     'no-provider': 'No provider available; nothing generated',
     'no-budget': 'Budget limit reached; nothing generated',
     busy: 'Another request is using the available budget; check usage before retrying',
