@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseSquarespaceWxrSnapshot } from '@/modules/portability/legacy-migration/squarespace-wxr'
@@ -6,6 +7,20 @@ const fixture = () =>
   JSON.parse(readFileSync('tests/fixtures/squarespace-wxr/snapshot.json', 'utf8'))
 const parse = (data = fixture()) => parseSquarespaceWxrSnapshot(JSON.stringify(data))
 describe('reviewed Squarespace WXR snapshots', () => {
+  it('loads and parses under native Node ESM with the release browser runner loader', () => {
+    const result = execFileSync(
+      process.execPath,
+      [
+        '--import=tsx',
+        '--input-type=module',
+        '-e',
+        "import { readFileSync } from 'node:fs'; import { parseSquarespaceWxrSnapshot } from './src/modules/portability/legacy-migration/squarespace-wxr.ts'; process.stdout.write(JSON.stringify(parseSquarespaceWxrSnapshot(readFileSync('tests/fixtures/squarespace-wxr/snapshot.json', 'utf8')).items.map(item => item.id)))",
+      ],
+      { encoding: 'utf8', timeout: 15000 },
+    )
+    expect(JSON.parse(result)).toEqual(['1', '2'])
+  })
+
   it('projects only public posts/pages and referenced terms/media, never identity or comment data', () => {
     const result = parse()
     expect(result.sourceFormat).toBe('squarespace-wxr-snapshot')

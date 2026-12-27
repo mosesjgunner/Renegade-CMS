@@ -1,4 +1,4 @@
-import { parser } from 'sax'
+import sax from 'sax'
 import { parseContentAndArtifacts } from './parser'
 import { boundedText, fail, plain, publicUrl, record, slug } from './snapshot-fields'
 import type { NormalizedItem, NormalizedMedia, NormalizedTaxonomy, NormalizedWxr } from './types'
@@ -45,7 +45,7 @@ function sourceId(value: string): string {
 function parseXml(xml: string): Element {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml))
     return fail('Squarespace WXR DTDs and entities are forbidden.')
-  const reader = parser(true, { xmlns: true, strictEntities: true })
+  const reader = sax.parser(true, { xmlns: true, strictEntities: true })
   const stack: Element[] = []
   let root: Element | undefined
   let nodes = 0
