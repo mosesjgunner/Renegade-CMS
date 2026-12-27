@@ -227,7 +227,11 @@ test('SP12K builder: reviewed local AI creates editable pages and improves a sec
     await page.getByRole('dialog').getByRole('button', { name: 'Save draft only' }).click()
     const savedSectionResponse = await appliedSection
     expect(savedSectionResponse.ok(), await savedSectionResponse.text()).toBe(true)
-    await expect(page.getByText('Rev #3', { exact: true })).toBeVisible({ timeout: 120_000 })
+    // The history list also labels its current entry Rev #3. Assert the live builder header.
+    const builderHeader = page.getByRole('link', { name: /Back to Page \(admin\)/ }).locator('..')
+    await expect(builderHeader.getByText('Rev #3', { exact: true })).toBeVisible({
+      timeout: 120_000,
+    })
     await expect(
       page.getByRole('status').filter({ hasText: 'AI proposal saved as draft' }),
     ).toBeVisible({ timeout: 120_000 })
@@ -241,6 +245,7 @@ test('SP12K builder: reviewed local AI creates editable pages and improves a sec
     expect((improved.blocks as unknown as typeof blocks)[0].props.title).toBe(
       'Welcome to our bicycle shop',
     )
+    expect(improved.revision).toBe(3)
     expect(improved.publishedPresentation).toBeFalsy()
     console.log('SP12K PUBLISH PREVIEW')
     // Use the ordinary builder's explicit publication path, not AI.
