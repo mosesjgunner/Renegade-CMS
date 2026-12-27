@@ -165,59 +165,67 @@ const simple = (
               {String((props.link as { label?: string }).label ?? 'Learn more')}
             </Link>
           ) : null}
-          {props.media && typeof props.media === 'object'
-            ? (() => {
-                const href = String((props.media as { href?: string }).href ?? '')
-                const label = String((props.media as { label?: string }).label ?? '')
-                const mediaMatch = href.match(/\/media\/([a-f0-9-]+)/i)
-                const mediaId = mediaMatch ? mediaMatch[1] : null
-                const namedVariant = id === 'publisher.hero' ? 'hero' : 'inline'
-                const isPriority = id === 'publisher.hero'
+          {typeof props.imageUnavailable === 'string' ? (
+            <p data-image-unavailable>{props.imageUnavailable}</p>
+          ) : props.media && typeof props.media === 'object' ? (
+            (() => {
+              const href = String((props.media as { href?: string }).href ?? '')
+              const label = String((props.media as { label?: string }).label ?? '')
+              const mediaMatch = href.match(/\/media\/([a-f0-9-]+)/i)
+              const mediaId = mediaMatch ? mediaMatch[1] : null
+              const namedVariant = id === 'publisher.hero' ? 'hero' : 'inline'
+              const isPriority = id === 'publisher.hero'
 
-                if (mediaId) {
-                  const credit =
-                    id === 'publisher.image'
-                      ? (props.importedImageCredit as ImportedImageCredit | undefined)
-                      : undefined
-                  const image = (
-                    <ResponsiveMedia
-                      media={{ id: mediaId, altText: credit?.altText ?? label }}
-                      variant={namedVariant}
-                      priority={isPriority}
-                      className="max-w-full h-auto rounded-lg"
-                    />
-                  )
-                  if (!credit?.license) return image
-                  const sourceUrl = creditLink(credit.sourceUrl)
-                  const licenseUrl = creditLink(credit.licenseUrl)
-                  return (
-                    <figure>
-                      {image}
-                      <figcaption data-imported-image-credit className="mt-2 text-sm">
-                        {sourceUrl ? (
-                          <a href={sourceUrl}>{credit.title || 'Image source'}</a>
-                        ) : (
-                          credit.title || 'Image'
-                        )}
-                        {credit.creator ? <> by {credit.creator}</> : null}
-                        {' · '}
-                        {licenseUrl ? <a href={licenseUrl}>{credit.license}</a> : credit.license}
-                      </figcaption>
-                    </figure>
-                  )
-                }
-
-                return (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={href}
-                    alt={label}
+              if (mediaId) {
+                const credit = props.importedImageCredit as ImportedImageCredit | undefined
+                const dimensions = props.hydratedImageDimensions as
+                  | { id: string; width: number; height: number }
+                  | undefined
+                const image = (
+                  <ResponsiveMedia
+                    media={{
+                      id: mediaId,
+                      altText: credit?.altText ?? label,
+                      ...(dimensions?.id === mediaId
+                        ? { width: dimensions.width, height: dimensions.height }
+                        : {}),
+                    }}
+                    variant={namedVariant}
+                    priority={isPriority}
                     className="max-w-full h-auto rounded-lg"
-                    loading={isPriority ? 'eager' : 'lazy'}
                   />
                 )
-              })()
-            : null}
+                if (!credit?.license) return image
+                const sourceUrl = creditLink(credit.sourceUrl)
+                const licenseUrl = creditLink(credit.licenseUrl)
+                return (
+                  <figure>
+                    {image}
+                    <figcaption data-imported-image-credit className="mt-2 text-sm">
+                      {sourceUrl ? (
+                        <a href={sourceUrl}>{credit.title || 'Image source'}</a>
+                      ) : (
+                        credit.title || 'Image'
+                      )}
+                      {credit.creator ? <> by {credit.creator}</> : null}
+                      {' · '}
+                      {licenseUrl ? <a href={licenseUrl}>{credit.license}</a> : credit.license}
+                    </figcaption>
+                  </figure>
+                )
+              }
+
+              return (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={href}
+                  alt={label}
+                  className="max-w-full h-auto rounded-lg"
+                  loading={isPriority ? 'eager' : 'lazy'}
+                />
+              )
+            })()
+          ) : null}
         </section>
       )
     },

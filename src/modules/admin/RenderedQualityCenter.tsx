@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { isLocalRepairHref } from '../public/rendered-audit-repair'
 
 import {
   DetailContainer,
@@ -38,6 +39,7 @@ type AuditIssue = {
   evidence: string
   url: string
   repairTarget: string
+  repairUrl?: string
 }
 
 type CrossCheckResult = {
@@ -423,7 +425,12 @@ export default function RenderedQualityCenter() {
                   </td>
                   <td style={{ padding: '10px', fontFamily: 'monospace' }}>{item.url}</td>
                   <td style={{ padding: '10px', color: '#334155' }}>{item.evidence}</td>
-                  <td style={{ padding: '10px', color: '#64748b' }}>{item.repairTarget}</td>
+                  <td style={{ padding: '10px', color: '#64748b' }}>
+                    {item.repairTarget}{' '}
+                    {isLocalRepairHref(item.repairUrl) ? (
+                      <a href={item.repairUrl}>Open editor</a>
+                    ) : null}
+                  </td>
                 </tr>
               ))}
             </tbody>

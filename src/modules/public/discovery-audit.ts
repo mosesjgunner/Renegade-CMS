@@ -8,7 +8,7 @@ import { request as httpsRequest } from 'node:https'
 
 import { assertSafeOutboundUrl, safeSocketLookup, type Lookup } from '../core/external-boundary'
 
-export const DISCOVERY_AUDIT_RULE_VERSION = '1.0.0'
+export const DISCOVERY_AUDIT_RULE_VERSION = '1.1.0'
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
 const MAX_RENDERED_PAGE_BYTES = 2 * 1024 * 1024
 
@@ -20,6 +20,8 @@ export type RenderedAuditIssue = {
   evidence: string
   url: string
   repairTarget: string
+  /** Server-derived editor route, not an HTML-provided URL. */
+  repairUrl?: string
 }
 export type RenderedLink = {
   target: string
@@ -110,9 +112,17 @@ const text = (value: string) =>
       .replace(/\s+/g, ' ')
       .trim(),
   )
-const attr = (tag: string, name: string) =>
-  new RegExp(`\\b${name}\\s*=\\s*(["'])(.*?)\\1`, 'i').exec(tag)?.[2] ?? null
-const tags = (html: string, name: string) => html.match(new RegExp(`<${name}\\b[^>]*>`, 'gi')) ?? []
+/** Match complete attribute names; data-alt and text inside a quoted attribute are not alt. */
+const attr = (tag: string, name: string): string | null => {
+  const attributes = tag.replace(/^<[^\s/>]+/, '')
+  const attributePattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g
+  for (const match of attributes.matchAll(attributePattern)) {
+    if (match[1].toLowerCase() === name.toLowerCase()) return match[2] ?? match[3] ?? match[4] ?? ''
+  }
+  return null
+}
+const tags = (html: string, name: string) =>
+  html.match(new RegExp(`<${name}(?=[\\s/>])(?:"[^"]*"|'[^']*'|[^'">])*>`, 'gi')) ?? []
 const absolute = (value: string, base: string) => {
   try {
     return new URL(value, base).toString()
@@ -244,8 +254,21 @@ export function inspectRenderedHtml(
         'body',
       ),
     )
+  const levels = headings.map((heading) => Number(heading[1]))
+  if (levels.some((level, index) => index > 0 && level > levels[index - 1] + 1))
+    issues.push(
+      issue(
+        url,
+        'DISC-05-HEADING-HIERARCHY',
+        'warning',
+        'Rendered headings skip a level. Review the heading order.',
+        'body',
+      ),
+    )
+  // Empty alt is valid for intentionally decorative images. Without a DOM
+  // and author intent we cannot claim it is a missing attribute.
   for (const tag of tags(html, 'img'))
-    if (!attr(tag, 'alt'))
+    if (attr(tag, 'alt') === null)
       issues.push(
         issue(
           url,
