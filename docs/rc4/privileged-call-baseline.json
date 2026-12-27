@@ -2549,8 +2549,8 @@
     {
       "file": "src/modules/portability/migration/writers.ts",
       "class": "overrideAccess",
-      "count": 25,
-      "justification": "CSI-05A canonical destination writers: creates/updates only the allowlisted destination records, inside the single database transaction of the run and under the authority recorded when the operator started the run; every write is keyed to the migration link ledger (site + source instance + record type + external ID), and the writers are reachable only through the gated run task/service — the PayloadLegacyMigrationStore pattern."
+      "count": 27,
+      "justification": "CSI-05A canonical destination writers: creates/updates only the allowlisted destination records, inside the single database transaction of the run and under the authority recorded when the operator started the run; every write is keyed to the migration link ledger (site + source instance + record type + external ID), and the writers are reachable only through the gated run task/service — the PayloadLegacyMigrationStore pattern. CSI-05F adds 2: the post writer's find-or-create for the canonical tags taxonomy (one find + one create), reached only for post envelopes whose adapter declared tags preserved (Ghost) — same transaction, same ledger authority, no new destination collection beyond the post's own tags relationship."
     },
     {
       "file": "src/modules/portability/site-export.ts",

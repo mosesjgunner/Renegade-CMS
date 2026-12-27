@@ -284,7 +284,9 @@ export async function buildMigrationPlan(
         source: mapping.source,
         target: mapping.target,
         transform:
-          mapping.transform === 'consent' || mapping.transform === 'email'
+          mapping.transform === 'consent' ||
+          mapping.transform === 'email' ||
+          mapping.transform === 'list'
             ? 'copy'
             : mapping.transform === 'number' || mapping.transform === 'boolean'
               ? 'copy'

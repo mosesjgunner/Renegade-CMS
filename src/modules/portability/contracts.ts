@@ -41,8 +41,9 @@ export type ImportAdapter = {
  * 'implemented-contract' only where a real executable import path
  * exists today (the Renegade portable format, WordPress WXR via the
  * legacy pipeline, podcast RSS in the podcast modules, and the
- * CSI-05 migration module's registered adapters — generic CSV/JSON
- * and the assisted Facebook Groups supplied-export adapter);
+ * CSI-05 migration module's registered adapters — generic CSV/JSON,
+ * the assisted Facebook Groups supplied-export adapter, and the
+ * Ghost native-export adapter);
  * 'contract-only' entries declare a mapping boundary only — there is
  * no parser or executable import behind them.
  */
@@ -202,9 +203,32 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     version: 1,
     acceptedInputs: ['Ghost JSON export'],
     access: 'local-export',
-    status: 'contract-only',
-    preserves: ['posts', 'tags', 'authors'],
-    limitations: ['theme code requires conversion review'],
+    status: 'implemented-contract',
+    // CSI-05F REGISTER EXPANSION (explicit, recorded act — Dec 25,
+    // 2026): this entry previously declared only posts, tags and
+    // authors. CSI-05F deliberately expands the declaration to
+    // include members BEFORE any member is imported, so members
+    // may cross — as invitation candidates only, under the consent
+    // discipline in the limitations below. The expansion is
+    // recorded here, in the adapter module (ghost.ts) and in the
+    // CSI-05F pass file; it is not a default and not a side effect,
+    // and the adapter refuses to touch members if this declaration
+    // is ever absent.
+    preserves: [
+      'posts',
+      'pages as articles',
+      'tags (declared preserved — carried onto their posts, never silently dropped)',
+      'authors (attribution only — never accounts)',
+      'members (invitation candidates only, under the CSI-05F register expansion)',
+    ],
+    limitations: [
+      'theme code requires conversion review (manual recreation, named on the plan)',
+      'only the owner-supplied native Ghost export is accepted; no Ghost credentials, Admin API keys or session material are ever used, and credential material anywhere in the file refuses it before any dry run',
+      'members become contacts flagged as invitation candidates only — zero accounts are created, and invitation sending is a separate approved step (CSI-05H)',
+      'only explicit opt-in counts as consent evidence (a member record showing subscribed); unknown consent is never subscribed by default',
+      'Ghost drafts do not cross: imported content is staged for a separate publish approval, which would take a source draft live',
+      'images are references only — media moves through a manual task, never by remote fetching',
+    ],
   },
   {
     key: 'medium-export',
