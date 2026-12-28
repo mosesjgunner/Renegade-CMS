@@ -79,6 +79,7 @@ export type ModuleId =
   | 'quality'
   | 'commerce'
   | 'monetization'
+  | 'app-builder'
 
 export type ProviderBoundaryType =
   | 'local-only'
@@ -605,6 +606,17 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'service-bookings',
       'distribution-submissions',
     ],
+  },
+  {
+    id: 'app-builder',
+    title: 'App Builder',
+    summary: 'Owner-controlled native application settings and export preparation.',
+    providerBoundary: {
+      type: 'local-only',
+      claim: 'Draft and proof preparation only; a configured native runner is required to build.',
+    },
+    collections: [],
+    tasks: ['app-builder-run'],
   },
 ] as const
 

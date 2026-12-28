@@ -11,6 +11,9 @@
  * and the job id.
  */
 
+import { withExecutionLock } from './execution-lock'
+import { jobsRunLockKey } from './job-runner'
+
 export type JobActionOutcome =
   | { ok: true; status: 200; body: Record<string, unknown> }
   | { ok: false; status: number; error: string }
@@ -42,6 +45,7 @@ export async function cancelPayloadJob(
   payload: any,
   jobId: string,
   operatorId: string,
+  options?: { queuedTransaction?: boolean },
 ): Promise<JobActionOutcome> {
   const job = await readJob(payload, jobId)
   if (!job) return { ok: false, status: 404, error: 'Job not found.' }
@@ -56,8 +60,32 @@ export async function cancelPayloadJob(
         : 'Job is already in a terminal error state; requeue it instead of cancelling.',
     }
   const wasProcessing = job.processing === true
-  await payload.jobs.cancelByID({ id: jobId })
-  audit(payload, 'operations.job.cancelled', operatorId, jobId, { wasProcessing })
+  if (options?.queuedTransaction) {
+    // The upstream cancelByID direct DB optimization opens a separate
+    // transaction even with req; the scoped caller's queue + row lock and
+    // private audit need the canonical equivalent state in its own tx.
+    if (wasProcessing)
+      return {
+        ok: false,
+        status: 409,
+        error: 'A running job cannot be cancelled through this scoped action.',
+      }
+    await payload.update({
+      collection: 'payload-jobs',
+      id: jobId,
+      overrideAccess: true,
+      data: {
+        completedAt: null,
+        error: { cancelled: true },
+        hasError: true,
+        processing: false,
+        waitUntil: null,
+      },
+    })
+  } else {
+    await payload.jobs.cancelByID({ id: jobId })
+    audit(payload, 'operations.job.cancelled', operatorId, jobId, { wasProcessing })
+  }
   return {
     ok: true,
     status: 200,
@@ -75,8 +103,27 @@ export async function requeuePayloadJob(
   jobId: string,
   operatorId: string,
 ): Promise<JobActionOutcome> {
+  const initial = await readJob(payload, jobId)
+  if (!initial) return { ok: false, status: 404, error: 'Job not found.' }
+  const queue = typeof initial.queue === 'string' && initial.queue ? initial.queue : 'default'
+  return withExecutionLock(payload, jobsRunLockKey(queue), async () =>
+    requeuePayloadJobUnderLock(payload, jobId, operatorId, { expectedQueue: queue }),
+  )
+}
+
+/** Caller owns existing worker queue lock and, for native, exact job transaction. */
+export async function requeuePayloadJobUnderLock(
+  payload: any,
+  jobId: string,
+  operatorId: string,
+  options?: { queuedTransaction?: boolean; expectedQueue?: string },
+): Promise<JobActionOutcome> {
   const job = await readJob(payload, jobId)
   if (!job) return { ok: false, status: 404, error: 'Job not found.' }
+  if (options?.expectedQueue && (job.queue || 'default') !== options.expectedQueue)
+    return { ok: false, status: 409, error: 'Job queue changed. Reload current state.' }
+  if (job.processing || job.completedAt)
+    return { ok: false, status: 409, error: 'A claimed or completed job cannot be requeued.' }
   if (!job.hasError)
     return {
       ok: false,
@@ -106,7 +153,8 @@ export async function requeuePayloadJob(
     data: { hasError: false, error: null, processing: false, totalTried: 0, waitUntil: null },
     overrideAccess: true,
   })
-  audit(payload, 'operations.job.requeued', operatorId, jobId, { taskSlug: slug || workflowSlug })
+  if (!options?.queuedTransaction)
+    audit(payload, 'operations.job.requeued', operatorId, jobId, { taskSlug: slug || workflowSlug })
   return {
     ok: true,
     status: 200,

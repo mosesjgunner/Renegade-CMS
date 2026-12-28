@@ -112,6 +112,7 @@ describe('Payload domain registration', () => {
         'podcast-render',
         'podcast-transcribe',
         'migration-import-run',
+        'app-builder-run',
       ].sort(),
     )
   })

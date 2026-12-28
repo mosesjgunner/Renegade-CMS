@@ -59,13 +59,14 @@ describe('PostgreSQL operations jobs', () => {
   })
 
   it('runs a future-scheduled job after the queueing process has exited', async () => {
-    const tsxCLI = path.resolve('node_modules/tsx/dist/cli.mjs')
+    // This one-shot process needs only the TS loader, not tsx CLI's IPC server.
+    // Keep the two separate process lifetimes without requiring a local socket.
     const helper = path.resolve('tests/helpers/job-restart-process.ts')
     // Cold Next/Payload imports on mounted WSL checkouts can exceed one minute.
     const childOptions = { encoding: 'utf8' as const, env: process.env, timeout: 180_000 }
     const queuedProcess = await runProcess(
       process.execPath,
-      [tsxCLI, helper, 'queue'],
+      ['--import', 'tsx', helper, 'queue'],
       childOptions,
     )
     const jobID = queuedProcess.stdout.match(/JOB_ID=([0-9a-f-]{36})/i)?.[1]
@@ -74,7 +75,7 @@ describe('PostgreSQL operations jobs', () => {
     await new Promise((resolve) => setTimeout(resolve, 350))
     const runnerProcess = await runProcess(
       process.execPath,
-      [tsxCLI, helper, 'run', jobID!],
+      ['--import', 'tsx', helper, 'run', jobID!],
       childOptions,
     )
     const resultText = runnerProcess.stdout.match(/RESULT=(\{.*\})/)?.[1]

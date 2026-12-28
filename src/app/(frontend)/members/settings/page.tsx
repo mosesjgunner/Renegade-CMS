@@ -786,14 +786,18 @@ export default function MemberSettingsPage() {
         <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
           Download your account, profile, billing, relationships and identity audit data. Export
           includes your contributions and conversation history you can access, plus messages you
-          sent. Private attachment bytes are unavailable. Permanent deletion is deferred;
-          deactivation revokes all sessions and hides your profile. Retained contributions and
-          messages are not erased. Contact the site operator for account reinstatement.
+          sent. Private attachment bytes are unavailable. You can request account deletion for
+          operator review; deactivation revokes all sessions and hides your profile. Retained
+          contributions and messages are not erased. Contact the site operator for account
+          reinstatement.
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <button className="btn" type="button" onClick={() => void exportData()}>
             Export my data (JSON)
           </button>
+          <Link className="btn" href="/members/settings/delete">
+            Request account deletion
+          </Link>
           <button className="btn" type="button" onClick={() => void signOut()}>
             Sign out
           </button>

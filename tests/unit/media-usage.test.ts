@@ -38,6 +38,20 @@ describe('recordMediaUsage', () => {
     expect(payload.create).not.toHaveBeenCalled()
   })
 
+  it('refuses colliding publication usage keys across site or target', async () => {
+    const payload = {
+      find: vi.fn(async () => ({ docs: [{ id: 'foreign', site: 's2', targetId: 'c1' }] })),
+      create: vi.fn(),
+      update: vi.fn(),
+    }
+    const data = { site: 's1', targetId: 'c1', usageKey: 'editorial-published:s1:c1:m1' }
+    await expect(
+      recordMediaUsage(payload as never, data, { siteId: 's1', targetId: 'c1' }),
+    ).rejects.toThrow(/different publication scope/i)
+    expect(payload.create).not.toHaveBeenCalled()
+    expect(payload.update).not.toHaveBeenCalled()
+  })
+
   it('looks up by usageKey only, with no depth and access override', async () => {
     const payload = {
       find: vi.fn(async () => ({ docs: [] })),

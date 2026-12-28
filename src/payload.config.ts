@@ -31,6 +31,8 @@ const users = domainRegistrations.collections.find(({ slug }) => slug === 'users
 if (!users) throw new Error('Identity domain must register the users collection')
 
 export default buildConfig({
+  // Disposable acceptance fixtures must not emit third-party telemetry.
+  telemetry: process.env.ALLOW_FIXTURE_SEED !== 'true',
   admin: {
     user: users.slug,
     importMap: { baseDir: dirname },

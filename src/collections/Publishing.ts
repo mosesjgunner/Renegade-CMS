@@ -376,6 +376,21 @@ export const MediaAssets: CollectionConfig = {
   hooks: {
     beforeChange: [
       ({ operation, data, originalDoc, context }) => {
+        const sourcePin = data?.sourceUploadSessionId
+        if (
+          operation === 'create' &&
+          sourcePin &&
+          (!/^[0-9a-f-]{36}$/i.test(String(sourcePin)) ||
+            context?.canonicalUploadSessionId !== sourcePin)
+        )
+          throw new APIError('Upload session identity is internal.', 409)
+        if (
+          operation === 'update' &&
+          data &&
+          Object.prototype.hasOwnProperty.call(data, 'sourceUploadSessionId') &&
+          (sourcePin ?? null) !== (originalDoc?.sourceUploadSessionId ?? null)
+        )
+          throw new APIError('Upload session identity is immutable.', 409)
         const issue = stockAcquisitionWriteIssue({ operation, data, originalDoc, context })
         if (issue) throw new APIError(issue, 409)
         return data
@@ -455,6 +470,13 @@ export const MediaAssets: CollectionConfig = {
       relationTo: 'media-blobs',
       index: true,
       admin: { readOnly: true },
+    },
+    {
+      name: 'sourceUploadSessionId',
+      type: 'text',
+      unique: true,
+      admin: { hidden: true },
+      access: { read: () => false, create: () => false, update: () => false },
     },
     { name: 'originalFilename', type: 'text' },
     { name: 'mimeType', type: 'text' },

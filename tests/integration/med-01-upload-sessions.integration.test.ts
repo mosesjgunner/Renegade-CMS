@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { existsSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -187,6 +188,10 @@ describe('MED-01 durable upload sessions PostgreSQL integration', () => {
     // Recovery succeeds cleanly
     const recoveredAsset = await finalizeUploadSession(payload, appConfig, user, retrySession.id)
     expect(recoveredAsset.id).toBeTruthy()
+    expect(recoveredAsset.id).not.toBe(asset.id)
+    const blobId = (value: unknown) =>
+      typeof value === 'string' ? value : String((value as { id: string }).id)
+    expect(blobId(recoveredAsset.originalBlob)).toBe(blobId(asset.originalBlob))
     const recoveredDbSession = (await payload.findByID({
       collection: 'media-upload-sessions',
       id: retrySession.id,
@@ -195,6 +200,148 @@ describe('MED-01 durable upload sessions PostgreSQL integration', () => {
     })) as any
     expect(recoveredDbSession.state).toBe('completed')
     expect(recoveredDbSession.asset).toBe(recoveredAsset.id)
+
+    // A final-offset chunk arriving first is not a finished upload.
+    const outOfOrderBytes = new Uint8Array(300_000)
+    const outOfOrder = await createUploadSession(payload, appConfig, {
+      user,
+      scope: { kind: 'site', siteId: site.id },
+      filename: 'out-of-order.png',
+      size: outOfOrderBytes.length,
+    })
+    const split = Number(outOfOrder.chunkSize)
+    expect(split).toBeLessThan(outOfOrderBytes.length)
+    const finalFirst = await writeUploadChunk(
+      payload,
+      appConfig,
+      user,
+      outOfOrder.id,
+      1,
+      split,
+      outOfOrderBytes.length,
+      outOfOrderBytes.subarray(split),
+    )
+    expect.soft(finalFirst.complete).toBe(false)
+    const finalSecond = await writeUploadChunk(
+      payload,
+      appConfig,
+      user,
+      outOfOrder.id,
+      0,
+      0,
+      outOfOrderBytes.length,
+      outOfOrderBytes.subarray(0, split),
+    )
+    expect.soft(finalSecond.complete).toBe(true)
+    await cancelUploadSession(payload, appConfig, user, outOfOrder.id)
+
+    // A process failure after the editorial asset insert but before the
+    // upload-completion receipt must not create a second editorial identity.
+    const crashTitle = 'Fixture recovery ' + randomUUID()
+    const crash = await createUploadSession(payload, appConfig, {
+      user,
+      scope: { kind: 'site', siteId: site.id },
+      filename: 'crash-image.png',
+      title: crashTitle,
+      size: png.length,
+    })
+    await writeUploadChunk(payload, appConfig, user, crash.id, 0, 0, png.length, png)
+    const pool = payload.db.pool
+    const fn = 'upload_receipt_' + randomUUID().replaceAll('-', '')
+    await pool.query(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW.id='${crash.id}'::uuid AND NEW.state='completed' THEN RAISE EXCEPTION 'fixture upload receipt failure'; END IF; RETURN NEW; END $$`)
+    await pool.query(
+      `CREATE TRIGGER ${fn} BEFORE UPDATE ON media_upload_sessions FOR EACH ROW EXECUTE FUNCTION ${fn}()`,
+    )
+    try {
+      await expect(finalizeUploadSession(payload, appConfig, user, crash.id)).rejects.toThrow()
+    } finally {
+      await pool.query(`DROP TRIGGER ${fn} ON media_upload_sessions`)
+      await pool.query(`DROP FUNCTION ${fn}()`)
+    }
+    const findCrashAssets = () =>
+      payload.find({
+        collection: 'media-assets',
+        where: { and: [{ site: { equals: site.id } }, { title: { equals: crashTitle } }] },
+        depth: 0,
+        overrideAccess: true,
+      })
+    const prior = await findCrashAssets()
+    // A transactional fix may roll back an asset entirely; a durable source
+    // identity fix may leave precisely one recoverable asset.
+    expect(prior.totalDocs).toBeLessThanOrEqual(1)
+    expect(prior.totalDocs).toBe(1)
+    expect(prior.docs[0].sourceUploadSessionId).toBe(crash.id)
+    await expect(cancelUploadSession(payload, appConfig, user, crash.id)).rejects.toMatchObject({
+      status: 409,
+    })
+    const resumed = await finalizeUploadSession(payload, appConfig, user, crash.id)
+    const afterCrash = await findCrashAssets()
+    expect.soft(afterCrash.totalDocs).toBe(1)
+    if (prior.docs[0]) expect.soft(resumed.id).toBe(prior.docs[0].id)
+
+    expect(resumed.sourceUploadSessionId).toBe(crash.id)
+    await expect(
+      payload.update({
+        collection: 'media-assets',
+        id: resumed.id,
+        overrideAccess: true,
+        data: { sourceUploadSessionId: randomUUID() },
+      }),
+    ).rejects.toThrow('Upload session identity is immutable.')
+    await expect(
+      payload.create({
+        collection: 'media-assets',
+        overrideAccess: true,
+        data: {
+          site: site.id,
+          owner: member.id,
+          title: 'Forged upload',
+          kind: 'image',
+          storageProvider: 'local',
+          sourceUploadSessionId: randomUUID(),
+        },
+      } as never),
+    ).rejects.toThrow('Upload session identity is internal.')
+    const expiringCrash = await createUploadSession(payload, appConfig, {
+      user,
+      scope: { kind: 'site', siteId: site.id },
+      filename: 'expiry-crash.png',
+      title: 'Expiry crash ' + randomUUID(),
+      size: png.length,
+    })
+    await writeUploadChunk(payload, appConfig, user, expiringCrash.id, 0, 0, png.length, png)
+    const expiryFn = 'expiry_receipt_' + randomUUID().replaceAll('-', '')
+    await pool.query(`CREATE FUNCTION ${expiryFn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW.id='${expiringCrash.id}'::uuid AND NEW.state='completed' THEN RAISE EXCEPTION 'fixture expiry receipt failure'; END IF; RETURN NEW; END $$`)
+    await pool.query(
+      `CREATE TRIGGER ${expiryFn} BEFORE UPDATE ON media_upload_sessions FOR EACH ROW EXECUTE FUNCTION ${expiryFn}()`,
+    )
+    try {
+      await expect(
+        finalizeUploadSession(payload, appConfig, user, expiringCrash.id),
+      ).rejects.toThrow()
+    } finally {
+      await pool.query(`DROP TRIGGER ${expiryFn} ON media_upload_sessions`)
+      await pool.query(`DROP FUNCTION ${expiryFn}()`)
+    }
+    const pendingSource = await payload.find({
+      collection: 'media-assets',
+      where: { sourceUploadSessionId: { equals: expiringCrash.id } },
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(pendingSource.totalDocs).toBe(1)
+    await payload.update({
+      collection: 'media-upload-sessions',
+      id: expiringCrash.id,
+      overrideAccess: true,
+      data: { expiresAt: new Date(Date.now() - 3600_000).toISOString() },
+    })
+    await cleanupExpiredUploadSessions(payload, appConfig)
+    const recoveredExpiry = await readUploadSession(payload, user, expiringCrash.id)
+    expect(recoveredExpiry).toMatchObject({ state: 'completed', assetId: pendingSource.docs[0].id })
+    expect(existsSync(path.join(testMediaDir, '.upload-sessions', expiringCrash.id))).toBe(false)
 
     // 7. CANCELLATION
     const cancelSession = await createUploadSession(payload, appConfig, {
@@ -207,6 +354,21 @@ describe('MED-01 durable upload sessions PostgreSQL integration', () => {
     const cancelStagingDir = path.join(testMediaDir, '.upload-sessions', cancelSession.id)
     expect(existsSync(cancelStagingDir)).toBe(true)
 
+    const cancelFn = 'cancel_state_' + randomUUID().replaceAll('-', '')
+    await pool.query(`CREATE FUNCTION ${cancelFn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW.id='${cancelSession.id}'::uuid AND NEW.state='cancelled' THEN RAISE EXCEPTION 'fixture cancellation state failure'; END IF; RETURN NEW; END $$`)
+    await pool.query(
+      `CREATE TRIGGER ${cancelFn} BEFORE UPDATE ON media_upload_sessions FOR EACH ROW EXECUTE FUNCTION ${cancelFn}()`,
+    )
+    try {
+      await expect(
+        cancelUploadSession(payload, appConfig, user, cancelSession.id),
+      ).rejects.toThrow()
+      expect(existsSync(cancelStagingDir)).toBe(true)
+    } finally {
+      await pool.query(`DROP TRIGGER ${cancelFn} ON media_upload_sessions`)
+      await pool.query(`DROP FUNCTION ${cancelFn}()`)
+    }
     await cancelUploadSession(payload, appConfig, user, cancelSession.id)
     expect(existsSync(cancelStagingDir)).toBe(false)
     const cancelledDb = (await payload.findByID({

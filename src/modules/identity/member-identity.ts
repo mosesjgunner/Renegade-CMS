@@ -568,12 +568,12 @@ async function consumeMagicLinkUnlocked(
   return { memberId, sessionToken, createdMember, nextPath, invite }
 }
 
-export async function currentMember(
+export async function currentMemberSession(
   store: IdentityStore,
   token: string | undefined,
   now = new Date(),
   options: { touchSession?: boolean } = {},
-): Promise<string | null> {
+): Promise<{ memberId: string; sessionId: string } | null> {
   if (!token) return null
   const found = await store.find({
     collection: 'member-sessions',
@@ -604,7 +604,18 @@ export async function currentMember(
     id: memberId,
     overrideAccess: true,
   })
-  return memberMayAuthenticate(member) ? memberId : null
+  return memberMayAuthenticate(member) && session.id
+    ? { memberId, sessionId: String(session.id) }
+    : null
+}
+
+export async function currentMember(
+  store: IdentityStore,
+  token: string | undefined,
+  now = new Date(),
+  options: { touchSession?: boolean } = {},
+): Promise<string | null> {
+  return (await currentMemberSession(store, token, now, options))?.memberId ?? null
 }
 
 export async function revokeMemberSession(

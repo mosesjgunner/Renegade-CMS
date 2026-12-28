@@ -718,6 +718,164 @@ describe('RC3-17 #20 — change proposals (bounded git-like slice)', () => {
     ).rejects.toMatchObject({ code: 'CHANGE_SET_ALREADY_DECIDED' })
   })
 
+  it('serializes competing proposal decisions and canonical draft edits', async () => {
+    const article = await makeArticle({
+      title: `Concurrent Proposal ${unique}`,
+      slug: `rc317-proposal-concurrent-${unique}`,
+      markdown: 'Original concurrent fixture.',
+    })
+    const proposedDocument = importMarkdownToRichText('Proposed concurrent fixture.').document
+    const proposal = await createChangeProposal(payload, {
+      articleId: article.articleId,
+      actor: author,
+      proposedDocument,
+    })
+    const outcomes = await Promise.allSettled([
+      decideChangeProposal(payload, {
+        proposalId: proposal.id,
+        decision: 'accepted',
+        actor: editor,
+        actorUserId: staffUser.id,
+      }),
+      decideChangeProposal(payload, {
+        proposalId: proposal.id,
+        decision: 'rejected',
+        actor: publisher,
+        actorUserId: staffUser.id,
+      }),
+    ])
+    const fulfilled = outcomes.filter((x) => x.status === 'fulfilled')
+    expect(fulfilled).toHaveLength(1)
+    const decided = await getChangeProposal(payload, proposal.id)
+    const after = await loadBundleByArticleId(payload, article.articleId)
+    if (decided?.status === 'accepted') {
+      expect(idOf(after.article.currentRevision)).toBe(decided.appliedRevisionId)
+      expect(after.revisions).toHaveLength(2)
+    } else {
+      expect(decided?.status).toBe('rejected')
+      expect(idOf(after.article.currentRevision)).toBe(article.revisionId)
+      expect(after.revisions).toHaveLength(1)
+    }
+    const baseRevisionId = idOf(after.article.currentRevision)
+    const next = await createChangeProposal(payload, {
+      articleId: article.articleId,
+      actor: author,
+      proposedDocument: importMarkdownToRichText('Second concurrent proposal.').document,
+    })
+    const results = await Promise.allSettled([
+      decideChangeProposal(payload, {
+        proposalId: next.id,
+        decision: 'accepted',
+        actor: editor,
+        actorUserId: staffUser.id,
+      }),
+      saveEditorialDraft(payload, {
+        articleId: article.articleId,
+        actor: editor,
+        actorUserId: staffUser.id,
+        document: importMarkdownToRichText('Independent canonical edit.').document,
+        baseRevisionId,
+        mutationId: randomUUID(),
+      }),
+    ])
+    const durable = await loadBundleByArticleId(payload, article.articleId)
+    expect(durable.revisions).toHaveLength(after.revisions.length + 1)
+    const terminal = await getChangeProposal(payload, next.id)
+    if (terminal?.status === 'accepted') {
+      expect(results[1].status).toBe('rejected')
+      expect(idOf(durable.article.currentRevision)).toBe(terminal.appliedRevisionId)
+    } else {
+      expect(terminal?.status).toBe('conflicted')
+      expect(results[1].status).toBe('fulfilled')
+      expect(durable.article.document.plainTextProjection).toContain('Independent canonical edit.')
+    }
+    const mismatch = await createChangeProposal(payload, {
+      articleId: article.articleId,
+      actor: author,
+      proposedDocument,
+    })
+    await (payload.db as any).pool.query(
+      'UPDATE editorial_change_sets SET base_document_hash=$1 WHERE id=$2',
+      ['mismatched fixture hash', mismatch.id],
+    )
+    const conflicted = await decideChangeProposal(payload, {
+      proposalId: mismatch.id,
+      decision: 'accepted',
+      actor: editor,
+      actorUserId: staffUser.id,
+    })
+    expect(conflicted.status).toBe('conflicted')
+    expect(
+      idOf((await loadBundleByArticleId(payload, article.articleId)).article.currentRevision),
+    ).toBe(idOf(durable.article.currentRevision))
+    const invalidDecision = await createChangeProposal(payload, {
+      articleId: article.articleId,
+      actor: author,
+      proposedDocument,
+    })
+    await expect(
+      decideChangeProposal(payload, {
+        proposalId: invalidDecision.id,
+        decision: 'other' as never,
+        actor: editor,
+        actorUserId: staffUser.id,
+      }),
+    ).rejects.toMatchObject({ status: 400 })
+    expect((await getChangeProposal(payload, invalidDecision.id))?.status).toBe('proposed')
+  })
+
+  it('rolls back a saved revision when the proposal decision cannot commit', async () => {
+    const article = await makeArticle({
+      title: `Proposal rollback ${unique}`,
+      slug: `rc317-proposal-rollback-${unique}`,
+      markdown: 'Original rollback fixture.',
+    })
+    const proposal = await createChangeProposal(payload, {
+      articleId: article.articleId,
+      actor: author,
+      proposedDocument: importMarkdownToRichText('A revision that must roll back.').document,
+    })
+    const db = (payload.db as any).pool
+    // Disposable fixture database only; inject a failure AFTER the draft save
+    // but before the canonical decision row can accept.
+    expect(proposal.id).toMatch(/^[0-9a-f-]{36}$/)
+    const trigger = 'rc317_proposal_rollback_' + unique
+    await db.query(`CREATE FUNCTION ${trigger}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW.id = '${proposal.id}'::uuid AND NEW.status = 'accepted' THEN RAISE EXCEPTION 'fixture decision failure'; END IF;
+      RETURN NEW; END $$`)
+    try {
+      await db.query(
+        `CREATE TRIGGER ${trigger} BEFORE UPDATE ON editorial_change_sets FOR EACH ROW EXECUTE FUNCTION ${trigger}()`,
+      )
+      await expect(
+        decideChangeProposal(payload, {
+          proposalId: proposal.id,
+          decision: 'accepted',
+          actor: editor,
+          actorUserId: staffUser.id,
+        }),
+      ).rejects.toThrow()
+      expect((await getChangeProposal(payload, proposal.id))?.status).toBe('proposed')
+      const after = await loadBundleByArticleId(payload, article.articleId)
+      expect(idOf(after.article.currentRevision)).toBe(article.revisionId)
+      expect(after.revisions).toHaveLength(1)
+      expect(after.article.document.plainTextProjection).toBe('Original rollback fixture.')
+    } finally {
+      await db.query(`DROP TRIGGER IF EXISTS ${trigger} ON editorial_change_sets`)
+      await db.query(`DROP FUNCTION IF EXISTS ${trigger}()`)
+    }
+    const retried = await decideChangeProposal(payload, {
+      proposalId: proposal.id,
+      decision: 'accepted',
+      actor: editor,
+      actorUserId: staffUser.id,
+    })
+    expect(retried.status).toBe('accepted')
+    const after = await loadBundleByArticleId(payload, article.articleId)
+    expect(after.revisions).toHaveLength(2)
+    expect(idOf(after.article.currentRevision)).toBe(retried.appliedRevisionId)
+  })
+
   it('marks a proposal conflicted when the base moved, and rejection writes nothing', async () => {
     const article = await makeArticle({
       title: `Proposal Race ${unique}`,

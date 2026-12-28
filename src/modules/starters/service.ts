@@ -1,3 +1,4 @@
+import { parseEnabledModules } from '../module-registry'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createLocalReq, type Payload } from 'payload'
 import { readFile } from 'node:fs/promises'
@@ -315,6 +316,7 @@ export async function deriveInstallProfile(
   return {
     presentationVersion: RENEGADE_PRESENTATION_VERSION,
     registeredCollections,
+    configuredModules: [...parseEnabledModules(process.env.RENEGADE_MODULES)],
     providerStates,
   }
 }

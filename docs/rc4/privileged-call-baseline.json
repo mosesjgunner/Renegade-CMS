@@ -57,6 +57,12 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
+      "file": "src/app/(frontend)/api/admin/app-builder/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "APP-01A Settings route authenticates Payload operator, verifies live site grant and active selected site, owner-only mutation with same-origin POST, scoped media reads and bounded input; verified in PostgreSQL route and browser tests."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/audience/campaign/route.ts",
       "class": "adminRoute",
       "count": 1,
@@ -435,10 +441,10 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
-      "file": "src/app/(frontend)/api/admin/social/assisted/route.ts",
-      "class": "overrideAccess",
-      "count": 11,
-      "justification": "SOI-13A assisted workbench route: every call sits behind operatorFromRequest (operator grant) plus a per-record site-access check (assertSiteAccess / account and queue site equality) before any read or write; overrideAccess is used only after those checks, mirroring the social worker route pattern."
+      "file": "src/app/(frontend)/api/admin/social/bulk-import/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/dispatch/route.ts",
@@ -453,10 +459,16 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
-      "file": "src/app/(frontend)/api/admin/social/worker/route.ts",
+      "file": "src/app/(frontend)/api/admin/social/inbound/route.ts",
       "class": "adminRoute",
       "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-02: the inbound diagnostics + account-verification surface, behind resolveOperatorGrantContext on every path."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/inbox/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-05: the operations inbox surface, behind resolveOperatorGrantContext on every path."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/links/route.ts",
@@ -465,16 +477,34 @@
       "justification": "ACQ-01C first-party destinations mount (charter §6 operator surface). Admin API route: authenticates the operator in-handler (payload.auth plus operator grant checks, site-scoped, mirroring the ACQ-01B workbench route) before acting; all writes go through the ACQ-01C services (tracked-link creation/revocation, QR export, landing-preset materialization as draft layouts) — the route publishes nothing; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
-      "file": "src/app/(frontend)/api/admin/social/links/route.ts",
-      "class": "overrideAccess",
-      "count": 2,
-      "justification": "ACQ-01C links route: the two reads (the site's link list and the QR find-or-create lookup) run only after the operator grant + authorized-site check in the same handler, and are additionally scoped by a site equality filter; all mutations delegate to the tracked-link / landing-preset services, which re-derive site ownership from the loaded records."
+      "file": "src/app/(frontend)/api/admin/social/listening/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-07: the listening surface, behind resolveOperatorGrantContext on every path; read-only by construction — no send action exists on this route."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/publishing/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/release/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus the operator grant context) before acting, and every action delegates to the scope-checked release service; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-12: this route serves the workspace overview, release settings, onboarding completion and the kill switch — there is no send action, no tier/plan action and no Ads action on it (SOI-11 is off and not built)."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/workbench/route.ts",
       "class": "adminRoute",
       "count": 1,
       "justification": "ACQ-01B repurpose workbench mount (charter §5 operator action). Admin API route: authenticates the operator in-handler (payload.auth plus operator grant checks, site-scoped) before acting; all distribution writes go through the CSI-01 enqueue service — the route approves nothing and calls no provider; inventoried so any new admin surface is a deliberate, reviewed addition."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/worker/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/youtube-connect/route.ts",
@@ -499,6 +529,12 @@
       "class": "adminRoute",
       "count": 1,
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/telemetry/acquisition/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition. ACQ-01F: serves the acquisition attribution report (JSON or aggregate CSV) behind the same operator gate as the telemetry dashboard."
     },
     {
       "file": "src/app/(frontend)/api/admin/telemetry/dashboard/route.ts",
@@ -631,6 +667,12 @@
       "class": "overrideAccess",
       "count": 1,
       "justification": "Server component/page code under src/app: renders on the server only, behind the session/admin gate of its route segment; local-API reads use overrideAccess because no request user is attached to the local-API call."
+    },
+    {
+      "file": "src/app/(frontend)/admin/migration/center/page.tsx",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Migration Center server page: the page authenticates the operator itself (payload.auth), requires an owner/administrator/staff role and an authorized operator grant, and only then reads the sites collection with overrideAccess scoped to exactly grant.authorizedSiteIds — the recorded grant, checked in-page before the read, is the authorization boundary for this operator surface."
     },
     {
       "file": "src/app/(frontend)/ap/actors/[handle]/actor.ts",
@@ -885,10 +927,40 @@
       "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs. ACQ-01F: the route was rewritten to report real delivery telemetry instead of aggregating provider-metric fields external posts never carried; the added overrideAccess reads (social accounts, variants, external posts) run only after the operator gate and stay site-scoped. SOI-09: the route now also serves the real analytics report (per-site, scope-checked through the report service) and the staff actions (poll-now, save-report, export-csv, summary-now, settings); the one added overrideAccess read is the poll-now account lookup for the already-authorized site, and every other read/write moved into the scope-checked analytics services."
     },
     {
+      "file": "src/app/(frontend)/api/admin/social/assisted/route.ts",
+      "class": "overrideAccess",
+      "count": 11,
+      "justification": "SOI-13A assisted workbench route: every call sits behind operatorFromRequest (operator grant) plus a per-record site-access check (assertSiteAccess / account and queue site equality) before any read or write; overrideAccess is used only after those checks, mirroring the social worker route pattern."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/bulk-import/route.ts",
+      "class": "overrideAccess",
+      "count": 4,
+      "justification": "SOI-06 bulk-import route: preview/confirm sit behind payload.auth + resolveOperatorGrantContext site checks, and confirm additionally requires the owner/administrator role (it approves and schedules). The four overrideAccess reads are the site's account list, per-row source-content checks, the deterministic-key existence check, and the collision-warning read; all writes flow through the publishing service."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/social/drafts/route.ts",
       "class": "overrideAccess",
       "count": 36,
       "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs. SOI-06 (2026-12-21): +1 — the schedule action's collision-warning read (pending queue items for the scheduled accounts) inside the same authenticated, grant-checked handler."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/inbound/route.ts",
+      "class": "overrideAccess",
+      "count": 6,
+      "justification": "SOI-02 inbound diagnostics route: every read sits behind resolveOperatorGrantContext plus per-site scoping, and POST actions additionally pass checkOperatorRecordAccess for the named account before any write; overrideAccess is used only after those checks, mirroring the social accounts route pattern. SOI-03: +1 for the action-intent lookup in the intent action family, behind the same grant context plus checkOperatorRecordAccess against the intent's account before any action runs. WhatsApp slice: +3 for the WhatsApp operator actions (account re-read, conversation re-read for server-side phone resolution, template list) — all behind the same grant context plus checkOperatorRecordAccess for the named account, and the phone number is only ever returned masked."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/links/route.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "ACQ-01C links route: the two reads (the site's link list and the QR find-or-create lookup) run only after the operator grant + authorized-site check in the same handler, and are additionally scoped by a site equality filter; all mutations delegate to the tracked-link / landing-preset services, which re-derive site ownership from the loaded records."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/social/publishing/route.ts",
+      "class": "overrideAccess",
+      "count": 25,
+      "justification": "SOI-06 publishing route: the handler authenticates first (payload.auth + resolveOperatorGrantContext) and re-checks the grant against the target's own site on every view and action (calendar, portfolio, comments, groups, move, pause/resume scope, next-slot) before any overrideAccess read or write; portfolio lists only sites the operator holds a verified grant for."
     },
     {
       "file": "src/app/(frontend)/api/admin/social/worker/route.ts",
@@ -1001,7 +1073,7 @@
     {
       "file": "src/app/(frontend)/api/commerce/checkout/initiate/route.ts",
       "class": "overrideAccess",
-      "count": 36,
+      "count": 35,
       "justification": "Read the bound proposal after checkout ownership and merchant authorization; check the exact site, proposal, slot and quantity in a read-only booking transaction before provider use."
     },
     {
@@ -1103,7 +1175,7 @@
     {
       "file": "src/app/(frontend)/api/commerce/webhooks/[provider]/route.ts",
       "class": "overrideAccess",
-      "count": 11,
+      "count": 4,
       "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
@@ -1164,12 +1236,6 @@
       "file": "src/app/(frontend)/api/layouts/[id]/choices/route.ts",
       "class": "overrideAccess",
       "count": 3,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
-    },
-    {
-      "file": "src/app/(frontend)/api/layouts/[id]/route.ts",
-      "class": "overrideAccess",
-      "count": 1,
       "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
@@ -1311,6 +1377,12 @@
       "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
     },
     {
+      "file": "src/app/(frontend)/api/social/inbound/[network]/route.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "SOI-02 webhook receiver: the single overrideAccess read enumerates candidate accounts for the named network so the delivery's signature can be verified against each account's own credential envelope; the verifying secret is the binding, nothing is written or returned before verification, and no caller-supplied site or account is trusted."
+    },
+    {
       "file": "src/app/(frontend)/api/subscribers/subscribe/route.ts",
       "class": "overrideAccess",
       "count": 4,
@@ -1417,6 +1489,12 @@
       "class": "overrideAccess",
       "count": 1,
       "justification": "Server component/page code under src/app: renders on the server only, behind the session/admin gate of its route segment; local-API reads use overrideAccess because no request user is attached to the local-API call."
+    },
+    {
+      "file": "src/app/(frontend)/not-found.tsx",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "SITE-02 PX-13 owner-editable 404: the public not-found boundary reads the host site's published page-layout at the reserved '/404' path with the same overrideAccess read the canonical page route performs for every public layout; the record still has to pass canRenderPublic and isPublicPageLayout before rendering, and any failure falls back to the fixed 404 copy."
     },
     {
       "file": "src/app/(frontend)/page.tsx",
@@ -1593,6 +1671,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/analytics/acquisition-attribution.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). ACQ-01F: the single find helper behind the acquisition report loader; every read is site-scoped and the only callers are operator-gated telemetry routes."
+    },
+    {
       "file": "src/modules/analytics/browser-events.ts",
       "class": "overrideAccess",
       "count": 1,
@@ -1629,6 +1713,66 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). HARD-07 F7-4: +2 for recoverStaleAnalyticsJobs (stale-claim reconciler: queue-scoped find + per-row reset/terminate updates on payload-jobs)."
     },
     {
+      "file": "src/modules/app-builder/native-account.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Canonical self-only profile projection after native actor verification."
+    },
+    {
+      "file": "src/modules/app-builder/native-authority.ts",
+      "class": "overrideAccess",
+      "count": 4,
+      "justification": "APP-01B private server verifier reads canonical site/session/member/user records only after exact native issuer/app scope or browser cookie verification; rechecks actor, session expiry/revocation and live site standing/operator grant before any native authorization. Never returns raw identity records."
+    },
+    {
+      "file": "src/modules/app-builder/native-capabilities.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "APP-01B anonymous reader metadata lookup only after exact verified origin, active public site, native article feature; explicit site, published and public visibility filters plus canonical discovery and moderation/retention checks. Returns bounded DTOs only."
+    },
+    {
+      "file": "src/modules/app-builder/native-community-write.ts",
+      "class": "overrideAccess",
+      "count": 3,
+      "justification": "Native reader exact site/app/device authority confines own relationship projection; target canonical site standing is checked. Opaque relation lookup verifies site, subject and block/mute kind before resolving target, with no private member ID projected."
+    },
+    {
+      "file": "src/modules/app-builder/native-community.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Native read-only thread projection authenticates exact site/app bearer, applies canonical policy and block/mute checks before returning compact content; no raw record or write authority."
+    },
+    {
+      "file": "src/modules/app-builder/native-membership.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Staged self-only active canonical entitlement candidate query after site-bound native actor checks; each result reauthorized by hasEntitlement. No route until integration proof."
+    },
+    {
+      "file": "src/modules/app-builder/native-protected-podcast.ts",
+      "class": "overrideAccess",
+      "count": 5,
+      "justification": "Native protected podcast discovery first resolves exact-site published shows and current unmetered grants, then bounds episode lookup to eligible shows. Each projected episode and range rechecks canonical actor, exact origin/site/app, entitlement, publication and media rights; no raw storage path, public cache or write authority."
+    },
+    {
+      "file": "src/modules/app-builder/native-protected-reader.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Staged exact-path same-site live article lookup after native actor validation; canonical effective grant and recheck before safe projection. No public cache or route until integration proof."
+    },
+    {
+      "file": "src/modules/app-builder/native-reader.ts",
+      "class": "overrideAccess",
+      "count": 4,
+      "justification": "APP-04 native published projection: exact verified app/site and public article/episode lifecycle filters; editorial family and immutable revision are resolved only from live public article, with article ownership and published pointer validated. Audio is reauthorized through canonical publicMedia, show membership and site checks; no raw records/private data returned."
+    },
+    {
+      "file": "src/modules/app-builder/native-staff-dashboard.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Canonical operator identity lookup followed by exact current site-role check; no user records returned and dashboard count uses normal collection access."
+    },
+    {
       "file": "src/modules/audience/automation-executor.ts",
       "class": "overrideAccess",
       "count": 40,
@@ -1661,7 +1805,7 @@
     {
       "file": "src/modules/audience/service.ts",
       "class": "overrideAccess",
-      "count": 106,
+      "count": 100,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
@@ -1769,7 +1913,7 @@
     {
       "file": "src/modules/commerce/refund-execution.ts",
       "class": "overrideAccess",
-      "count": 23,
+      "count": 22,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
@@ -2009,8 +2153,8 @@
     {
       "file": "src/modules/editorial/cmos-persistence.ts",
       "class": "overrideAccess",
-      "count": 8,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 10,
+      "justification": "Canonical scoped editorial workflow hydration and persistence behind route authorization. Two calls resolve and update the exact article companion by already locked content ID to retain live revision visibility; no cross-site or arbitrary record access."
     },
     {
       "file": "src/modules/editorial/document-locks.ts",
@@ -2139,9 +2283,21 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/guided/service.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "SITE-02 PX-14 guided facts gatherer: two read-only, site-scoped finds (page-layouts, form-definitions) called only from the guided-setup admin route after its session auth and operator site-access gate resolve the site; the service aggregates counts/flags for the setup checklist and performs no writes."
+    },
+    {
       "file": "src/modules/identity/enterprise-idp.ts",
       "class": "overrideAccess",
       "count": 18,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/identity/member-identity.ts",
+      "class": "overrideAccess",
+      "count": 70,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
@@ -2149,12 +2305,6 @@
       "class": "overrideAccess",
       "count": 10,
       "justification": "ACQ-01E member invite service (charter §8): server-side module service with no request user. Callers are the member-authenticated, CSRF-checked invites API (member and site resolved from session + host before the service runs), the public /invite resolver (host-resolved site scope; the caller supplies only the token, never a destination), and the magic-link completion path recording a confirmed join. Every read/write is scoped by site and, for member operations, by inviter equality; tokens are stored only as SHA-256 hashes, reporting is aggregate-only, and the join ledger is never returned."
-    },
-    {
-      "file": "src/modules/identity/member-identity.ts",
-      "class": "overrideAccess",
-      "count": 70,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
       "file": "src/modules/identity/member-passkey.ts",
@@ -2243,8 +2393,8 @@
     {
       "file": "src/modules/media/upload-sessions.ts",
       "class": "overrideAccess",
-      "count": 15,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 20,
+      "justification": "Canonical upload owner and exact site content.edit gates plus existing session advisory lock precede user mutations. APP05 CAP54: exact immutable upload source asset recovery, validated site/owner/scope/checksum/size, state-first cancellation, and scoped worker cleanup recovery of same asset link; no arbitrary asset search or caller-provided owner bypass."
     },
     {
       "file": "src/modules/media/usage.ts",
@@ -2267,8 +2417,8 @@
     {
       "file": "src/modules/media/workflow.ts",
       "class": "overrideAccess",
-      "count": 79,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 85,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). APP-PRO R55: scoped publication reads only exact site/target media obligations and referenced assets, writes/prunes only publication-owned usage for that content, public serving resolves immutable published revision through the exact companion. No arbitrary caller-supplied site or asset read; canonical release or current public target checks precede these queries."
     },
     {
       "file": "src/modules/monetization/ads-service.ts",
@@ -2351,8 +2501,8 @@
     {
       "file": "src/modules/operations/job-actions.ts",
       "class": "overrideAccess",
-      "count": 2,
-      "justification": "HARD-07 F7-6: operator job cancel/requeue service for payload-jobs (cancelByID + requeue update). The calling route gates on isOperator (owner role) before the service runs and both actions audit-log the acting operator id and job id; the service itself runs server-side with no request user."
+      "count": 3,
+      "justification": "HARD-07 F7-6: operator job cancel/requeue service for payload-jobs (cancelByID + requeue update). The owner route gates on isOperator; the scoped native caller holds the exact site asset, device, staff grant, job row and canonical queue lock, and writes a private audit receipt atomically with the equivalent queued cancellation or retry state. No arbitrary native job mutation or running cancellation is authorized."
     },
     {
       "file": "src/modules/operations/job-admission.ts",
@@ -2511,12 +2661,6 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
-      "file": "src/app/(frontend)/admin/migration/center/page.tsx",
-      "class": "overrideAccess",
-      "count": 1,
-      "justification": "Migration Center server page: the page authenticates the operator itself (payload.auth), requires an owner/administrator/staff role and an authorized operator grant, and only then reads the sites collection with overrideAccess scoped to exactly grant.authorizedSiteIds — the recorded grant, checked in-page before the read, is the authorization boundary for this operator surface."
-    },
-    {
       "file": "src/modules/portability/legacy-migration/conversion-apply.ts",
       "class": "overrideAccess",
       "count": 3,
@@ -2541,6 +2685,12 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/portability/migration/invitations.ts",
+      "class": "overrideAccess",
+      "count": 23,
+      "justification": "CSI-05H invitation service: prepare/approve/send/revoke/opt-out run server-side with no request user by design; authorization is established at the route layer first (staff role + canUseMigrationCenter operator grant for the site on every action). The calls write only the durable migration-invitations records, the canonical suppressions ledger (opt-outs), and email-intents enqueued through the existing outbox — each keyed to the migration project and site the grant covers."
+    },
+    {
       "file": "src/modules/portability/migration/service.ts",
       "class": "overrideAccess",
       "count": 3,
@@ -2559,6 +2709,18 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/presentation/ai-design-apply.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Inside authorized site/record-scoped reviewed proposal transaction; strict same-site path collision check, native page writes use overrideAccess false."
+    },
+    {
+      "file": "src/modules/presentation/ai-design-target.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Read only the exact layout ID and authorized site after operator record permission; provider context restricted to explicit brief and selected text section."
+    },
+    {
       "file": "src/modules/presentation/compatibility.ts",
       "class": "overrideAccess",
       "count": 1,
@@ -2569,6 +2731,12 @@
       "class": "overrideAccess",
       "count": 32,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). SITE-02 PX-03 raised the count 25 -> 31 for the pattern composition services (duplicatePattern, getPatternUsage, previewTemplateSync), which follow the same module-service pattern and verify site/surface scope before reading. SITE-02 PX-15 raised the count 31 -> 32 for setLayoutTrashed (the layout trash/restore service): its findByID read follows the same module-service pattern — the calling layouts route enforces staff + operator record access and the write lock before the service runs, and the mutation itself runs through the caller's request (overrideAccess: false) whenever a request is supplied."
+    },
+    {
+      "file": "src/modules/presentation/layout-reference-validation.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Factored from native PATCH; resolves only typed canonical references and rejects foreign site or mismatched href; no record write."
     },
     {
       "file": "src/modules/presentation/public-queries.ts",
@@ -2745,10 +2913,34 @@
       "justification": "SITE-03 CX-03 launch service: server-side reads/writes of the quality findings store and site state after the calling admin route authenticated the operator and verified site access; the staging-exposure tripwire read deliberately omits overrideAccess so it tests the anonymous view."
     },
     {
+      "file": "src/modules/social/action-intents.ts",
+      "class": "overrideAccess",
+      "count": 10,
+      "justification": "SOI-03 action-intent executor: server-side only; every entry point resolves the intent and its account first and all reads/writes are scoped to that one intent, its conversation and its items. Called from the operator-gated inbound admin route (actor = signed-in staff user, per-account access checked) and from the social-action-execute job (retries 0). overrideAccess mirrors the SOI-02 inbound runtime pattern: the record-level gates live in this service, not in collection access control. SOI-04: +1 for the react settlement's conversation touch (lastOutboundAt + version) on the same already-resolved conversation, behind the identical gates."
+    },
+    {
       "file": "src/modules/social/activitypub-runtime.ts",
       "class": "overrideAccess",
       "count": 16,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/social/advocacy.ts",
+      "class": "overrideAccess",
+      "count": 20,
+      "justification": "SOI-10 advocacy service: server-side only; every public entry point takes the operator grant scope resolved by the advocacy admin route and asserts the site is inside it before any read or write. The uses are the site-scoped reads (settings, items, enrollments, handoffs, tracked links) and the service-only writes (settings upsert, enrollment opt-in/opt-out flips, recorded shares, handoff offers and stage advances) on collections that are client-closed for create/update/delete. Eligibility is re-evaluated against the live enrollment at share time (opt-out is immediate), tracked links are minted only through ACQ-01C, handoff marketing consent is only ever written false, and conversions are read only through the ACQ-01F loader — a recorded share is never counted as a delivery or a conversion."
+    },
+    {
+      "file": "src/modules/social/analytics-ingest.ts",
+      "class": "overrideAccess",
+      "count": 6,
+      "justification": "SOI-09 analytics ingestion service: server-side only; called by the analytics admin route (after its operator grant gate) and by the social-analytics-poll-sweep job. The six uses are the dedupe-key snapshot lookup/upsert, the account delivery read, the sweep account read and the analytics-settings read. The snapshot collection is client-closed (create/update/delete denied), so this service is the only writer; it writes only support-matrix metrics a provider actually returned — a metric with no row is unavailable in the report, never a fabricated zero."
+    },
+    {
+      "file": "src/modules/social/analytics-report.ts",
+      "class": "overrideAccess",
+      "count": 18,
+      "justification": "SOI-09 analytics report service: server-side only; every public entry point takes the operator grant scope resolved by the analytics admin route (or the system scope inside the weekly-summary job) and asserts the site is inside it before any read or write. The uses are the site-scoped reads (accounts, snapshots, posts, conversations, interaction items, inbox audit, inbox + analytics settings, listening observations) and the service-only writes (saved reports, weekly summary rows, settings upsert) on collections that are client-closed for create/update/delete. Care metrics are computed from directions, timestamps and audit actions only — no message body is ever read, so DM content cannot enter a report or export."
     },
     {
       "file": "src/modules/social/assisted-workbench.ts",
@@ -2787,22 +2979,34 @@
       "justification": "CSI-04 group-post withdrawal, mirroring announcement-withdrawal.ts: server-side reads/writes over social-drafts/social-network-variants/social-queue-items with overrideAccess because those status fields are server-only. It only cancels unsent work for provenance-matched drafts of the named recap+site; published receipts are never rewritten and manual-handoff items are left untouched. The producer half writes nothing itself (it calls the CSI-01 enqueue service, whose baseline entry carries the write justification)."
     },
     {
-      "file": "src/modules/social/release-distribution.ts",
+      "file": "src/modules/social/inbound-capabilities.ts",
       "class": "overrideAccess",
-      "count": 8,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+      "count": 2,
+      "justification": "SOI-02 account verification service: server-side only; reads the account row and writes the non-secret verification outcome onto its diagnostics. Called from the operator-gated inbound admin route after grant + per-record access checks."
     },
     {
-      "file": "src/modules/social/source-adapters.ts",
+      "file": "src/modules/social/inbound-poll.ts",
       "class": "overrideAccess",
-      "count": 8,
-      "justification": "CSI-01 article source adapter plus the CSI-02 community-announcement adapter: server-side reads only (findByID/find) resolving the canonical source record for distribution. No write occurs in an adapter; site binding is enforced by the resolution plus the enqueue service's source-site equality check before any distribution row is created. CSI-04 raised the count 3 -> 5 for the community-digest adapter's two reads (the window's discussions and each candidate's first post, same read-only discipline). The CSI-04 group-post adapter adds no overrideAccess call here: recaps are raw-SQL tables and it resolves through the community domain's executeDbQuery leaf. ACQ-01B raised the count 5 -> 8 for the podcast-episode adapter's two reads (the episode and its show) and the video adapter's one read, same read-only discipline: no write occurs in an adapter, and members-only episodes / non-public or unavailable videos resolve into the eligibility refusal, never into a distribution row."
+      "count": 11,
+      "justification": "SOI-02 polling engine: worker-side service running from the social-inbound-poll jobs; all reads/writes are scoped to the single account named by the job input and its own checkpoints, following the social tasks executor pattern."
     },
     {
-      "file": "src/modules/social/workbench.ts",
+      "file": "src/modules/social/inbound.ts",
       "class": "overrideAccess",
-      "count": 9,
-      "justification": "ACQ-01B repurpose workbench service, in the established CSI-01 enqueue pattern: a server-side module service with no request user. Reads resolve the source (through the adapter registry) and the site's destination accounts with the same tenant discipline the enqueue service enforces (source-site equality, per-account site check, eligibility recheck with zero writes on refusal); writes are the campaign adoption/creation on the ACQ-01A-adopted campaigns record, the draft's campaign link + workbench provenance stamp, and candidate text applied ONLY to still-untouched draft variants (an operator-edited variant is never overwritten). The route gate (operator grant, site-scoped) authorizes before the service runs; the service itself creates no queue, approves nothing, and calls no provider — distribution writes proper happen inside the CSI-01 enqueue service under its own baseline entry."
+      "count": 25,
+      "justification": "SOI-02 inbound runtime core: server-side ingest/projection/retention services. Webhook writes happen only after signature verification binds the delivery to exactly one account; site is always derived from that verified binding, never caller-selected (THREAT-MODEL standing invariant). SOI-12 adds 3: the retention job reads the per-site release-settings rows, finds that site's aged envelopes and deletes them — a site's administrator setting may only shorten retention against the stamped expiry, never extend it."
+    },
+    {
+      "file": "src/modules/social/inbox-ai.ts",
+      "class": "overrideAccess",
+      "count": 5,
+      "justification": "SOI-08 inbox AI-assist service: server-side only; every entry point takes the operator grant scope resolved by the inbox admin route and re-checks conversation/site scope through the SOI-05 inbox service before any read or write. The five uses are the ai-connections lookup, the suggestion create/list/decide writes and reads — the collection itself is client-closed (create/update/delete denied), so the service is the only writer, mirroring the SOI-05 pattern: the record-level gates (scope, the Q6 private-content gate, the gateway budget lease) live in this service, not in collection access control. The service has no send path; accepting a suggestion mutates no conversation state."
+    },
+    {
+      "file": "src/modules/social/inbox.ts",
+      "class": "overrideAccess",
+      "count": 28,
+      "justification": "SOI-05 inbox service: server-side only; every entry point takes the operator grant scope resolved by the inbox admin route (actor + authorized site ids) and scopes every read/write to it, with per-conversation account-site checks before any mutation and compare-and-set version checks on queue transitions. overrideAccess mirrors the SOI-02/03 inbound pattern: the record-level gates live in this service, not in collection access control."
     },
     {
       "file": "src/modules/social/landing-presets.ts",
@@ -2817,16 +3021,64 @@
       "justification": "ACQ-01C link hub service (charter §6.1): two reads only (the hub row and its tiles), both scoped by site equality plus the published/public serving filter, invoked from the public /links route after host-to-site resolution and from tests. No write occurs in this service; a draft or private hub returns null and is indistinguishable from no hub."
     },
     {
-      "file": "src/modules/social/tracked-links.ts",
+      "file": "src/modules/social/listening.ts",
+      "class": "overrideAccess",
+      "count": 38,
+      "justification": "SOI-07 listening service: server-side only; operator-facing entry points take the grant scope resolved by the listening admin route (actor + authorized site ids) and scope every read/write to it, while the sync/sweep/digest tasks run as system jobs over durable stream rows. overrideAccess mirrors the SOI-05 inbox pattern: the record-level gates live in this service — the SOI-02 capability snapshot for account channels, the §9 spend-ledger hard-cap gate before any metered query, the X-email sender allowlist, and the durable alert caps — not in collection access control."
+    },
+    {
+      "file": "src/modules/social/placement.ts",
+      "class": "overrideAccess",
+      "count": 5,
+      "justification": "Payload local-API calls with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). ACQ-01D's placement service reads the variant and its account, lists a draft's variants, checks the site's published link hub, and persists the assessed placement + evidence timestamp on the variant row."
+    },
+    {
+      "file": "src/modules/social/publishing.ts",
+      "class": "overrideAccess",
+      "count": 20,
+      "justification": "SOI-06 publishing-parity service: server-side only; every entry point is called by the grant-checked publishing/bulk-import admin routes (operator grant + per-site checks before any call) and scopes every read/write to the named site/account/campaign/series, with the approval-binding recheck inside scheduleApprovedVariant. overrideAccess mirrors the SOI-05 inbox pattern: the record-level gates live in this service and its callers, not in collection access control."
+    },
+    {
+      "file": "src/modules/social/release-distribution.ts",
       "class": "overrideAccess",
       "count": 7,
-      "justification": "ACQ-01C tracked-link service (charter §6.3): server-side module service with no request user, in the CSI-01 enqueue pattern. Callers are the public /go resolver (host-resolved site scope; the caller supplies only the key, never a destination) and the grant-gated ACQ-01C admin route. Every read and write is site-scoped: resolution queries filter by site + key, creation verifies the campaign belongs to the site before linking, status changes re-check the loaded row's site, and the visit counter increments only the resolved row. Targets are validated as safe same-site paths at creation and re-validated at resolution."
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/social/release.ts",
+      "class": "overrideAccess",
+      "count": 8,
+      "justification": "SOI-12 release service: server-side only; every public entry point takes the operator grant scope resolved by the release admin route and asserts the site is inside it before any read or write (the one unscoped reader, readReleaseSettingsRow, is called only by internal runtime services that have already established their own scope, to fetch that site's administrator defaults). The uses are the site-scoped settings read/upsert, the account/conversation/intent/queue/listening counts behind the workspace overview, and the kill switch's held-item count. Counts and settings only — no message body is ever read, so private content cannot enter the overview."
+    },
+    {
+      "file": "src/modules/social/source-adapters.ts",
+      "class": "overrideAccess",
+      "count": 8,
+      "justification": "CSI-01 article source adapter plus the CSI-02 community-announcement adapter: server-side reads only (findByID/find) resolving the canonical source record for distribution. No write occurs in an adapter; site binding is enforced by the resolution plus the enqueue service's source-site equality check before any distribution row is created. CSI-04 raised the count 3 -> 5 for the community-digest adapter's two reads (the window's discussions and each candidate's first post, same read-only discipline). The CSI-04 group-post adapter adds no overrideAccess call here: recaps are raw-SQL tables and it resolves through the community domain's executeDbQuery leaf. ACQ-01B raised the count 5 -> 8 for the podcast-episode adapter's two reads (the episode and its show) and the video adapter's one read, same read-only discipline: no write occurs in an adapter, and members-only episodes / non-public or unavailable videos resolve into the eligibility refusal, never into a distribution row."
     },
     {
       "file": "src/modules/social/tasks.ts",
       "class": "overrideAccess",
       "count": 40,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). CSI-03 added one call: the executor's send-time degradation settle corrects the account's credentialHealth to revoked inside the same transaction when a provider rejects a promoted connection's credential at send time. ACQ-01D added two calls: the placement dispatch gate's blocked settle (queue item + variant) inside the executor's existing transaction when an assessed placement fails re-review — no provider request is made on that path."
+    },
+    {
+      "file": "src/modules/social/tracked-links.ts",
+      "class": "overrideAccess",
+      "count": 7,
+      "justification": "ACQ-01C tracked-link service (charter §6.3): server-side module service with no request user, in the CSI-01 enqueue pattern. Callers are the public /go resolver (host-resolved site scope; the caller supplies only the key, never a destination) and the grant-gated ACQ-01C admin route. Every read and write is site-scoped: resolution queries filter by site + key, creation verifies the campaign belongs to the site before linking, status changes re-check the loaded row's site, and the visit counter increments only the resolved row. Targets are validated as safe same-site paths at creation and re-validated at resolution."
+    },
+    {
+      "file": "src/modules/social/whatsapp.ts",
+      "class": "overrideAccess",
+      "count": 10,
+      "justification": "WhatsApp slice service: server-side only. Callers are the projection hook (runs inside the verified-binding projection path, account derived from the verified delivery), the action-intent executor (intent + account already resolved and capability-checked), and the operator-gated inbound admin route (grant context + per-account access checked before the call). Every read/write is scoped to the one resolved account: opt-in records by (account, phone number), templates by account, spend-ledger rows by the intent's unique action key. The collections themselves are operator-read / service-write only in collection access control."
+    },
+    {
+      "file": "src/modules/social/workbench.ts",
+      "class": "overrideAccess",
+      "count": 9,
+      "justification": "ACQ-01B repurpose workbench service, in the established CSI-01 enqueue pattern: a server-side module service with no request user. Reads resolve the source (through the adapter registry) and the site's destination accounts with the same tenant discipline the enqueue service enforces (source-site equality, per-account site check, eligibility recheck with zero writes on refusal); writes are the campaign adoption/creation on the ACQ-01A-adopted campaigns record, the draft's campaign link + workbench provenance stamp, and candidate text applied ONLY to still-untouched draft variants (an operator-edited variant is never overwritten). The route gate (operator grant, site-scoped) authorizes before the service runs; the service itself creates no queue, approves nothing, and calls no provider — distribution writes proper happen inside the CSI-01 enqueue service under its own baseline entry."
     },
     {
       "file": "src/modules/social/youtube-post.ts",
@@ -2857,12 +3109,6 @@
       "class": "overrideAccess",
       "count": 2,
       "justification": "SITE-02 PX-11 post-install verification: server-side read of the site's page-layouts records so every installed page can be re-rendered through the public layout component; runs only inside installStarter (behind the admin route's operator gate) or an operator-invoked re-verification, never from a public path. SITE-02 PX-13 added one: the form check family reads the site's form-definitions records so each starter-declared form can be proven resolvable for its own site and no other."
-    },
-    {
-      "file": "src/app/(frontend)/not-found.tsx",
-      "class": "overrideAccess",
-      "count": 1,
-      "justification": "SITE-02 PX-13 owner-editable 404: the public not-found boundary reads the host site's published page-layout at the reserved '/404' path with the same overrideAccess read the canonical page route performs for every public layout; the record still has to pass canRenderPublic and isPublicPageLayout before rendering, and any failure falls back to the fixed 404 copy."
     },
     {
       "file": "src/modules/telecom/inbound-webhook.ts",
@@ -2931,6 +3177,12 @@
       "justification": "Operator-invoked CLI script: runs locally with full trust and no request user, so its Payload local-API calls use overrideAccess; there is no access-control context to defer to."
     },
     {
+      "file": "src/scripts/soi12-perf-probe.ts",
+      "class": "overrideAccess",
+      "count": 3,
+      "justification": "SOI-12 A41 perf probe: operator-invoked measurement tooling that runs only against a dedicated *_release_acceptance database (it refuses anything else) and cleans up every row it seeds. The uses create the probe site, its 10 accounts and its listening stream — fixture setup for latency measurement, not product surface."
+    },
+    {
       "file": "src/scripts/verify-shop01-browser.ts",
       "class": "overrideAccess",
       "count": 7,
@@ -2953,6 +3205,12 @@
       "class": "payloadDb",
       "count": 6,
       "justification": "Transaction-session access: joins the adapter session of a transaction opened by the same service so raw statements share the Payload transaction; server-side module code behind its route/task gate."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/ai/proposals/route.ts",
+      "class": "payloadDb",
+      "count": 1,
+      "justification": "Parameterized lookup of hashed, actor/site-bound reviewed design request intent under existing execution lock; prevents duplicate external model requests."
     },
     {
       "file": "src/app/(frontend)/api/admin/calendar/schedule/route.ts",
@@ -2985,16 +3243,130 @@
       "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
     },
     {
-      "file": "src/app/(frontend)/api/commerce/webhooks/[provider]/route.ts",
+      "file": "src/modules/commerce/subscription-event-processor.ts",
       "class": "payloadDb",
       "count": 3,
-      "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
+      "justification": "Moved existing signature-verified subscription provider event transaction from webhook route; same canonical provider lock, event ledger, entitlement/order projection and atomic rollback. Optional internal fixture boundary is checked inside this transaction before any fulfillment."
+    },
+    {
+      "file": "src/modules/commerce/subscription-event-processor.ts",
+      "class": "overrideAccess",
+      "count": 7,
+      "justification": "Moved existing seven verified subscription webhook operations into the shared canonical processor without expanding database access: provider event replay/correlation, plan mapping, event ledger and subscription projection/notice lookup."
     },
     {
       "file": "src/app/(frontend)/api/v1/[...segments]/route.ts",
       "class": "payloadDb",
       "count": 8,
       "justification": "Payload adapter transaction lifecycle (begin/commit/rollback) around local-API work in a server-side module service or gated route; the adapter calls only manage the transaction the already-authorized operation runs in — they are not a data-access bypass."
+    },
+    {
+      "file": "src/modules/app-builder/native-account.ts",
+      "class": "payloadDb",
+      "count": 9,
+      "justification": "Transaction locks canonical profile and native device, checks live access and stores metadata-only bounded replay receipt."
+    },
+    {
+      "file": "src/modules/app-builder/native-community-posting.ts",
+      "class": "payloadDb",
+      "count": 4,
+      "justification": "Native reader terms acceptance and canonical forum mutation receipt are transaction-bound after explicit app/site/device/session and actor verification; current terms lock, durable consent and compact request receipts commit atomically."
+    },
+    {
+      "file": "src/modules/app-builder/native-community-write.ts",
+      "class": "payloadDb",
+      "count": 9,
+      "justification": "Explicit local API transaction binds canonical relationship changes and scoped metadata-only idempotency receipt atomically; no bypass of domain rules."
+    },
+    {
+      "file": "src/modules/app-builder/native-inbox-write.ts",
+      "class": "payloadDb",
+      "count": 5,
+      "justification": "Lock current scoped reader device, canonical notification ownership and session in one transaction; bounded mark-read receipt with reauthorization on replay."
+    },
+    {
+      "file": "src/modules/app-builder/native-push-consent.ts",
+      "class": "payloadDb",
+      "count": 5,
+      "justification": "Native push consent and encrypted installation target are transaction-bound to the current exact reader device, app revision, live canonical domain and membership/session locks; scoped receipt, explicit consent and withdrawal only."
+    },
+    {
+      "file": "src/modules/app-builder/native-push-jobs.ts",
+      "class": "payloadDb",
+      "count": 4,
+      "justification": "Fixture-only local delivery transaction locks exact device, canonical identity, consent and notice; bounded opaque-ID queue and current authorization before simulated dispatch or tap."
+    },
+    {
+      "file": "src/modules/app-builder/native-staff-upload.ts",
+      "class": "payloadDb",
+      "count": 6,
+      "justification": "Explicit current native staff media permission, actor/member/site/app/device and canonical content.edit checks locked in one authority transaction; exact source binding and creation receipt, canonical upload session advisory lock and bounded bytes. Canonical media engine owns storage and final asset identity. No arbitrary path, generic job or cross-site upload."
+    },
+    {
+      "file": "src/modules/app-builder/native-store-fixture-evidence.ts",
+      "class": "overrideAccess",
+      "count": 4,
+      "justification": "Fixture-only signed P256 receipt in disposable non-production acceptance DB, immutable link, exact current app/package/territory/product/offer/plan/member/subscription and provider reference locked before reading canonical agreement/product/plan/merchant. Reuses canonical subscription event, orders and entitlement projection. No registered provider or public route."
+    },
+    {
+      "file": "src/modules/app-builder/native-store-fixture-evidence.ts",
+      "class": "payloadDb",
+      "count": 2,
+      "justification": "Fixture safety checks the actual PostgreSQL database name and resolves exact immutable receipt link before revalidating it under canonical provider transaction. No production database or public endpoint."
+    },
+    {
+      "file": "src/modules/app-builder/native-store-fixture-evidence.ts",
+      "class": "processEnv",
+      "count": 2,
+      "justification": "Fail closed in production or without explicit disposable fixture enablement, plus actual acceptance database suffix checked."
+    },
+    {
+      "file": "src/modules/app-builder/app-brand-assets.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Worker resolves exact previously authorized owner identity; actual governed media assets and blobs use normal owner ACL, matched site, rights, retention, digest and bounded bytes. No caller paths."
+    },
+    {
+      "file": "src/modules/app-builder/build-authority.ts",
+      "class": "overrideAccess",
+      "count": 1,
+      "justification": "Resolve only worker's bound current owner user, canonical revocable admin session, site operator grant and verified exact app scope. No public actor selection."
+    },
+    {
+      "file": "src/modules/app-builder/build-authority.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "Fail closed if existing app-builder optional module is disabled."
+    },
+    {
+      "file": "src/modules/app-builder/build-worker.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "Internal dedicated app-build queue admission and bounded dispatch signal dedupe under an execution lock. Exact durable run claim fences duplicate worker signals; no arbitrary native task execution."
+    },
+    {
+      "file": "src/modules/app-builder/native-store-review.ts",
+      "class": "overrideAccess",
+      "count": 5,
+      "justification": "Read-only canonical native physical-cart review: exact current reader app and member session, active site-owned member cart and current published site products/merchant, bounded projection and current cart readback. No payment, mutation or cross-site product data."
+    },
+    {
+      "file": "src/modules/app-builder/native-store-handoff.ts",
+      "class": "payloadDb",
+      "count": 5,
+      "justification": "One transaction serializes against existing cart lock, current device, member, app, and exact product/cart locks; opaque one-use browser handoff record binds same current browser member and review. No order, money, external link or entitlement grant."
+    },
+    {
+      "file": "src/modules/app-builder/native-staff-job-actions.ts",
+      "class": "payloadDb",
+      "count": 6,
+      "justification": "Current scoped staff device, app, permission epoch and media ACL checked in one transaction; exact allowlisted canonical asset jobs only, reviewed state, bounded retries and existing worker queue lock. Private audit and queued cancellation/retry commit atomically; no arbitrary task execution or cross-site data."
+    },
+    {
+      "file": "src/modules/app-builder/native-staff-editorial.ts",
+      "class": "payloadDb",
+      "count": 11,
+      "justification": "One real transaction binds the current staff device, canonical session, app permission epoch, exact tenant and content/revision lock to canonical editorial workflow mutations and scoped idempotency receipts. Three additional commit paths close bounded proposal list, reviewed detail and atomic canonical proposal decision transactions after current authority checks. Normal record ACL is also checked. APP-05 explicit publish prepare and completion commit only current owner/administrator exact site/device/review, fresh one-use verified WebAuthn confirmation, canonical quality and immutable media checks, and publication plus receipt in one transaction. No generic action or publishing bypass."
     },
     {
       "file": "src/modules/audience/csv-import.ts",
@@ -3057,12 +3429,6 @@
       "justification": "Private Video Studio edit-copy service: the authorized owner's exact master pin and quotas are checked before a PostgreSQL advisory transaction writes the private receipt and its Payload job atomically. Ready reads and worker publication recheck the owner and source pin; parameterized queries address only internal proxy receipts and their linked task. Recovery and expiry are worker-only and run under the scoped advisory lock. See VIDEO-EDIT-PROXY-JOBS.md for real PostgreSQL rollback, recovery, access-denial and quota evidence."
     },
     {
-      "file": "src/modules/creator-studio/video-project/long-edit-proxy-receipts.ts",
-      "class": "payloadDb",
-      "count": 2,
-      "justification": "Private disposable worker cache with no Payload collection or route. Scoped server-only reads/writes reuse HMAC-attested source maps under the existing cross-process edit-proxy lock after owner, site and exact version checks. The only unscoped operation removes expired cache rows; it never touches source media."
-    },
-    {
       "file": "src/modules/creator-studio/external-video.ts",
       "class": "payloadDb",
       "count": 3,
@@ -3099,6 +3465,18 @@
       "justification": "Raw adapter pool access for a query or lock the Payload local API cannot express (spot-checked: pg advisory lock in presentation/layout-write-lock, aggregate over adapter tables in creator-studio); runs inside a server-side module service behind its route/task gate."
     },
     {
+      "file": "src/modules/creator-studio/video-project/long-edit-proxy-receipts.ts",
+      "class": "payloadDb",
+      "count": 2,
+      "justification": "Private disposable worker cache with no Payload collection or route. Scoped server-only reads/writes reuse HMAC-attested source maps under the existing cross-process edit-proxy lock after owner, site and exact version checks. The only unscoped operation removes expired cache rows; it never touches source media."
+    },
+    {
+      "file": "src/modules/editorial/change-proposals.ts",
+      "class": "payloadDb",
+      "count": 4,
+      "justification": "Canonical route-gated proposal decision transaction: content and companion are locked before exact proposal row, decision and draft revision commit atomically after role and site check. No arbitrary raw data or unscoped write."
+    },
+    {
       "file": "src/modules/editorial/cmos-persistence.ts",
       "class": "payloadDb",
       "count": 3,
@@ -3119,8 +3497,14 @@
     {
       "file": "src/modules/editorial/persistence.ts",
       "class": "payloadDb",
-      "count": 4,
-      "justification": "Transaction-session access: joins the adapter session of a transaction opened by the same service so raw statements share the Payload transaction; server-side module code behind its route/task gate."
+      "count": 16,
+      "justification": "Canonical editorial restore and draft-save transactions. Resolve content/companion aliases and lock exact content then companion before hydrating revisions; rollback on conflict or write failure. Callers enforce canonical record access; this does not grant actor permissions. APP-PRO R55: release and scheduled publication use existing publication advisory lock then actual Payload content/companion transaction and asset share locks; pinned revision, rights, targeted usage and public pointer commit together. Canonical caller authorization unchanged."
+    },
+    {
+      "file": "src/modules/identity/member-deletion-request.ts",
+      "class": "payloadDb",
+      "count": 5,
+      "justification": "Recent canonical member web session and CSRF verified before scoped transaction; individual member, session and native reader devices locked, canonical deletion request/audit and full session revocation committed atomically. No finalization."
     },
     {
       "file": "src/modules/identity/member-identity.ts",
@@ -3291,6 +3675,12 @@
       "justification": "Operator-invoked CLI script: direct adapter access for migration/seed/maintenance work, plus payload.db.destroy teardown before process exit."
     },
     {
+      "file": "src/scripts/soi12-perf-probe.ts",
+      "class": "payloadDb",
+      "count": 1,
+      "justification": "SOI-12 A41 perf probe: the one payload.db access takes the adapter pool to seed and remove the 10k/50k-row volume fixtures by SQL (the local API cannot seed 60k rows in reasonable time) and to destroy the connection at the end. Operator-invoked, acceptance-database only."
+    },
+    {
       "file": "src/scripts/verify-commerce-migrations.ts",
       "class": "payloadDb",
       "count": 1,
@@ -3315,16 +3705,28 @@
       "justification": "Operator-invoked CLI script: direct adapter access for migration/seed/maintenance work, plus payload.db.destroy teardown before process exit."
     },
     {
+      "file": "src/app/(frontend)/admin/app-builder/page.tsx",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "APP-01A server page reads RENEGADE_MODULES to hide a disabled application builder; route performs independent authentication and owner/site checks."
+    },
+    {
+      "file": "src/app/(frontend)/admin/layout.tsx",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "APP-01A navigation reads RENEGADE_MODULES to show app-builder only to owner/administrator when enabled; route independently checks access."
+    },
+    {
       "file": "src/app/(frontend)/ap/actors/[handle]/actor.ts",
       "class": "processEnv",
       "count": 1,
       "justification": "Server-side app code reads ACTIVITYPUB_PUBLIC_KEY_PEM from process.env during server rendering/request handling."
     },
     {
-      "file": "src/app/(frontend)/api/admin/audience/campaign/route.ts",
+      "file": "src/app/(frontend)/api/admin/app-builder/route.ts",
       "class": "processEnv",
-      "count": 1,
-      "justification": "Route handler reads APP_URL from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
+      "count": 3,
+      "justification": "APP-01A reads RENEGADE_MODULES to deny disabled module, APP_URL for configured same-origin CSRF check, and LOCAL_E2E_TEST_MODE only to refuse live DNS in disposable tests."
     },
     {
       "file": "src/app/(frontend)/api/admin/commerce/refunds/route.ts",
@@ -3447,6 +3849,12 @@
       "justification": "Route handler reads NODE_ENV from process.env at the request trust boundary — deployment secrets/flags with no config-module indirection for these route-local values (spot-checked on commerce checkout and admin routes)."
     },
     {
+      "file": "src/app/(frontend)/api/migration/center/projects/[projectId]/invitations/route.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "Route handler reads APP_URL from process.env at the request trust boundary to build the invitation claim-link origin for the send action — a route-local deployment value with no config-module indirection (same pattern as the admin audience campaign route)."
+    },
+    {
       "file": "src/app/(frontend)/api/setup/readiness/route.ts",
       "class": "processEnv",
       "count": 10,
@@ -3469,6 +3877,18 @@
       "class": "processEnv",
       "count": 1,
       "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (APP_URL) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES)."
+    },
+    {
+      "file": "src/modules/app-builder/native-authority.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "APP-01B native resolver checks server deployment RENEGADE_MODULES and fails closed when app-builder disabled."
+    },
+    {
+      "file": "src/modules/app-builder/native-push-consent.ts",
+      "class": "processEnv",
+      "count": 2,
+      "justification": "Fixture-only adapter requires explicit local seeding flag and dedicated release-acceptance database; HTTP callers cannot enable it or authorize actual provider traffic."
     },
     {
       "file": "src/modules/audience/public-rate-limit.ts",
@@ -3825,10 +4245,22 @@
       "justification": "Module code reads its own provider credentials, feature flags or tuning knobs (NODE_ENV, RENEGADE_ENCRYPTION_KEY, SOCIAL_LOCAL_ADAPTER_ORIGINS, and the HARD-02 keyring configuration RENEGADE_ENCRYPTION_KEYRING_JSON / RENEGADE_ENCRYPTION_ACTIVE_KEY_ID) from process.env at the module's provider/operational boundary (spot-checked: commerce payment-provider Stripe test keys, social provider-runtime, media storage MEDIA_MIN_FREE_BYTES)."
     },
     {
+      "file": "src/modules/starters/preflight.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "APP-01A collectionless optional module readiness comes from server RENEGADE_MODULES; registered collections remain authoritative for collection-backed modules."
+    },
+    {
+      "file": "src/modules/starters/service.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "APP-01A derives server deployment configuration for collectionless optional module readiness in starter installation preflight; no client-provided enablement."
+    },
+    {
       "file": "src/payload.config.ts",
       "class": "processEnv",
-      "count": 3,
-      "justification": "Designated configuration surface: reading process.env (RENEGADE_ALLOW_UNSAFE_COLLECTION_COUNT, RENEGADE_MODULES, SEED_ON_INIT) is the sanctioned pattern here; other code is expected to consume the parsed configuration instead of reading env itself."
+      "count": 4,
+      "justification": "Designated configuration surface: reading process.env (RENEGADE_ALLOW_UNSAFE_COLLECTION_COUNT, RENEGADE_MODULES, SEED_ON_INIT, ALLOW_FIXTURE_SEED to suppress external telemetry for disposable acceptance fixtures) is the sanctioned pattern here; other code is expected to consume the parsed configuration instead of reading env itself."
     },
     {
       "file": "src/proxy.ts",
@@ -3981,6 +4413,12 @@
       "justification": "Seed script (operator-invoked): reads ALLOW_FIXTURE_SEED to decide seeding behavior for the local install it is run against."
     },
     {
+      "file": "src/scripts/soi12-perf-probe.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "SOI-12 A41 perf probe: reads DATABASE_URL once to enforce the dedicated *_release_acceptance database guard every acceptance script carries. Nothing else is read from the environment directly."
+    },
+    {
       "file": "src/scripts/verify-browser.ts",
       "class": "processEnv",
       "count": 1,
@@ -4015,222 +4453,6 @@
       "class": "processEnv",
       "count": 13,
       "justification": "CLI script entrypoint (operator-invoked): reads DATABASE_URL, RENEGADE_ALLOW_UNSAFE_COLLECTION_COUNT, RENEGADE_MODULES, UPGRADE_MIGRATION_DATABASE_URL directly from process.env; standalone tooling has no config-module consumer layer."
-    },
-    {
-      "file": "src/modules/guided/service.ts",
-      "class": "overrideAccess",
-      "count": 2,
-      "justification": "SITE-02 PX-14 guided facts gatherer: two read-only, site-scoped finds (page-layouts, form-definitions) called only from the guided-setup admin route after its session auth and operator site-access gate resolve the site; the service aggregates counts/flags for the setup checklist and performs no writes."
-    },
-    {
-      "file": "src/modules/social/placement.ts",
-      "class": "overrideAccess",
-      "count": 5,
-      "justification": "Payload local-API calls with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). ACQ-01D's placement service reads the variant and its account, lists a draft's variants, checks the site's published link hub, and persists the assessed placement + evidence timestamp on the variant row."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/telemetry/acquisition/route.ts",
-      "class": "adminRoute",
-      "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition. ACQ-01F: serves the acquisition attribution report (JSON or aggregate CSV) behind the same operator gate as the telemetry dashboard."
-    },
-    {
-      "file": "src/modules/analytics/acquisition-attribution.ts",
-      "class": "overrideAccess",
-      "count": 1,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). ACQ-01F: the single find helper behind the acquisition report loader; every read is site-scoped and the only callers are operator-gated telemetry routes."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/social/inbound/route.ts",
-      "class": "adminRoute",
-      "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-02: the inbound diagnostics + account-verification surface, behind resolveOperatorGrantContext on every path."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/social/inbound/route.ts",
-      "class": "overrideAccess",
-      "count": 6,
-      "justification": "SOI-02 inbound diagnostics route: every read sits behind resolveOperatorGrantContext plus per-site scoping, and POST actions additionally pass checkOperatorRecordAccess for the named account before any write; overrideAccess is used only after those checks, mirroring the social accounts route pattern. SOI-03: +1 for the action-intent lookup in the intent action family, behind the same grant context plus checkOperatorRecordAccess against the intent's account before any action runs. WhatsApp slice: +3 for the WhatsApp operator actions (account re-read, conversation re-read for server-side phone resolution, template list) — all behind the same grant context plus checkOperatorRecordAccess for the named account, and the phone number is only ever returned masked."
-    },
-    {
-      "file": "src/modules/social/action-intents.ts",
-      "class": "overrideAccess",
-      "count": 10,
-      "justification": "SOI-03 action-intent executor: server-side only; every entry point resolves the intent and its account first and all reads/writes are scoped to that one intent, its conversation and its items. Called from the operator-gated inbound admin route (actor = signed-in staff user, per-account access checked) and from the social-action-execute job (retries 0). overrideAccess mirrors the SOI-02 inbound runtime pattern: the record-level gates live in this service, not in collection access control. SOI-04: +1 for the react settlement's conversation touch (lastOutboundAt + version) on the same already-resolved conversation, behind the identical gates."
-    },
-    {
-      "file": "src/app/(frontend)/api/social/inbound/[network]/route.ts",
-      "class": "overrideAccess",
-      "count": 1,
-      "justification": "SOI-02 webhook receiver: the single overrideAccess read enumerates candidate accounts for the named network so the delivery's signature can be verified against each account's own credential envelope; the verifying secret is the binding, nothing is written or returned before verification, and no caller-supplied site or account is trusted."
-    },
-    {
-      "file": "src/modules/social/inbound-capabilities.ts",
-      "class": "overrideAccess",
-      "count": 2,
-      "justification": "SOI-02 account verification service: server-side only; reads the account row and writes the non-secret verification outcome onto its diagnostics. Called from the operator-gated inbound admin route after grant + per-record access checks."
-    },
-    {
-      "file": "src/modules/social/inbound-poll.ts",
-      "class": "overrideAccess",
-      "count": 11,
-      "justification": "SOI-02 polling engine: worker-side service running from the social-inbound-poll jobs; all reads/writes are scoped to the single account named by the job input and its own checkpoints, following the social tasks executor pattern."
-    },
-    {
-      "file": "src/modules/social/inbound.ts",
-      "class": "overrideAccess",
-      "count": 25,
-      "justification": "SOI-02 inbound runtime core: server-side ingest/projection/retention services. Webhook writes happen only after signature verification binds the delivery to exactly one account; site is always derived from that verified binding, never caller-selected (THREAT-MODEL standing invariant). SOI-12 adds 3: the retention job reads the per-site release-settings rows, finds that site's aged envelopes and deletes them — a site's administrator setting may only shorten retention against the stamped expiry, never extend it."
-    },
-    {
-      "file": "src/modules/social/release.ts",
-      "class": "overrideAccess",
-      "count": 8,
-      "justification": "SOI-12 release service: server-side only; every public entry point takes the operator grant scope resolved by the release admin route and asserts the site is inside it before any read or write (the one unscoped reader, readReleaseSettingsRow, is called only by internal runtime services that have already established their own scope, to fetch that site's administrator defaults). The uses are the site-scoped settings read/upsert, the account/conversation/intent/queue/listening counts behind the workspace overview, and the kill switch's held-item count. Counts and settings only — no message body is ever read, so private content cannot enter the overview."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/social/release/route.ts",
-      "class": "adminRoute",
-      "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus the operator grant context) before acting, and every action delegates to the scope-checked release service; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-12: this route serves the workspace overview, release settings, onboarding completion and the kill switch — there is no send action, no tier/plan action and no Ads action on it (SOI-11 is off and not built)."
-    },
-    {
-      "file": "src/scripts/soi12-perf-probe.ts",
-      "class": "overrideAccess",
-      "count": 3,
-      "justification": "SOI-12 A41 perf probe: operator-invoked measurement tooling that runs only against a dedicated *_release_acceptance database (it refuses anything else) and cleans up every row it seeds. The uses create the probe site, its 10 accounts and its listening stream — fixture setup for latency measurement, not product surface."
-    },
-    {
-      "file": "src/scripts/soi12-perf-probe.ts",
-      "class": "payloadDb",
-      "count": 1,
-      "justification": "SOI-12 A41 perf probe: the one payload.db access takes the adapter pool to seed and remove the 10k/50k-row volume fixtures by SQL (the local API cannot seed 60k rows in reasonable time) and to destroy the connection at the end. Operator-invoked, acceptance-database only."
-    },
-    {
-      "file": "src/scripts/soi12-perf-probe.ts",
-      "class": "processEnv",
-      "count": 1,
-      "justification": "SOI-12 A41 perf probe: reads DATABASE_URL once to enforce the dedicated *_release_acceptance database guard every acceptance script carries. Nothing else is read from the environment directly."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/social/inbox/route.ts",
-      "class": "adminRoute",
-      "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-05: the operations inbox surface, behind resolveOperatorGrantContext on every path."
-    },
-    {
-      "file": "src/modules/social/inbox.ts",
-      "class": "overrideAccess",
-      "count": 28,
-      "justification": "SOI-05 inbox service: server-side only; every entry point takes the operator grant scope resolved by the inbox admin route (actor + authorized site ids) and scopes every read/write to it, with per-conversation account-site checks before any mutation and compare-and-set version checks on queue transitions. overrideAccess mirrors the SOI-02/03 inbound pattern: the record-level gates live in this service, not in collection access control."
-    },
-    {
-      "file": "src/modules/social/inbox-ai.ts",
-      "class": "overrideAccess",
-      "count": 5,
-      "justification": "SOI-08 inbox AI-assist service: server-side only; every entry point takes the operator grant scope resolved by the inbox admin route and re-checks conversation/site scope through the SOI-05 inbox service before any read or write. The five uses are the ai-connections lookup, the suggestion create/list/decide writes and reads — the collection itself is client-closed (create/update/delete denied), so the service is the only writer, mirroring the SOI-05 pattern: the record-level gates (scope, the Q6 private-content gate, the gateway budget lease) live in this service, not in collection access control. The service has no send path; accepting a suggestion mutates no conversation state."
-    },
-    {
-      "file": "src/modules/social/whatsapp.ts",
-      "class": "overrideAccess",
-      "count": 10,
-      "justification": "WhatsApp slice service: server-side only. Callers are the projection hook (runs inside the verified-binding projection path, account derived from the verified delivery), the action-intent executor (intent + account already resolved and capability-checked), and the operator-gated inbound admin route (grant context + per-account access checked before the call). Every read/write is scoped to the one resolved account: opt-in records by (account, phone number), templates by account, spend-ledger rows by the intent's unique action key. The collections themselves are operator-read / service-write only in collection access control."
-    },
-    {
-      "file": "src/modules/social/publishing.ts",
-      "class": "overrideAccess",
-      "count": 20,
-      "justification": "SOI-06 publishing-parity service: server-side only; every entry point is called by the grant-checked publishing/bulk-import admin routes (operator grant + per-site checks before any call) and scopes every read/write to the named site/account/campaign/series, with the approval-binding recheck inside scheduleApprovedVariant. overrideAccess mirrors the SOI-05 inbox pattern: the record-level gates live in this service and its callers, not in collection access control."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/social/publishing/route.ts",
-      "class": "adminRoute",
-      "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/social/publishing/route.ts",
-      "class": "overrideAccess",
-      "count": 25,
-      "justification": "SOI-06 publishing route: the handler authenticates first (payload.auth + resolveOperatorGrantContext) and re-checks the grant against the target's own site on every view and action (calendar, portfolio, comments, groups, move, pause/resume scope, next-slot) before any overrideAccess read or write; portfolio lists only sites the operator holds a verified grant for."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/social/listening/route.ts",
-      "class": "adminRoute",
-      "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition. SOI-07: the listening surface, behind resolveOperatorGrantContext on every path; read-only by construction — no send action exists on this route."
-    },
-    {
-      "file": "src/modules/social/listening.ts",
-      "class": "overrideAccess",
-      "count": 38,
-      "justification": "SOI-07 listening service: server-side only; operator-facing entry points take the grant scope resolved by the listening admin route (actor + authorized site ids) and scope every read/write to it, while the sync/sweep/digest tasks run as system jobs over durable stream rows. overrideAccess mirrors the SOI-05 inbox pattern: the record-level gates live in this service — the SOI-02 capability snapshot for account channels, the §9 spend-ledger hard-cap gate before any metered query, the X-email sender allowlist, and the durable alert caps — not in collection access control."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/social/bulk-import/route.ts",
-      "class": "adminRoute",
-      "count": 1,
-      "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/social/bulk-import/route.ts",
-      "class": "overrideAccess",
-      "count": 4,
-      "justification": "SOI-06 bulk-import route: preview/confirm sit behind payload.auth + resolveOperatorGrantContext site checks, and confirm additionally requires the owner/administrator role (it approves and schedules). The four overrideAccess reads are the site's account list, per-row source-content checks, the deterministic-key existence check, and the collision-warning read; all writes flow through the publishing service."
-    },
-    {
-      "file": "src/app/(frontend)/api/migration/center/projects/[projectId]/invitations/route.ts",
-      "class": "processEnv",
-      "count": 1,
-      "justification": "Route handler reads APP_URL from process.env at the request trust boundary to build the invitation claim-link origin for the send action — a route-local deployment value with no config-module indirection (same pattern as the admin audience campaign route)."
-    },
-    {
-      "file": "src/modules/portability/migration/invitations.ts",
-      "class": "overrideAccess",
-      "count": 23,
-      "justification": "CSI-05H invitation service: prepare/approve/send/revoke/opt-out run server-side with no request user by design; authorization is established at the route layer first (staff role + canUseMigrationCenter operator grant for the site on every action). The calls write only the durable migration-invitations records, the canonical suppressions ledger (opt-outs), and email-intents enqueued through the existing outbox — each keyed to the migration project and site the grant covers."
-    },
-    {
-      "file": "src/modules/social/analytics-ingest.ts",
-      "class": "overrideAccess",
-      "count": 6,
-      "justification": "SOI-09 analytics ingestion service: server-side only; called by the analytics admin route (after its operator grant gate) and by the social-analytics-poll-sweep job. The six uses are the dedupe-key snapshot lookup/upsert, the account delivery read, the sweep account read and the analytics-settings read. The snapshot collection is client-closed (create/update/delete denied), so this service is the only writer; it writes only support-matrix metrics a provider actually returned — a metric with no row is unavailable in the report, never a fabricated zero."
-    },
-    {
-      "file": "src/modules/social/analytics-report.ts",
-      "class": "overrideAccess",
-      "count": 18,
-      "justification": "SOI-09 analytics report service: server-side only; every public entry point takes the operator grant scope resolved by the analytics admin route (or the system scope inside the weekly-summary job) and asserts the site is inside it before any read or write. The uses are the site-scoped reads (accounts, snapshots, posts, conversations, interaction items, inbox audit, inbox + analytics settings, listening observations) and the service-only writes (saved reports, weekly summary rows, settings upsert) on collections that are client-closed for create/update/delete. Care metrics are computed from directions, timestamps and audit actions only — no message body is ever read, so DM content cannot enter a report or export."
-    },
-    {
-      "file": "src/modules/social/advocacy.ts",
-      "class": "overrideAccess",
-      "count": 20,
-      "justification": "SOI-10 advocacy service: server-side only; every public entry point takes the operator grant scope resolved by the advocacy admin route and asserts the site is inside it before any read or write. The uses are the site-scoped reads (settings, items, enrollments, handoffs, tracked links) and the service-only writes (settings upsert, enrollment opt-in/opt-out flips, recorded shares, handoff offers and stage advances) on collections that are client-closed for create/update/delete. Eligibility is re-evaluated against the live enrollment at share time (opt-out is immediate), tracked links are minted only through ACQ-01C, handoff marketing consent is only ever written false, and conversions are read only through the ACQ-01F loader — a recorded share is never counted as a delivery or a conversion."
-    },
-    {
-      "file": "src/modules/presentation/ai-design-apply.ts",
-      "class": "overrideAccess",
-      "count": 1,
-      "justification": "Inside authorized site/record-scoped reviewed proposal transaction; strict same-site path collision check, native page writes use overrideAccess false."
-    },
-    {
-      "file": "src/modules/presentation/ai-design-target.ts",
-      "class": "overrideAccess",
-      "count": 1,
-      "justification": "Read only the exact layout ID and authorized site after operator record permission; provider context restricted to explicit brief and selected text section."
-    },
-    {
-      "file": "src/modules/presentation/layout-reference-validation.ts",
-      "class": "overrideAccess",
-      "count": 1,
-      "justification": "Factored from native PATCH; resolves only typed canonical references and rejects foreign site or mismatched href; no record write."
-    },
-    {
-      "file": "src/app/(frontend)/api/admin/ai/proposals/route.ts",
-      "class": "payloadDb",
-      "count": 1,
-      "justification": "Parameterized lookup of hashed, actor/site-bound reviewed design request intent under existing execution lock; prevents duplicate external model requests."
     }
   ]
 }
