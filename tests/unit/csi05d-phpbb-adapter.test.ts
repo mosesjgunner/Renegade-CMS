@@ -28,6 +28,7 @@ describe('CSI-05D phpBB adapter registration (the 05B seam, unchanged)', () => {
       'bbpress',
       'discourse',
       'phpbb',
+      'ghost',
     ])
     expect(PHPBB_ADAPTER.frameworkKey).toBe('phpbb-export')
     expect(resolveMigrationAdapter('phpbb')).toBe(PHPBB_ADAPTER)
