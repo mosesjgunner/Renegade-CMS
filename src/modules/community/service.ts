@@ -1,4 +1,4 @@
-import { createLocalReq, type Payload } from 'payload'
+import { createLocalReq, type Payload, type Where } from 'payload'
 import { sql } from '@payloadcms/db-postgres'
 import { transactionPayload } from '../core/transaction-payload'
 import { canRenderPublic, type PublicState } from '../public/contracts'
@@ -116,6 +116,60 @@ async function discussionTransaction<T>(
       throw error
     }
   })
+}
+
+/** Optional server-side atomic command receipt. The caller cannot populate hooks
+ * from request bodies. A replay returns the authorized projection without re-running
+ * the domain mutation, notifications or XP. */
+export type DiscussionCommandReceipt<T, R> = {
+  before(scoped: Payload, transactionID: string | number): Promise<R | null>
+  after(scoped: Payload, transactionID: string | number, result: T): Promise<R>
+}
+async function discussionCommand<T, R>(
+  payload: Payload,
+  lock: string,
+  execute: (scoped: Payload) => Promise<T>,
+  receipt: DiscussionCommandReceipt<T, R>,
+): Promise<R> {
+  return withExecutionLock(payload, lock, () =>
+    discussionTransaction(payload, async (scoped, id) => {
+      if (!id) throw new CommunityError('Transactional storage unavailable', 503)
+      const previous = await receipt.before(scoped, id)
+      if (previous !== null) return previous
+      return receipt.after(scoped, id, await execute(scoped))
+    }),
+  )
+}
+export async function createForumThreadWithReceipt<R>(
+  payload: Payload,
+  input: CreateThreadInput,
+  context: CommunityPolicyContext,
+  receipt: DiscussionCommandReceipt<
+    { discussion: CommunityDiscussionRecord; firstPost: CommunityPostRecord },
+    R
+  >,
+): Promise<R> {
+  assertWriter(context, input.siteId, input.authorMemberId)
+  return discussionCommand(
+    payload,
+    `discussion:forum:${input.forumId}`,
+    (scoped) => createForumThreadInternal(scoped, input, context),
+    receipt,
+  )
+}
+export async function replyToForumThreadWithReceipt<R>(
+  payload: Payload,
+  input: ReplyPostInput,
+  context: CommunityPolicyContext,
+  receipt: DiscussionCommandReceipt<CommunityPostRecord, R>,
+): Promise<R> {
+  assertWriter(context, input.siteId, input.authorMemberId)
+  return discussionCommand(
+    payload,
+    `discussion:${input.discussionId}`,
+    (scoped) => replyToForumThreadInternal(scoped, input, context),
+    receipt,
+  )
 }
 
 /** Idempotent v1 notification fanout: marker and notifications commit together. */
@@ -2551,7 +2605,22 @@ export async function getMemberNotifications(
   payload: Payload,
   memberId: string,
   context: CommunityPolicyContext,
+  notificationId?: string,
 ): Promise<Array<Record<string, unknown>>> {
+  return (await readMemberNotificationWindow(payload, memberId, context, notificationId)).visible
+}
+
+type NotificationScanKey = { createdAt: string; id: string }
+
+/** Same canonical row-level policy as the web inbox; a bounded raw keyset
+ * window makes progress even when every item in the window is hidden. */
+export async function readMemberNotificationWindow(
+  payload: Payload,
+  memberId: string,
+  context: CommunityPolicyContext,
+  notificationId?: string,
+  scan?: { after?: NotificationScanKey; limit: number },
+): Promise<{ visible: Array<Record<string, unknown>>; next: NotificationScanKey | null }> {
   const canReadAnotherMember = context.actor.isStaff || context.actor.isModerator
   if (context.actor.memberId !== memberId && !canReadAnotherMember) {
     throw new CommunityError(
@@ -2570,11 +2639,34 @@ export async function getMemberNotifications(
     )
   }
 
+  const after = scan?.after
+  const limit = notificationId ? 1 : scan ? Math.min(50, Math.max(1, scan.limit)) : 50
+  const keyset: Where[] = after
+    ? [
+        {
+          or: [
+            { createdAt: { less_than: after.createdAt } },
+            {
+              and: [{ createdAt: { equals: after.createdAt } }, { id: { greater_than: after.id } }],
+            },
+          ],
+        },
+      ]
+    : []
   const res = await payload.find({
     collection: 'notifications',
-    where: { recipientMember: { equals: memberId } },
-    sort: '-createdAt',
-    limit: 50,
+    // Bound the recent inbox on this tenant before applying the row policy.
+    // Otherwise a busy second site can displace every valid local notice.
+    where: {
+      and: [
+        { recipientMember: { equals: memberId } },
+        { 'activityEvent.site': { equals: context.siteId } },
+        ...(notificationId ? [{ id: { equals: notificationId } }] : []),
+        ...keyset,
+      ],
+    },
+    sort: ['-createdAt', 'id'],
+    limit,
     depth: 1,
     overrideAccess: true,
   })
@@ -2696,7 +2788,14 @@ export async function getMemberNotifications(
     }
     visible.push(replyHref ? { ...notification, replyHref } : notification)
   }
-  return visible
+  const last = res.docs[res.docs.length - 1]
+  return {
+    visible,
+    next:
+      scan && res.hasNextPage && last
+        ? { createdAt: String(last.createdAt), id: String(last.id) }
+        : null,
+  }
 }
 
 /**
@@ -2794,7 +2893,7 @@ export async function markMemberNotificationsRead(
   context: CommunityPolicyContext,
   notificationId?: string,
 ): Promise<{ marked: number; unreadCount: number }> {
-  const owned = await getMemberNotifications(payload, memberId, context)
+  const owned = await getMemberNotifications(payload, memberId, context, notificationId)
   let marked = 0
   for (const item of owned) {
     if (item.status === 'read') continue

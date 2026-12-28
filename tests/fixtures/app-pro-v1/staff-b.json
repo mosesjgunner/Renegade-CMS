@@ -1,0 +1,40 @@
+{
+  "protocol": {
+    "major": 1,
+    "minor": 0
+  },
+  "siteId": "site-b",
+  "appId": "staff-b",
+  "origin": "https://staff.example.test",
+  "audience": "staff",
+  "revision": 1,
+  "name": "Example Staff",
+  "shortName": "Staff",
+  "locale": "en-US",
+  "locales": ["en-US"],
+  "icon": {
+    "mediaId": "icon-b",
+    "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "splash": {
+    "mediaId": "splash-b",
+    "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "colors": {
+    "primary": "#123456",
+    "background": "#ffffff",
+    "foreground": "#111111"
+  },
+  "androidId": "com.example.staff",
+  "iosId": "com.example.staff",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "features": ["dashboard", "drafts", "approvals", "media-upload"],
+  "navigation": ["dashboard", "drafts"],
+  "usageDescriptions": [],
+  "metadata": {
+    "supportPath": "/support",
+    "privacyPath": "/privacy",
+    "ageRating": "unrated"
+  }
+}

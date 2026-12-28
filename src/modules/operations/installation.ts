@@ -872,10 +872,15 @@ export async function completePasskeyAuthentication(
       'This passkey request has already been used.',
     )
   }
-  const session = await createAdminSession(payload, config, {
-    email: stored.email,
-    id: stored.user_id,
-  })
+  const session = await createAdminSession(
+    payload,
+    config,
+    {
+      email: stored.email,
+      id: stored.user_id,
+    },
+    'webauthn-verified',
+  )
   await audit(payload, stored.user_id, 'passkey.authentication.completed', stored.credential_id)
   return session
 }
@@ -944,14 +949,14 @@ async function createAdminSession(
   payload: Payload,
   config: AppConfig,
   user: { email: string; id: string },
+  authenticationMethod: 'webauthn-verified' | null = null,
 ) {
   const pool = getPool(payload)
   return createPasskeySession(user, config.payloadSecret, async (id, expiresAt) => {
-    await pool.query(`INSERT INTO admin_sessions (id, user_id, expires_at) VALUES ($1, $2, $3)`, [
-      id,
-      user.id,
-      expiresAt,
-    ])
+    await pool.query(
+      `INSERT INTO admin_sessions (id, user_id, expires_at, authentication_method) VALUES ($1, $2, $3, $4)`,
+      [id, user.id, expiresAt, authenticationMethod],
+    )
   })
 }
 

@@ -87,6 +87,17 @@ const LEGACY_HREFS = [
 ]
 
 describe('UX2F-001 grouped operator nav', () => {
+  it('adds App Builder Settings only to explicitly enabled operator navigation', () => {
+    expect(operatorNavItems(false, false).some((item) => item.href === '/admin/app-builder')).toBe(
+      false,
+    )
+    expect(
+      operatorNavGroups(false, true).find((group) => group.label === 'Setup')?.links,
+    ).toContainEqual({ label: 'App Builder', href: '/admin/app-builder' })
+    expect(operatorNavCurrentHref('/admin/app-builder', operatorNavItems(false, true))).toBe(
+      '/admin/app-builder',
+    )
+  })
   it('preserves every legacy URL exactly (20 static links)', () => {
     const hrefs = operatorNavItems(false).map((item) => item.href)
     expect(hrefs).toHaveLength(20)

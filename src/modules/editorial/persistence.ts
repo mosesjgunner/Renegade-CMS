@@ -2,7 +2,7 @@ import { withExecutionLock } from '../operations/execution-lock'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createHash, randomBytes } from 'node:crypto'
 
-import { createLocalReq, type Payload } from 'payload'
+import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
 import { sql } from '@payloadcms/db-postgres'
 import { transactionPayload } from '../core/transaction-payload'
 import { checkOperatorRecordAccess } from '../operations/operator-grants'
@@ -28,11 +28,11 @@ import {
 } from './workflow'
 import { OPERATIONS_QUEUE } from '../operations/tasks'
 import { canRenderPublic } from '../public/contracts'
+import { retainsPublicRevision } from './publication-status'
 import { publicRelatedContent } from './related-content'
 import {
-  assertMediaIdsPublishable,
-  assertUsageTargetsPublishable,
-  reconcileMediaUsages,
+  assertScopedEditorialMediaPublishable,
+  recordPublishedEditorialMedia,
   resolveMediaReplacement,
 } from '../media/workflow'
 
@@ -499,6 +499,18 @@ export async function ensureEditorialCompanion(payload: Payload, content: Doc, r
     unknownNodePolicy: 'preserve',
   }
   if (existing?.documentHash === document.canonicalHash) {
+    // A metadata-only update of a live article's separate draft must not
+    // overwrite the draft's review/approval lifecycle with public visibility.
+    if (
+      content.status === 'updated' &&
+      retainsPublicRevision(
+        content.status,
+        idOf(existing.latestPublishedRevision),
+        idOf(existing.currentRevision),
+        existing.lifecycle,
+      )
+    )
+      return
     const isPublishing =
       content.status === 'published' &&
       (!existing.latestPublishedRevision || existing.lifecycle !== 'published')
@@ -685,6 +697,7 @@ export const persistWorkflow = async (
     reason: 'created' | 'edited' | 'reviewed' | 'published' | 'restored' | 'imported'
     actorUserId?: string | null
     latestPublishedRevisionId?: string | null
+    withdrawPublication?: boolean
   },
 ) => {
   const existingRevisionIds = new Set(bundle.revisions.map((revision) => String(revision.id)))
@@ -758,7 +771,19 @@ export const persistWorkflow = async (
     collection: 'content',
     id: bundle.content.id,
     data: {
-      status: mapLifecycleToContentStatus(workflow.article.status),
+      status:
+        !input.withdrawPublication &&
+        retainsPublicRevision(
+          bundle.content.status,
+          idOf(bundle.article.latestPublishedRevision),
+          persistedRevisionIds.get(currentRevision.id) ?? currentRevision.id,
+          workflow.article.status,
+        )
+          ? 'updated'
+          : workflow.article.status === 'updated' &&
+              !['published', 'updated'].includes(bundle.content.status)
+            ? 'draft' // Editing withdrawn content must never republish its historical revision.
+            : mapLifecycleToContentStatus(workflow.article.status),
       publishedAt: workflow.article.firstPublishedAt,
       updatedAtEditorial: workflow.article.updatedAt,
       readingTimeMinutes: estimateReadingTimeMinutes(currentRevision.document.plainTextProjection),
@@ -998,7 +1023,7 @@ export async function createEditorialArticle(
   return loadBundleByArticleId(payload, String(article.id))
 }
 
-export async function saveEditorialDraft(
+async function saveEditorialDraftUnlocked(
   payload: Payload,
   input: {
     articleId: string
@@ -1023,6 +1048,65 @@ export async function saveEditorialDraft(
     reason: 'edited',
     actorUserId: input.actorUserId,
   })
+}
+
+/** Resolve aliases to the canonical content row, then lock content before
+ * its companion. All draft saves and proposal decisions share this order.
+ * Caller owns the Payload transaction; the companion mapping is rechecked
+ * under lock before any revision is hydrated. */
+export async function lockEditorialDraft(payload: Payload, req: PayloadRequest, articleId: string) {
+  if (!req.transactionID) throw new Error('Editorial write requires a transaction.')
+  const db = payload.db.sessions?.[String(req.transactionID)]?.db as {
+    execute: (query: unknown) => Promise<{ rows: Array<{ id: string; content_id: string }> }>
+  }
+  const candidate = (
+    await db.execute(sql`
+    SELECT id,content_id FROM article_family_content
+    WHERE id=${articleId}::uuid OR content_id=${articleId}::uuid
+    ORDER BY (id=${articleId}::uuid) DESC LIMIT 1
+  `)
+  ).rows[0]
+  if (!candidate) throw new Error('Editorial record not found.')
+  const content = await db.execute(
+    sql`SELECT id FROM content WHERE id=${candidate.content_id}::uuid FOR UPDATE`,
+  )
+  if (content.rows.length !== 1) throw new Error('Editorial record not found.')
+  const family = await db.execute(sql`
+    SELECT id,content_id FROM article_family_content WHERE
+    id=${candidate.id}::uuid AND content_id=${candidate.content_id}::uuid FOR UPDATE
+  `)
+  if (family.rows.length !== 1) throw new Error('Editorial record changed before the write.')
+  return { contentId: candidate.content_id, articleId: candidate.id }
+}
+
+export async function saveEditorialDraftInTransaction(
+  payload: Payload,
+  req: PayloadRequest,
+  input: Parameters<typeof saveEditorialDraftUnlocked>[1],
+) {
+  const locked = await lockEditorialDraft(payload, req, input.articleId)
+  return saveEditorialDraftUnlocked(transactionPayload(payload, req), {
+    ...input,
+    articleId: locked.articleId,
+  })
+}
+
+export async function saveEditorialDraft(
+  payload: Payload,
+  input: Parameters<typeof saveEditorialDraftUnlocked>[1],
+) {
+  const transactionID = await payload.db.beginTransaction()
+  if (!transactionID) throw new Error('Editorial draft save requires transactional storage.')
+  const req = await createLocalReq({ context: { editorialWorkflowAction: true } }, payload)
+  req.transactionID = transactionID
+  try {
+    const saved = await saveEditorialDraftInTransaction(payload, req, input)
+    await payload.db.commitTransaction(transactionID)
+    return saved
+  } catch (error) {
+    await payload.db.rollbackTransaction(transactionID)
+    throw error
+  }
 }
 
 export async function requestEditorialReview(
@@ -1200,50 +1284,136 @@ export async function publishScheduledArticle(
   },
 ): Promise<boolean> {
   const bundle = await loadBundleByArticleId(payload, input.articleId)
-  return withExecutionLock(payload, `publication:${bundle.content.id}`, () =>
-    publishScheduledArticleUnlocked(payload, input),
+  if (!payload.db) return publishScheduledArticleUnlocked(payload, input)
+  return withExecutionLock(payload, `publication:${bundle.content.id}`, async () => {
+    const transactionID = await payload.db.beginTransaction()
+    if (!transactionID) throw new Error('Scheduled publication requires transactional storage.')
+    const req = await createLocalReq({ context: { editorialWorkflowAction: true } }, payload)
+    req.transactionID = transactionID
+    try {
+      await lockEditorialDraft(payload, req, String(bundle.article.id))
+      const db = payload.db.sessions?.[String(transactionID)]?.db as {
+        execute: (query: unknown) => Promise<{ rows: unknown[] }>
+      }
+      const siteId = idOf(bundle.content.site)
+      const published = await publishScheduledArticleUnlocked(
+        transactionPayload(payload, req),
+        input,
+        async (assetId) =>
+          (
+            await db.execute(
+              sql`SELECT id FROM media_assets WHERE id=${assetId}::uuid AND site_id=${siteId}::uuid FOR SHARE`,
+            )
+          ).rows.length === 1,
+      )
+      await payload.db.commitTransaction(transactionID)
+      return published
+    } catch (error) {
+      await payload.db.rollbackTransaction(transactionID)
+      throw error
+    }
+  })
+}
+
+type PinnedPublication = { articleId: string; revisionId: string; actorId: string; key: string }
+
+/** Exact canonical publication under the same transaction as the caller's
+ * approval receipt. Caller acquires publication advisory lock before row locks. */
+export async function publishReleaseArticleInTransaction(
+  payload: Payload,
+  req: PayloadRequest,
+  input: PinnedPublication,
+): Promise<boolean> {
+  const locked = await lockEditorialDraft(payload, req, input.articleId)
+  const tx = transactionPayload(payload, req)
+  const db = payload.db.sessions?.[String(req.transactionID)]?.db as {
+    execute: (query: unknown) => Promise<{ rows: unknown[] }>
+  }
+  const bundle = await loadBundleByArticleId(tx, locked.articleId)
+  const siteId = idOf(bundle.content.site)
+  return publishPinnedEditorialRevision(
+    tx,
+    bundle,
+    input,
+    async (assetId) =>
+      (
+        await db.execute(
+          sql`SELECT id FROM media_assets WHERE id=${assetId}::uuid AND site_id=${siteId}::uuid FOR SHARE`,
+        )
+      ).rows.length === 1,
   )
+}
+
+async function publishPinnedEditorialRevision(
+  tx: Payload,
+  bundle: EditorialBundle,
+  input: PinnedPublication,
+  lockAsset?: (assetId: string) => Promise<boolean>,
+): Promise<boolean> {
+  const revision = bundle.revisions.find((row) => String(row.id) === input.revisionId)
+  if (!revision) throw new Error('The pinned publication revision does not exist.')
+  const workflow = hydrateWorkflow(bundle)
+  if (
+    idOf(bundle.article.latestPublishedRevision) === input.revisionId &&
+    ['published', 'updated'].includes(bundle.content.status)
+  )
+    return false
+  if (
+    !['approved', 'scheduled'].includes(bundle.article.lifecycle) ||
+    idOf(bundle.article.currentRevision) !== input.revisionId
+  )
+    throw new Error('The pinned revision must be the approved current revision.')
+  const siteId = idOf(bundle.content.site)
+  await assertScopedEditorialMediaPublishable(
+    tx,
+    {
+      siteId,
+      content: bundle.content,
+      articleId: String(bundle.article.id),
+      revisionDocument: revision.document,
+    },
+    lockAsset,
+  )
+  const published = workflow.publishScheduled({ id: input.actorId, role: 'publisher' }, input.key)
+  if (!published) return false
+  await persistWorkflow(tx, bundle, workflow, {
+    reason: 'published',
+    actorUserId: input.actorId,
+    latestPublishedRevisionId: input.revisionId,
+  })
+  await recordPublishedEditorialMedia(tx, {
+    siteId,
+    content: bundle.content,
+    revisionId: input.revisionId,
+    revisionDocument: revision.document,
+  })
+  return true
 }
 
 export async function publishReleaseArticle(
   payload: Payload,
-  input: { articleId: string; revisionId: string; actorId: string; key: string },
+  input: PinnedPublication,
 ): Promise<boolean> {
   const initial = await loadBundleByArticleId(payload, input.articleId)
+  // In-memory contract doubles have no adapter. A real Payload installation
+  // must use the transaction below; the shared domain path is identical.
+  if (!payload.db) return publishPinnedEditorialRevision(payload, initial, input)
   return withExecutionLock(payload, `publication:${initial.content.id}`, async () => {
-    const bundle = await loadBundleByArticleId(payload, input.articleId)
-    if (
-      !input.revisionId ||
-      !bundle.revisions.some((revision) => String(revision.id) === input.revisionId)
-    )
-      throw new Error('The pinned publication revision does not exist.')
-    const workflow = hydrateWorkflow(bundle)
-    if (idOf(bundle.article.latestPublishedRevision) === input.revisionId) {
-      if (bundle.content.status !== 'published')
-        await persistWorkflow(payload, bundle, workflow, {
-          reason: 'published',
-          actorUserId: input.actorId,
-          latestPublishedRevisionId: input.revisionId,
-        })
-      return false
+    const transactionID = await payload.db.beginTransaction()
+    if (!transactionID) throw new Error('Publication requires transactional storage.')
+    const req = await createLocalReq({ context: { editorialWorkflowAction: true } }, payload)
+    req.transactionID = transactionID
+    try {
+      const result = await publishReleaseArticleInTransaction(payload, req, {
+        ...input,
+        articleId: String(initial.article.id),
+      })
+      await payload.db.commitTransaction(transactionID)
+      return result
+    } catch (error) {
+      await payload.db.rollbackTransaction(transactionID)
+      throw error
     }
-    if (
-      !['approved', 'scheduled'].includes(bundle.article.lifecycle) ||
-      idOf(bundle.article.currentRevision) !== input.revisionId
-    )
-      throw new Error('The pinned revision must be the approved current revision.')
-    await reconcileMediaUsages(payload, idOf(bundle.content.site))
-    await assertUsageTargetsPublishable(payload, [
-      String(bundle.article.id),
-      String(bundle.content.id),
-    ])
-    const published = workflow.publishScheduled({ id: input.actorId, role: 'publisher' }, input.key)
-    await persistWorkflow(payload, bundle, workflow, {
-      reason: 'published',
-      actorUserId: input.actorId,
-      latestPublishedRevisionId: input.revisionId,
-    })
-    return published
   })
 }
 
@@ -1256,22 +1426,27 @@ async function publishScheduledArticleUnlocked(
     actorUserId?: string | null
     now?: string
   },
+  lockAsset?: (assetId: string) => Promise<boolean>,
 ): Promise<boolean> {
   const bundle = await loadBundleByArticleId(payload, input.articleId)
-  // Rebuild before the release gate so rich text, SEO/social overrides, and layout links
-  // cannot bypass the historic hero-only attachment path.
-  await reconcileMediaUsages(payload, idOf(bundle.content.site))
-  await assertUsageTargetsPublishable(payload, [input.articleId, idOf(bundle.content.id)])
-  const heroMediaId = idOf(bundle.content.heroMedia)
-  if (heroMediaId) await assertMediaIdsPublishable(payload, [heroMediaId])
   const scheduledJob = await findOne(payload, 'scheduled-publish-jobs', {
     idempotencyKey: { equals: input.idempotencyKey },
   })
   if (!scheduledJob || idOf(scheduledJob.article) !== input.articleId)
     throw new Error('Scheduled publication contract was not found.')
   const scheduledRevisionId = idOf(scheduledJob.revision)
-  if (!bundle.revisions.some((revision) => String(revision.id) === scheduledRevisionId))
-    throw new Error('Scheduled publication revision was not found.')
+  const pinned = bundle.revisions.find((revision) => String(revision.id) === scheduledRevisionId)
+  if (!pinned) throw new Error('Scheduled publication revision was not found.')
+  await assertScopedEditorialMediaPublishable(
+    payload,
+    {
+      siteId: idOf(bundle.content.site),
+      content: bundle.content,
+      articleId: String(bundle.article.id),
+      revisionDocument: pinned.document,
+    },
+    lockAsset,
+  )
   // A later draft must never replace the revision chosen at schedule time.
   if (idOf(bundle.article.latestPublishedRevision) === scheduledRevisionId) {
     // Publication may have committed before the worker died while finalizing its job.
@@ -1296,6 +1471,13 @@ async function publishScheduledArticleUnlocked(
     latestPublishedRevisionId,
   })
 
+  if (published)
+    await recordPublishedEditorialMedia(payload, {
+      siteId: idOf(bundle.content.site),
+      content: bundle.content,
+      revisionId: scheduledRevisionId,
+      revisionDocument: pinned.document,
+    })
   await payload.update({
     collection: 'scheduled-publish-jobs',
     id: scheduledJob.id,
@@ -1357,9 +1539,15 @@ export async function unpublishEditorialArticle(
 ) {
   const bundle = await loadBundleByArticleId(payload, input.articleId)
   const workflow = hydrateWorkflow(bundle)
-  workflow.unpublish(input.actor, input.reason, input.now)
+  workflow.unpublish(
+    input.actor,
+    input.reason,
+    input.now,
+    ['published', 'updated'].includes(bundle.content.status),
+  )
   return persistWorkflow(payload, bundle, workflow, {
     reason: 'edited',
+    withdrawPublication: true,
     actorUserId: input.actorUserId,
   })
 }

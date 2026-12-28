@@ -135,6 +135,38 @@ describe('MED-02 practical DAM governance', () => {
     )
   })
 
+  it('does not delete or rewrite graph rows when the bounded sweep cannot prove completeness', async () => {
+    const writes: unknown[] = []
+    const queries: Array<Record<string, unknown>> = []
+    const payload = {
+      collections: { content: {}, 'page-layouts': {}, 'social-network-variants': {} },
+      find: async (input: Record<string, unknown>) => {
+        queries.push(input)
+        if (input.collection === 'content')
+          return {
+            docs: Array.from({ length: Number(input.limit) }, (_, i) => ({
+              id: 'content-' + i,
+              status: 'draft',
+            })),
+            totalDocs: 2000,
+            hasNextPage: true,
+          }
+        if (input.collection === 'media-usages')
+          return { docs: [{ id: 'omitted-usage', usageKey: 'dam:content:omitted:hero:asset' }] }
+        return { docs: [] }
+      },
+      create: async (input: unknown) => writes.push(input),
+      update: async (input: unknown) => writes.push(input),
+      delete: async (input: unknown) => writes.push(input),
+    }
+    const result = await reconcileMediaUsages(payload as never, 'site-a')
+    expect(result.failures).not.toHaveLength(0)
+    expect(writes).toEqual([])
+    expect(queries.find((q) => q.collection === 'social-network-variants')?.where).toEqual({
+      and: [{ 'draft.site': { equals: 'site-a' } }, { 'account.site': { equals: 'site-a' } }],
+    })
+  })
+
   it('returns checksum candidates for human review and never changes media while listing them', async () => {
     const payload = {
       find: async () => ({

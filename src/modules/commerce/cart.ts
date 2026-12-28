@@ -1,3 +1,4 @@
+import type { Where } from 'payload'
 import {
   CheckoutLoyaltyRewardUnavailable,
   checkoutLoyaltyAdjustment,
@@ -18,7 +19,7 @@ export const CART_TTL_MS = 14 * 24 * 60 * 60 * 1000 // 14 days
 export const GUEST_CART_COOKIE_PREFIX = 'renegade_cart_'
 
 /** Older canonical carts may predate expiresAt; retain their original bounded lifetime. */
-export function activeCartLifetimeWhere(now = new Date()) {
+export function activeCartLifetimeWhere(now = new Date()): Where {
   return {
     or: [
       { expiresAt: { greater_than: now.toISOString() } },

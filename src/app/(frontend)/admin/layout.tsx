@@ -10,6 +10,7 @@ import {
 import { OperatorNav } from '@/modules/admin/OperatorNav'
 import { STAFF_SESSION_COOKIE_NAME, signInRequiredUrl } from '@/modules/identity/sign-in-return'
 import { resolveOperatorGrantContext } from '@/modules/operations/operator-grants'
+import { parseEnabledModules } from '@/modules/module-registry'
 import { normalizeSiteVisibility } from '@/modules/public/site-visibility'
 
 export default async function OperatorLayout({ children }: { children: React.ReactNode }) {
@@ -68,6 +69,10 @@ export default async function OperatorLayout({ children }: { children: React.Rea
           <span />
         )}
         <OperatorNav
+          showAppBuilder={
+            parseEnabledModules(process.env.RENEGADE_MODULES).has('app-builder') &&
+            ['owner', 'administrator'].includes(String(user.role))
+          }
           showInterviews={
             Boolean(payload.collections.interviews) &&
             ['owner', 'administrator'].includes(String(user.role))

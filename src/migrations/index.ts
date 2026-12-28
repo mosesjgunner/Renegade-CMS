@@ -1294,6 +1294,131 @@ export const migrations = [
     down: locationGoogleEmbed.down,
     name: '20261226_180000_location_google_embed',
   },
+  {
+    up: appBuilderSettings.up,
+    down: appBuilderSettings.down,
+    name: '20261227_120000_app_builder_settings',
+  },
+  {
+    up: appBuilderPreviewPairs.up,
+    down: appBuilderPreviewPairs.down,
+    name: '20261227_121000_app_builder_preview_pairs',
+  },
+  {
+    up: appBuilderNativeGrants.up,
+    down: appBuilderNativeGrants.down,
+    name: '20261227_122000_app_builder_native_grants',
+  },
+  {
+    up: appBuilderJobIntents.up,
+    down: appBuilderJobIntents.down,
+    name: '20261227_123000_app_builder_job_intents',
+  },
+  {
+    up: appBuilderProfileReceipts.up,
+    down: appBuilderProfileReceipts.down,
+    name: '20261227_124000_app_builder_profile_receipts',
+  },
+  {
+    up: appBuilderCommunityReceipts.up,
+    down: appBuilderCommunityReceipts.down,
+    name: '20261227_125000_app_builder_community_receipts',
+  },
+  {
+    up: appBuilderCommunityTerms.up,
+    down: appBuilderCommunityTerms.down,
+    name: '20261227_130000_app_builder_community_terms',
+  },
+  {
+    up: appBuilderPushConsent.up,
+    down: appBuilderPushConsent.down,
+    name: '20261227_140000_app_builder_push_consent',
+  },
+  {
+    up: appBuilderInboxRead.up,
+    down: appBuilderInboxRead.down,
+    name: '20261227_141000_app_builder_inbox_read',
+  },
+  {
+    up: appBuilderPushJobs.up,
+    down: appBuilderPushJobs.down,
+    name: '20261227_142000_app_builder_push_jobs',
+  },
+  {
+    up: appBuilderPushScan.up,
+    down: appBuilderPushScan.down,
+    name: '20261227_143000_app_builder_push_scan',
+  },
+  {
+    up: appBuilderStaffGrants.up,
+    down: appBuilderStaffGrants.down,
+    name: '20261227_150000_app_builder_staff_grants',
+  },
+  {
+    up: appBuilderStaffEditorial.up,
+    down: appBuilderStaffEditorial.down,
+    name: '20261227_151000_app_builder_staff_editorial',
+  },
+  {
+    up: appBuilderStaffProposals.up,
+    down: appBuilderStaffProposals.down,
+    name: '20261227_152000_app_builder_staff_proposals',
+  },
+  {
+    up: appBuilderStaffPublish.up,
+    down: appBuilderStaffPublish.down,
+    name: '20261228_060000_app_builder_staff_publish',
+  },
+  {
+    up: appBuilderStaffModeration.up,
+    down: appBuilderStaffModeration.down,
+    name: '20261228_070000_app_builder_staff_moderation',
+  },
+  {
+    up: mediaUploadSourceIdentity.up,
+    down: mediaUploadSourceIdentity.down,
+    name: '20261228_080000_media_upload_source_identity',
+  },
+  {
+    up: appBuilderStaffUploads.up,
+    down: appBuilderStaffUploads.down,
+    name: '20261228_081000_app_builder_staff_uploads',
+  },
+  {
+    up: appBuilderStaffJobActions.up,
+    down: appBuilderStaffJobActions.down,
+    name: '20261228_090000_app_builder_staff_job_actions',
+  },
+  {
+    up: appBuilderStoreHandoffs.up,
+    down: appBuilderStoreHandoffs.down,
+    name: '20261228_100000_app_builder_store_handoffs',
+  },
+  {
+    up: appBuilderStoreFixtureReceipts.up,
+    down: appBuilderStoreFixtureReceipts.down,
+    name: '20261228_110000_app_builder_store_fixture_receipts',
+  },
+  {
+    up: appBuilderBuildWorker.up,
+    down: appBuilderBuildWorker.down,
+    name: '20261228_120000_app_builder_build_worker',
+  },
+  {
+    up: appBuilderBuildEvents.up,
+    down: appBuilderBuildEvents.down,
+    name: '20261228_130000_app_builder_build_events',
+  },
+  {
+    up: appBuilderSigningProfiles.up,
+    down: appBuilderSigningProfiles.down,
+    name: '20261228_140000_app_builder_signing_profiles',
+  },
+  {
+    up: appBuilderSubmissionPackets.up,
+    down: appBuilderSubmissionPackets.down,
+    name: '20261228_150000_app_builder_submission_packets',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1373,3 +1498,53 @@ import * as csi05bAdapterRegistry from './20261225_130000_csi05b_adapter_registr
 import * as csi05hInvitations from './20261225_140000_csi05h_invitations'
 import * as discussionPostPermalinkScope from './20261226_120000_discussion_post_permalink_scope'
 import * as locationGoogleEmbed from './20261226_180000_location_google_embed'
+
+import * as appBuilderSettings from './20261227_120000_app_builder_settings'
+
+import * as appBuilderPreviewPairs from './20261227_121000_app_builder_preview_pairs'
+
+import * as appBuilderNativeGrants from './20261227_122000_app_builder_native_grants'
+
+import * as appBuilderProfileReceipts from './20261227_124000_app_builder_profile_receipts'
+
+import * as appBuilderJobIntents from './20261227_123000_app_builder_job_intents'
+
+import * as appBuilderCommunityReceipts from './20261227_125000_app_builder_community_receipts'
+
+import * as appBuilderCommunityTerms from './20261227_130000_app_builder_community_terms'
+
+import * as appBuilderPushConsent from './20261227_140000_app_builder_push_consent'
+
+import * as appBuilderInboxRead from './20261227_141000_app_builder_inbox_read'
+
+import * as appBuilderPushJobs from './20261227_142000_app_builder_push_jobs'
+
+import * as appBuilderPushScan from './20261227_143000_app_builder_push_scan'
+
+import * as appBuilderStaffGrants from './20261227_150000_app_builder_staff_grants'
+
+import * as appBuilderStaffEditorial from './20261227_151000_app_builder_staff_editorial'
+
+import * as appBuilderStaffProposals from './20261227_152000_app_builder_staff_proposals'
+
+import * as appBuilderStaffPublish from './20261228_060000_app_builder_staff_publish'
+
+import * as appBuilderStaffModeration from './20261228_070000_app_builder_staff_moderation'
+
+import * as mediaUploadSourceIdentity from './20261228_080000_media_upload_source_identity'
+
+import * as appBuilderStaffUploads from './20261228_081000_app_builder_staff_uploads'
+
+import * as appBuilderStaffJobActions from './20261228_090000_app_builder_staff_job_actions'
+
+import * as appBuilderStoreHandoffs from './20261228_100000_app_builder_store_handoffs'
+
+import * as appBuilderStoreFixtureReceipts from './20261228_110000_app_builder_store_fixture_receipts'
+
+import * as appBuilderBuildWorker from './20261228_120000_app_builder_build_worker'
+
+import * as appBuilderBuildEvents from './20261228_130000_app_builder_build_events'
+
+import * as appBuilderSigningProfiles from './20261228_140000_app_builder_signing_profiles'
+
+import * as appBuilderSubmissionPackets from './20261228_150000_app_builder_submission_packets'
