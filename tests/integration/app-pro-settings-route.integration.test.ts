@@ -21,13 +21,14 @@ let assetId: string
 let foreignId: string
 let oldOrigins: Record<string, string>
 const tag = randomUUID().slice(0, 8)
-const base = 'http://localhost:3110'
+const base = new URL(process.env.APP_URL ?? 'http://localhost:3000').origin
+const host = new URL(base).host
 let requestBase: string
 const request = (method: 'GET' | 'POST', body?: unknown, query = '') =>
   new Request(base + '/api/admin/app-builder' + query, {
     method,
     headers: {
-      host: 'localhost:3110',
+      host,
       origin: base,
       cookie: 'renegade-passkey=' + token,
       'content-type': 'application/json',
@@ -609,7 +610,7 @@ describe('APP-01A actual owner settings route', () => {
         await POST(
           new Request(base + '/api/admin/app-builder', {
             method: 'POST',
-            headers: { host: 'localhost:3110', origin: base, 'content-type': 'application/json' },
+            headers: { host, origin: base, 'content-type': 'application/json' },
             body: JSON.stringify(command),
           }),
         )
@@ -621,7 +622,7 @@ describe('APP-01A actual owner settings route', () => {
           new Request(base + '/api/admin/app-builder', {
             method: 'POST',
             headers: {
-              host: 'localhost:3110',
+              host,
               origin: 'https://foreign.example.test',
               cookie: 'renegade-passkey=' + token,
               'content-type': 'application/json',

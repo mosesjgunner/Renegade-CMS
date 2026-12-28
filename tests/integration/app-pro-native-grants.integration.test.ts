@@ -3536,9 +3536,11 @@ describe('APP-01B real native HTTP handlers and canonical web authority', () => 
           dashboard: true,
         },
       }
+      const adminOrigin = new URL(process.env.APP_URL ?? 'http://localhost:3000').origin
       const admin = (method: string, body?: unknown, extra: Record<string, string> = {}) =>
         new Request(
-          'http://localhost:3110/api/admin/app-builder?' +
+          adminOrigin +
+            '/api/admin/app-builder?' +
             new URLSearchParams({
               site: staff.siteId,
               audience: 'staff',
@@ -3547,8 +3549,8 @@ describe('APP-01B real native HTTP handlers and canonical web authority', () => 
           {
             method,
             headers: {
-              host: 'localhost:3110',
-              origin: 'http://localhost:3110',
+              host: new URL(adminOrigin).host,
+              origin: adminOrigin,
               cookie: 'renegade-passkey=' + staffSession.token,
               'content-type': 'application/json',
               ...extra,
