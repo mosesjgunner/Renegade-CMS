@@ -10,7 +10,8 @@ test('APP-04A member reauthenticates and explicitly requests deletion on narrow 
 }) => {
   test.setTimeout(300_000)
   await page.setViewportSize({ width: 320, height: 720 })
-  const payload = await getPayload({ config })
+  // Own this Payload instance: destroying the default cache poisons later browser specs.
+  const payload = await getPayload({ config, key: 'app04a-account-deletion-' + randomUUID() })
   const email = 'app-delete-' + randomUUID() + '@example.test'
   try {
     const signin = async () => {
