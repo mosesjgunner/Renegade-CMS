@@ -33,6 +33,13 @@ import {
   convertFacebookGroupBundle,
   inspectFacebookGroupBundle,
 } from './facebook-groups'
+import {
+  GHOST_BUNDLE_KIND,
+  GHOST_DEFAULT_MAPPINGS,
+  GHOST_OPERATOR_INSTRUCTIONS,
+  convertGhostExport,
+  inspectGhostExport,
+} from './ghost'
 import { MigrationInputError } from './parse'
 
 /**
@@ -230,12 +237,39 @@ export const PHPBB_ADAPTER: MigrationAdapter = {
   inspectBundle: (sourceText) => inspectPhpbbExport(sourceText),
 }
 
+/**
+ * Ghost (CSI-05F) — the owner's own native Ghost JSON export.
+ * Posts/pages become articles, tags are declared preserved,
+ * authors are attribution only, and members become invitation
+ * candidates only under the deliberate register expansion recorded
+ * in ghost.ts and in the framework register entry. See ghost.ts.
+ */
+export const GHOST_ADAPTER: MigrationAdapter = {
+  key: 'ghost',
+  label: 'Ghost (native JSON export)',
+  frameworkKey: 'ghost-export',
+  acceptedFormats: ['json'],
+  bundleKinds: [GHOST_BUNDLE_KIND],
+  supportedKinds: ['member', 'post'],
+  defaultMappings: GHOST_DEFAULT_MAPPINGS,
+  operatorInstructions: GHOST_OPERATOR_INSTRUCTIONS,
+  preConvert: ({ recordKind, sourceText }) => {
+    if (recordKind !== GHOST_BUNDLE_KIND)
+      throw new MigrationInputError(
+        'The Ghost adapter accepts a single native Ghost export file. Upload the export with record kind "ghost-export-bundle".',
+      )
+    return convertGhostExport(sourceText)
+  },
+  inspectBundle: (sourceText) => inspectGhostExport(sourceText),
+}
+
 export const MIGRATION_ADAPTERS: readonly MigrationAdapter[] = [
   GENERIC_MIGRATION_ADAPTER,
   FACEBOOK_GROUPS_ADAPTER,
   BBPRESS_ADAPTER,
   DISCOURSE_ADAPTER,
   PHPBB_ADAPTER,
+  GHOST_ADAPTER,
 ]
 
 const ADAPTERS_BY_KEY = new Map(MIGRATION_ADAPTERS.map((adapter) => [adapter.key, adapter]))

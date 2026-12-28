@@ -51,6 +51,7 @@ export type MigrationFieldTransform =
   | 'consent'
   | 'number'
   | 'boolean'
+  | 'list'
 
 export type MigrationFieldMapping = {
   source: string
@@ -70,7 +71,21 @@ export const MIGRATION_DESTINATION_FIELDS: Readonly<
 > = {
   suppression: ['externalId', 'email', 'reason', 'occurredAt'],
   member: ['externalId', 'email', 'displayName', 'consentState', 'createdAt'],
-  post: ['externalId', 'title', 'body', 'excerpt', 'slug', 'authorRef', 'legacyUrl', 'createdAt'],
+  post: [
+    'externalId',
+    'title',
+    'body',
+    'excerpt',
+    'slug',
+    'authorRef',
+    'legacyUrl',
+    'createdAt',
+    // CSI-05F: tag names carried from a source that declares tags
+    // preserved (Ghost); the post writer resolves them to the
+    // canonical tags taxonomy. Adapters that supply no tags field
+    // are unaffected.
+    'tags',
+  ],
   'forum-section': ['externalId', 'name', 'slug', 'description', 'sortOrder'],
   forum: ['externalId', 'name', 'slug', 'description', 'sectionRef', 'parentRef', 'sortOrder'],
   topic: ['externalId', 'title', 'body', 'forumRef', 'authorRef', 'visibility', 'createdAt'],
@@ -191,6 +206,7 @@ export type MigrationArtifactKind =
   | 'bbpress-bundle'
   | 'discourse-bundle'
   | 'phpbb-bundle'
+  | 'ghost-export-bundle'
 
 /**
  * A manual handoff task (CSI-05 §7): a step with no supported

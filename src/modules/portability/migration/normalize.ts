@@ -114,6 +114,15 @@ function applyTransform(
     }
     case 'boolean':
       return { value: raw === true || ['true', 'yes', '1'].includes(String(raw).toLowerCase()) }
+    case 'list': {
+      // CSI-05F: a list-valued source field (e.g. a post's tag
+      // names). Arrays pass through as trimmed non-empty strings; a
+      // single string is split on commas (the CSV-shaped form).
+      const items = Array.isArray(raw) ? raw : String(raw).split(',')
+      return {
+        value: items.map((item) => String(item).trim()).filter((item) => item.length > 0),
+      }
+    }
     case 'consent':
       return { value: classifyConsent(raw) }
     default:

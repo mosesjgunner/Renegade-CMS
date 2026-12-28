@@ -30,34 +30,57 @@ const ADAPTER_CHOICES = [
   { key: 'bbpress', label: 'bbPress — owner-supplied structured export' },
   { key: 'discourse', label: 'Discourse — owner-supplied structured export' },
   { key: 'phpbb', label: 'phpBB — owner-supplied structured export' },
+  { key: 'ghost', label: 'Ghost — native JSON export' },
   { key: 'custom', label: 'Other source system (generic adapter)' },
 ] as const
 const FACEBOOK_BUNDLE_KIND = 'facebook-group-bundle'
 const BBPRESS_BUNDLE_KIND = 'bbpress-bundle'
 const DISCOURSE_BUNDLE_KIND = 'discourse-bundle'
 const PHPBB_BUNDLE_KIND = 'phpbb-bundle'
+const GHOST_BUNDLE_KIND = 'ghost-export-bundle'
 const BUNDLE_KINDS: readonly string[] = [
   FACEBOOK_BUNDLE_KIND,
   BBPRESS_BUNDLE_KIND,
   DISCOURSE_BUNDLE_KIND,
   PHPBB_BUNDLE_KIND,
+  GHOST_BUNDLE_KIND,
 ]
 const BUNDLE_LABELS: Record<string, string> = {
   [FACEBOOK_BUNDLE_KIND]: 'Facebook Groups bundle',
   [BBPRESS_BUNDLE_KIND]: 'bbPress export',
   [DISCOURSE_BUNDLE_KIND]: 'Discourse export',
   [PHPBB_BUNDLE_KIND]: 'phpBB export',
+  [GHOST_BUNDLE_KIND]: 'Ghost export',
 }
 const DESTINATION_FIELDS: Record<string, string[]> = {
   suppression: ['externalId', 'email', 'reason', 'occurredAt'],
   member: ['externalId', 'email', 'displayName', 'consentState', 'createdAt'],
-  post: ['externalId', 'title', 'body', 'excerpt', 'slug', 'authorRef', 'legacyUrl', 'createdAt'],
+  post: [
+    'externalId',
+    'title',
+    'body',
+    'excerpt',
+    'slug',
+    'authorRef',
+    'legacyUrl',
+    'createdAt',
+    'tags',
+  ],
   'forum-section': ['externalId', 'name', 'slug', 'description', 'sortOrder'],
   forum: ['externalId', 'name', 'slug', 'description', 'sectionRef', 'parentRef', 'sortOrder'],
   topic: ['externalId', 'title', 'body', 'forumRef', 'authorRef', 'visibility', 'createdAt'],
   reply: ['externalId', 'body', 'topicRef', 'parentRef', 'authorRef', 'createdAt'],
 }
-const TRANSFORMS = ['copy', 'date', 'slug', 'email', 'consent', 'number', 'boolean'] as const
+const TRANSFORMS = [
+  'copy',
+  'date',
+  'slug',
+  'email',
+  'consent',
+  'number',
+  'boolean',
+  'list',
+] as const
 
 type Mapping = { source: string; target: string; transform: string }
 type Artifact = {
@@ -184,6 +207,7 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
   const isBbPressProject = currentProject?.sourceSystem === 'bbpress'
   const isDiscourseProject = currentProject?.sourceSystem === 'discourse'
   const isPhpbbProject = currentProject?.sourceSystem === 'phpbb'
+  const isGhostProject = currentProject?.sourceSystem === 'ghost'
   const projectBundleKind = isFacebookProject
     ? FACEBOOK_BUNDLE_KIND
     : isBbPressProject
@@ -192,7 +216,9 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
         ? DISCOURSE_BUNDLE_KIND
         : isPhpbbProject
           ? PHPBB_BUNDLE_KIND
-          : null
+          : isGhostProject
+            ? GHOST_BUNDLE_KIND
+            : null
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 p-6">
@@ -201,13 +227,14 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
         <p className="mt-1 text-sm text-neutral-600">
           Bring a community home from a lawful export — CSV or JSON, an assisted Facebook Groups
           migration from material the group owner supplies, a bbPress forum community from a
-          structured export its owner assembles (bbPress only — not a WordPress migration), or a
-          Discourse community from a structured export its admin assembles, or a phpBB board from a
-          structured export its owner assembles. Imports land staged, never published, and members
-          arrive as invitation candidates only: no accounts, no roles, no subscriptions are created
-          by an import, and nothing is sent. Passwords, hashes and session material are refused
-          outright. Facebook Groups has no member extraction and no posting API: what cannot be
-          automated becomes a manual handoff task with ready copy, never a fake delivery.
+          structured export its owner assembles (bbPress only — not a WordPress migration), a
+          Discourse community from a structured export its admin assembles, a phpBB board from a
+          structured export its owner assembles, or your own site&apos;s native Ghost export.
+          Imports land staged, never published, and members arrive as invitation candidates only: no
+          accounts, no roles, no subscriptions are created by an import, and nothing is sent.
+          Passwords, hashes and session material are refused outright. Facebook Groups has no member
+          extraction and no posting API: what cannot be automated becomes a manual handoff task with
+          ready copy, never a fake delivery.
         </p>
       </header>
       {message && (
@@ -323,6 +350,16 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
               opt-in.
             </p>
           )}
+          {adapterChoice === 'ghost' && (
+            <p className="text-sm text-neutral-600 sm:col-span-2">
+              Native export workflow: upload the JSON export from your own Ghost Admin (Settings →
+              Labs → Export). No Ghost credentials are ever asked for, and a file containing API
+              keys, tokens or session material is refused. Posts and pages arrive as draft articles
+              with their tags preserved; authors are attribution only; members become invitation
+              candidates only — only an explicit opt-in in the export counts as consent evidence,
+              and everyone else arrives NOT subscribed.
+            </p>
+          )}
           <label className="block text-sm">
             Source instance
             <input
@@ -372,7 +409,7 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
             <h2 className="text-lg font-medium">2 · Upload &amp; inspect</h2>
             <p className="text-sm text-neutral-600">
               {projectBundleKind
-                ? `Upload the single supplied export (record kind: ${projectBundleKind}). The adapter splits it into structure, members, topics, replies and suppressions before the same dry run and approval gate — nothing bypasses it.`
+                ? `Upload the single supplied export (record kind: ${projectBundleKind}). The adapter splits it into its declared datasets — structure, members, topics, replies and suppressions for the forum adapters; posts, articles and candidates for Ghost — before the same dry run and approval gate — nothing bypasses it.`
                 : 'One file per record kind. Archives and XML/HTML are refused — upload the CSV or JSON export itself.'}{' '}
               Files are inspected as hostile input and expire after 30 days.
             </p>
@@ -441,8 +478,9 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
                       source records)
                     </p>
                     <p className="mt-1 text-neutral-600">
-                      The adapter supplies its own mapping for the export&apos;s structure, members,
-                      topics, replies and suppressions — no column mapping is needed. The dry run
+                      The adapter supplies its own mapping for the export&apos;s declared datasets
+                      (forum adapters: structure, members, topics, replies and suppressions; Ghost:
+                      posts, articles and candidates) — no column mapping is needed. The dry run
                       below shows exactly what will be imported, rejected or left unresolved before
                       anything is approved.
                     </p>
