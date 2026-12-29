@@ -30,12 +30,7 @@ export function extensionCredentialBoundary(env: Record<string, string | undefin
 type User = TypedUser | null | undefined
 export class StockConnectionDenied extends Error {}
 
-export async function authorizeProviderSite(
-  payload: Payload,
-  user: User,
-  siteId: string,
-  access: 'read' | 'manage',
-) {
+async function authorize(payload: Payload, user: User, siteId: string, access: 'read' | 'manage') {
   const grant = await resolveOperatorGrantContext(payload, user)
   if (
     !user ||
@@ -77,11 +72,11 @@ export async function authorizeProviderSite(
 }
 
 export async function stockConnectionAdmin(payload: Payload, user: User, siteId: string) {
-  await authorizeProviderSite(payload, user, siteId, 'read')
+  await authorize(payload, user, siteId, 'read')
   const { configured, cipher } = extensionCredentialBoundary()
   let canManage = false
   try {
-    await authorizeProviderSite(payload, user, siteId, 'manage')
+    await authorize(payload, user, siteId, 'manage')
     canManage = true
   } catch (error) {
     if (!(error instanceof StockConnectionDenied)) throw error
@@ -95,7 +90,7 @@ export async function stockConnectionAdmin(payload: Payload, user: User, siteId:
       {
         siteId,
         actorId: String(user?.id ?? ''),
-        authorize: (id, access) => authorizeProviderSite(payload, user, id, access),
+        authorize: (id, access) => authorize(payload, user, id, access),
       },
     ),
   }

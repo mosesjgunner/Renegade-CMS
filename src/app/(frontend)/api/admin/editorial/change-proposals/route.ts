@@ -71,8 +71,6 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'decide') {
-      if (body.decision !== 'accepted' && body.decision !== 'rejected')
-        return NextResponse.json({ error: 'Choose accept or reject explicitly.' }, { status: 400 })
       const proposalId = String(body.proposalId ?? '')
       const existing = proposalId ? await getChangeProposal(payload, proposalId) : null
       if (!existing)
@@ -81,7 +79,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Staff site access required.' }, { status: 403 })
       const proposal = await decideChangeProposal(payload, {
         proposalId,
-        decision: body.decision,
+        decision: body.decision === 'rejected' ? 'rejected' : 'accepted',
         actor,
         actorUserId,
       })

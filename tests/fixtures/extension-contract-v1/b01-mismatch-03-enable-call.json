@@ -1,0 +1,50 @@
+{
+  "call": "validateEnable(manifest, installed, core, schema)",
+  "manifest": {
+    "budget": {
+      "baseline": "one supervised worker",
+      "concurrency": 4,
+      "degradedMode": "cached availability; booking commands unavailable",
+      "externalProvider": false,
+      "peak": "burst of four concurrent commands",
+      "separateWorker": true
+    },
+    "compatibleCore": "^0.1.0",
+    "compatibleSchema": "^1.0.0",
+    "configSchema": {
+      "jsonSchema": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "version": 1
+    },
+    "conflicts": [],
+    "contractVersion": 1,
+    "dataOwner": "example.workshops",
+    "dependencies": [
+      "example.beta"
+    ],
+    "exportOwner": "example.workshops",
+    "failureMode": "degraded",
+    "family": "module",
+    "key": "example.workshops",
+    "migrations": {
+      "owner": "example.workshops",
+      "versions": []
+    },
+    "permissions": [],
+    "provides": [],
+    "requires": [],
+    "retention": "module-owned",
+    "uninstall": "retain",
+    "version": "1.2.0"
+  },
+  "installed": [
+    {
+      "key": "example.beta",
+      "state": "installed"
+    }
+  ],
+  "core": "0.1.0",
+  "schema": "1.0.0"
+}

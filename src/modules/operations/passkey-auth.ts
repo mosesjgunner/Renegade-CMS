@@ -66,19 +66,14 @@ export function clearPasskeySessionCookie(secure: boolean): string {
   return `${cookieName}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`
 }
 
-export async function requireAdminSession(
+export async function requireAdminUser(
   payload: {
     db: unknown
     findByID: (args: { collection: 'users'; id: string; depth: 0 }) => Promise<unknown>
   },
   secret: string,
   headers: Headers,
-): Promise<{
-  email: string
-  id: string
-  role: 'owner' | 'administrator' | 'staff'
-  sessionId: string
-}> {
+): Promise<{ email: string; id: string; role: 'owner' | 'administrator' | 'staff' }> {
   const token = readCookie(headers, cookieName)
   if (!token) throw new Error('Sign in is required.')
   const verified = await jwtVerify(token, new TextEncoder().encode(secret))
@@ -101,21 +96,7 @@ export async function requireAdminSession(
   }
   if (!user?.id || !user.email || !['owner', 'administrator', 'staff'].includes(user.role ?? ''))
     throw new Error('Your account is not authorized for the admin.')
-  return {
-    email: user.email,
-    id: user.id,
-    role: user.role as 'owner' | 'administrator' | 'staff',
-    sessionId,
-  }
-}
-
-export async function requireAdminUser(
-  payload: Parameters<typeof requireAdminSession>[0],
-  secret: string,
-  headers: Headers,
-): Promise<{ email: string; id: string; role: 'owner' | 'administrator' | 'staff' }> {
-  const { email, id, role } = await requireAdminSession(payload, secret, headers)
-  return { email, id, role }
+  return { email: user.email, id: user.id, role: user.role as 'owner' | 'administrator' | 'staff' }
 }
 
 export async function revokePasskeySession(

@@ -74,24 +74,17 @@ const NAV_GROUPS: OperatorNavGroup[] = [
     links: [
       { label: 'Telemetry & Experiments', href: '/admin/telemetry' },
       { label: 'Operations', href: '/admin/operations' },
+      { label: 'Extension Center', href: '/admin/extensions' },
       { label: 'Migration', href: '/admin/migration' },
     ],
   },
 ]
 
 /** The nav groups for a given Interviews visibility. */
-export function operatorNavGroups(
-  showInterviews: boolean,
-  showAppBuilder = false,
-): OperatorNavGroup[] {
-  if (!showInterviews && !showAppBuilder) return NAV_GROUPS
+export function operatorNavGroups(showInterviews: boolean): OperatorNavGroup[] {
+  if (!showInterviews) return NAV_GROUPS
   return NAV_GROUPS.map((group) => {
-    if (group.label === 'Setup' && showAppBuilder)
-      return {
-        ...group,
-        links: [...group.links, { label: 'App Builder', href: '/admin/app-builder' }],
-      }
-    if (group.label !== 'Media & Creator' || !showInterviews) return group
+    if (group.label !== 'Media & Creator') return group
     // Interviews keeps its historical position: immediately after Media.
     const [media, ...rest] = group.links
     return { ...group, links: [media, interviewsLink, ...rest] }
@@ -99,11 +92,8 @@ export function operatorNavGroups(
 }
 
 /** The flat link list for a given Interviews visibility, in group order. */
-export function operatorNavItems(
-  showInterviews: boolean,
-  showAppBuilder = false,
-): OperatorNavLink[] {
-  return operatorNavGroups(showInterviews, showAppBuilder).flatMap((group) => group.links)
+export function operatorNavItems(showInterviews: boolean): OperatorNavLink[] {
+  return operatorNavGroups(showInterviews).flatMap((group) => group.links)
 }
 
 /**
@@ -124,16 +114,10 @@ export function operatorNavCurrentHref(
   return pathname === '/admin' ? '/admin' : undefined
 }
 
-export function OperatorNav({
-  showInterviews = false,
-  showAppBuilder = false,
-}: {
-  showInterviews?: boolean
-  showAppBuilder?: boolean
-}) {
+export function OperatorNav({ showInterviews = false }: { showInterviews?: boolean }) {
   const path = usePathname()
-  const groups = operatorNavGroups(showInterviews, showAppBuilder)
-  const currentHref = operatorNavCurrentHref(path, operatorNavItems(showInterviews, showAppBuilder))
+  const groups = operatorNavGroups(showInterviews)
+  const currentHref = operatorNavCurrentHref(path, operatorNavItems(showInterviews))
   return (
     <nav aria-label="Operator" className="flex flex-wrap items-start gap-x-5 gap-y-3">
       {groups.map((group) => (

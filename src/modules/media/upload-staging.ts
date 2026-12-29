@@ -15,18 +15,15 @@ export const uploadSessionLock = (id: string) => `media-upload:${id}`
 let activeUploadMutations = 0
 
 // Each mutation holds its advisory connection and also needs ordinary pool connections.
-export async function withUploadAdmission<T>(execute: () => Promise<T>) {
+export async function withUploadLock<T>(payload: Payload, lock: string, execute: () => Promise<T>) {
   if (activeUploadMutations >= 3)
     throw new MediaWorkflowError('Upload service is busy. Retry shortly.', 503)
   activeUploadMutations++
   try {
-    return await execute()
+    return await withExecutionLock(payload, lock, execute)
   } finally {
     activeUploadMutations--
   }
-}
-export async function withUploadLock<T>(payload: Payload, lock: string, execute: () => Promise<T>) {
-  return withUploadAdmission(() => withExecutionLock(payload, lock, execute))
 }
 export const uploadChunkSize = (size: number) =>
   Math.min(uploadChunkLimit, Math.max(256 * 1024, Math.ceil(size / 100)))

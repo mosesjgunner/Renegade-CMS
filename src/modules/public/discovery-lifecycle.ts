@@ -37,13 +37,6 @@ export type RenderedAuditScopeEvidence = {
   inboundLinksComplete?: boolean
 }
 
-/** New keys include the site; existing unscoped keys remain readable in their original site. */
-export const renderedAuditDedupeKey = (siteId: string, ruleId: string, url: string) =>
-  `disc-05:${siteId}:${ruleId}:${url}`
-const legacyDedupeKey = (ruleId: string, url: string) => `disc-05:${ruleId}:${url}`
-const repairUrlFor = (issue: RenderedAuditIssue) =>
-  issue.repairTarget === 'public-redirects' ? '/admin/redirects' : (issue.repairUrl ?? null)
-
 export type IssueStateFilter = 'all' | 'open' | 'resolved' | 'ignored'
 
 export async function persistRenderedAuditLifecycle(
@@ -106,7 +99,7 @@ export async function persistRenderedAuditLifecycle(
   const grouped = new Map<string, RenderedAuditIssue>()
   const severityRank = { informational: 0, warning: 1, publication_blocking: 2 }
   for (const item of issues) {
-    const key = renderedAuditDedupeKey(siteId, item.ruleId, item.url)
+    const key = `disc-05:${item.ruleId}:${item.url}`
     const previous = grouped.get(key)
     grouped.set(
       key,
@@ -124,23 +117,14 @@ export async function persistRenderedAuditLifecycle(
   }
 
   for (const [dedupeKey, item] of grouped) {
-    const legacyKey = legacyDedupeKey(item.ruleId, item.url)
     activeDedupeKeys.add(dedupeKey)
-    activeDedupeKeys.add(legacyKey)
 
     const existingIssue =
       existingMap.get(dedupeKey) ??
-      existingMap.get(legacyKey) ??
       ((
         await payload.find({
           collection: 'quality-issues',
-          where: {
-            and: [
-              { site: { equals: siteId } },
-              { targetType: { equals: 'rendered_audit' } },
-              { dedupeKey: { in: [dedupeKey, legacyKey] } },
-            ],
-          },
+          where: { dedupeKey: { equals: dedupeKey } },
           limit: 1,
           overrideAccess: true,
         })
@@ -155,7 +139,6 @@ export async function persistRenderedAuditLifecycle(
             lastSeenAt: now,
             scan: scanDoc.id,
             message: item.evidence,
-            repairUrl: repairUrlFor(item),
           } as never,
           overrideAccess: true,
         })
@@ -168,7 +151,6 @@ export async function persistRenderedAuditLifecycle(
             lastSeenAt: now,
             scan: scanDoc.id,
             message: item.evidence,
-            repairUrl: repairUrlFor(item),
           } as never,
           overrideAccess: true,
         })
@@ -188,7 +170,7 @@ export async function persistRenderedAuditLifecycle(
           workflowState: 'new',
           category: 'seo',
           message: item.evidence,
-          repairUrl: repairUrlFor(item),
+          repairUrl: item.repairTarget,
           firstSeenAt: now,
           lastSeenAt: now,
         } as never,
@@ -208,9 +190,7 @@ export async function persistRenderedAuditLifecycle(
     if (activeDedupeKeys.has(key) || existingIssue.status !== 'open') continue
     if (
       !examinedUrls.has(String(existingIssue.targetId)) ||
-      ((key.startsWith('disc-05:DISC-05-NO-AUDITED-INBOUND-LINK:') ||
-        key.startsWith(`disc-05:${siteId}:DISC-05-NO-AUDITED-INBOUND-LINK:`)) &&
-        !scope?.inboundLinksComplete)
+      (key.startsWith('disc-05:DISC-05-NO-AUDITED-INBOUND-LINK:') && !scope?.inboundLinksComplete)
     ) {
       unverified++
       continue

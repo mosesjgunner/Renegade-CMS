@@ -1,0 +1,88 @@
+{
+  "kind": "renegade.extension-descriptor",
+  "protocol": 1,
+  "plugin": "example.reading-time",
+  "versions": {
+    "release": "0.1.0",
+    "contract": 1,
+    "sdkRange": "^0.1.0",
+    "coreRange": "^0.1.0",
+    "schemaRange": "^1.0.0",
+    "dataRevision": 1
+  },
+  "family": "module",
+  "publisher": {
+    "keyId": "dev-local-publisher",
+    "digest": "sha256:af3a30591ff585a982eca1a14b0aa734b6366a30f3907d12afe8fe82596bd0a6"
+  },
+  "manifest": {
+    "key": "example.reading-time",
+    "version": "0.1.0",
+    "contractVersion": 1,
+    "family": "module",
+    "compatibleCore": "^0.1.0",
+    "compatibleSchema": "^1.0.0",
+    "dependencies": [],
+    "conflicts": [],
+    "provides": [],
+    "requires": [],
+    "permissions": [],
+    "configSchema": {
+      "version": 1,
+      "jsonSchema": {
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    "migrations": {
+      "owner": "example.reading-time",
+      "versions": []
+    },
+    "failureMode": "degraded",
+    "dataOwner": "example.reading-time",
+    "exportOwner": "example.reading-time",
+    "retention": "module-owned",
+    "uninstall": "retain",
+    "budget": {
+      "baseline": "none",
+      "peak": "none",
+      "separateWorker": false,
+      "externalProvider": false,
+      "concurrency": 1,
+      "degradedMode": "unavailable"
+    }
+  },
+  "commands": [
+    {
+      "id": "reading-time.estimate",
+      "kind": "read",
+      "grants": [
+        "reading-time.estimate"
+      ],
+      "idempotency": "none"
+    }
+  ],
+  "contributions": [
+    {
+      "id": "example.reading-time.panel",
+      "surface": "account",
+      "label": "Reading time",
+      "requiredGrants": [
+        "reading-time.estimate"
+      ],
+      "propsVersion": 1,
+      "view": {
+        "primitive": "table",
+        "props": {
+          "columns": [
+            "Text",
+            "Words",
+            "Minutes"
+          ],
+          "rows": []
+        }
+      }
+    }
+  ],
+  "propMigrations": []
+}

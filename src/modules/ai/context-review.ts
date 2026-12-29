@@ -1,11 +1,10 @@
 import { createHmac } from 'node:crypto'
 import type { AiWorkflowTask } from './workflows'
-import { isSiteDesignTask } from '../presentation/ai-design-target'
 
 /** Preview and execution must use the same source allowlist. */
 export function workflowContextControls(task: AiWorkflowTask) {
   return {
-    includeArticle: !isSiteDesignTask(task),
+    includeArticle: true,
     includeBrandVoice: false,
     includeSources: task === 'intelligence.taxonomy' || task === 'intelligence.related-links',
   }
@@ -19,8 +18,6 @@ export function aiContextReviewKey(
     targetId: string
     updatedAt: string
     contextText: string
-    actorId?: string
-    nonce?: string
   },
 ) {
   return createHmac('sha256', secret)
@@ -31,8 +28,6 @@ export function aiContextReviewKey(
         review.targetId,
         review.updatedAt,
         review.contextText,
-        ...(review.actorId ? [review.actorId] : []),
-        ...(review.nonce ? [review.nonce] : []),
       ]),
     )
     .digest('hex')

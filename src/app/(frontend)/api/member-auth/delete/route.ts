@@ -3,41 +3,30 @@ import { getPayload } from 'payload'
 import {
   clearCsrfCookie,
   clearMemberSessionCookie,
+  currentMember,
   readMemberSession,
+  requestMemberDeletion,
   verifyCsrf,
 } from '@/modules/identity/member-identity'
 import { loadConfig } from '@/modules/core/config'
-import { requestRecentMemberDeletion } from '@/modules/identity/member-deletion-request'
 
-const noStore = { 'cache-control': 'private, no-store' }
-
-/** Request only; operator finalization remains the canonical deletion workflow. */
+/**
+ * Member-facing deletion request. Marks the member deletion-pending (which
+ * revokes all of their sessions); an operator finalizes the deletion through
+ * POST /api/admin/members/deletion, which runs finalizeMemberDeletion().
+ */
 export async function POST(request: Request) {
   if (!verifyCsrf(request.headers))
-    return Response.json(
-      { error: 'Missing or invalid CSRF token.' },
-      { status: 403, headers: noStore },
-    )
+    return Response.json({ error: 'Missing or invalid CSRF token.' }, { status: 403 })
   const payload = await getPayload({ config })
-  const result = await requestRecentMemberDeletion(payload, readMemberSession(request.headers))
-  if (result.status !== 200)
-    return Response.json(
-      {
-        error:
-          result.status === 401
-            ? 'Authentication required.'
-            : result.status === 409
-              ? 'Sign in again before requesting deletion.'
-              : 'Request unavailable. Try again.',
-      },
-      { status: result.status, headers: noStore },
-    )
+  const memberId = await currentMember(payload as never, readMemberSession(request.headers))
+  if (!memberId) return Response.json({ error: 'Authentication required.' }, { status: 401 })
+  await requestMemberDeletion(payload as never, memberId)
   const secure = loadConfig().secureCookies
   return Response.json(
-    { status: 'deletion-pending', requestedAt: result.requestedAt },
+    { status: 'deletion-pending' },
     {
       headers: [
-        ['cache-control', 'private, no-store'],
         ['set-cookie', clearMemberSessionCookie(secure)],
         ['set-cookie', clearCsrfCookie(secure)],
       ],

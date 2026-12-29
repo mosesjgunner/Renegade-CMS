@@ -1,4 +1,3 @@
-import { appBuildRunTask } from './app-builder/build-worker'
 import { analyticsDomain } from './analytics/payload-domain'
 import { audienceDomain } from './audience/payload-domain'
 import { commerceDomain } from './commerce/payload-domain'
@@ -38,7 +37,6 @@ export function payloadDomains(config: AppConfig): DomainDefinition[] {
     qualityDomain,
     commerceDomain,
     monetizationDomain,
-    { id: 'app-builder', tasks: [appBuildRunTask] },
   ]
 }
 

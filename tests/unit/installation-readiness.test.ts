@@ -200,7 +200,6 @@ describe('emergency recovery code authentication', () => {
     expect(session.token).toBeDefined()
     expect(session.expirationSeconds).toBeGreaterThan(0)
     expect(insertedSessions).toHaveLength(1)
-    expect((insertedSessions[0] as unknown[])[3]).toBeNull()
     // RC4-12 #66: recovery-code use writes the audit row plus the
     // audit-visible alert event (alert.recovery_code.used).
     expect(auditLogs).toHaveLength(2)

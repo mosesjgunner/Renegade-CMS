@@ -14,13 +14,7 @@ import type { Payload } from 'payload'
 export async function recordMediaUsage(
   payload: Payload,
   data: Record<string, unknown> & { usageKey: string },
-  expectedScope?: { siteId: string; targetId: string },
 ): Promise<void> {
-  if (
-    expectedScope &&
-    (data.site !== expectedScope.siteId || data.targetId !== expectedScope.targetId)
-  )
-    throw new Error('Media usage write does not match publication scope.')
   const existing = await payload.find({
     collection: 'media-usages',
     where: { usageKey: { equals: data.usageKey } },
@@ -28,16 +22,7 @@ export async function recordMediaUsage(
     depth: 0,
     overrideAccess: true,
   } as never)
-  const usage = (
-    existing.docs as unknown as { id: string; site?: string | { id: string }; targetId?: string }[]
-  )[0]
-  if (
-    expectedScope &&
-    usage &&
-    ((typeof usage.site === 'string' ? usage.site : usage.site?.id) !== expectedScope.siteId ||
-      usage.targetId !== expectedScope.targetId)
-  )
-    throw new Error('Media usage key belongs to a different publication scope.')
+  const usage = (existing.docs as unknown as { id: string }[])[0]
   if (usage)
     await payload.update({
       collection: 'media-usages',
