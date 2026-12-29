@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { AppSpecSchema, canonicalAppJSON, type AppSpec } from './contracts'
 import { deterministicSourceZip } from './app-source-kit'
+import { domainProofHost } from './settings'
 
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
 const xml = (value: string) =>
@@ -214,7 +215,9 @@ export async function renderAppleSourceKit(input: {
   splash: Buffer
 }) {
   const spec = AppSpecSchema.parse(input.spec)
+  const host = domainProofHost(spec.origin)
   if (
+    !host ||
     !spec.iosId ||
     sha(canonicalAppJSON(spec)) !== input.specDigest ||
     sha(input.icon) !== spec.icon.sha256 ||
@@ -238,6 +241,19 @@ export async function renderAppleSourceKit(input: {
       ref +
       '</BuildableProductRunnable></LaunchAction><ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"/></Scheme>',
   )
+  const usageKeys = {
+    camera: 'NSCameraUsageDescription',
+    microphone: 'NSMicrophoneUsageDescription',
+    'photo-library': 'NSPhotoLibraryUsageDescription',
+    notifications: null,
+  } as const
+  const defaultDescriptions =
+    spec.usageDescriptions.find((entry) => entry.locale === spec.locale)?.permissions ?? []
+  const defaultUsage = defaultDescriptions
+    .flatMap((entry) =>
+      usageKeys[entry.permission] ? [key(usageKeys[entry.permission]!, entry.description)] : [],
+    )
+    .join('')
   put(
     'Renegade/Info.plist',
     plist(
@@ -248,6 +264,8 @@ export async function renderAppleSourceKit(input: {
         key('CFBundleShortVersionString', '$(MARKETING_VERSION)') +
         key('CFBundleVersion', '$(CURRENT_PROJECT_VERSION)') +
         key('CFBundleDevelopmentRegion', spec.locale) +
+        key('CFBundleName', '$(PRODUCT_NAME)') +
+        defaultUsage +
         '<key>UILaunchScreen</key><dict><key>UIImageName</key><string>Splash</string></dict>',
     ),
   )
@@ -255,7 +273,7 @@ export async function renderAppleSourceKit(input: {
     'Renegade/Renegade.entitlements',
     plist(
       '<key>com.apple.developer.associated-domains</key><array><string>applinks:' +
-        xml(new URL(spec.origin).host) +
+        xml(host) +
         '</string></array>',
     ),
   )
@@ -265,12 +283,6 @@ export async function renderAppleSourceKit(input: {
       '<key>NSPrivacyTracking</key><false/><key>NSPrivacyTrackingDomains</key><array/><key>NSPrivacyCollectedDataTypes</key><array/><key>NSPrivacyAccessedAPITypes</key><array/>',
     ),
   )
-  const usageKeys = {
-    camera: 'NSCameraUsageDescription',
-    microphone: 'NSMicrophoneUsageDescription',
-    'photo-library': 'NSPhotoLibraryUsageDescription',
-    notifications: null,
-  } as const
   for (const locale of spec.locales) {
     const descriptions =
       spec.usageDescriptions.find((entry) => entry.locale === locale)?.permissions ?? []
