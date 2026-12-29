@@ -74,6 +74,7 @@ const NAV_GROUPS: OperatorNavGroup[] = [
     links: [
       { label: 'Telemetry & Experiments', href: '/admin/telemetry' },
       { label: 'Operations', href: '/admin/operations' },
+      { label: 'Extension Center', href: '/admin/extensions' },
       { label: 'Migration', href: '/admin/migration' },
     ],
   },

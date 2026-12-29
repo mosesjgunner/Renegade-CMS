@@ -120,7 +120,13 @@ describe('PX-05 — registry', () => {
     // PX-07 adds the five navigation surfaces (85), PX-08 adds
     // query-list, query-item, product-carousel and portfolio-grid (89),
     // and PX-09 adds the announcement bar and the popup: 91.
-    expect(Object.keys(starterComponents)).toHaveLength(91)
+    // EXTENSION-PRO A07 then registers one core component of its own —
+    // `extension.contribution`, the stable layout-block reference every
+    // theme carries for plugin UI (components.tsx) — taking the true
+    // registry total to 92. (Count updated in EXTENSION-PRO A10 with
+    // this reason recorded; the PX tranche arithmetic above is
+    // unchanged.)
+    expect(Object.keys(starterComponents)).toHaveLength(92)
   })
 
   it('counts no social-embed component — the provider policy approves YouTube only', () => {

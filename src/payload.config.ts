@@ -14,14 +14,19 @@ import {
 } from './modules/admin/progressive-disclosure'
 import { jobsQueueAdmissionHook } from './modules/operations/job-admission'
 import { registeredPayloadDomains } from './modules/payload-domains'
-import { gatePayloadRegistrations, parseEnabledModules } from './modules/module-registry'
+import { gatePayloadRegistrations } from './modules/module-registry'
+import { resolveEnabledModules } from './modules/module-profile-file'
 import { seed } from './scripts/seed'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 const config = loadConfig()
 // Register the lean floor by default; optional modules are switched on via
 // RENEGADE_MODULES. See src/modules/module-registry.ts for the full contract.
-const enabledModules = parseEnabledModules(process.env.RENEGADE_MODULES)
+// EXTENSION-PRO A05: managed deployments may instead stage the profile in
+// the file named by RENEGADE_MODULE_PROFILE_FILE (written by the operator
+// apply job); an explicit RENEGADE_MODULES still wins. See
+// src/modules/module-profile-file.ts for the precedence rules.
+const enabledModules = resolveEnabledModules(process.env)
 const domainRegistrations = gatePayloadRegistrations(registeredPayloadDomains(config), {
   enabled: enabledModules,
   allowUnsafeCollectionCount: process.env.RENEGADE_ALLOW_UNSAFE_COLLECTION_COUNT === 'true',

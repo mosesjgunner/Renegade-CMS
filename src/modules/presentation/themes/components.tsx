@@ -29,6 +29,7 @@ import type {
   HydratedVideo,
 } from '../contracts'
 import { KIT_ICON_NAMES, KitIcon, isKitIconName } from '../icons'
+import { ExtensionContributionBlock } from '../../extensions/ExtensionView'
 import { NewsletterCapture } from '../NewsletterCapture'
 import { AnnouncementBar } from '../AnnouncementBar'
 import { EmbeddedForm } from '../EmbeddedForm'
@@ -309,6 +310,46 @@ export const starterComponents: Record<string, ComponentDefinition> = Object.fro
     simple(id, label, category, { ...common, body, query, variant }),
   ]),
 ])
+
+/**
+ * Extension contribution (EXTENSION-PRO A07): the one core component
+ * every theme carries for plugin UI. The block is a stable reference —
+ * contribution ID, props version, and the operator's props as JSON —
+ * never plugin code and never a rendered copy. The public pipeline
+ * resolves the reference into a sanitized view tree before render
+ * (hydrateExtensionContributions); the editor canvas shows the
+ * labelled fallback representation instead. Validation accepts only
+ * the three stored fields; the hydrated props (resolvedView,
+ * resolution) are runtime-only and can never be saved into a layout,
+ * because validateComponentProps rejects undeclared props at save.
+ */
+starterComponents['extension.contribution'] = {
+  id: 'extension.contribution',
+  version: 1,
+  label: 'Extension contribution',
+  category: 'Extensions',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  fields: {
+    contributionId: { type: 'text', label: 'Contribution ID', maxLength: 128 },
+    propsVersion: { type: 'number', label: 'Props version', min: 1 },
+    valuesJson: { type: 'long-text', label: 'Contribution props (JSON)', maxLength: 10_000 },
+  },
+  validate: (props) => {
+    const errors: string[] = []
+    if (typeof props.contributionId !== 'string' || !props.contributionId)
+      errors.push('contributionId must name a contribution')
+    if (props.propsVersion !== undefined && typeof props.propsVersion !== 'number')
+      errors.push('propsVersion must be a number')
+    if (props.valuesJson !== undefined && typeof props.valuesJson !== 'string')
+      errors.push('valuesJson must be JSON text')
+    return errors
+  },
+  fallback: (block) => (
+    <section data-unavailable-component={block.component}>This section is unavailable.</section>
+  ),
+  render: (props) => <ExtensionContributionBlock props={props} />,
+}
 
 const referenceLabel = (value: unknown): string =>
   value && typeof value === 'object' && typeof (value as { label?: unknown }).label === 'string'

@@ -16,19 +16,31 @@ export {
   validateEnable,
   validateExtensionManifest,
 } from '../../../src/modules/extensions/registry'
+export type { InstalledExtensionEntry } from '../../../src/modules/extensions/registry'
 export * from '../../../src/modules/extensions/sdk'
+export * from '../../../src/modules/extensions/contract-v1'
+export * from '../../../src/modules/extensions/contract-v1-schemas'
 export {
   AgentToolRuntime,
   RENEGRADE_TOOL_MANIFESTS,
 } from '../../../src/modules/extensions/agent-runtime'
 export type { RegisteredTool, ToolExecutor } from '../../../src/modules/extensions/agent-runtime'
-export { ExtensionLifecycleService } from '../../../src/modules/extensions/lifecycle'
+export {
+  ExtensionLifecycleService,
+  InMemoryExtensionRecordStore,
+  extensionManifestDigest,
+} from '../../../src/modules/extensions/lifecycle'
 export type {
   DiscoveredExtension,
   ExtensionLifecycleEnvironment,
   ExtensionLifecycleHooks,
   ExtensionLifecycleState,
   ExtensionRecord,
+  ExtensionRecordStore,
   ExtensionSource,
 } from '../../../src/modules/extensions/lifecycle'
 export * from './archive'
+export * from './kit'
+export * from './entry-contract'
+export * from './simulate'
+export * from './conformance'

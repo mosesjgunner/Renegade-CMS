@@ -1285,6 +1285,56 @@ export const migrations = [
     name: '20261225_140000_csi05h_invitations',
   },
   {
+    up: extproA02LifecycleTruth.up,
+    down: extproA02LifecycleTruth.down,
+    name: '20261226_120000_extpro_a02_lifecycle_truth',
+  },
+  {
+    up: extproA06ExtensionCenter.up,
+    down: extproA06ExtensionCenter.down,
+    name: '20261226_130000_extpro_a06_extension_center',
+  },
+  {
+    up: extproA07Surfaces.up,
+    down: extproA07Surfaces.down,
+    name: '20261226_140000_extpro_a07_surfaces',
+  },
+  {
+    up: extproA08Workflows.up,
+    down: extproA08Workflows.down,
+    name: '20261226_150000_extpro_a08_workflows',
+  },
+  {
+    up: extproA08JobsTaskSlugs.up,
+    down: extproA08JobsTaskSlugs.down,
+    name: '20261226_151000_extpro_a08_jobs_task_slugs',
+  },
+  {
+    up: extproA09Commerce.up,
+    down: extproA09Commerce.down,
+    name: '20261226_160000_extpro_a09_commerce',
+  },
+  {
+    up: extproA09JobsTaskSlugs.up,
+    down: extproA09JobsTaskSlugs.down,
+    name: '20261226_161000_extpro_a09_jobs_task_slugs',
+  },
+  {
+    up: extproA06fixStagedUpgrade.up,
+    down: extproA06fixStagedUpgrade.down,
+    name: '20261226_170000_extpro_a06fix_staged_upgrade',
+  },
+  {
+    up: extproA08fix2SubscriptionActor.up,
+    down: extproA08fix2SubscriptionActor.down,
+    name: '20261226_180000_extpro_a08fix2_subscription_actor',
+  },
+  {
+    up: extproA09fix2DeliveryChapters.up,
+    down: extproA09fix2DeliveryChapters.down,
+    name: '20261226_190000_extpro_a09fix2_delivery_chapters',
+  },
+  {
     up: discussionPostPermalinkScope.up,
     down: discussionPostPermalinkScope.down,
     name: '20261226_120000_discussion_post_permalink_scope',
@@ -1501,6 +1551,16 @@ import * as extensionRuntimeConnections from './20261224_150000_extension_runtim
 import * as soi12Release from './20261225_120000_soi12_release'
 import * as csi05bAdapterRegistry from './20261225_130000_csi05b_adapter_registry'
 import * as csi05hInvitations from './20261225_140000_csi05h_invitations'
+import * as extproA02LifecycleTruth from './20261226_120000_extpro_a02_lifecycle_truth'
+import * as extproA06ExtensionCenter from './20261226_130000_extpro_a06_extension_center'
+import * as extproA07Surfaces from './20261226_140000_extpro_a07_surfaces'
+import * as extproA08Workflows from './20261226_150000_extpro_a08_workflows'
+import * as extproA08JobsTaskSlugs from './20261226_151000_extpro_a08_jobs_task_slugs'
+import * as extproA09Commerce from './20261226_160000_extpro_a09_commerce'
+import * as extproA09JobsTaskSlugs from './20261226_161000_extpro_a09_jobs_task_slugs'
+import * as extproA06fixStagedUpgrade from './20261226_170000_extpro_a06fix_staged_upgrade'
+import * as extproA08fix2SubscriptionActor from './20261226_180000_extpro_a08fix2_subscription_actor'
+import * as extproA09fix2DeliveryChapters from './20261226_190000_extpro_a09fix2_delivery_chapters'
 import * as discussionPostPermalinkScope from './20261226_120000_discussion_post_permalink_scope'
 import * as locationGoogleEmbed from './20261226_180000_location_google_embed'
 

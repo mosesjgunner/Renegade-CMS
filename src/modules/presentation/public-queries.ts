@@ -25,6 +25,87 @@ import { publicMedia, resolveMediaReplacement } from '../media/workflow'
 import { importedImageCredit } from './image-credit'
 import type { HydratedAudio, HydratedPlaylist, HydratedVideo } from './contracts'
 
+/**
+ * EXTENSION-PRO A07: resolve `extension.contribution` blocks in a
+ * published snapshot into sanitized view trees. Runs on the cloned
+ * snapshot only (the stored presentation is never mutated, so drafts
+ * stay drafts and public caches hold no private data). A contribution
+ * the host cannot currently render — plugin absent, disabled, or its
+ * stored props unmigratable — resolves to a non-rendered state and is
+ * omitted from the page; the frozen code is logged, per the A01
+ * public-missing rule. Resolution failure of the surface service
+ * itself (stores unavailable) omits every contribution rather than
+ * leaking a fallback into public output.
+ */
+async function hydrateExtensionContributions(
+  payload: Payload,
+  document: PresentationDocument,
+): Promise<PresentationDocument> {
+  const blocks: LayoutBlock[] = []
+  const registry = resolveTheme(document.theme.id).componentRegistry
+  const collect = (list: readonly LayoutBlock[]) => {
+    for (const block of list) {
+      blocks.push(block)
+      const definition = registry[block.component]
+      if (!definition) continue
+      for (const field of slotFieldNames(definition)) {
+        const children = block.props[field]
+        if (Array.isArray(children)) collect(children as LayoutBlock[])
+      }
+    }
+  }
+  for (const list of Object.values(document.slots)) if (Array.isArray(list)) collect(list)
+  const targets = blocks.filter((block) => block.component === 'extension.contribution')
+  if (targets.length === 0) return document
+
+  let service: Awaited<
+    ReturnType<typeof import('../extensions/surface-service').createPayloadSurfaceService>
+  > | null = null
+  try {
+    const { createPayloadSurfaceService } = await import('../extensions/surface-service')
+    service = await createPayloadSurfaceService(payload)
+  } catch (error) {
+    console.warn(
+      `[extensions] contribution resolution unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+
+  for (const block of targets) {
+    const contributionId =
+      typeof block.props.contributionId === 'string' ? block.props.contributionId : ''
+    let values: Record<string, unknown> = {}
+    try {
+      const parsed: unknown = JSON.parse(
+        typeof block.props.valuesJson === 'string' ? block.props.valuesJson : '{}',
+      )
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        values = parsed as Record<string, unknown>
+    } catch {
+      block.props.resolution = 'invalid'
+      continue
+    }
+    const propsVersion = typeof block.props.propsVersion === 'number' ? block.props.propsVersion : 1
+    if (!service) {
+      block.props.resolution = 'missing'
+      console.warn(
+        `[extensions] public contribution omitted: ${contributionId || '(unnamed)'} (surface.store_unavailable)`,
+      )
+      continue
+    }
+    const resolution = service.resolveContributionView(contributionId, values, propsVersion)
+    if (resolution.state === 'rendered') {
+      block.props.resolvedView = resolution.view
+      block.props.resolution = 'rendered'
+    } else {
+      block.props.resolution = resolution.state
+      console.warn(
+        `[extensions] public contribution omitted: ${contributionId || '(unnamed)'} (${resolution.code})`,
+      )
+    }
+  }
+  return document
+}
+
 export async function hydratePublicLayoutRecord(payload: Payload, record: Record<string, unknown>) {
   const snapshot = readPublishedPresentation(record.publishedPresentation)
   if (!snapshot) return record
@@ -34,9 +115,12 @@ export async function hydratePublicLayoutRecord(payload: Payload, record: Record
     ...record,
     publishedPresentation: {
       ...snapshot,
-      document: await hydratePublicComposition(
+      document: await hydrateExtensionContributions(
         payload,
-        await hydratePublicQueries(payload, snapshot.document),
+        await hydratePublicComposition(
+          payload,
+          await hydratePublicQueries(payload, snapshot.document),
+        ),
       ),
     },
   }

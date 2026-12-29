@@ -1,0 +1,17 @@
+{
+  "commands": [],
+  "contributions": [],
+  "family": "module",
+  "kind": "renegade.extension-descriptor",
+  "plugin": "NoDotsUpperCase",
+  "protocol": "1",
+  "publisher": { "digest": "not-a-digest", "keyId": "publisher-example" },
+  "versions": {
+    "contract": 1,
+    "coreRange": "^0.1.0",
+    "dataRevision": 1,
+    "release": "not-a-version",
+    "schemaRange": "^1.0.0",
+    "sdkRange": "^0.1.0"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "aggregate": "order-42",
+  "body": {
+    "account": "user-9",
+    "line": "item-1",
+    "offerRevision": "class-1",
+    "state": "active"
+  },
+  "event": "evt-1",
+  "kind": "entitlement.changed",
+  "revision": 3,
+  "site": "company-1",
+  "v": 1,
+  "futureField": "from-a-newer-minor"
+}

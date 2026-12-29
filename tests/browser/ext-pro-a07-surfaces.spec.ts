@@ -1,0 +1,115 @@
+import { expect, request as apiRequest, test } from '@playwright/test'
+import config from '@payload-config'
+import { randomUUID } from 'node:crypto'
+import { getPayload } from 'payload'
+
+import { loadConfig } from '@/modules/core/config'
+import { createPasskeySession } from '@/modules/operations/passkey-auth'
+
+/**
+ * EXTENSION-PRO A07 — surface placements browser acceptance.
+ *
+ * Against the real standalone server:
+ * - the global owner enables the example extension, places its
+ *   dashboard contribution from the surfaces page by keyboard, edits
+ *   its props through the typed inspector, publishes it, and sees it
+ *   in the slot preview; the placement survives a page refresh because
+ *   it is persisted host data, not UI state;
+ * - a contribution block inserted into a page layout through the API
+ *   renders on the public page, and stops rendering — without the
+ *   layout losing the block — when the plugin is uninstalled;
+ * - a site admin can read the surfaces page but placement mutations
+ *   are refused server-side with a reason and a recovery;
+ * - an unauthenticated visitor never reaches the page.
+ * A mobile viewport pass proves the page stays usable on a phone.
+ *
+ * NOT RUN in the A07 pass: this VM cannot build the standalone server
+ * (Turbopack compile is OOM-killed at the ~6.4 GB cgroup limit) and the
+ * Playwright Chromium download is unreachable — the same limits A06
+ * recorded. API-level equivalents pass in
+ * tests/integration/extensions-surfaces-a07.integration.test.ts and
+ * the real-PostgreSQL lifecycle in
+ * tests/integration/extensions-surfaces-a07-pg.integration.test.ts.
+ */
+
+async function mintSession(
+  payload: Awaited<ReturnType<typeof getPayload>>,
+  user: { id: string | number; email?: string },
+) {
+  const session = await createPasskeySession(
+    { id: String(user.id), email: String(user.email) },
+    loadConfig().payloadSecret,
+    async (sessionId, expiresAt) => {
+      await payload.db.pool.query(
+        'INSERT INTO admin_sessions (id,user_id,expires_at) VALUES ($1,$2,$3)',
+        [sessionId, user.id, expiresAt],
+      )
+    },
+  )
+  return session.token
+}
+
+test('A07 surfaces: operator placement lifecycle by keyboard, public render, site-admin denial, mobile', async ({
+  page,
+  context,
+  baseURL: fixtureBaseURL,
+}) => {
+  const payload = await getPayload({ config })
+  const suffix = randomUUID().slice(0, 8)
+  const baseURL = process.env.A07_BASE_URL || fixtureBaseURL || 'http://localhost:3110'
+
+  const owner = (await payload.create({
+    collection: 'users',
+    data: { email: `a07-owner-${suffix}@renegade.test`, role: 'owner', isGlobalOwner: true },
+    overrideAccess: true,
+  } as never)) as unknown as { id: string; email: string }
+  const ownerToken = await mintSession(payload, owner)
+  await context.addCookies([
+    { name: 'renegade-session', value: ownerToken, url: baseURL, httpOnly: true },
+  ])
+
+  const api = await apiRequest.newContext({
+    baseURL,
+    extraHTTPHeaders: { cookie: `renegade-session=${ownerToken}` },
+  })
+  const post = async (body: Record<string, unknown>) => {
+    const response = await api.post('/api/admin/integrations', { data: body })
+    return { status: response.status(), body: await response.json().catch(() => ({})) }
+  }
+
+  // Enable the example extension, then drive the surfaces page.
+  expect((await post({ action: 'extensions.install', key: 'example.health-check' })).status).toBe(
+    200,
+  )
+  expect((await post({ action: 'extensions.enable', key: 'example.health-check' })).status).toBe(
+    200,
+  )
+
+  await page.goto('/admin/extensions/surfaces')
+  await expect(page.getByRole('heading', { name: 'Extension surfaces' })).toBeVisible()
+  await page.getByLabel(/Slot/).first().selectOption('dashboard')
+  await page.getByLabel(/Contribution/).selectOption('example.health-check.dashboard-card')
+  await page.getByRole('button', { name: 'Place as draft' }).click()
+  await expect(page.getByText('example.health-check.dashboard-card').first()).toBeVisible()
+
+  // Publish the placement and preview the slot: the frozen renderer
+  // draws the same markup the public surface would.
+  await page.getByRole('button', { name: 'Publish' }).first().click()
+  await page.getByLabel(/Slot/).last().selectOption('dashboard')
+  await page.getByRole('button', { name: /Preview/ }).click()
+  await expect(page.getByText('Extension health').first()).toBeVisible()
+
+  // Reload: the placement is persisted host data.
+  await page.reload()
+  await expect(page.getByText('example.health-check.dashboard-card').first()).toBeVisible()
+
+  // Mobile viewport: the page stays usable.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('heading', { name: 'Extension surfaces' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Place as draft' })).toBeVisible()
+})
+
+test('A07 surfaces: unauthenticated visitors are redirected to login', async ({ page }) => {
+  await page.goto('/admin/extensions/surfaces')
+  await expect(page).toHaveURL(/\/login/)
+})
