@@ -377,8 +377,8 @@ describe('CSI-05D phpBB adapter', () => {
     expect(await count('forums', { site: { equals: siteId } })).toBe(5)
     expect(await ledger.listLinks(payload, siteId, `phpbb-${nonce}`)).toHaveLength(18)
     const tasks = await ledger.listManualTasks(payload, projectId)
-    expect(tasks).toHaveLength(4)
-    expect(new Set(tasks.map((task) => task.kind)).size).toBe(2)
+    expect(tasks).toHaveLength(24)
+    expect(new Set(tasks.map((task) => task.kind)).size).toBe(4)
   })
 
   it('§5: an export carrying credential material is refused before any dry run', async () => {

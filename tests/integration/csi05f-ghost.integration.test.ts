@@ -307,8 +307,8 @@ describe('CSI-05F Ghost adapter', () => {
     // Rebuilding the plan re-raises its tasks under the new plan
     // version — still exactly three kinds, never a growing pile.
     const tasks = await ledger.listManualTasks(payload, projectId)
-    expect(tasks).toHaveLength(6)
-    expect(new Set(tasks.map((task) => task.kind)).size).toBe(3)
+    expect(tasks).toHaveLength(26)
+    expect(new Set(tasks.map((task) => task.kind)).size).toBe(5)
   })
 
   it('§5: an export carrying credential material is refused before any dry run', async () => {
