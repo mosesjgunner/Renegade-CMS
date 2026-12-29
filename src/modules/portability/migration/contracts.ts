@@ -221,10 +221,49 @@ export type MigrationManualTask = {
   copy?: string
 }
 
+/**
+ * CSI-05G delta classification for one plan, keyed by the ledger
+ * idempotency key (site + source instance + record type + external
+ * ID). `missingFromSource` records exist in the ledger but not in
+ * this plan's envelopes: they are REPORTED ONLY — no writer, no
+ * deletion, no staging change ever follows from this section
+ * (charter §4 / M15: deletion authority is never assumed).
+ */
+export type MigrationDeltaCaseCounts = {
+  new: number
+  changed: number
+  unchanged: number
+  missingFromSource: number
+}
+export type MigrationDeltaReport = MigrationDeltaCaseCounts & {
+  /** True when this plan's project already has imported records / a prior completed run. */
+  isDelta: boolean
+  byType: Record<string, MigrationDeltaCaseCounts>
+  /** Ledger records absent from this plan, listed by type with their external IDs. */
+  missing: { recordType: string; externalId: string }[]
+}
+
+/**
+ * CSI-05G charter evidence mapping (M14/M15/M22/M23), carried on the
+ * final migration report so the report itself states scope, format
+ * version, the four delta cases, unresolved records, privacy/consent
+ * decisions and the evidence trail (M23).
+ */
+export type MigrationCharterReport = {
+  scope: string
+  formatVersion: number
+  unresolvedCount: number
+  mapping: { M14: string; M15: string; M22: string; M23: string }
+}
+
 export type MigrationDryRunReport = {
   /** Canonical writes performed by the dry run. Always zero (M02). */
   canonicalWrites: 0
   totals: Record<string, number>
+  /** CSI-05G: four-case delta classification (present on reports built by buildDryRunReport). */
+  delta?: MigrationDeltaReport
+  /** CSI-05G: charter M14/M15/M22/M23 evidence mapping. */
+  charter?: MigrationCharterReport
   importable: number
   invalid: MigrationRecordIssue[]
   duplicates: MigrationRecordIssue[]

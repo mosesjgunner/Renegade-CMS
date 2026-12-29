@@ -100,6 +100,14 @@ type Plan = {
   dryRunReport: {
     totals: Record<string, number>
     importable: number
+    delta?: {
+      isDelta: boolean
+      new: number
+      changed: number
+      unchanged: number
+      missingFromSource: number
+      missing: { recordType: string; externalId: string }[]
+    }
     invalid: { message: string }[]
     duplicates: { message: string }[]
     unsupported: { message: string }[]
@@ -620,7 +628,37 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
                 <p>
                   Plan v{latestPlan.version} · {latestPlan.status} · policy{' '}
                   {latestPlan.conflictPolicy}
+                  {latestPlan.dryRunReport.delta?.isDelta && (
+                    <>
+                      {' '}
+                      · <strong>Delta sync</strong> (this project has a prior completed run)
+                    </>
+                  )}
                 </p>
+                {latestPlan.dryRunReport.delta && (
+                  <p>
+                    Delta counts — new {latestPlan.dryRunReport.delta.new} · changed{' '}
+                    {latestPlan.dryRunReport.delta.changed} · unchanged{' '}
+                    {latestPlan.dryRunReport.delta.unchanged} · missing from source{' '}
+                    {latestPlan.dryRunReport.delta.missingFromSource} (reported only — never
+                    deleted, never staged)
+                  </p>
+                )}
+                {latestPlan.dryRunReport.delta &&
+                  latestPlan.dryRunReport.delta.missing.length > 0 && (
+                    <details>
+                      <summary>
+                        Missing from source ({latestPlan.dryRunReport.delta.missing.length})
+                      </summary>
+                      <ul className="list-disc pl-5">
+                        {latestPlan.dryRunReport.delta.missing.slice(0, 50).map((record) => (
+                          <li key={`${record.recordType}:${record.externalId}`}>
+                            {record.recordType} {record.externalId}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 <p>
                   Totals:{' '}
                   {Object.entries(latestPlan.dryRunReport.totals)
@@ -756,14 +794,43 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
                 }, 'Publish approval recorded; staged records are now live at their planned visibility.')
               }
             >
-              Approve publish for the latest completed run
+              {activeRun
+                ? `Approve publish for run ${activeRun.id.slice(0, 8)} (this run only)`
+                : 'Approve publish for the latest completed run'}
             </button>
             {activeRun?.publishedAt && (
               <p className="text-sm">Published at {activeRun.publishedAt}.</p>
             )}
           </section>
 
-          {manualTasks.length > 0 && (
+          {manualTasks.some(
+            (task) => task.kind === 'cutover' || task.kind === 'cutover-reversal',
+          ) && (
+            <section aria-label="Cutover checklist" className="space-y-3">
+              <h2 className="text-lg font-medium">Cutover checklist &amp; reversal procedure</h2>
+              <p className="text-sm text-neutral-600">
+                The cutover sequence and the manual way back, persisted as manual tasks for this
+                plan. Working a task is an operator attestation — this page never changes DNS, never
+                performs a cutover, and never deletes anything. No real domain&apos;s DNS is touched
+                until the rehearsal record exists and is signed off.
+              </p>
+              <ul className="space-y-2">
+                {manualTasks
+                  .filter((task) => task.kind === 'cutover' || task.kind === 'cutover-reversal')
+                  .map((task) => (
+                    <li key={task.id} className="rounded border p-3 text-sm">
+                      <p className="font-medium">
+                        {task.title} · <span className="text-neutral-500">{task.status}</span>
+                      </p>
+                      <p className="mt-1 text-neutral-600">{task.detail}</p>
+                    </li>
+                  ))}
+              </ul>
+            </section>
+          )}
+
+          {manualTasks.filter((task) => task.kind !== 'cutover' && task.kind !== 'cutover-reversal')
+            .length > 0 && (
             <section aria-label="Manual handoff tasks" className="space-y-3">
               <h2 className="text-lg font-medium">Manual handoff tasks</h2>
               <p className="text-sm text-neutral-600">
@@ -773,19 +840,21 @@ export default function MigrationCenter({ sites }: { sites: { id: string; name: 
                 this import.
               </p>
               <ul className="space-y-2">
-                {manualTasks.map((task) => (
-                  <li key={task.id} className="rounded border p-3 text-sm">
-                    <p className="font-medium">
-                      {task.title} · <span className="text-neutral-500">{task.status}</span>
-                    </p>
-                    <p className="mt-1 text-neutral-600">{task.detail}</p>
-                    {task.copy && (
-                      <blockquote className="mt-2 rounded bg-neutral-50 p-2">
-                        {task.copy}
-                      </blockquote>
-                    )}
-                  </li>
-                ))}
+                {manualTasks
+                  .filter((task) => task.kind !== 'cutover' && task.kind !== 'cutover-reversal')
+                  .map((task) => (
+                    <li key={task.id} className="rounded border p-3 text-sm">
+                      <p className="font-medium">
+                        {task.title} · <span className="text-neutral-500">{task.status}</span>
+                      </p>
+                      <p className="mt-1 text-neutral-600">{task.detail}</p>
+                      {task.copy && (
+                        <blockquote className="mt-2 rounded bg-neutral-50 p-2">
+                          {task.copy}
+                        </blockquote>
+                      )}
+                    </li>
+                  ))}
               </ul>
             </section>
           )}

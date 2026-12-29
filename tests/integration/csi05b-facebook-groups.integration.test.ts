@@ -344,10 +344,13 @@ describe('CSI-05B Facebook Groups adapter', () => {
     expect(await count('forums', { site: { equals: siteId } })).toBe(2)
     expect(await ledger.listLinks(payload, siteId, `fb-group-${nonce}`)).toHaveLength(12)
     // Rebuilding the plan re-raises its tasks under the new plan
-    // version — still exactly two kinds, never a growing pile.
+    // version. CSI-05G: the rebuilt plan is a delta plan (a prior
+    // run completed), so it also carries the 20 cutover checklist /
+    // reversal tasks (kinds cutover + cutover-reversal): 2 adapter
+    // tasks per plan x2 plans + 20 cutover tasks = 24 rows, 4 kinds.
     const tasks = await ledger.listManualTasks(payload, projectId)
-    expect(tasks).toHaveLength(4)
-    expect(new Set(tasks.map((task) => task.kind)).size).toBe(2)
+    expect(tasks).toHaveLength(24)
+    expect(new Set(tasks.map((task) => task.kind)).size).toBe(4)
   })
 
   it('§5: a bundle carrying secret material is refused before any dry run', async () => {
