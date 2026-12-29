@@ -1747,7 +1747,9 @@ describe('APP-01B real native HTTP handlers and canonical web authority', () => 
     const { GET, POST } = await import(
       '../../src/app/(frontend)/api/native/v1/[audience]/[appId]/[action]/route'
     )
-    const { GET: mediaGet } = await import('../../src/app/(frontend)/media/[id]/route')
+    const { GET: mediaGet, HEAD: mediaHead } = await import(
+      '../../src/app/(frontend)/media/[id]/route'
+    )
     const { mediaStorage } = await import('@/modules/media/storage')
     const { loadConfig } = await import('@/modules/core/config')
     const { recordEpisodeApproval, publishEpisode } = await import(
@@ -1890,6 +1892,32 @@ describe('APP-01B real native HTTP handlers and canonical web authority', () => 
       )
       expect(range.status).toBe(206)
       expect(Buffer.from(await range.arrayBuffer())).toEqual(visible.bytes.subarray(0, 32))
+      expect(range.headers.get('Content-Length')).toBe('32')
+      expect(range.headers.get('Content-Range')).toBe(`bytes 0-31/${visible.bytes.length}`)
+      const head = await mediaHead(
+        new Request(spec.origin + '/media/' + visible.assetId, {
+          method: 'HEAD',
+          headers: { host },
+        }),
+        { params: Promise.resolve({ id: visible.assetId }) },
+      )
+      expect(head.status).toBe(200)
+      expect(head.headers.get('Content-Length')).toBe(String(visible.bytes.length))
+      expect(head.body).toBeNull()
+      const cached = await mediaGet(
+        new Request(spec.origin + '/media/' + visible.assetId, {
+          headers: { host, range: 'bytes=0-31', 'if-none-match': range.headers.get('etag')! },
+        }),
+        { params: Promise.resolve({ id: visible.assetId }) },
+      )
+      expect(cached.status).toBe(304)
+      const deniedRange = await mediaGet(
+        new Request(spec.origin + '/media/' + privateEp.assetId, {
+          headers: { host, range: 'bytes=0-31' },
+        }),
+        { params: Promise.resolve({ id: privateEp.assetId }) },
+      )
+      expect(deniedRange.status).toBe(404)
       const { checkNativeActor } = await import('@/modules/app-builder/native-authority')
       const { digest } = await import('@/modules/identity/member-identity')
       const member = await payload.create({

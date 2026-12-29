@@ -3,7 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { mediaStorage } from '@/modules/media/storage'
-import { parseByteRange } from '@/modules/media/range-serving'
+import { parseByteRange, streamOriginalMedia } from '@/modules/media/range-serving'
 import { mediaStorageKey, publicMedia } from '@/modules/media/workflow'
 import { verifyPrivateMediaLink } from '@/modules/media/private-links'
 import { loadConfig } from '@/modules/core/config'
@@ -218,6 +218,37 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // 2. Deliver original bytes (default / fallback)
   const key = await mediaStorageKey(payload, media)
   if (!key) return new NextResponse('Not found', { status: 404 })
+  // Public and authorized private audio/video range requests are common for
+  // browser/native seeking. Do not pull the entire object from disk or S3
+  // for every small decoder request; HEAD likewise needs metadata only.
+  const rangeHeader = request.headers.get('range')
+  if (request.method === 'HEAD' || rangeHeader?.startsWith('bytes=')) {
+    const mimeType = String(media.mimeType || 'application/octet-stream')
+    const streamHeaders: Record<string, string> = { ...cacheHeaders }
+    if (request.method === 'HEAD' && !rangeHeader?.startsWith('bytes=')) {
+      if (mimeType.includes('svg'))
+        streamHeaders['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'"
+      if (isDownload) {
+        const ext = mimeType.split('/')[1] || 'bin'
+        const filename = String(media.originalFilename || `${id}.${ext}`)
+        streamHeaders['Content-Disposition'] = `attachment; filename="${encodeURIComponent(filename)}"`
+      }
+    }
+    const response = await streamOriginalMedia({
+      storage,
+      key,
+      mimeType,
+      checksum: String(media.checksum || ''),
+      rangeHeader,
+      ifNoneMatch: request.headers.get('if-none-match'),
+      head: request.method === 'HEAD',
+      headers: streamHeaders,
+    })
+    return response ?? new NextResponse('Not found', {
+      status: 404,
+      headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' },
+    })
+  }
   const bytes = await storage.get(key)
   if (!bytes) return new NextResponse('Not found', { status: 404 })
 
@@ -268,5 +299,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
 export async function HEAD(request: Request, context: { params: Promise<{ id: string }> }) {
   const response = await GET(request, context)
+  // A caller passing an ordinary GET Request to this function must not leave
+  // a newly opened range stream or file descriptor pending.
+  await response.body?.cancel().catch(() => undefined)
   return new NextResponse(null, { status: response.status, headers: response.headers })
 }

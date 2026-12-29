@@ -79,3 +79,77 @@ export function mediaBytesResponse(input: {
   headers['Accept-Ranges'] = 'bytes'
   return new Response(Buffer.from(bytes), { headers })
 }
+
+/** Bounded original-object serving. Authorization and key resolution are still
+ * the caller's responsibility. Stat and open the verified range instead of
+ * materializing the entire media file in memory. Exact stream length is checked
+ * even if an adapter returns an unexpectedly short or oversized body. */
+export async function streamOriginalMedia(input: {
+  storage: {
+    size(key: string): Promise<number | undefined>
+    open(
+      key: string,
+      start: number,
+      end: number,
+      expectedTotal: number,
+    ): Promise<ReadableStream<Uint8Array> | null>
+  }
+  key: string
+  mimeType: string
+  checksum?: string
+  rangeHeader: string | null
+  ifNoneMatch?: string | null
+  head: boolean
+  headers?: Record<string, string>
+}): Promise<Response | undefined> {
+  const size = await input.storage.size(input.key)
+  if (size === undefined) return undefined
+  if (!Number.isSafeInteger(size) || size < 0) throw Error('Invalid original media length.')
+  const checksum = input.checksum ?? ''
+  if (input.ifNoneMatch && checksum && input.ifNoneMatch === checksum)
+    return new Response(null, {
+      status: 304,
+      headers: { ...(input.headers ?? {}), ETag: checksum },
+    })
+  const headers: Record<string, string> = {
+    'Content-Type': input.mimeType,
+    'Content-Length': String(size),
+    ...(input.headers ?? {}),
+    ...(checksum ? { ETag: checksum } : {}),
+    'X-Content-Type-Options': 'nosniff',
+    'Accept-Ranges': 'bytes',
+  }
+  const range = parseByteRange(input.rangeHeader, size)
+  if (range === null)
+    return new Response(null, {
+      status: 416,
+      headers: {
+        ...(input.headers ?? {}),
+        'Content-Range': `bytes */${size}`,
+        'Accept-Ranges': 'bytes',
+      },
+    })
+  const from = range?.from ?? 0,
+    to = range?.to ?? size - 1,
+    expected = to - from + 1
+  headers['Content-Length'] = String(expected)
+  if (range) headers['Content-Range'] = `bytes ${from}-${to}/${size}`
+  const status = range ? 206 : 200
+  if (input.head || expected === 0) return new Response(null, { status, headers })
+  const stream = await input.storage.open(input.key, from, to, size)
+  if (!stream) return undefined
+  let count = 0
+  const bounded = stream.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        count += chunk.byteLength
+        if (count > expected) throw Error('Original media range exceeded declared length.')
+        controller.enqueue(chunk)
+      },
+      flush() {
+        if (count !== expected) throw Error('Original media range ended early.')
+      },
+    }),
+  )
+  return new Response(bounded, { status, headers })
+}
