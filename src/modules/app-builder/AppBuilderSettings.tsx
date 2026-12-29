@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import StaffDashboardGrantSettings from './StaffDashboardGrantSettings'
 import SigningProfileSettings from './SigningProfileSettings'
 import SubmissionDeskSettings from './SubmissionDeskSettings'
-import type { AppSpec } from './contracts'
+import type { AppSpec, Attestation } from './contracts'
 import type { AppDraft, AppSettingsView } from './settings'
 
 type Choice = { id: string; title: string; width: number | null; height: number | null }
@@ -26,6 +26,13 @@ type Data = {
   }
 }
 type Audience = 'reader' | 'staff'
+type BuildView = {
+  id: string
+  state: 'queued' | 'running' | 'failed' | 'cancelled' | 'succeeded'
+  progress: number
+  failureCode: string | null
+  attestation: Attestation | null
+}
 const reader = [
   'articles',
   'podcasts',
@@ -105,7 +112,10 @@ export default function AppBuilderSettings() {
     supported: boolean
     intent: { specRevision: number; specDigest: string; target: string; output: string }
   } | null>(null)
-  const buildRetry = useRef<{ revision: number; key: string } | null>(null)
+  const [buildOutput, setBuildOutput] = useState<'apk' | 'aab'>('apk')
+  const [buildStatus, setBuildStatus] = useState<BuildView | null>(null)
+  const [refreshBuild, setRefreshBuild] = useState(0)
+  const buildRetry = useRef<{ revision: number; output: 'apk' | 'aab'; key: string } | null>(null)
   const executeRetry = useRef<string | null>(null)
   const clearBuildReview = useCallback(() => {
     setBuildReview(null)
@@ -143,6 +153,7 @@ export default function AppBuilderSettings() {
       setPairToken('')
       setPairedPreview(null)
       clearBuildReview()
+      setBuildStatus(null)
       setReview(false)
       try {
         const response = await fetch(
@@ -193,6 +204,50 @@ export default function AppBuilderSettings() {
       window.removeEventListener('offline', update)
     }
   }, [load])
+  useEffect(() => {
+    if (
+      !site ||
+      !online ||
+      !data?.canWrite ||
+      data.state.domainStatus !== 'verified' ||
+      !data.state.revision
+    )
+      return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const poll = async () => {
+      try {
+        const response = await fetch(
+          '/api/admin/app-builder?' + new URLSearchParams({ site, audience, buildLatest: '1' }),
+          { cache: 'no-store', signal: controller.signal },
+        )
+        if (!response.ok) {
+          if (!controller.signal.aborted) setBuildStatus(null)
+          return
+        }
+        const body = (await response.json()) as { status: BuildView | null }
+        if (controller.signal.aborted) return
+        setBuildStatus(body.status)
+        if (body.status?.state === 'queued' || body.status?.state === 'running')
+          timer = setTimeout(poll, 2500)
+      } catch {
+        if (!controller.signal.aborted) timer = setTimeout(poll, 5000)
+      }
+    }
+    void poll()
+    return () => {
+      controller.abort()
+      if (timer) clearTimeout(timer)
+    }
+  }, [
+    site,
+    audience,
+    online,
+    data?.canWrite,
+    data?.state.domainStatus,
+    data?.state.revision,
+    refreshBuild,
+  ])
   const switchTo = (nextSite: string, nextAudience: Audience) =>
     dirty || termsDirty
       ? setConfirmSwitch({ site: nextSite, audience: nextAudience })
@@ -383,15 +438,15 @@ export default function AppBuilderSettings() {
       return
     setBusy(true)
     const revision = savedRevision.current
-    if (buildRetry.current?.revision !== revision)
-      buildRetry.current = { revision, key: crypto.randomUUID() }
+    if (buildRetry.current?.revision !== revision || buildRetry.current.output !== buildOutput)
+      buildRetry.current = { revision, output: buildOutput, key: crypto.randomUUID() }
     try {
       const result = await request({
         action: 'build-review',
         audience,
         revision,
         target: 'android',
-        output: 'apk',
+        output: buildOutput,
         idempotencyKey: buildRetry.current.key,
       })
       setBuildReview(result)
@@ -399,7 +454,8 @@ export default function AppBuilderSettings() {
       setStatus(
         result.supported
           ? 'Review the app build before confirming.'
-          : 'APK runner is not configured. The Android source kit is available.',
+          : buildOutput.toUpperCase() +
+              ' runner is not configured. The Android source kit is available.',
       )
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Build review failed.')
@@ -430,13 +486,96 @@ export default function AppBuilderSettings() {
         intentDigest: buildReview.digest,
         idempotencyKey: executeRetry.current,
       })
-      setStatus(
-        'Build request state: ' +
-          result.status.state +
-          '. No installable artifact is available yet.',
-      )
+      setBuildStatus(result.status)
+      setRefreshBuild((n) => n + 1)
+      setStatus('Build request state: ' + result.status.state + '.')
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Build request failed.')
+    } finally {
+      setBusy(false)
+      statusRef.current?.focus()
+    }
+  }
+  async function cancelBuild() {
+    if (!buildStatus || !['queued', 'running'].includes(buildStatus.state) || busy || !online)
+      return
+    setBusy(true)
+    try {
+      const result = await request({
+        action: 'build-cancel',
+        audience,
+        revision: savedRevision.current,
+        runId: buildStatus.id,
+      })
+      setBuildStatus(result.status)
+      setRefreshBuild((n) => n + 1)
+      setStatus('Build cancelled.')
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Cancellation failed.')
+    } finally {
+      setBusy(false)
+      statusRef.current?.focus()
+    }
+  }
+  async function downloadBuild() {
+    if (
+      !buildStatus ||
+      buildStatus.state !== 'succeeded' ||
+      !buildStatus.attestation ||
+      dirty ||
+      busy ||
+      !online ||
+      !data?.canWrite
+    )
+      return
+    setBusy(true)
+    try {
+      const base = { audience, revision: savedRevision.current, runId: buildStatus.id }
+      const ticket = await request({ action: 'build-ticket', ...base })
+      if (
+        !['apk', 'aab'].includes(ticket.format) ||
+        ticket.digest !== buildStatus.attestation.artifactDigest ||
+        ticket.bytes !== buildStatus.attestation.artifactBytes ||
+        ticket.bytes < 1 ||
+        ticket.bytes > 64 * 1024 * 1024
+      )
+        throw Error('Artifact receipt changed; refresh the build.')
+      const response = await fetch('/api/admin/app-builder', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'build-download',
+          siteId: site,
+          ...base,
+          ticket: ticket.token,
+        }),
+      })
+      if (!response.ok)
+        throw Error((await response.json().catch(() => ({}))).error || 'Artifact unavailable.')
+      if (response.headers.get('x-artifact-sha256') !== ticket.digest)
+        throw Error('Artifact checksum missing.')
+      const buffer = await response.arrayBuffer()
+      const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buffer)))
+        .map((n) => n.toString(16).padStart(2, '0'))
+        .join('')
+      if (buffer.byteLength !== ticket.bytes || digest !== ticket.digest)
+        throw Error('Artifact checksum mismatch.')
+      const href = URL.createObjectURL(
+          new Blob([buffer], {
+            type:
+              ticket.format === 'apk'
+                ? 'application/vnd.android.package-archive'
+                : 'application/octet-stream',
+          }),
+        ),
+        link = document.createElement('a')
+      link.href = href
+      link.download = 'renegade-app.' + ticket.format
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(href), 1000)
+      setStatus('Verified ' + ticket.format.toUpperCase() + ' downloaded.')
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Download failed; request a fresh ticket.')
     } finally {
       setBusy(false)
       statusRef.current?.focus()
@@ -1088,6 +1227,20 @@ export default function AppBuilderSettings() {
                 >
                   Download Apple source kit (not IPA)
                 </button>
+                <label className="block">
+                  Android build format{' '}
+                  <select
+                    value={buildOutput}
+                    disabled={busy}
+                    onChange={(e) => {
+                      setBuildOutput(e.target.value as 'apk' | 'aab')
+                      clearBuildReview()
+                    }}
+                  >
+                    <option value="apk">APK (direct installation)</option>
+                    <option value="aab">AAB (store bundle)</option>
+                  </select>
+                </label>
                 <button
                   type="button"
                   disabled={
@@ -1099,20 +1252,68 @@ export default function AppBuilderSettings() {
                   }
                   onClick={() => void reviewAndroidBuild()}
                 >
-                  Review Android APK build
+                  Review Android {buildOutput.toUpperCase()} build
                 </button>
+                {buildStatus && (
+                  <div
+                    role="region"
+                    aria-label="Android build status"
+                    className="space-y-2 break-all"
+                  >
+                    <p>
+                      Build: {buildStatus.state} ({buildStatus.progress}%)
+                    </p>
+                    {buildStatus.failureCode && (
+                      <p>Build error: {pretty(buildStatus.failureCode)}</p>
+                    )}
+                    {['queued', 'running'].includes(buildStatus.state) && (
+                      <button
+                        type="button"
+                        disabled={busy || !online}
+                        onClick={() => void cancelBuild()}
+                      >
+                        Cancel build
+                      </button>
+                    )}
+                    {buildStatus.state === 'succeeded' && buildStatus.attestation && (
+                      <>
+                        <p>Artifact SHA-256: {buildStatus.attestation.artifactDigest}</p>
+                        <button
+                          type="button"
+                          disabled={busy || dirty || !online}
+                          onClick={() => void downloadBuild()}
+                        >
+                          Download verified {buildStatus.attestation.output.toUpperCase()}
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy || !online}
+                      onClick={() => setRefreshBuild((n) => n + 1)}
+                    >
+                      Refresh build status
+                    </button>
+                  </div>
+                )}
                 {buildReview && (
                   <div
                     role="region"
                     aria-label="Android build review"
                     className="space-y-2 break-all"
                   >
-                    <p>Reviewed revision {buildReview.intent.specRevision} · Android APK</p>
+                    <p>
+                      Reviewed revision {buildReview.intent.specRevision} · Android{' '}
+                      {buildReview.intent.output.toUpperCase()}
+                    </p>
                     <p>Specification SHA-256: {buildReview.intent.specDigest}</p>
                     <p>
                       {buildReview.supported
                         ? 'Confirm to queue this exact revision.'
-                        : 'APK runner is not configured. No APK will be generated.'}
+                        : buildReview.intent.output.toUpperCase() +
+                          ' runner is not configured. No ' +
+                          buildReview.intent.output.toUpperCase() +
+                          ' will be generated.'}
                     </p>
                     <button
                       type="button"
@@ -1125,7 +1326,7 @@ export default function AppBuilderSettings() {
                       }
                       onClick={() => void executeAndroidBuild()}
                     >
-                      Confirm APK build
+                      Confirm {buildReview.intent.output.toUpperCase()} build
                     </button>
                   </div>
                 )}

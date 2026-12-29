@@ -13,7 +13,15 @@ import {
 } from '@/modules/app-builder/signing-profiles'
 import { requireAdminSession } from '@/modules/operations/passkey-auth'
 import { loadConfig } from '@/modules/core/config'
-import { issueBuildAuthority, buildScopeForSession } from '@/modules/app-builder/build-authority'
+import {
+  issueBuildAuthority,
+  buildScopeForSession,
+  authorizeBuildScope,
+} from '@/modules/app-builder/build-authority'
+import {
+  AppBuildArtifacts,
+  privateBuildArtifactStorage,
+} from '@/modules/app-builder/build-artifacts'
 import {
   configuredAppBuildIntents,
   nativeRunnerSupported,
@@ -103,6 +111,13 @@ const operation = z.discriminatedUnion('action', [
     idempotencyKey: uuid,
   }),
   z.strictObject({ action: z.literal('build-cancel'), ...buildSelection, runId: uuid }),
+  z.strictObject({ action: z.literal('build-ticket'), ...buildSelection, runId: uuid }),
+  z.strictObject({
+    action: z.enum(['build-download', 'build-revoke-ticket']),
+    ...buildSelection,
+    runId: uuid,
+    ticket: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  }),
   z.strictObject({
     action: z.literal('staff-dashboard-grant'),
     siteId: uuid,
@@ -329,6 +344,23 @@ export async function GET(request: Request) {
         }),
       )
     }
+    if (url.searchParams.has('buildLatest')) {
+      if (
+        !selected ||
+        url.searchParams.get('buildLatest') !== '1' ||
+        [...url.searchParams.keys()].some(
+          (k) =>
+            !['site', 'audience', 'buildLatest'].includes(k) ||
+            url.searchParams.getAll(k).length !== 1,
+        )
+      )
+        throw hide()
+      const view = await readAppSettings(pool(payload), actor.scope, audience.data)
+      if (!view.spec || view.domainStatus !== 'verified') throw hide()
+      const session = await ownerBuildSession(payload, request, actor)
+      const scope = await buildScopeForSession(payload, view.spec, session)
+      return json({ status: scope ? await configuredAppBuildIntents(payload).latest(scope) : null })
+    }
     const buildRun = url.searchParams.get('buildRun')
     if (buildRun !== null) {
       const allowed = ['site', 'audience', 'buildRun', 'after', 'stream']
@@ -372,7 +404,10 @@ export async function GET(request: Request) {
               controller.enqueue(
                 encoder.encode('event: status\ndata: ' + JSON.stringify(page.status) + '\n\n'),
               )
-              const terminal = page.status.state === 'failed' || page.status.state === 'cancelled'
+              const terminal =
+                page.status.state === 'failed' ||
+                page.status.state === 'cancelled' ||
+                page.status.state === 'succeeded'
               if (terminal && page.events.length === 0) break
               if (!page.events.length) await new Promise((resolve) => setTimeout(resolve, 1000))
               if (cancelled || request.signal.aborted) break
@@ -512,6 +547,44 @@ export async function POST(request: Request) {
     }
     if (!actor.scope.canWrite) throw hide()
     const fresh = async () => (await access(payload, request, data.siteId)).scope
+    if (
+      data.action === 'build-ticket' ||
+      data.action === 'build-download' ||
+      data.action === 'build-revoke-ticket'
+    ) {
+      const view = await readAppSettings(pool(payload), actor.scope, data.audience)
+      if (!view.spec || view.revision !== data.revision || view.domainStatus !== 'verified')
+        throw hide()
+      const session = await ownerBuildSession(payload, request, actor)
+      const scope = await buildScopeForSession(payload, view.spec, session)
+      if (!scope) throw hide()
+      // This route cannot promote an artifact or configure a signer. It may only
+      // retrieve private, previously verified bytes for the current owner.
+      const artifacts = new AppBuildArtifacts(
+        pool(payload),
+        privateBuildArtifactStorage(loadConfig()),
+        (s) => authorizeBuildScope(payload, s),
+        nativeRunnerSupported,
+      )
+      if (data.action === 'build-ticket')
+        return json(await artifacts.issueTicket(scope, session.sessionId, data.runId))
+      if (data.action === 'build-revoke-ticket')
+        return json({
+          revoked: await artifacts.revokeTicket(scope, session.sessionId, data.runId, data.ticket),
+        })
+      const downloaded = await artifacts.download(scope, session.sessionId, data.runId, data.ticket)
+      return new Response(new Uint8Array(downloaded.bytes), {
+        headers: {
+          'Content-Type': downloaded.mimeType,
+          'Content-Length': String(downloaded.bytes.length),
+          'Content-Disposition': 'attachment; filename="renegade-app.' + downloaded.format + '"',
+          'Cache-Control': 'private, no-store',
+          'Referrer-Policy': 'no-referrer',
+          'X-Content-Type-Options': 'nosniff',
+          'X-Artifact-SHA256': downloaded.digest,
+        },
+      })
+    }
     if (data.action === 'submission-packet') {
       const view = await readAppSettings(pool(payload), actor.scope, data.audience)
       if (

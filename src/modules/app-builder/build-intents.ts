@@ -6,6 +6,7 @@ import {
   canonicalAppJSON,
   validateBuildIntent,
   validateExecute,
+  type Attestation,
   type BuildIntent,
   type VerifiedScope,
 } from './contracts'
@@ -21,7 +22,7 @@ type RunRow = {
   actor_id: string
   execute_key: string
   execute_digest: string
-  state: 'queued' | 'running' | 'failed' | 'cancelled'
+  state: 'queued' | 'running' | 'failed' | 'cancelled' | 'succeeded'
   epoch: number
   progress: number
   worker_id: string | null
@@ -30,6 +31,7 @@ type RunRow = {
   updated_at: Date
   source_digest: string | null
   source_bytes: number | null
+  attestation: Attestation | null
 }
 type CurrentAuthority = (scope: VerifiedScope) => Promise<boolean>
 const workerFailureCodes = [
@@ -64,11 +66,11 @@ const scopeOf = (i: BuildIntent): VerifiedScope => ({
 const matches = (scope: VerifiedScope, intent: BuildIntent) =>
   Object.entries(scope).every(([k, v]) => intent[k as keyof VerifiedScope] === v)
 const columns =
-  'id,intent_id,site_id,app_id,actor_id,execute_key,execute_digest,state,epoch,progress,worker_id,lease_until,failure_code,updated_at,source_digest,source_bytes'
+  'id,intent_id,site_id,app_id,actor_id,execute_key,execute_digest,state,epoch,progress,worker_id,lease_until,failure_code,updated_at,source_digest,source_bytes,attestation'
 
 /** Staged durable admission/lease boundary. The caller must supply the actual
- * canonical authorization resolver, not a client boolean. No adapter or public
- * route is registered yet. Success/download cannot be declared by this store. */
+ * canonical authorization resolver, not a client boolean. Verified success is
+ * committed only by the private artifact promotion service. */
 export class AppBuildIntents {
   constructor(
     private readonly pool: AppSettingsPool,
@@ -247,6 +249,28 @@ export class AppBuildIntents {
     return { status, events: rows, nextSequence: rows.at(-1)?.sequence ?? after }
   }
 
+  async latest(scope: VerifiedScope) {
+    await this.allowed(scope)
+    const row = (
+      await this.pool.query<{ id: string }>(
+        `SELECT r.id FROM app_builder_build_runs r JOIN app_builder_build_intents i ON i.id=r.intent_id
+      JOIN app_builder_apps a ON a.site_id=r.site_id AND a.app_id=r.app_id AND a.latest_revision=i.revision
+      WHERE r.site_id=$1 AND r.app_id=$2 AND r.actor_id=$3
+        AND i.intent->>'audience'=$4 AND i.intent->>'origin'=$5 AND i.intent->>'permissionRevision'=$6
+      ORDER BY r.updated_at DESC,r.id DESC LIMIT 1`,
+        [
+          scope.siteId,
+          scope.appId,
+          scope.actorId,
+          scope.audience,
+          scope.origin,
+          String(scope.permissionRevision),
+        ],
+      )
+    ).rows[0]
+    return row ? this.status(scope, row.id) : null
+  }
+
   async status(scope: VerifiedScope, id: string) {
     if (!uuid(id)) throw missing()
     await this.allowed(scope)
@@ -265,6 +289,7 @@ export class AppBuildIntents {
       failureCode: row.failure_code,
       sourceDigest: row.source_digest,
       sourceBytes: row.source_bytes,
+      attestation: row.attestation,
     }
   }
 
