@@ -189,7 +189,6 @@ export async function uploadMediaFile(
   config: AppConfig,
   input: Omit<Parameters<typeof uploadMedia>[2], 'bytes'>,
   file: { filename: string; size: number; checksum: string },
-  sourceUploadSessionId?: string,
 ) {
   await assertMediaPermission(payload, input.user, input.scope, 'content.edit')
   const handle = await open(file.filename, 'r')
@@ -202,9 +201,6 @@ export async function uploadMediaFile(
       { ...input, bytes: prefix.subarray(0, bytesRead) },
       file.size,
       file,
-      undefined,
-      undefined,
-      sourceUploadSessionId,
     )
   } finally {
     await handle.close()
@@ -248,7 +244,6 @@ async function persistMediaUpload(
   file?: { filename: string; checksum: string },
   reviewed?: ReviewedSource,
   provenance?: OpenMediaProvenance,
-  sourceUploadSessionId?: string,
 ) {
   const title = cleanText(input.title, 'Media title', 180)
   if (!title) throw new MediaWorkflowError('A media title is required.')
@@ -375,11 +370,7 @@ async function persistMediaUpload(
     const asset = await payload.create({
       collection: 'media-assets',
       overrideAccess: true,
-      ...(sourceUploadSessionId
-        ? { context: { canonicalUploadSessionId: sourceUploadSessionId } }
-        : {}),
       data: {
-        ...(sourceUploadSessionId ? { sourceUploadSessionId } : {}),
         site: input.scope.siteId,
         publication: input.scope.publicationId ?? null,
         space: input.scope.spaceId ?? null,
@@ -876,14 +867,6 @@ function referencedMedia(
     return found
   }
   if (!value || typeof value !== 'object') return found
-  const relationship = value as Doc
-  if (
-    relationship.relationTo === 'media-assets' ||
-    (relationship.type === 'upload' && !relationship.relationTo)
-  ) {
-    const mediaId = id(relationship.value)
-    if (mediaId) found.push({ id: mediaId, field: 'lexical.media' })
-  }
   for (const [key, child] of Object.entries(value as Doc)) {
     if (mediaReferenceKeys.has(key)) {
       const values = Array.isArray(child) ? child : [child]
@@ -895,157 +878,6 @@ function referencedMedia(
     if (child && typeof child === 'object') referencedMedia(child, key, found)
   }
   return found
-}
-
-const contentMediaReferences = (record: Doc, document?: unknown) =>
-  referencedMedia({
-    heroMedia: record.heroMedia,
-    body: document === undefined ? record.body : undefined,
-    richText: record.richText,
-    seoImage: record.seoImage,
-    seoOverride: record.seoOverride,
-    socialOverride: record.socialOverride,
-    document,
-  })
-
-/** Publication validates pinned immutable document and current canonical
- * metadata, not an eventually refreshed or truncated DAM index. Separately
- * authored usage rows remain obligations. The caller can lock assets in
- * the publication transaction. */
-export async function assertScopedEditorialMediaPublishable(
-  payload: Payload,
-  input: { siteId: string; content: Doc; articleId: string; revisionDocument: unknown },
-  lockAsset?: (assetId: string) => Promise<boolean>,
-) {
-  const contentId = id(input.content.id)
-  if (!input.siteId || id(input.content.site) !== input.siteId || !contentId)
-    throw new MediaWorkflowError('Publication media scope is unavailable.', 409)
-  const usages = await payload.find({
-    collection: 'media-usages',
-    where: {
-      and: [{ site: { equals: input.siteId } }, { targetId: { in: [input.articleId, contentId] } }],
-    },
-    depth: 0,
-    limit: 5001,
-    pagination: false,
-    overrideAccess: true,
-  })
-  if (usages.docs.length > 5000)
-    throw new MediaWorkflowError('Publication media obligations exceed the review limit.', 409)
-  const ids = new Set(
-    contentMediaReferences(input.content, input.revisionDocument).map((ref) => ref.id),
-  )
-  const inspect = (value: unknown) => {
-    if (Array.isArray(value)) {
-      for (const child of value) inspect(child)
-      return
-    }
-    if (!value || typeof value !== 'object') return
-    const record = value as Doc
-    if (record.relationTo === 'media-assets' || (record.type === 'upload' && !record.relationTo)) {
-      if (!id(record.value))
-        throw new MediaWorkflowError('Publication media reference is unavailable.', 409)
-    }
-    for (const child of Object.values(record)) inspect(child)
-  }
-  inspect(input.revisionDocument)
-  for (const usage of usages.docs) {
-    // The exact current/pinned document replaces stale reconciler-owned
-    // content projections; retain manually authored and other obligations.
-    if (
-      !String(usage.usageKey).startsWith('dam:content:' + contentId + ':') &&
-      !String(usage.usageKey).startsWith(
-        'editorial-published:' + input.siteId + ':' + contentId + ':',
-      )
-    ) {
-      const assetId = id(usage.media)
-      if (!assetId) throw new MediaWorkflowError('Publication media reference is unavailable.', 409)
-      ids.add(assetId)
-    }
-  }
-  if (ids.size > 5000)
-    throw new MediaWorkflowError('Publication media obligations exceed the review limit.', 409)
-  const verified = new Set<string>()
-  for (const head of [...ids].sort()) {
-    let currentId = head
-    const seen = new Set<string>()
-    for (let hops = 0; currentId; hops++) {
-      if (verified.has(currentId)) break
-      if (
-        hops >= replacementLimit ||
-        seen.has(currentId) ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(currentId)
-      )
-        throw new MediaWorkflowError('Publication media reference is unavailable.', 409)
-      seen.add(currentId)
-      if (lockAsset && !(await lockAsset(currentId)))
-        throw new MediaWorkflowError('Publication media reference is unavailable.', 409)
-      const asset = await payload
-        .findByID({ collection: 'media-assets', id: currentId, depth: 0, overrideAccess: true })
-        .catch(() => null)
-      if (!asset || id(asset.site) !== input.siteId)
-        throw new MediaWorkflowError('Publication media reference is unavailable.', 409)
-      assertMediaPublishable(asset as DamMetadata)
-      if (
-        (input.content.visibility === 'public' || input.content.visibility === 'unlisted') &&
-        !publicMediaPolicyAllows(asset as unknown as Doc)
-      )
-        throw new MediaWorkflowError('Publication media is not eligible for public delivery.', 409)
-      currentId = id(asset.replaceGloballyWith)
-    }
-    for (const checked of seen) verified.add(checked)
-  }
-}
-
-/** Index only the exact committed editorial snapshot, in the same transaction
- * as its public pointer. This is a reusable DAM usage, not a second authority. */
-export async function recordPublishedEditorialMedia(
-  payload: Payload,
-  input: { siteId: string; content: Doc; revisionId: string; revisionDocument: unknown },
-) {
-  const contentId = id(input.content.id)
-  if (!contentId || id(input.content.site) !== input.siteId)
-    throw new MediaWorkflowError('Publication media scope is unavailable.', 409)
-  const prefix = 'editorial-published:' + input.siteId + ':' + contentId + ':'
-  const existing = await payload.find({
-    collection: 'media-usages',
-    where: { and: [{ site: { equals: input.siteId } }, { targetId: { equals: contentId } }] },
-    limit: 5001,
-    pagination: false,
-    depth: 0,
-    overrideAccess: true,
-  })
-  if (existing.docs.length > 5000)
-    throw new MediaWorkflowError('Publication media obligations exceed the review limit.', 409)
-  const refs = contentMediaReferences(input.content, input.revisionDocument)
-  const wanted = new Set<string>()
-  for (const assetId of [...new Set(refs.map((ref) => ref.id))].sort()) {
-    const usageKey = prefix + assetId
-    wanted.add(usageKey)
-    await recordMediaUsage(
-      payload,
-      {
-        site: input.siteId,
-        media: assetId,
-        usageKey,
-        usedBy: { relationTo: 'content', value: contentId },
-        targetType: 'content',
-        targetId: contentId,
-        targetRevision: input.revisionId,
-        field: 'published-editorial',
-        purpose: 'inline',
-        lifecycle: 'public',
-        approvedForPublic: input.content.visibility === 'public',
-        replaceGlobally: false,
-        lastReconciledAt: new Date().toISOString(),
-      },
-      { siteId: input.siteId, targetId: contentId },
-    )
-  }
-  for (const row of existing.docs) {
-    if (row.usageKey.startsWith(prefix) && !wanted.has(row.usageKey))
-      await payload.delete({ collection: 'media-usages', id: row.id, overrideAccess: true })
-  }
 }
 
 const lifecycleFor = (status: unknown): MediaLifecycle =>
@@ -1093,28 +925,32 @@ export async function reconcileMediaUsages(payload: Payload, siteId: string, now
       collection: 'content',
       where: { site: { equals: siteId } },
       depth: 0,
-      limit: 1001,
+      limit: 1000,
       overrideAccess: true,
     } as never),
     findIfRegistered<Doc>(payload, {
       collection: 'page-layouts',
       where: { site: { equals: siteId } },
       depth: 0,
-      limit: 1001,
+      limit: 1000,
       overrideAccess: true,
     } as never),
     findIfRegistered<Doc>(payload, {
       collection: 'social-network-variants' as never,
-      where: {
-        and: [{ 'draft.site': { equals: siteId } }, { 'account.site': { equals: siteId } }],
-      },
       depth: 1,
-      limit: 1001,
+      limit: 1000,
       overrideAccess: true,
     } as never),
   ])
   for (const record of content.docs) {
-    const refs = contentMediaReferences(record)
+    const refs = referencedMedia({
+      heroMedia: record.heroMedia,
+      body: record.body,
+      richText: record.richText,
+      seoImage: record.seoImage,
+      seoOverride: record.seoOverride,
+      socialOverride: record.socialOverride,
+    })
     add(record, 'content', 'content', 'inline', refs)
   }
   for (const record of layouts.docs) {
@@ -1138,27 +974,10 @@ export async function reconcileMediaUsages(payload: Payload, siteId: string, now
   const existing = await payload.find({
     collection: 'media-usages',
     where: { site: { equals: siteId } },
-    limit: 5001,
+    limit: 5000,
     depth: 0,
     overrideAccess: true,
   } as never)
-  const scanned = content.docs.length + layouts.docs.length + variants.docs.length
-  if (
-    [content, layouts, variants].some((result) => result.docs.length > 1000) ||
-    existing.docs.length > 5000
-  )
-    return {
-      scanned,
-      created: 0,
-      updated: 0,
-      removed: 0,
-      failures: [
-        {
-          key: 'bounded-site-reconciliation',
-          error: 'Site usage graph exceeds the current reconciliation limit; no rows changed.',
-        },
-      ],
-    }
   const byKey = new Map(
     (existing.docs as unknown as Doc[]).map((row) => [String(row.usageKey), row]),
   )
@@ -1208,7 +1027,7 @@ export async function reconcileMediaUsages(payload: Payload, siteId: string, now
     }
   }
   // Only delete records owned by this reconciler. Hand-authored legacy usages remain untouched.
-  for (const row of failures.length ? [] : (existing.docs as unknown as Doc[])) {
+  for (const row of existing.docs as unknown as Doc[]) {
     const key = String(row.usageKey ?? '')
     if (!key.startsWith('dam:') || wanted.has(key)) continue
     try {
@@ -2048,35 +1867,6 @@ async function publicMediaWithAncestors(
       .catch(() => null)) as Doc | null
     if (!target || id(target.site) !== id(media.site) || !canRenderPublic(target as PublicState))
       continue
-    if (
-      relation.relationTo === 'content' &&
-      ['article', 'page'].includes(String(target.contentType))
-    ) {
-      if (!['published', 'updated'].includes(String(target.status))) continue
-      const family = (
-        await findIfRegistered<Doc>(payload, {
-          collection: 'article-family-content',
-          where: { content: { equals: id(target.id) } },
-          limit: 1,
-          depth: 0,
-          overrideAccess: true,
-        })
-      ).docs[0]
-      const revisionId = id(family?.latestPublishedRevision)
-      if (!revisionId) continue
-      const published = await payload
-        .findByID({
-          collection: 'revision-records',
-          id: revisionId,
-          depth: 0,
-          overrideAccess: true,
-        })
-        .catch(() => null)
-      if (!published || id(published.article) !== id(family.id)) continue
-      if (contentMediaReferences(target, published.document).some((ref) => ref.id === mediaId))
-        liveUsages.push(usage)
-      continue
-    }
     if (referencedMedia(target).some((ref) => ref.id === mediaId)) liveUsages.push(usage)
   }
   references[1]!.docs = liveUsages as never

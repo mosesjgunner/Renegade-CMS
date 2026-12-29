@@ -33,20 +33,61 @@ import {
   revalidatePodConnection,
   type PodConnectionRecord,
 } from '@/modules/commerce/pod-connection'
+import { copyFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { RENEGRADE_TOOL_MANIFESTS } from '@/modules/extensions/agent-runtime'
 import { invokeIntegrationAgentTool } from '@/modules/integrations/agent-service'
 import {
   createExtensionLifecycleService,
   discoveredExtension,
+  DEPLOYMENT_GRANT_POLICY,
 } from '@/modules/extensions/discovery'
 import { PayloadExtensionRecordStore } from '@/modules/extensions/payload-store'
+import { GRANT_CATALOGUE_V1, isCatalogueGrantV1 } from '@/modules/extensions/contract-v1'
+import {
+  blockedAction,
+  checkUninstallRequest,
+  connectorCenterItem,
+  extensionCenterItem,
+  moduleCenterItem,
+  themeCenterItem,
+  validateExtensionConfig,
+  type ExtensionCenterAuditEntry,
+  type ExtensionCenterItem,
+} from '@/modules/extensions/extension-center'
+import {
+  SURFACE_SLOTS,
+  SurfaceError,
+  insertBlockIntoLayout,
+  type SurfaceSlotId,
+} from '@/modules/extensions/surfaces'
+import { CommerceError } from '@/modules/extensions/commerce'
+import { createPayloadCommerceService } from '@/modules/extensions/commerce-service'
+import { createPayloadWorkflowService } from '@/modules/extensions/workflow-service'
+import { composePayloadRecordsChannel } from '@/modules/extensions/surface-service'
+import { WorkflowError } from '@/modules/extensions/workflows'
+import type { PageLayout } from '@/modules/public/page-builder'
+import { planModuleProfile, exportModuleProfile } from '@/modules/module-adapter'
+import {
+  createDeploymentApplyEffects,
+  createFileProfileStore,
+  latestProfileBackup,
+  runModuleApplyJob,
+} from '@/modules/module-apply'
+import { readModuleProfileFile, resolveEnabledModules } from '@/modules/module-profile-file'
+import { parseEnabledModules } from '@/modules/module-registry'
+import type { PayloadRegistrations } from '@/modules/core/payload-domains'
+import {
+  ExtensionActionGateway,
+  InMemoryOperationJournal,
+} from '@/modules/extensions/package-gateway'
+import { sharedPackageRuntime } from '@/modules/extensions/package-runtime'
 import { CapabilityRegistry } from '@/modules/extensions/registry'
 import {
   developmentEmailAdapter,
   localFilesystemAdapter,
 } from '@/modules/extensions/reference-adapters'
-import type { ExtensionRecord } from '@/modules/extensions/lifecycle'
+import { extensionManifestDigest, type ExtensionRecord } from '@/modules/extensions/lifecycle'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -81,30 +122,194 @@ const asId = (value: unknown) =>
  * request — discovery set re-registered, then persisted records hydrated
  * over it so state survives restarts. The CapabilityRegistry is wired with
  * the lifecycle-state resolver, so non-enabled extensions fail closed here.
+ * A02: hydration revalidates every persisted record against the current
+ * environment (compatibility, grants, review digest) before any of it is
+ * served, and an unregistered extension-records collection (floor, no
+ * integrations module) hydrates safely instead of throwing.
  */
 async function extensionService(payload: any) {
   const service = createExtensionLifecycleService(new PayloadExtensionRecordStore(payload))
+  // A04: verified staged packages join discovery alongside the static
+  // entries when deployment policy configures them (unset staging dir
+  // = feature off, behavior exactly as before). Registration happens
+  // before hydration so persisted records overlay package candidates
+  // the same way they overlay static ones.
+  const packageRuntime = sharedPackageRuntime()
+  if (packageRuntime) packageRuntime.registerInto(service)
   await service.hydrate()
+  // A07-fix-2: the records channel is composed here, with the
+  // lifecycle composition every action in this route runs on — not
+  // only in the surfaces branch below. A records-backed invoke (or
+  // an enable, whose worker launches from this composition) must
+  // find the channel attached no matter which action a process
+  // serves first (B06-rerun-3, F-11). One composition point:
+  // composePayloadRecordsChannel, shared with the surface,
+  // commerce and workflow compositions.
+  if (packageRuntime) composePayloadRecordsChannel(payload, service)
   const registry = new CapabilityRegistry(
     [developmentEmailAdapter, localFilesystemAdapter],
     (key) => service.records().find((record) => record.manifest.key === key)?.state,
   )
-  return { service, registry }
+  return { service, registry, packageRuntime }
 }
+
+/**
+ * A04: the operation journal is process-shared (not per-request) so a
+ * committed idempotency key replays across requests. It is in-memory
+ * in v1: a host restart forgets replay records, which fails safe —
+ * a retried mutation after a restart re-dispatches under the
+ * generation fence rather than replaying a stale answer.
+ */
+const packageOperationJournal = new InMemoryOperationJournal()
 
 const extensionView = (
   service: ReturnType<typeof createExtensionLifecycleService>,
   record: ExtensionRecord,
 ) => ({
   key: record.manifest.key,
+  source: record.source,
   version: record.installedVersion ?? record.manifest.version,
   manifestVersion: record.manifest.version,
   state: record.state,
   diagnostics: record.diagnostics,
   permissionsReviewed: record.permissionsReviewed,
+  grantedPermissions: record.grantedPermissions,
+  approvedDigest: record.approvedDigest,
+  // A06-fix: the staged successor and its own review binding, so an
+  // operator (or a driver) can see which digest a review actually
+  // bound and which version an upgrade would promote.
+  candidateDigest: record.candidateDigest,
+  candidateApprovedDigest: record.candidateReview?.digest ?? null,
+  updatedVersion: record.updatedVersion,
+  generation: record.generation,
   appliedMigrationVersions: record.appliedMigrationVersions,
   capabilities: service.capabilities(record.manifest.key).map((capability) => capability.key),
+  config: record.config,
+  lastExportAt: record.lastExportAt,
 })
+
+/**
+ * A06: every Extension Center mutation (and every operator-gate denial)
+ * leaves a row in the same audit store the sibling actions use, keyed by
+ * the extension/module subject, so the Center's audit history is read
+ * back from real records — never reconstructed from the request.
+ */
+async function auditExtensionAction(
+  payload: any,
+  input: {
+    site: string
+    action: string
+    outcome: 'allowed' | 'denied' | 'failed'
+    subject: Record<string, unknown>
+  },
+) {
+  await payload
+    .create({
+      collection: 'integration-audit-events' as never,
+      data: {
+        site: input.site,
+        action: input.action,
+        subject: input.subject,
+        outcome: input.outcome,
+        occurredAt: new Date().toISOString(),
+      } as never,
+      overrideAccess: true,
+    })
+    .catch(() => null)
+}
+
+/**
+ * A06: deployment-scoped mutations (extension lifecycle, module profile
+ * applies) are operator-only. Staff authority is site-scoped and cannot
+ * grant them — native modules and packages change what code runs for
+ * every site. The denial is structured: error, reason, recovery.
+ */
+const operatorOnlyDenial = () =>
+  NextResponse.json(
+    blockedAction(
+      'Forbidden. This change is operator-only.',
+      'Extensions and native modules are deployment-scoped: they change what code runs for every site, so site-level staff authority cannot grant them.',
+      'Ask the deployment operator (the global owner) to make this change, or sign in as the operator.',
+    ),
+    { status: 403 },
+  )
+
+/** A06: route action → audit action name for the extension lifecycle. */
+const EXTENSION_AUDIT_ACTIONS: Record<string, string> = {
+  'extensions.review': 'extension.reviewed',
+  'extensions.install': 'extension.installed',
+  'extensions.enable': 'extension.enabled',
+  'extensions.disable': 'extension.disabled',
+  'extensions.upgrade': 'extension.upgraded',
+  'extensions.configure': 'extension.configured',
+  'extensions.rollback': 'extension.rolled-back',
+  'extensions.export': 'extension.exported',
+  'extensions.uninstall': 'extension.uninstalled',
+}
+
+/** A06: lifecycle mutations are operator-only; reads and invoke are not. */
+const OPERATOR_ONLY_ACTIONS = new Set(Object.keys(EXTENSION_AUDIT_ACTIONS))
+
+/**
+ * A06: the composed module registrations and the presentation theme
+ * modules are loaded lazily inside the Center handlers. Both graphs are
+ * heavy (every domain registrar; the theme component registry) and the
+ * lifecycle actions that share this route must not pay for — or be
+ * coupled to — them.
+ */
+async function loadFullRegistrations(): Promise<PayloadRegistrations> {
+  const [{ registeredPayloadDomains }, { loadConfig }] = await Promise.all([
+    import('@/modules/payload-domains'),
+    import('@/modules/core/config'),
+  ])
+  return registeredPayloadDomains(loadConfig())
+}
+
+async function centerThemeItems(): Promise<ExtensionCenterItem[]> {
+  const [{ discoverThemes }, { themes: bundledThemes }, { RENEGADE_PRESENTATION_VERSION }] =
+    await Promise.all([
+      import('@/modules/presentation/packages'),
+      import('@/modules/presentation/registry'),
+      import('@/modules/presentation/contracts'),
+    ])
+  const { satisfies } = await import('semver')
+  const items: ExtensionCenterItem[] = []
+  for (const theme of Object.values(bundledThemes)) {
+    let compatible = false
+    try {
+      compatible = satisfies(RENEGADE_PRESENTATION_VERSION, theme.renegade)
+    } catch {
+      compatible = false
+    }
+    items.push(
+      themeCenterItem({
+        key: theme.id,
+        label: theme.label,
+        source: 'bundled-renderer',
+        version: theme.version,
+        renderer: theme.id,
+        compatible,
+        digest: theme.integrity?.release ?? null,
+      }),
+    )
+  }
+  const installedThemes = await discoverThemes().catch(() => [])
+  for (const installed of installedThemes) {
+    items.push(
+      themeCenterItem({
+        key: `theme-package:${installed.directory}`,
+        label: installed.package?.label ?? installed.directory,
+        source: 'theme-package',
+        version: installed.package?.version ?? null,
+        renderer: installed.package?.renderer ?? null,
+        compatible: installed.compatible,
+        digest: installed.digest ?? null,
+        error: installed.error ?? null,
+      }),
+    )
+  }
+  return items
+}
 
 export async function GET(request: Request) {
   try {
@@ -1572,18 +1777,83 @@ export async function POST(request: Request) {
       }
 
       case 'extensions.list':
+      case 'extensions.review':
       case 'extensions.install':
       case 'extensions.enable':
       case 'extensions.disable':
       case 'extensions.upgrade':
-      case 'extensions.uninstall': {
+      case 'extensions.invoke':
+      case 'extensions.configure':
+      case 'extensions.rollback':
+      case 'extensions.export':
+      case 'extensions.uninstall':
+      case 'center.list':
+      case 'center.modules.plan':
+      case 'center.modules.apply':
+      case 'center.modules.rollback':
+      case 'surfaces.list':
+      case 'surfaces.place':
+      case 'surfaces.update':
+      case 'surfaces.remove':
+      case 'surfaces.render':
+      case 'surfaces.inspect':
+      case 'editor.insert':
+      case 'records.list':
+      case 'records.get':
+      case 'records.put':
+      case 'records.remove':
+      case 'workflows.list':
+      case 'workflows.runs':
+      case 'workflows.subscribe':
+      case 'workflows.unsubscribe':
+      case 'workflows.setEnabled':
+      case 'workflows.grants':
+      case 'workflows.approveSubscription':
+      case 'workflows.fire':
+      case 'workflows.fireEvent':
+      case 'workflows.execute':
+      case 'workflows.approveRun':
+      case 'workflows.cancel':
+      case 'workflows.replay':
+      case 'commerce.offers':
+      case 'commerce.accountOrders':
+      case 'commerce.entitlement':
+      case 'commerce.membership':
+      case 'commerce.support':
+      case 'commerce.replay':
+      case 'commerce.reconcile':
+      case 'commerce.cursor':
+      case 'commerce.checkoutReturn':
+      case 'commerce.checkout':
+      case 'commerce.applyFact':
+      case 'commerce.pump':
+      case 'commerce.redrive':
+      case 'commerce.accountCancelOrder':
+      case 'commerce.accountCancelEntitlement':
+      case 'center.modules.export': {
         // RC4-12 (#72): staff-only extension lifecycle over the persisted
         // service. The body names a manifest KEY from the server-side
         // discovery set — never a manifest or code supplied by the caller.
-        const { service, registry } = await extensionService(payload)
+        const { service, registry, packageRuntime } = await extensionService(payload)
         if (body.action === 'extensions.list') {
           return NextResponse.json({
             extensions: service.records().map((record) => extensionView(service, record)),
+            // A04-fix (B08 F-13): a staged package discovery refused has
+            // no lifecycle record, so the list above omits it entirely
+            // and the operator's only signal was a bare 404 from the
+            // keyed actions. The discovery diagnostics (frozen codes,
+            // verbatim) ride along here — for the operator only:
+            // deployment staging is operator-plane detail (the A06
+            // operator gate's reasoning), so site-scoped staff keep
+            // the plain list and never see the field.
+            ...(grant.isGlobalOwner
+              ? {
+                  discoveryDiagnostics: (packageRuntime?.diagnostics() ?? []).map((diagnostic) => ({
+                    key: diagnostic.plugin,
+                    message: diagnostic.message,
+                  })),
+                }
+              : {}),
             availableCapabilities: registry
               .available(
                 service
@@ -1612,43 +1882,1432 @@ export async function POST(request: Request) {
               .map((capability) => capability.key),
           })
         }
+        if (body.action === 'center.list') {
+          // A06 Extension Center: one searchable catalog over the real
+          // registries — native modules (A05 adapter plan), extensions
+          // and packages (A02 lifecycle records + A04 runtime pointers),
+          // connectors (the stored connection documents) and themes
+          // (bundled renderers + discovered theme packages). Reads are
+          // open to any authorized staff; the response carries
+          // canOperate so the UI can explain, but mutations re-check
+          // operator authority server-side regardless.
+          const requestedSiteId = typeof body.siteId === 'string' ? body.siteId : undefined
+          if (
+            requestedSiteId &&
+            !grant.isGlobalOwner &&
+            !grant.authorizedSiteIds.includes(requestedSiteId)
+          ) {
+            return NextResponse.json(
+              { error: 'Forbidden. You do not have operator access to this site.' },
+              { status: 403 },
+            )
+          }
+          const siteWhere = requestedSiteId
+            ? { site: { equals: requestedSiteId } }
+            : grant.isGlobalOwner
+              ? undefined
+              : grant.authorizedSiteIds.length === 1
+                ? { site: { equals: grant.authorizedSiteIds[0] } }
+                : { site: { in: grant.authorizedSiteIds } }
+
+          const full = await loadFullRegistrations()
+          const currentModules = resolveEnabledModules(process.env)
+          const profilePath = process.env.RENEGADE_MODULE_PROFILE_FILE
+          let profileFileError: string | null = null
+          const stagedProfile = profilePath
+            ? await readModuleProfileFile(profilePath).catch((error) => {
+                profileFileError = error instanceof Error ? error.message : String(error)
+                return null
+              })
+            : null
+          const requestedModules = stagedProfile ? new Set(stagedProfile.modules) : currentModules
+          const siteDocs = await payload
+            .find({
+              collection: 'sites' as never,
+              where: grant.isGlobalOwner ? undefined : { id: { in: grant.authorizedSiteIds } },
+              limit: 100,
+              depth: 0,
+              overrideAccess: true,
+            })
+            .catch(() => ({ docs: [] }))
+          const plan = planModuleProfile({
+            full,
+            current: currentModules,
+            requested: requestedModules,
+            sites: (siteDocs.docs as any[]).map((doc) => ({
+              id: String(doc.id),
+              name: doc.name ? String(doc.name) : undefined,
+            })),
+          })
+
+          const auditRes = await payload
+            .find({
+              collection: 'integration-audit-events' as never,
+              where: siteWhere,
+              limit: 200,
+              sort: '-occurredAt',
+              depth: 0,
+              overrideAccess: true,
+            })
+            .catch(() => ({ docs: [] }))
+          const auditByKey = new Map<string, ExtensionCenterAuditEntry[]>()
+          for (const doc of auditRes.docs as any[]) {
+            const action = String(doc.action ?? '')
+            if (!action.startsWith('extension.')) continue
+            const subject = (doc.subject ?? {}) as Record<string, unknown>
+            const subjectKey = typeof subject.key === 'string' ? subject.key : null
+            if (!subjectKey) continue
+            const entries = auditByKey.get(subjectKey) ?? []
+            entries.push({
+              id: String(doc.id),
+              action,
+              outcome: String(doc.outcome ?? ''),
+              occurredAt: doc.occurredAt ? String(doc.occurredAt) : '',
+              subject,
+            })
+            auditByKey.set(subjectKey, entries)
+          }
+
+          const items: ExtensionCenterItem[] = plan.modules.map((report) =>
+            moduleCenterItem(report),
+          )
+          for (const record of service.records()) {
+            let pointer: { release: string; digest: string; activatedAt: string } | null = null
+            let previous: { release: string; digest: string; activatedAt: string } | null = null
+            if (record.source === 'trusted-package' && packageRuntime) {
+              const pointers = await packageRuntime.pointers(record.manifest.key).catch(() => null)
+              pointer = pointers?.current ?? null
+              previous = pointers?.previous ?? null
+            }
+            items.push(
+              extensionCenterItem({
+                record,
+                capabilities: service
+                  .capabilities(record.manifest.key)
+                  .map((capability) => capability.key),
+                deploymentPolicy: DEPLOYMENT_GRANT_POLICY,
+                catalogue: GRANT_CATALOGUE_V1.map((entry) => entry.key),
+                audit: auditByKey.get(record.manifest.key) ?? [],
+                packagePointer: pointer,
+                packagePrevious: previous,
+                candidateManifest: service.candidateManifest(record.manifest.key),
+              }),
+            )
+          }
+          for (const collection of ALLOWED_COLLECTIONS) {
+            const res = await payload
+              .find({
+                collection: collection as never,
+                where: siteWhere,
+                limit: 100,
+                depth: 0,
+                overrideAccess: true,
+              })
+              .catch(() => ({ docs: [] }))
+            for (const doc of res.docs as any[])
+              items.push(connectorCenterItem(collection, doc as Record<string, unknown>))
+          }
+          items.push(...(await centerThemeItems()))
+
+          return NextResponse.json({
+            canOperate: grant.isGlobalOwner,
+            role: grant.user.role ?? null,
+            items,
+            modulePlan: {
+              current: plan.current,
+              requested: plan.requested,
+              diff: plan.diff,
+              migrationRequired: plan.migrationRequired,
+              migrationReason: plan.migrationReason,
+              restartRequired: plan.restartRequired,
+              restartReason: plan.restartReason,
+              affectedSites: plan.affectedSites,
+              diagnostics: plan.diagnostics,
+              profileFileConfigured: Boolean(profilePath),
+              profileFileError,
+              export: exportModuleProfile(new Set(plan.requested)),
+            },
+            grantCatalogue: GRANT_CATALOGUE_V1,
+            deploymentPolicy: DEPLOYMENT_GRANT_POLICY,
+          })
+        }
+        if (body.action === 'center.modules.plan' || body.action === 'center.modules.export') {
+          const raw =
+            typeof body.modules === 'string'
+              ? body.modules
+              : Array.isArray(body.modules)
+                ? body.modules.join(',')
+                : ''
+          if (body.action === 'center.modules.export') {
+            try {
+              const modules = parseEnabledModules(raw || undefined)
+              return NextResponse.json({
+                export: exportModuleProfile(modules),
+                format: 'renegade-module-profile',
+                version: 1,
+              })
+            } catch (error) {
+              return NextResponse.json(
+                blockedAction(
+                  'The module profile could not be exported.',
+                  error instanceof Error ? error.message : String(error),
+                  'Use module ids from the registry (or "all"), then export again.',
+                ),
+                { status: 422 },
+              )
+            }
+          }
+          const plan = planModuleProfile({
+            full: await loadFullRegistrations(),
+            current: resolveEnabledModules(process.env),
+            requestedRaw: raw,
+          })
+          return NextResponse.json({
+            plan,
+            export: exportModuleProfile(new Set(plan.requested)),
+          })
+        }
+        if (body.action === 'center.modules.apply' || body.action === 'center.modules.rollback') {
+          if (!grant.isGlobalOwner) {
+            await auditExtensionAction(payload, {
+              site: defaultSiteId,
+              action:
+                body.action === 'center.modules.apply'
+                  ? 'module-profile.applied'
+                  : 'module-profile.rolled-back',
+              outcome: 'denied',
+              subject: { attemptedAction: body.action },
+            })
+            return operatorOnlyDenial()
+          }
+          const profilePath = process.env.RENEGADE_MODULE_PROFILE_FILE
+          if (!profilePath) {
+            return NextResponse.json(
+              blockedAction(
+                'Module profile changes are not configured on this deployment.',
+                'RENEGADE_MODULE_PROFILE_FILE is not set, so there is no managed profile file for the apply job to write; a browser action must never invent one or edit environment files.',
+                'Set RENEGADE_MODULE_PROFILE_FILE in the deployment configuration, or use the self-host CLI: npm run modules:profile -- apply / rollback.',
+              ),
+              { status: 422 },
+            )
+          }
+          if (body.action === 'center.modules.rollback') {
+            const backup = await latestProfileBackup(profilePath)
+            if (!backup) {
+              return NextResponse.json(
+                blockedAction(
+                  'No module profile backup exists to roll back to.',
+                  'Backups are created by the apply job each time it replaces a profile; none was found beside the profile file.',
+                  'Apply a profile first, or restore a backup file manually and restart the deployment.',
+                ),
+                { status: 422 },
+              )
+            }
+            await copyFile(backup, profilePath)
+            const restored = await readModuleProfileFile(profilePath).catch(() => null)
+            await auditExtensionAction(payload, {
+              site: defaultSiteId,
+              action: 'module-profile.rolled-back',
+              outcome: 'allowed',
+              subject: { modules: restored?.modules ?? [], backup },
+            })
+            return NextResponse.json({ restored, backup })
+          }
+          const raw =
+            typeof body.modules === 'string'
+              ? body.modules
+              : Array.isArray(body.modules)
+                ? body.modules.join(',')
+                : ''
+          const full = await loadFullRegistrations()
+          const record = await runModuleApplyJob({
+            full,
+            store: createFileProfileStore(profilePath),
+            effects: createDeploymentApplyEffects({ profilePath, full }),
+            requestedRaw: raw,
+            actor: { id: String(grant.user.id), isOperator: true },
+            acceptMissingDependencies: body.acceptMissingDependencies === true,
+          })
+          await auditExtensionAction(payload, {
+            site: defaultSiteId,
+            action: 'module-profile.applied',
+            outcome: record.status === 'applied' ? 'allowed' : 'failed',
+            subject: {
+              modules: record.after,
+              status: record.status,
+              correlationId: record.correlationId,
+            },
+          })
+          if (record.status !== 'applied') {
+            return NextResponse.json(
+              {
+                ...blockedAction(
+                  'Module profile was not applied.',
+                  record.steps
+                    .filter((step) => step.status === 'failed')
+                    .map((step) => step.detail)
+                    .join(' ') ||
+                    record.diagnostics.map((diagnostic) => diagnostic.message).join(' '),
+                  'Fix the issues named in the reason — or explicitly accept missing dependencies — then apply again.',
+                ),
+                record,
+              },
+              { status: 422 },
+            )
+          }
+          return NextResponse.json({ record })
+        }
         const key = typeof body.key === 'string' ? body.key : ''
-        const discovered = discoveredExtension(key)
+        if (body.action === 'extensions.invoke') {
+          // A04: the generic action gateway — versioned, namespaced
+          // dispatch to a supervised package process through the same
+          // staff auth as every sibling action. The endpoint, the
+          // descriptor and the actor are all resolved server-side;
+          // the body names only the plugin key, the declared command,
+          // the site and the command body.
+          if (body.version !== 1) {
+            return NextResponse.json(
+              { error: 'extensions.invoke requires protocol version 1.' },
+              { status: 400 },
+            )
+          }
+          if (!packageRuntime) {
+            return NextResponse.json(
+              { error: 'Package runtime is not configured on this deployment.' },
+              { status: 503 },
+            )
+          }
+          const siteId = typeof body.siteId === 'string' ? body.siteId : ''
+          if (!siteId) {
+            return NextResponse.json({ error: 'siteId is required.' }, { status: 422 })
+          }
+          if (!grant.isGlobalOwner && !grant.authorizedSiteIds.includes(siteId)) {
+            return NextResponse.json(
+              { error: 'Forbidden. Site is outside the operator grant.' },
+              { status: 403 },
+            )
+          }
+          const record = service.records().find((entry) => entry.manifest.key === key)
+          const descriptor = packageRuntime.descriptorFor(key)
+          if (!record || !descriptor) {
+            return NextResponse.json(
+              { error: `Unknown extension key: ${key || '(missing)'}` },
+              { status: 404 },
+            )
+          }
+          // V1 operator-plane actor rule (named decision, A04): the
+          // authenticated operator acts with the plugin's recorded
+          // review grants plus the descriptor's plugin-local command
+          // grants — plugin-local grants have no other holder
+          // registry in v1, and catalogue grants still require the
+          // recorded review the gateway intersects against.
+          const actorGrants = new Set<string>(record.grantedPermissions)
+          for (const command of descriptor.commands)
+            for (const grantKey of command.grants)
+              if (!isCatalogueGrantV1(grantKey)) actorGrants.add(grantKey)
+          const gateway = new ExtensionActionGateway({
+            service,
+            runtime: packageRuntime,
+            journal: packageOperationJournal,
+          })
+          const response = await gateway.invoke({
+            plugin: key,
+            action: typeof body.command === 'string' ? body.command : '',
+            site: siteId,
+            actor: { id: String(grant.user.id), grants: [...actorGrants] },
+            body:
+              body.body && typeof body.body === 'object' && !Array.isArray(body.body)
+                ? (body.body as Record<string, unknown>)
+                : {},
+            ...(typeof body.idempotencyKey === 'string' ? { key: body.idempotencyKey } : {}),
+            ...(typeof body.expectedRevision === 'number'
+              ? { expectedRevision: body.expectedRevision }
+              : {}),
+          })
+          const httpStatus =
+            response.status === 'accepted'
+              ? 200
+              : response.status === 'forbidden'
+                ? 403
+                : response.status === 'invalid'
+                  ? 400
+                  : response.status === 'conflict'
+                    ? 409
+                    : 503
+          return NextResponse.json(response, { status: httpStatus })
+        }
+        if (
+          body.action.startsWith('surfaces.') ||
+          body.action.startsWith('records.') ||
+          body.action === 'editor.insert'
+        ) {
+          // A07: native UI and content surfaces. Placements, editor
+          // insertion and custom records are deployment-scoped host
+          // data: reads are open to authorized staff (site-checked),
+          // mutations are operator-only like every A06 deployment
+          // change, and every denial/mutation is audited. Rendering
+          // goes through the frozen A01 view model — the request names
+          // slots and contribution IDs, never markup or code.
+          // A07-fix-2: the same single composition point the
+          // lifecycle composition above (and the commerce/workflow
+          // compositions) run — descriptor map, Payload-backed
+          // surface service, record-definition registration and the
+          // records-channel attach are one step, never an inline
+          // variant per branch.
+          const { surfaces } = composePayloadRecordsChannel(payload, service)
+          const surfaceSiteId = typeof body.siteId === 'string' ? body.siteId : null
+          const siteAllowed =
+            surfaceSiteId === null ||
+            grant.isGlobalOwner ||
+            grant.authorizedSiteIds.includes(surfaceSiteId)
+          const siteForbidden = () =>
+            NextResponse.json(
+              { error: 'Forbidden. You do not have operator access to this site.' },
+              { status: 403 },
+            )
+          const objectBody = (value: unknown): Record<string, unknown> =>
+            value && typeof value === 'object' && !Array.isArray(value)
+              ? (value as Record<string, unknown>)
+              : {}
+          try {
+            if (body.action === 'surfaces.list') {
+              if (!siteAllowed) return siteForbidden()
+              const placements = await surfaces.listPlacements({ siteId: surfaceSiteId })
+              return NextResponse.json({
+                slots: SURFACE_SLOTS,
+                placements,
+                // availableContributions only lists effectively-enabled
+                // plugins (A02 state), so every entry here is placeable.
+                contributions: surfaces
+                  .availableContributions()
+                  .map(({ plugin, contribution }) => ({
+                    id: contribution.id,
+                    plugin,
+                    surface: contribution.surface,
+                    label: contribution.label,
+                    propsVersion: contribution.propsVersion,
+                    enabled: true,
+                  })),
+                canOperate: grant.isGlobalOwner,
+              })
+            }
+            if (body.action === 'surfaces.render') {
+              if (!siteAllowed) return siteForbidden()
+              if (typeof body.slot !== 'string')
+                return NextResponse.json({ error: 'slot is required.' }, { status: 422 })
+              const rendered = await surfaces.renderSlot(body.slot as SurfaceSlotId, {
+                siteId: surfaceSiteId,
+                themeSlot: typeof body.themeSlot === 'string' ? body.themeSlot : null,
+                mode: body.mode === 'preview' ? 'preview' : 'public',
+              })
+              return NextResponse.json(rendered)
+            }
+            if (body.action === 'surfaces.inspect') {
+              const inspected = surfaces.inspector(
+                typeof body.contributionId === 'string' ? body.contributionId : '',
+              )
+              if (!inspected)
+                return NextResponse.json({ error: 'Unknown contribution.' }, { status: 404 })
+              return NextResponse.json(inspected)
+            }
+            if (body.action === 'records.list') {
+              if (!siteAllowed) return siteForbidden()
+              const records = await surfaces.listRecords({
+                plugin: typeof body.plugin === 'string' ? body.plugin : '',
+                definition: typeof body.definition === 'string' ? body.definition : '',
+                siteId: surfaceSiteId,
+              })
+              return NextResponse.json({ records })
+            }
+            if (body.action === 'records.get') {
+              if (!siteAllowed) return siteForbidden()
+              const record = await surfaces.getRecord(
+                typeof body.plugin === 'string' ? body.plugin : '',
+                typeof body.definition === 'string' ? body.definition : '',
+                surfaceSiteId,
+                typeof body.key === 'string' ? body.key : '',
+              )
+              if (!record) return NextResponse.json({ error: 'Record not found.' }, { status: 404 })
+              return NextResponse.json({ record })
+            }
+            // Mutations below are operator-only (deployment-scoped).
+            if (!grant.isGlobalOwner) {
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'extension-surface.denied',
+                outcome: 'denied',
+                subject: { attemptedAction: body.action },
+              })
+              return operatorOnlyDenial()
+            }
+            if (body.action === 'surfaces.place') {
+              const placement = await surfaces.place({
+                slot: typeof body.slot === 'string' ? body.slot : '',
+                themeSlot: typeof body.themeSlot === 'string' ? body.themeSlot : null,
+                contributionId: typeof body.contributionId === 'string' ? body.contributionId : '',
+                siteId: surfaceSiteId,
+                props: objectBody(body.props),
+                propsVersion: typeof body.propsVersion === 'number' ? body.propsVersion : undefined,
+                status: body.status === 'published' ? 'published' : 'draft',
+                position: typeof body.position === 'number' ? body.position : undefined,
+              })
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'extension-surface.placed',
+                outcome: 'allowed',
+                subject: { slot: placement.slot, contributionId: placement.contributionId },
+              })
+              return NextResponse.json({ placement })
+            }
+            if (body.action === 'surfaces.update') {
+              const placement = await surfaces.updatePlacement(
+                typeof body.id === 'string' ? body.id : '',
+                {
+                  props: body.props !== undefined ? objectBody(body.props) : undefined,
+                  propsVersion:
+                    typeof body.propsVersion === 'number' ? body.propsVersion : undefined,
+                  status:
+                    body.status === 'published' || body.status === 'draft'
+                      ? body.status
+                      : undefined,
+                  position: typeof body.position === 'number' ? body.position : undefined,
+                },
+              )
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'extension-surface.updated',
+                outcome: 'allowed',
+                subject: { slot: placement.slot, contributionId: placement.contributionId },
+              })
+              return NextResponse.json({ placement })
+            }
+            if (body.action === 'surfaces.remove') {
+              await surfaces.removePlacement(typeof body.id === 'string' ? body.id : '')
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'extension-surface.removed',
+                outcome: 'allowed',
+                subject: { id: typeof body.id === 'string' ? body.id : null },
+              })
+              return NextResponse.json({ removed: true })
+            }
+            if (body.action === 'editor.insert') {
+              // Typed editor insertion: build the core contribution
+              // block from the typed inspector input and append it to
+              // the layout's block list, validated by the layout
+              // system's own validateLayout before anything is saved —
+              // a layout whose surface/slot refuses the component
+              // (e.g. a global shell region with a fixed allowlist)
+              // refuses the insert, with the reason surfaced here. The
+              // collection hooks re-run the same validation on save.
+              const layoutId = typeof body.layoutId === 'string' ? body.layoutId : ''
+              if (!layoutId)
+                return NextResponse.json({ error: 'layoutId is required.' }, { status: 422 })
+              const doc = (await payload
+                .findByID({
+                  collection: 'page-layouts' as never,
+                  id: layoutId,
+                  depth: 0,
+                  overrideAccess: true,
+                })
+                .catch(() => null)) as Record<string, any> | null
+              if (!doc) return NextResponse.json({ error: 'Layout not found.' }, { status: 404 })
+              const docSiteId =
+                typeof doc.site === 'string' ? doc.site : ((doc.site as { id?: string })?.id ?? '')
+              if (docSiteId && !grant.isGlobalOwner && !grant.authorizedSiteIds.includes(docSiteId))
+                return siteForbidden()
+              // Doc → PageLayout, mirroring the layouts route's mapping.
+              const layout: PageLayout = {
+                version: Number(doc.layoutVersion ?? doc.version ?? 1) as 1,
+                id: layoutId,
+                siteId: docSiteId,
+                name: typeof doc.name === 'string' ? doc.name : undefined,
+                path: typeof doc.path === 'string' ? doc.path : '',
+                status: doc.status === 'published' ? 'published' : 'draft',
+                themeId: (typeof doc.themeId === 'string'
+                  ? doc.themeId
+                  : 'neutral-starter') as PageLayout['themeId'],
+                surface: (doc.surface as PageLayout['surface']) ?? 'page',
+                slot: (doc.slot as PageLayout['slot']) ?? 'main',
+                templateId: typeof doc.templateId === 'string' ? doc.templateId : undefined,
+                templateVersion:
+                  typeof doc.templateVersion === 'number' ? doc.templateVersion : undefined,
+                templateMode: doc.templateMode as PageLayout['templateMode'],
+                isRetired: doc.isRetired === true,
+                category: typeof doc.category === 'string' ? doc.category : undefined,
+                blocks: Array.isArray(doc.blocks) ? doc.blocks : [],
+                unknownBlocks: Array.isArray(doc.unknownBlocks) ? doc.unknownBlocks : [],
+                revision: typeof doc.revision === 'number' ? doc.revision : 1,
+                publishedRevision:
+                  typeof doc.publishedRevision === 'number' ? doc.publishedRevision : undefined,
+              }
+              const block = surfaces.buildContributionBlock(
+                typeof body.contributionId === 'string' ? body.contributionId : '',
+                objectBody(body.props),
+                typeof body.blockId === 'string' ? { blockId: body.blockId } : {},
+              )
+              const next = insertBlockIntoLayout(layout, block)
+              const { validateLayout } = await import('@/modules/public/page-builder')
+              const checked = validateLayout(next)
+              const fatal = checked.errors.filter(
+                (error) => !error.startsWith('Unavailable component preserved:'),
+              )
+              const insertedSurvives = checked.layout.blocks.some(
+                (candidate) => candidate.id === block.id,
+              )
+              if (fatal.length > 0 || !insertedSurvives) {
+                return NextResponse.json(
+                  blockedAction(
+                    'The layout refused this block.',
+                    fatal.length > 0
+                      ? fatal.join(' ')
+                      : 'The contribution component is not available in this layout\u2019s surface or slot.',
+                    'Insert into a page or article main slot, or fix the named layout problem.',
+                  ),
+                  { status: 422 },
+                )
+              }
+              try {
+                await payload.update({
+                  collection: 'page-layouts' as never,
+                  id: layoutId,
+                  data: {
+                    blocks: checked.layout.blocks,
+                    unknownBlocks: checked.layout.unknownBlocks ?? layout.unknownBlocks,
+                    revision: next.revision,
+                  } as never,
+                  depth: 0,
+                  overrideAccess: true,
+                })
+              } catch (error) {
+                return NextResponse.json(
+                  blockedAction(
+                    'The layout refused this block.',
+                    error instanceof Error ? error.message : 'Layout validation failed.',
+                    'Insert into a page or article main slot, or fix the named layout problem.',
+                  ),
+                  { status: 422 },
+                )
+              }
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'extension-surface.inserted',
+                outcome: 'allowed',
+                subject: { layoutId, contributionId: block.props.contributionId },
+              })
+              return NextResponse.json({
+                layout: { id: layoutId, revision: next.revision },
+                block,
+              })
+            }
+            if (body.action === 'records.put') {
+              const record = await surfaces.putRecord({
+                plugin: typeof body.plugin === 'string' ? body.plugin : '',
+                definition: typeof body.definition === 'string' ? body.definition : '',
+                siteId: surfaceSiteId,
+                key: typeof body.key === 'string' ? body.key : '',
+                data: objectBody(body.data),
+                expectedRevision:
+                  typeof body.expectedRevision === 'number' ? body.expectedRevision : undefined,
+              })
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'extension-record.written',
+                outcome: 'allowed',
+                subject: { plugin: record.plugin, definition: record.definition, key: record.key },
+              })
+              return NextResponse.json({ record })
+            }
+            if (body.action === 'records.remove') {
+              const removed = await surfaces.removeRecord(
+                typeof body.plugin === 'string' ? body.plugin : '',
+                typeof body.definition === 'string' ? body.definition : '',
+                surfaceSiteId,
+                typeof body.key === 'string' ? body.key : '',
+              )
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'extension-record.removed',
+                outcome: 'allowed',
+                subject: {
+                  plugin: typeof body.plugin === 'string' ? body.plugin : null,
+                  key: typeof body.key === 'string' ? body.key : null,
+                },
+              })
+              return NextResponse.json({ removed })
+            }
+            return NextResponse.json({ error: `Unknown action: ${body.action}` }, { status: 400 })
+          } catch (error) {
+            if (error instanceof SurfaceError) {
+              return NextResponse.json(
+                blockedAction(error.message, error.code, 'Correct the request and try again.'),
+                { status: error.status },
+              )
+            }
+            throw error
+          }
+        }
+        if (body.action.startsWith('workflows.')) {
+          // A08: open workflows and jobs. Bindings are code-registered
+          // server-side — the request names binding IDs, subscription
+          // IDs and run IDs, never code, crons or grant definitions.
+          // Reads are open to authorized staff (site-checked);
+          // subscriptions, approvals, fires and run controls are
+          // operator-only and audited, in the A06/A07 shape. Execution
+          // itself runs through the same service entry point the
+          // `extension-workflow-run` Payload task calls.
+          const workflows = await createPayloadWorkflowService(payload)
+          const workflowSiteId = typeof body.siteId === 'string' ? body.siteId : null
+          const siteAllowed =
+            workflowSiteId === null ||
+            grant.isGlobalOwner ||
+            grant.authorizedSiteIds.includes(workflowSiteId)
+          const siteForbidden = () =>
+            NextResponse.json(
+              { error: 'Forbidden. You do not have operator access to this site.' },
+              { status: 403 },
+            )
+          const stringList = (value: unknown): string[] =>
+            Array.isArray(value)
+              ? value.filter((entry): entry is string => typeof entry === 'string')
+              : []
+          const objectBody = (value: unknown): Record<string, unknown> =>
+            value && typeof value === 'object' && !Array.isArray(value)
+              ? (value as Record<string, unknown>)
+              : {}
+          try {
+            if (body.action === 'workflows.list') {
+              if (!siteAllowed) return siteForbidden()
+              const subscriptions = await workflows.listSubscriptions({
+                siteId: workflowSiteId,
+              })
+              const runs = await workflows.listRuns({})
+              return NextResponse.json({
+                bindings: workflows.listBindings().map(({ binding, pluginState }) => ({
+                  id: binding.id,
+                  plugin: binding.plugin,
+                  label: binding.label,
+                  trigger: binding.trigger,
+                  action: binding.action,
+                  grants: binding.grants,
+                  pluginState,
+                })),
+                subscriptions,
+                runs: runs.slice(-50),
+                canOperate: grant.isGlobalOwner,
+              })
+            }
+            if (body.action === 'workflows.runs') {
+              if (!siteAllowed) return siteForbidden()
+              const runs = await workflows.listRuns({
+                ...(typeof body.subscriptionId === 'string'
+                  ? { subscriptionId: body.subscriptionId }
+                  : {}),
+                ...(typeof body.since === 'string' ? { since: body.since } : {}),
+              })
+              return NextResponse.json({ runs })
+            }
+            if (!grant.isGlobalOwner) {
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'workflow.action',
+                outcome: 'denied',
+                subject: { attemptedAction: body.action },
+              })
+              return operatorOnlyDenial()
+            }
+            if (body.action === 'workflows.subscribe') {
+              if (!siteAllowed) return siteForbidden()
+              const subscription = await workflows.subscribe({
+                bindingId: typeof body.bindingId === 'string' ? body.bindingId : '',
+                siteId: workflowSiteId,
+                approvedGrants: stringList(body.approvedGrants),
+                approveSensitive: body.approveSensitive === true,
+                config: objectBody(body.config),
+                actorId: String(grant.user.id),
+              })
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'workflow.subscription.created',
+                outcome: 'allowed',
+                subject: {
+                  subscriptionId: subscription.id,
+                  bindingId: subscription.bindingId,
+                  approval: subscription.approval,
+                },
+              })
+              return NextResponse.json({ subscription })
+            }
+            if (body.action === 'workflows.unsubscribe') {
+              const id = typeof body.subscriptionId === 'string' ? body.subscriptionId : ''
+              await workflows.unsubscribe(id)
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'workflow.subscription.removed',
+                outcome: 'allowed',
+                subject: { subscriptionId: id },
+              })
+              return NextResponse.json({ removed: true })
+            }
+            if (body.action === 'workflows.setEnabled') {
+              const subscription = await workflows.setSubscriptionEnabled(
+                typeof body.subscriptionId === 'string' ? body.subscriptionId : '',
+                body.enabled === true,
+              )
+              return NextResponse.json({ subscription })
+            }
+            if (body.action === 'workflows.grants') {
+              const subscription = await workflows.setSubscriptionGrants(
+                typeof body.subscriptionId === 'string' ? body.subscriptionId : '',
+                { by: String(grant.user.id), grants: stringList(body.grants) },
+              )
+              return NextResponse.json({ subscription })
+            }
+            if (body.action === 'workflows.approveSubscription') {
+              const subscription = await workflows.approveSubscription(
+                typeof body.subscriptionId === 'string' ? body.subscriptionId : '',
+                { by: String(grant.user.id), grants: stringList(body.grants) },
+              )
+              return NextResponse.json({ subscription })
+            }
+            if (body.action === 'workflows.fire') {
+              const run = await workflows.fire({
+                subscriptionId: typeof body.subscriptionId === 'string' ? body.subscriptionId : '',
+                input: objectBody(body.input),
+                ...(typeof body.idempotencyKey === 'string'
+                  ? { idempotencyKey: body.idempotencyKey }
+                  : {}),
+                actorId: String(grant.user.id),
+              })
+              return NextResponse.json({ run })
+            }
+            if (body.action === 'workflows.fireEvent') {
+              if (!siteAllowed) return siteForbidden()
+              const runs = await workflows.fireEvent({
+                event: typeof body.event === 'string' ? body.event : '',
+                siteId: workflowSiteId,
+                input: objectBody(body.input),
+                ...(typeof body.idempotencyKey === 'string'
+                  ? { idempotencyKey: body.idempotencyKey }
+                  : {}),
+                actorId: String(grant.user.id),
+              })
+              return NextResponse.json({ runs })
+            }
+            if (body.action === 'workflows.execute') {
+              const run = await workflows.executeRun(
+                typeof body.runId === 'string' ? body.runId : '',
+              )
+              return NextResponse.json({ run })
+            }
+            if (body.action === 'workflows.approveRun') {
+              const run = await workflows.approveRun(
+                typeof body.runId === 'string' ? body.runId : '',
+                { by: String(grant.user.id) },
+              )
+              return NextResponse.json({ run })
+            }
+            if (body.action === 'workflows.cancel') {
+              const run = await workflows.cancelRun(
+                typeof body.runId === 'string' ? body.runId : '',
+                { by: String(grant.user.id) },
+              )
+              return NextResponse.json({ run })
+            }
+            if (body.action === 'workflows.replay') {
+              const run = await workflows.replayRun(
+                typeof body.runId === 'string' ? body.runId : '',
+              )
+              return NextResponse.json({ run })
+            }
+            return NextResponse.json({ error: `Unknown action: ${body.action}` }, { status: 400 })
+          } catch (error) {
+            if (error instanceof WorkflowError) {
+              return NextResponse.json(
+                blockedAction(error.message, error.code, 'Correct the request and try again.'),
+                { status: error.status },
+              )
+            }
+            throw error
+          }
+        }
+        if (body.action.startsWith('commerce.')) {
+          // A09: commerce and durable events. Offers are code-registered
+          // server-side — the request names offer IDs, order IDs and
+          // fact payloads, never prices or entitlement definitions.
+          // Reads are open to authorized staff (site-checked); checkout,
+          // fact application, the delivery pump, dead-letter re-drive
+          // and support-assisted account cancels are operator-only.
+          // Settlement is applied
+          // only from verified facts: the checkout-return action is a
+          // status read and can never fulfill an order.
+          const commerce = await createPayloadCommerceService(payload)
+          const commerceSiteId = typeof body.siteId === 'string' ? body.siteId : null
+          const siteAllowed =
+            commerceSiteId === null ||
+            grant.isGlobalOwner ||
+            grant.authorizedSiteIds.includes(commerceSiteId)
+          const siteForbidden = () =>
+            NextResponse.json(
+              { error: 'Forbidden. You do not have operator access to this site.' },
+              { status: 403 },
+            )
+          const requiredSiteId = () => {
+            if (!commerceSiteId)
+              throw new CommerceError('commerce.invalid', 'This action requires a siteId.')
+            return commerceSiteId
+          }
+          try {
+            if (body.action === 'commerce.offers') {
+              if (!siteAllowed) return siteForbidden()
+              const offers = await commerce.listOffers()
+              return NextResponse.json({ offers, canOperate: grant.isGlobalOwner })
+            }
+            if (body.action === 'commerce.accountOrders') {
+              if (!siteAllowed) return siteForbidden()
+              const accountId = typeof body.accountId === 'string' ? body.accountId : ''
+              const orders = await commerce.listAccountOrders({
+                actorId: accountId,
+                siteId: requiredSiteId(),
+                accountId,
+              })
+              return NextResponse.json({ orders })
+            }
+            if (body.action === 'commerce.entitlement') {
+              if (!siteAllowed) return siteForbidden()
+              const entitlement = await commerce.readEntitlement({
+                siteId: requiredSiteId(),
+                accountId: typeof body.accountId === 'string' ? body.accountId : '',
+                entitlement: typeof body.entitlement === 'string' ? body.entitlement : '',
+              })
+              return NextResponse.json({ entitlement })
+            }
+            if (body.action === 'commerce.membership') {
+              if (!siteAllowed) return siteForbidden()
+              const membership = await commerce.readMembership({
+                siteId: requiredSiteId(),
+                accountId: typeof body.accountId === 'string' ? body.accountId : '',
+              })
+              return NextResponse.json({ membership })
+            }
+            if (body.action === 'commerce.support') {
+              if (!siteAllowed) return siteForbidden()
+              const support = await commerce.readSupportHandoff({
+                siteId: requiredSiteId(),
+                orderId: typeof body.orderId === 'string' ? body.orderId : '',
+              })
+              return NextResponse.json({ support })
+            }
+            if (body.action === 'commerce.replay') {
+              if (!siteAllowed) return siteForbidden()
+              const feed = await commerce.replayFeed({
+                siteId: requiredSiteId(),
+                ...(typeof body.plugin === 'string' ? { plugin: body.plugin } : {}),
+                ...(typeof body.afterSequence === 'number'
+                  ? { afterSequence: body.afterSequence }
+                  : {}),
+                ...(typeof body.beforeSequence === 'number'
+                  ? { beforeSequence: body.beforeSequence }
+                  : {}),
+                ...(typeof body.limit === 'number' ? { limit: body.limit } : {}),
+              })
+              return NextResponse.json({ feed })
+            }
+            if (body.action === 'commerce.reconcile') {
+              if (!siteAllowed) return siteForbidden()
+              const report = await commerce.reconcile({ siteId: requiredSiteId() })
+              return NextResponse.json({ report })
+            }
+            if (body.action === 'commerce.cursor') {
+              if (!siteAllowed) return siteForbidden()
+              const cursor = await commerce.deliveryCursor({
+                plugin: typeof body.plugin === 'string' ? body.plugin : '',
+                siteId: requiredSiteId(),
+              })
+              return NextResponse.json({ cursor })
+            }
+            if (body.action === 'commerce.checkoutReturn') {
+              // A paid redirect never fulfills: this returns the
+              // order's current state and changes nothing.
+              const result = await commerce.noteCheckoutReturn({
+                orderId: typeof body.orderId === 'string' ? body.orderId : '',
+              })
+              return NextResponse.json({ order: result.order })
+            }
+            if (!grant.isGlobalOwner) {
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'commerce.action',
+                outcome: 'denied',
+                subject: { attemptedAction: body.action },
+              })
+              return operatorOnlyDenial()
+            }
+            if (body.action === 'commerce.checkout') {
+              if (!siteAllowed) return siteForbidden()
+              const order = await commerce.beginCheckout({
+                siteId: requiredSiteId(),
+                accountId: typeof body.accountId === 'string' ? body.accountId : '',
+                offerId: typeof body.offerId === 'string' ? body.offerId : '',
+                checkoutKey: typeof body.checkoutKey === 'string' ? body.checkoutKey : '',
+                ...(typeof body.lineId === 'string' ? { lineId: body.lineId } : {}),
+              })
+              return NextResponse.json({ order })
+            }
+            if (body.action === 'commerce.applyFact') {
+              const fact = body.fact
+              if (!fact || typeof fact !== 'object' || Array.isArray(fact))
+                throw new CommerceError('commerce.invalid', 'applyFact requires a fact object.')
+              const record = fact as Record<string, unknown>
+              const applied = await commerce.applyFact({
+                factId: typeof record.factId === 'string' ? record.factId : '',
+                kind:
+                  record.kind === 'pending' || record.kind === 'refunded' ? record.kind : 'settled',
+                siteId: typeof record.siteId === 'string' ? record.siteId : '',
+                orderId: typeof record.orderId === 'string' ? record.orderId : '',
+                revision: typeof record.revision === 'number' ? record.revision : 0,
+                ...(typeof record.amountMinor === 'string'
+                  ? { amountMinor: record.amountMinor }
+                  : {}),
+                ...(typeof record.currency === 'string' ? { currency: record.currency } : {}),
+                renewal: record.renewal === true,
+                ...(typeof record.periodEndsAt === 'string'
+                  ? { periodEndsAt: record.periodEndsAt }
+                  : {}),
+                occurredAt:
+                  typeof record.occurredAt === 'string'
+                    ? record.occurredAt
+                    : new Date().toISOString(),
+              })
+              return NextResponse.json({ fact: applied })
+            }
+            if (body.action === 'commerce.pump') {
+              const summary = await commerce.pumpDeliveries()
+              return NextResponse.json({ summary })
+            }
+            if (body.action === 'commerce.redrive') {
+              // A09-fix-2: operator re-drive of a dead-lettered
+              // delivery. Operator-only (the gate above), site-checked
+              // like the other mutations, and audited by the service:
+              // the dead-lettered chapter closes into the row's
+              // history and the row returns to the pump's queue.
+              if (!siteAllowed) return siteForbidden()
+              const delivery = await commerce.redriveDelivery({
+                eventId: typeof body.eventId === 'string' ? body.eventId : '',
+                plugin: typeof body.plugin === 'string' ? body.plugin : '',
+                by: String(grant.user.id),
+              })
+              return NextResponse.json({ delivery })
+            }
+            if (body.action === 'commerce.accountCancelOrder') {
+              // Support-assisted: the operator acts for the named
+              // account; the service's private-account rule is met by
+              // naming the account as its own actor, and the operator
+              // gate above plus the audit trail carry the authority.
+              const accountId = typeof body.accountId === 'string' ? body.accountId : ''
+              const order = await commerce.cancelAccountOrder({
+                actorId: accountId,
+                siteId: requiredSiteId(),
+                accountId,
+                orderId: typeof body.orderId === 'string' ? body.orderId : '',
+              })
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'commerce.order.cancelled',
+                outcome: 'allowed',
+                subject: { orderId: order.id, accountId, by: 'support' },
+              })
+              return NextResponse.json({ order })
+            }
+            if (body.action === 'commerce.accountCancelEntitlement') {
+              const accountId = typeof body.accountId === 'string' ? body.accountId : ''
+              const entitlement = await commerce.cancelAccountEntitlement({
+                actorId: accountId,
+                siteId: requiredSiteId(),
+                accountId,
+                entitlementId: typeof body.entitlementId === 'string' ? body.entitlementId : '',
+              })
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'commerce.entitlement.cancelled',
+                outcome: 'allowed',
+                subject: { entitlementId: entitlement.id, accountId, by: 'support' },
+              })
+              return NextResponse.json({ entitlement })
+            }
+            return NextResponse.json({ error: `Unknown action: ${body.action}` }, { status: 400 })
+          } catch (error) {
+            if (error instanceof CommerceError) {
+              return NextResponse.json(
+                blockedAction(error.message, error.code, 'Correct the request and try again.'),
+                { status: error.status },
+              )
+            }
+            throw error
+          }
+        }
+        if (OPERATOR_ONLY_ACTIONS.has(body.action) && !grant.isGlobalOwner) {
+          await auditExtensionAction(payload, {
+            site: defaultSiteId,
+            action: EXTENSION_AUDIT_ACTIONS[body.action] ?? 'extension.action',
+            outcome: 'denied',
+            subject: { key, attemptedAction: body.action },
+          })
+          return operatorOnlyDenial()
+        }
+        const discovered =
+          discoveredExtension(key) ??
+          (service.records().find((entry) => entry.manifest.key === key)
+            ? {
+                manifest: service.records().find((entry) => entry.manifest.key === key)!.manifest,
+              }
+            : undefined)
         if (!discovered) {
+          // A04-fix (B08 F-13): a key the lifecycle does not know may
+          // still be a staged package that discovery refused. Its
+          // refusal reason — the frozen diagnostic, verbatim — is the
+          // operator's answer, not a bare 404 that cannot distinguish
+          // a digest typo from a contract-version refusal. The package
+          // stays exactly as contained as before: no record is created
+          // here, nothing is discovered, enabled or served; the
+          // attempt is audited as denied, like the operator-gate
+          // denial above, so the failure is identifiable from records.
+          const refusal = packageRuntime
+            ?.diagnostics()
+            .find((diagnostic) => diagnostic.plugin !== null && diagnostic.plugin === key)
+          if (refusal) {
+            await auditExtensionAction(payload, {
+              site: defaultSiteId,
+              action: EXTENSION_AUDIT_ACTIONS[body.action] ?? 'extension.action',
+              outcome: 'denied',
+              subject: { key, attemptedAction: body.action, diagnostic: refusal.message },
+            })
+            return NextResponse.json(
+              blockedAction(
+                `Extension package refused at discovery: ${key}`,
+                refusal.message,
+                'Fix the staged pair in the deployment staging area so discovery verification passes (descriptor, pinned publisher and archive digest), then try again.',
+              ),
+              { status: 422 },
+            )
+          }
           return NextResponse.json(
             { error: `Unknown extension key: ${key || '(missing)'}` },
             { status: 404 },
           )
         }
+        if (body.action === 'extensions.review') {
+          // A02: the explicit, recorded permission review. This is the
+          // ONLY action that approves permissions — install/enable no
+          // longer auto-approve whatever the manifest requests. The
+          // review is persisted, stamped with the reviewing operator and
+          // bound to the manifest digest it approved.
+          const approved = Array.isArray(body.approved)
+            ? body.approved.filter(
+                (permission: unknown): permission is string => typeof permission === 'string',
+              )
+            : []
+          const record = service.reviewPermissions(key, approved, String(grant.user.id))
+          await service.flushPersistence()
+          await auditExtensionAction(payload, {
+            site: defaultSiteId,
+            action: 'extension.reviewed',
+            outcome: 'allowed',
+            // A06-fix: while a successor is staged the review binds
+            // the CANDIDATE — the audit names the digest it actually
+            // bound, never the installed release's by implication.
+            subject: record.candidateReview
+              ? {
+                  key,
+                  approved: record.candidateReview.permissionsReviewed,
+                  digest: record.candidateReview.digest,
+                  candidate: true,
+                }
+              : { key, approved: record.permissionsReviewed, digest: record.approvedDigest },
+          })
+          return NextResponse.json({ extension: extensionView(service, record) })
+        }
         if (body.action === 'extensions.install') {
-          // A staff install action is the permission review for the
-          // manifest's declared permissions.
-          service.reviewPermissions(key, discovered.manifest.permissions)
           const record = service.install(key)
           await service.flushPersistence()
+          await auditExtensionAction(payload, {
+            site: defaultSiteId,
+            action: 'extension.installed',
+            outcome: 'allowed',
+            subject: { key, state: record.state },
+          })
           return NextResponse.json({ extension: extensionView(service, record) })
         }
         if (body.action === 'extensions.enable') {
-          service.reviewPermissions(key, discovered.manifest.permissions)
           const record = await service.enable(key)
           await service.flushPersistence()
+          await auditExtensionAction(payload, {
+            site: defaultSiteId,
+            action: 'extension.enabled',
+            outcome: 'allowed',
+            subject: { key, state: record.state },
+          })
           return NextResponse.json({ extension: extensionView(service, record) })
         }
         if (body.action === 'extensions.disable') {
           const record = await service.disable(key)
           await service.flushPersistence()
+          await auditExtensionAction(payload, {
+            site: defaultSiteId,
+            action: 'extension.disabled',
+            outcome: 'allowed',
+            subject: { key, state: record.state },
+          })
           return NextResponse.json({ extension: extensionView(service, record) })
         }
         if (body.action === 'extensions.upgrade') {
+          const current = service.records().find((entry) => entry.manifest.key === key)!
+          if (current.source === 'trusted-package' && packageRuntime) {
+            // A06-fix (B07 F-07): a package upgrade promotes the STAGED
+            // successor pair — never the record's own current manifest,
+            // which is what this action resolved before, making every
+            // package upgrade a 200-wearing no-op and every rollback
+            // impossible (no second activation ever produced a previous
+            // pointer). The lifecycle gate runs first (recorded review
+            // bound to the staged digest, grant diff against the
+            // candidate); only a passing gate flips the runtime's
+            // current/previous pointers via stageAndActivate.
+            const staged = packageRuntime.descriptorFor(key)
+            if (!staged) {
+              return NextResponse.json(
+                blockedAction(
+                  'Upgrade is not available for this package.',
+                  'No verified staged pair exists for this package in the deployment staging area, so there is no successor release to promote.',
+                  'Stage the successor release pair (archive plus digest-bound descriptor) in the deployment staging area, then run the upgrade again.',
+                ),
+                { status: 422 },
+              )
+            }
+            if (
+              extensionManifestDigest(staged.manifest) === extensionManifestDigest(current.manifest)
+            ) {
+              return NextResponse.json(
+                blockedAction(
+                  'No newer release is staged for this package.',
+                  `The staged pair is the installed release itself (${staged.versions.release}); an upgrade needs a distinct successor, and re-activating the same bytes is not an upgrade.`,
+                  'Stage the successor release pair in the deployment staging area, record its review, then run the upgrade again.',
+                ),
+                { status: 422 },
+              )
+            }
+            const record = await service.upgradeStagedCandidate(key, async () => {
+              const pointer = await packageRuntime.stageAndActivate(key)
+              return { release: pointer.release, digest: pointer.digest }
+            })
+            await service.flushPersistence()
+            if (
+              record.installedVersion !== staged.versions.release ||
+              record.approvedDigest !== extensionManifestDigest(staged.manifest)
+            ) {
+              // Refused at the review gate or failed during activation:
+              // the diagnostics are the gate's own errors, surfaced in
+              // the Center's structured shape — never a success view.
+              await auditExtensionAction(payload, {
+                site: defaultSiteId,
+                action: 'extension.upgraded',
+                outcome: 'denied',
+                subject: { key, diagnostics: record.diagnostics },
+              })
+              return NextResponse.json(
+                blockedAction(
+                  'Upgrade refused.',
+                  record.diagnostics.join(' ') || 'The staged candidate could not be promoted.',
+                  'Record a review of the staged release (its permissions and digest) in the Extension Center, then run the upgrade again.',
+                ),
+                { status: 422 },
+              )
+            }
+            if (record.state !== 'enabled' && record.state !== 'degraded') {
+              // The promotion flipped the pointers and handshook the
+              // new worker; a package whose record is not enabled does
+              // not keep a live worker.
+              await packageRuntime.stopWorker(key).catch(() => undefined)
+            }
+            await auditExtensionAction(payload, {
+              site: defaultSiteId,
+              action: 'extension.upgraded',
+              outcome: 'allowed',
+              subject: {
+                key,
+                state: record.state,
+                version: record.installedVersion,
+                digest: record.approvedDigest,
+              },
+            })
+            const pointers = await packageRuntime.pointers(key).catch(() => null)
+            return NextResponse.json({
+              extension: extensionView(service, record),
+              pointer: pointers?.current ?? null,
+            })
+          }
           const record = await service.upgrade(key, discovered.manifest)
           await service.flushPersistence()
+          await auditExtensionAction(payload, {
+            site: defaultSiteId,
+            action: 'extension.upgraded',
+            outcome: 'allowed',
+            subject: { key, state: record.state, version: record.installedVersion },
+          })
           return NextResponse.json({ extension: extensionView(service, record) })
+        }
+        if (body.action === 'extensions.configure') {
+          // A06: operator configuration, validated against the manifest's
+          // own configSchema before anything is stored.
+          if (!body.config || typeof body.config !== 'object' || Array.isArray(body.config)) {
+            return NextResponse.json(
+              blockedAction(
+                'Configuration must be a JSON object.',
+                'The configure action stores one JSON object per extension; arrays and scalars have no fields the manifest schema could describe.',
+                'Send a JSON object whose fields match the extension’s config schema.',
+              ),
+              { status: 422 },
+            )
+          }
+          const current = service.records().find((entry) => entry.manifest.key === key)!
+          const issues = validateExtensionConfig(
+            current.manifest.configSchema,
+            body.config as Record<string, unknown>,
+          )
+          if (issues.length) {
+            return NextResponse.json(
+              blockedAction(
+                'Configuration does not match this extension’s config schema.',
+                issues.join(' '),
+                `Fix the fields named in the reason so they match the manifest’s config schema (version ${current.manifest.configSchema.version}), then save again.`,
+              ),
+              { status: 422 },
+            )
+          }
+          const record = service.configure(key, body.config as Record<string, unknown>)
+          await service.flushPersistence()
+          await auditExtensionAction(payload, {
+            site: defaultSiteId,
+            action: 'extension.configured',
+            outcome: 'allowed',
+            subject: { key },
+          })
+          return NextResponse.json({ extension: extensionView(service, record) })
+        }
+        if (body.action === 'extensions.rollback') {
+          // A06: package rollback flips the A04 runtime pointers back to
+          // the previous reviewed release and reconciles the record.
+          const current = service.records().find((entry) => entry.manifest.key === key)!
+          if (current.source !== 'trusted-package' || !packageRuntime) {
+            await auditExtensionAction(payload, {
+              site: defaultSiteId,
+              action: 'extension.rolled-back',
+              outcome: 'denied',
+              subject: { key, attemptedAction: body.action },
+            })
+            return NextResponse.json(
+              blockedAction(
+                'Rollback is not available for this extension.',
+                'Only independently released packages keep a previous release pointer; this extension is a local deployment (or the package runtime is not configured), so there is no previous release recorded to return to.',
+                'Redeploy the previous version through your release process, or restore the deployment from its own backups.',
+              ),
+              { status: 422 },
+            )
+          }
+          let pointer
+          try {
+            pointer = await packageRuntime.rollback(key)
+          } catch (error) {
+            return NextResponse.json(
+              blockedAction(
+                'Rollback failed.',
+                error instanceof Error ? error.message : String(error),
+                'Stage the previous release in the staging area again, then retry the rollback.',
+              ),
+              { status: 422 },
+            )
+          }
+          const record = await service.notePackageRollback(key, pointer.release)
+          await service.flushPersistence()
+          if (record.state !== 'enabled' && record.state !== 'degraded') {
+            // The pointer flip relaunched the previous release's
+            // worker; a package whose record is not enabled does not
+            // keep a live worker (A06-fix, mirroring the upgrade path).
+            await packageRuntime.stopWorker(key).catch(() => undefined)
+          }
+          await auditExtensionAction(payload, {
+            site: defaultSiteId,
+            action: 'extension.rolled-back',
+            outcome: 'allowed',
+            subject: { key, release: pointer.release, digest: pointer.digest },
+          })
+          return NextResponse.json({ extension: extensionView(service, record), pointer })
+        }
+        if (body.action === 'extensions.export') {
+          // A06: the export bundle is the extension's own data (manifest
+          // snapshot, record state, configuration) — and completing it
+          // stamps the record, which is what an export-policy uninstall
+          // checks. The stamp is server-side truth, never a request flag.
+          const current = service.records().find((entry) => entry.manifest.key === key)!
+          const bundle = {
+            format: 'renegade-extension-export',
+            version: 1,
+            key,
+            exportedAt: new Date().toISOString(),
+            exportedBy: String(grant.user.id),
+            manifest: current.manifest,
+            state: current.state,
+            installedVersion: current.installedVersion,
+            config: current.config,
+            grantedPermissions: current.grantedPermissions,
+            appliedMigrationVersions: current.appliedMigrationVersions,
+          }
+          const record = service.markExported(key)
+          await service.flushPersistence()
+          await auditExtensionAction(payload, {
+            site: defaultSiteId,
+            action: 'extension.exported',
+            outcome: 'allowed',
+            subject: { key },
+          })
+          return NextResponse.json({ export: bundle, extension: extensionView(service, record) })
+        }
+        // extensions.uninstall — A06: the choice must match the manifest's
+        // declared uninstall policy. Retain and archive keep the
+        // extension's data; export requires a completed export on record;
+        // delete is a separately confirmed choice, never a default.
+        const current = service.records().find((entry) => entry.manifest.key === key)!
+        const uninstallCheck = checkUninstallRequest(current.manifest.uninstall, {
+          mode: typeof body.mode === 'string' ? body.mode : undefined,
+          confirmDelete: body.confirmDelete === true,
+          exported: current.lastExportAt !== null,
+        })
+        if (!uninstallCheck.ok) {
+          await auditExtensionAction(payload, {
+            site: defaultSiteId,
+            action: 'extension.uninstalled',
+            outcome: 'denied',
+            subject: { key, mode: typeof body.mode === 'string' ? body.mode : null },
+          })
+          return NextResponse.json(
+            {
+              error: uninstallCheck.error,
+              reason: uninstallCheck.reason,
+              recovery: uninstallCheck.recovery,
+            },
+            { status: 422 },
+          )
         }
         const result = await service.uninstall(key, {
           confirmDelete: body.confirmDelete === true,
-          exported: body.exported === true,
+          exported: current.lastExportAt !== null,
         })
         await service.flushPersistence()
+        await auditExtensionAction(payload, {
+          site: defaultSiteId,
+          action: 'extension.uninstalled',
+          outcome: 'allowed',
+          subject: { key, mode: uninstallCheck.mode },
+        })
         return NextResponse.json({ success: true, ...result })
       }
 

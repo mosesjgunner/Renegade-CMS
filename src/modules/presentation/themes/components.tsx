@@ -29,6 +29,7 @@ import type {
   HydratedVideo,
 } from '../contracts'
 import { KIT_ICON_NAMES, KitIcon, isKitIconName } from '../icons'
+import { ExtensionContributionBlock } from '../../extensions/ExtensionView'
 import { NewsletterCapture } from '../NewsletterCapture'
 import { AnnouncementBar } from '../AnnouncementBar'
 import { EmbeddedForm } from '../EmbeddedForm'
@@ -44,8 +45,6 @@ import { MediaLightbox } from '../MediaLightbox'
 import { MotionReveal } from '../MotionReveal'
 import { PlaylistPlayer } from '../PlaylistPlayer'
 import { Tabs } from '../Tabs'
-import { publicDirectionsUrl } from '../directions'
-import { MapConsentFacade } from '../../location/MapConsentFacade'
 
 /** Human label for an approved embed provider id (PX-05 consent
  * facade). The media policy currently approves YouTube only; the
@@ -165,67 +164,59 @@ const simple = (
               {String((props.link as { label?: string }).label ?? 'Learn more')}
             </Link>
           ) : null}
-          {typeof props.imageUnavailable === 'string' ? (
-            <p data-image-unavailable>{props.imageUnavailable}</p>
-          ) : props.media && typeof props.media === 'object' ? (
-            (() => {
-              const href = String((props.media as { href?: string }).href ?? '')
-              const label = String((props.media as { label?: string }).label ?? '')
-              const mediaMatch = href.match(/\/media\/([a-f0-9-]+)/i)
-              const mediaId = mediaMatch ? mediaMatch[1] : null
-              const namedVariant = id === 'publisher.hero' ? 'hero' : 'inline'
-              const isPriority = id === 'publisher.hero'
+          {props.media && typeof props.media === 'object'
+            ? (() => {
+                const href = String((props.media as { href?: string }).href ?? '')
+                const label = String((props.media as { label?: string }).label ?? '')
+                const mediaMatch = href.match(/\/media\/([a-f0-9-]+)/i)
+                const mediaId = mediaMatch ? mediaMatch[1] : null
+                const namedVariant = id === 'publisher.hero' ? 'hero' : 'inline'
+                const isPriority = id === 'publisher.hero'
 
-              if (mediaId) {
-                const credit = props.importedImageCredit as ImportedImageCredit | undefined
-                const dimensions = props.hydratedImageDimensions as
-                  | { id: string; width: number; height: number }
-                  | undefined
-                const image = (
-                  <ResponsiveMedia
-                    media={{
-                      id: mediaId,
-                      altText: credit?.altText ?? label,
-                      ...(dimensions?.id === mediaId
-                        ? { width: dimensions.width, height: dimensions.height }
-                        : {}),
-                    }}
-                    variant={namedVariant}
-                    priority={isPriority}
+                if (mediaId) {
+                  const credit =
+                    id === 'publisher.image'
+                      ? (props.importedImageCredit as ImportedImageCredit | undefined)
+                      : undefined
+                  const image = (
+                    <ResponsiveMedia
+                      media={{ id: mediaId, altText: credit?.altText ?? label }}
+                      variant={namedVariant}
+                      priority={isPriority}
+                      className="max-w-full h-auto rounded-lg"
+                    />
+                  )
+                  if (!credit?.license) return image
+                  const sourceUrl = creditLink(credit.sourceUrl)
+                  const licenseUrl = creditLink(credit.licenseUrl)
+                  return (
+                    <figure>
+                      {image}
+                      <figcaption data-imported-image-credit className="mt-2 text-sm">
+                        {sourceUrl ? (
+                          <a href={sourceUrl}>{credit.title || 'Image source'}</a>
+                        ) : (
+                          credit.title || 'Image'
+                        )}
+                        {credit.creator ? <> by {credit.creator}</> : null}
+                        {' · '}
+                        {licenseUrl ? <a href={licenseUrl}>{credit.license}</a> : credit.license}
+                      </figcaption>
+                    </figure>
+                  )
+                }
+
+                return (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={href}
+                    alt={label}
                     className="max-w-full h-auto rounded-lg"
+                    loading={isPriority ? 'eager' : 'lazy'}
                   />
                 )
-                if (!credit?.license) return image
-                const sourceUrl = creditLink(credit.sourceUrl)
-                const licenseUrl = creditLink(credit.licenseUrl)
-                return (
-                  <figure>
-                    {image}
-                    <figcaption data-imported-image-credit className="mt-2 text-sm">
-                      {sourceUrl ? (
-                        <a href={sourceUrl}>{credit.title || 'Image source'}</a>
-                      ) : (
-                        credit.title || 'Image'
-                      )}
-                      {credit.creator ? <> by {credit.creator}</> : null}
-                      {' · '}
-                      {licenseUrl ? <a href={licenseUrl}>{credit.license}</a> : credit.license}
-                    </figcaption>
-                  </figure>
-                )
-              }
-
-              return (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={href}
-                  alt={label}
-                  className="max-w-full h-auto rounded-lg"
-                  loading={isPriority ? 'eager' : 'lazy'}
-                />
-              )
-            })()
-          ) : null}
+              })()
+            : null}
         </section>
       )
     },
@@ -309,6 +300,46 @@ export const starterComponents: Record<string, ComponentDefinition> = Object.fro
     simple(id, label, category, { ...common, body, query, variant }),
   ]),
 ])
+
+/**
+ * Extension contribution (EXTENSION-PRO A07): the one core component
+ * every theme carries for plugin UI. The block is a stable reference —
+ * contribution ID, props version, and the operator's props as JSON —
+ * never plugin code and never a rendered copy. The public pipeline
+ * resolves the reference into a sanitized view tree before render
+ * (hydrateExtensionContributions); the editor canvas shows the
+ * labelled fallback representation instead. Validation accepts only
+ * the three stored fields; the hydrated props (resolvedView,
+ * resolution) are runtime-only and can never be saved into a layout,
+ * because validateComponentProps rejects undeclared props at save.
+ */
+starterComponents['extension.contribution'] = {
+  id: 'extension.contribution',
+  version: 1,
+  label: 'Extension contribution',
+  category: 'Extensions',
+  permissions: ['layout:edit'],
+  capabilities: [],
+  fields: {
+    contributionId: { type: 'text', label: 'Contribution ID', maxLength: 128 },
+    propsVersion: { type: 'number', label: 'Props version', min: 1 },
+    valuesJson: { type: 'long-text', label: 'Contribution props (JSON)', maxLength: 10_000 },
+  },
+  validate: (props) => {
+    const errors: string[] = []
+    if (typeof props.contributionId !== 'string' || !props.contributionId)
+      errors.push('contributionId must name a contribution')
+    if (props.propsVersion !== undefined && typeof props.propsVersion !== 'number')
+      errors.push('propsVersion must be a number')
+    if (props.valuesJson !== undefined && typeof props.valuesJson !== 'string')
+      errors.push('valuesJson must be JSON text')
+    return errors
+  },
+  fallback: (block) => (
+    <section data-unavailable-component={block.component}>This section is unavailable.</section>
+  ),
+  render: (props) => <ExtensionContributionBlock props={props} />,
+}
 
 const referenceLabel = (value: unknown): string =>
   value && typeof value === 'object' && typeof (value as { label?: unknown }).label === 'string'
@@ -2390,8 +2421,7 @@ starterComponents['publisher.service-list'] = {
 /** Contact info — the site's own phone, email, address, and website,
  * each row rendered only when filled. The map embed stays BLOCKED on
  * the sovereign provider decision (PX-00): the address is text here,
- * never a third-party map iframe. Directions are owner-authored text or a plain
- * visitor-initiated external link; no provider interaction on page load. */
+ * never a third-party map iframe. */
 starterComponents['publisher.contact-info'] = {
   id: 'publisher.contact-info',
   version: 1,
@@ -2408,29 +2438,17 @@ starterComponents['publisher.contact-info'] = {
     email: textField('Email address', 160),
     address: longField('Street address', 400),
     website: { type: 'link', label: 'Website' },
-    directionsNote: longField('Directions and arrival information', 400),
-    directionsUrl: textField('Optional HTTPS directions link', 2048),
-    showMap: { type: 'boolean', label: 'Show optional verified Google Maps' },
   },
-  validate: (props) =>
-    props.directionsUrl && !publicDirectionsUrl(props.directionsUrl)
-      ? ['Directions must be a public HTTPS link without credentials.']
-      : [],
+  validate: () => [],
   render: (props) => {
     const phone = propText(props, 'phone')
     const email = propText(props, 'email')
     const address = propText(props, 'address')
-    const directions = propText(props, 'directionsNote')
-    const directionsUrl = publicDirectionsUrl(props.directionsUrl)
-    const map =
-      props.hydratedMap && typeof props.hydratedMap === 'object'
-        ? (props.hydratedMap as { src?: string; address?: string })
-        : null
     const website =
       props.website && typeof props.website === 'object'
         ? (props.website as { href?: string; label?: string })
         : null
-    if (!phone && !email && !address && !website?.href && !directions && !directionsUrl)
+    if (!phone && !email && !address && !website?.href)
       return kitShell(
         'publisher.contact-info',
         'Contact info',
@@ -2443,47 +2461,28 @@ starterComponents['publisher.contact-info'] = {
       'publisher.contact-info',
       'Contact info',
       props,
-      <>
-        <ul className="rg-contact">
-          {phone ? (
-            <li>
-              <KitIcon name="phone" />{' '}
-              <a href={`tel:${phone.replaceAll(/[^+\d]/g, '')}`}>{phone}</a>
-            </li>
-          ) : null}
-          {email ? (
-            <li>
-              <KitIcon name="mail" /> <a href={`mailto:${email}`}>{email}</a>
-            </li>
-          ) : null}
-          {address ? (
-            <li>
-              <KitIcon name="map-pin" /> <span>{address}</span>
-            </li>
-          ) : null}
-          {directions ? (
-            <li>
-              <KitIcon name="map-pin" /> <span>{directions}</span>
-            </li>
-          ) : null}
-          {directionsUrl ? (
-            <li>
-              <KitIcon name="map-pin" />{' '}
-              <a href={directionsUrl} rel="noreferrer noopener">
-                Directions (external website)
-              </a>
-            </li>
-          ) : null}
-          {website?.href ? (
-            <li>
-              <KitIcon name="spark" /> <a href={website.href}>{website.label ?? website.href}</a>
-            </li>
-          ) : null}
-        </ul>
-        {props.showMap === true && map?.src && map.address ? (
-          <MapConsentFacade src={map.src} address={map.address} />
+      <ul className="rg-contact">
+        {phone ? (
+          <li>
+            <KitIcon name="phone" /> <a href={`tel:${phone.replaceAll(/[^+\d]/g, '')}`}>{phone}</a>
+          </li>
         ) : null}
-      </>,
+        {email ? (
+          <li>
+            <KitIcon name="mail" /> <a href={`mailto:${email}`}>{email}</a>
+          </li>
+        ) : null}
+        {address ? (
+          <li>
+            <KitIcon name="map-pin" /> <span>{address}</span>
+          </li>
+        ) : null}
+        {website?.href ? (
+          <li>
+            <KitIcon name="spark" /> <a href={website.href}>{website.label ?? website.href}</a>
+          </li>
+        ) : null}
+      </ul>,
     )
   },
   fallback: kitFallback,
