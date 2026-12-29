@@ -4,6 +4,13 @@ import { randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 
 import { loadConfig } from '@/modules/core/config'
+import {
+  consumeMagicLink,
+  currentMemberSession,
+  issueMagicLink,
+  MEMBER_SESSION_COOKIE,
+} from '@/modules/identity/member-identity'
+import { STAFF_SESSION_COOKIE_NAME } from '@/modules/identity/sign-in-return'
 import { createPasskeySession } from '@/modules/operations/passkey-auth'
 
 /**
@@ -72,7 +79,7 @@ test('A06 Extension Center: operator keyboard lifecycle, site-admin denial, unau
   } as never)) as unknown as { id: string }
   await payload.create({
     collection: 'member-site-roles',
-    data: { member: adminMember.id, site: site.id, role: 'administrator' },
+    data: { member: adminMember.id, site: site.id, role: 'community-manager' },
     overrideAccess: true,
   } as never)
   const siteAdmin = (await payload.create({
@@ -85,15 +92,21 @@ test('A06 Extension Center: operator keyboard lifecycle, site-admin denial, unau
     overrideAccess: true,
   } as never)) as unknown as { id: string; email?: string }
 
-  const subscriber = (await payload.create({
-    collection: 'users',
-    data: { email: `a06-subscriber-${suffix}@renegade.test`, role: 'subscriber' },
-    overrideAccess: true,
-  } as never)) as unknown as { id: string; email?: string }
+  // Subscribers are member identities, not a role on the operator users collection.
+  const subscriberLink = await issueMagicLink(
+    payload as never,
+    `a06-subscriber-${suffix}@renegade.test`,
+  )
+  expect(subscriberLink.token).toBeTruthy()
+  const subscriber = await consumeMagicLink(payload as never, subscriberLink.token!)
+  expect(subscriber?.sessionToken).toBeTruthy()
+  const subscriberToken = subscriber!.sessionToken
+  expect(await currentMemberSession(payload as never, subscriberToken)).toMatchObject({
+    memberId: subscriber!.memberId,
+  })
 
   const ownerToken = await mintSession(payload, owner)
   const adminToken = await mintSession(payload, siteAdmin)
-  const subscriberToken = await mintSession(payload, subscriber)
 
   // --- Unauthorized: no session at all → the shell sends us to /login.
   await page.goto(`${baseURL}/admin/extensions`)
@@ -102,7 +115,7 @@ test('A06 Extension Center: operator keyboard lifecycle, site-admin denial, unau
   // --- Unauthorized role: a subscriber session is refused by the API.
   const subscriberApi = await apiRequest.newContext({
     baseURL,
-    extraHTTPHeaders: { Cookie: `renegade-passkey=${subscriberToken}` },
+    extraHTTPHeaders: { Cookie: `${MEMBER_SESSION_COOKIE}=${subscriberToken}` },
   })
   const subscriberList = await subscriberApi.post('/api/admin/integrations', {
     data: { action: 'center.list' },
@@ -110,7 +123,7 @@ test('A06 Extension Center: operator keyboard lifecycle, site-admin denial, unau
   expect(subscriberList.status()).toBe(403)
 
   // --- Operator: keyboard-first lifecycle.
-  await context.addCookies([{ name: 'renegade-passkey', value: ownerToken, url: baseURL }])
+  await context.addCookies([{ name: STAFF_SESSION_COOKIE_NAME, value: ownerToken, url: baseURL }])
   await page.goto(`${baseURL}/admin/extensions`)
   await expect(page.getByRole('heading', { name: 'Extension Center' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Native modules' })).toBeVisible()
@@ -141,7 +154,7 @@ test('A06 Extension Center: operator keyboard lifecycle, site-admin denial, unau
   await expect(emailCard.getByText('installed', { exact: true })).toBeVisible()
   await emailCard.getByRole('button', { name: 'Enable' }).click()
   await expect(emailCard.getByText('enabled', { exact: true })).toBeVisible()
-  await expect(emailCard.getByText(/connections\.manage/)).toBeVisible()
+  await expect(grantCheckbox).toBeChecked()
 
   // State after refresh: a full reload shows the same enabled state and
   // the audit history the actions wrote.
@@ -174,7 +187,9 @@ test('A06 Extension Center: operator keyboard lifecycle, site-admin denial, unau
   // --- Site admin: read access, visible explanation, disabled actions,
   // and a server-side refusal with reason + recovery on a direct call.
   const adminContext = await page.context().browser()!.newContext()
-  await adminContext.addCookies([{ name: 'renegade-passkey', value: adminToken, url: baseURL }])
+  await adminContext.addCookies([
+    { name: STAFF_SESSION_COOKIE_NAME, value: adminToken, url: baseURL },
+  ])
   const adminPage = await adminContext.newPage()
   await adminPage.goto(`${baseURL}/admin/extensions`)
   await expect(adminPage.getByRole('heading', { name: 'Extension Center' })).toBeVisible()
@@ -187,14 +202,16 @@ test('A06 Extension Center: operator keyboard lifecycle, site-admin denial, unau
 
   const adminApi = await apiRequest.newContext({
     baseURL,
-    extraHTTPHeaders: { Cookie: `renegade-passkey=${adminToken}` },
+    extraHTTPHeaders: { Cookie: `${STAFF_SESSION_COOKIE_NAME}=${adminToken}` },
   })
   const denied = await adminApi.post('/api/admin/integrations', {
     data: { action: 'extensions.install', key: 'example.health-check' },
   })
   expect(denied.status()).toBe(403)
   const deniedBody = (await denied.json()) as { reason?: string; recovery?: string }
-  expect(deniedBody.reason).toContain('global owner')
-  expect(deniedBody.recovery).toContain('Ask the deployment operator')
+  expect(deniedBody.reason).toContain('deployment-scoped')
+  expect(deniedBody.recovery).toContain('Ask the deployment operator (the global owner)')
+  await adminApi.dispose()
+  await subscriberApi.dispose()
   await adminContext.close()
 })
