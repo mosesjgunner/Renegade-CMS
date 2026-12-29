@@ -1,0 +1,241 @@
+<!doctype html>
+<!-- CARP-05A single-file variant of the qualification harness.
+     Identical checks to index.html + main.js + worker.js, packed
+     into one file (worker source in the text/js-worker block
+     below, loaded via Blob URL) so it can be opened from any
+     static URL in a real browser. Result JSON: window.__CARP05A__
+     and #out; document.title becomes CARP05A-DONE when finished. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>CARP-05A browser execution prototype</title></head>
+<body>
+<h1>CARP-05A — browser execution qualification</h1>
+<pre id="out">running…</pre>
+
+<script type="text/js-worker" id="worker-src">
+// CARP-05A prototype — Worker-side WebCodecs qualification.
+const state = { cancelled: false }
+
+function makeFrame(index, width, height) {
+  const canvas = new OffscreenCanvas(width, height)
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#101418'
+  ctx.fillRect(0, 0, width, height)
+  ctx.fillStyle = '#e8b13a'
+  const x = Math.floor((index % 60) * (width / 60))
+  ctx.fillRect(x, 0, Math.ceil(width / 60), height)
+  ctx.fillStyle = index % 2 ? '#3aa655' : '#3868c9'
+  ctx.fillRect(0, height - 40, width, 40)
+  return new VideoFrame(canvas, { timestamp: index * 33333, duration: 33333 })
+}
+
+async function runEncode(cfg, frameCount) {
+  const chunks = []
+  let errors = 0
+  const encoder = new VideoEncoder({
+    output: (chunk) => { chunks.push(chunk) },
+    error: () => { errors++ },
+  })
+  encoder.configure(cfg)
+  let highWater = 0
+  let framesClosed = 0
+  for (let i = 0; i < frameCount; i++) {
+    if (state.cancelled) break
+    highWater = Math.max(highWater, encoder.encodeQueueSize)
+    const frame = makeFrame(i, cfg.width, cfg.height)
+    try {
+      encoder.encode(frame, { keyFrame: i % 30 === 0 })
+    } finally {
+      frame.close()
+      framesClosed++
+    }
+    if (i % 10 === 9) await new Promise((r) => setTimeout(r, 0))
+  }
+  const wasCancelled = state.cancelled
+  if (!wasCancelled) await encoder.flush()
+  try { encoder.close() } catch { /* already closed */ }
+  return { chunks, errors, highWater, framesClosed, wasCancelled }
+}
+
+self.onmessage = async (e) => {
+  const msg = e.data
+  if (msg.type === 'cancel') { state.cancelled = true; return }
+  if (msg.type !== 'run') return
+  state.cancelled = false
+  const started = performance.now()
+  try {
+    const r = await runEncode(msg.config, msg.frames)
+    const out = []
+    for (const c of r.chunks) {
+      const buf = new ArrayBuffer(c.byteLength)
+      c.copyTo(buf)
+      out.push({ type: c.type, timestamp: c.timestamp, duration: c.duration, data: buf })
+    }
+    self.postMessage({
+      type: 'encoded',
+      wallMs: Math.round(performance.now() - started),
+      chunkCount: out.length,
+      totalBytes: out.reduce((s, c) => s + c.data.byteLength, 0),
+      queueHighWater: r.highWater,
+      framesClosed: r.framesClosed,
+      errors: r.errors,
+      wasCancelled: r.wasCancelled,
+      chunks: out,
+    }, out.map((c) => c.data))
+  } catch (err) {
+    self.postMessage({ type: 'encode-failed', error: String((err && err.message) || err) })
+  }
+}
+</script>
+
+<script type="module">
+const result = {
+  pass: 'tests/carp/prototypes/browser-execution',
+  variant: 'single-file',
+  environment: {},
+  probes: {},
+  encode: null,
+  decode: null,
+  cancel: null,
+  opfs: null,
+  failures: [],
+}
+window.__CARP05A__ = result
+
+const AVC_ENCODE = {
+  codec: 'avc1.640028',
+  width: 1280, height: 720, framerate: 30,
+  bitrate: 2_500_000, avc: { format: 'avc' },
+}
+const AAC_ENCODE = {
+  codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128_000,
+}
+const ABSURD = {
+  codec: 'avc1.640028', width: 16384, height: 16384, framerate: 240, bitrate: 400_000_000, avc: { format: 'avc' },
+}
+
+async function probe() {
+  result.environment = {
+    secureContext: window.isSecureContext,
+    userAgent: navigator.userAgent,
+    hasVideoEncoder: typeof VideoEncoder !== 'undefined',
+    hasVideoDecoder: typeof VideoDecoder !== 'undefined',
+    hasAudioEncoder: typeof AudioEncoder !== 'undefined',
+    hasWorker: typeof Worker !== 'undefined',
+    hasOPFS: !!(navigator.storage && navigator.storage.getDirectory),
+    hardwareConcurrency: navigator.hardwareConcurrency ?? null,
+    deviceMemory: navigator.deviceMemory ?? null,
+  }
+  if (typeof VideoEncoder !== 'undefined') {
+    result.probes.avcEncode = await VideoEncoder.isConfigSupported(AVC_ENCODE).catch((e) => ({ supported: false, error: String(e) }))
+    result.probes.avcEncodeSupported = !!result.probes.avcEncode.supported
+    if (result.probes.avcEncode.config) {
+      result.probes.hardwareAcceleration = result.probes.avcEncode.config.hardwareAcceleration ?? null
+    }
+    result.probes.absurdRefused = !(await VideoEncoder.isConfigSupported(ABSURD).catch(() => ({ supported: true }))).supported
+  }
+  if (typeof VideoDecoder !== 'undefined') {
+    const dec = await VideoDecoder.isConfigSupported({ codec: 'avc1.640028', codedWidth: 1280, codedHeight: 720 }).catch((e) => ({ supported: false, error: String(e) }))
+    result.probes.avcDecodeSupported = !!dec.supported
+  }
+  if (typeof AudioEncoder !== 'undefined') {
+    const aac = await AudioEncoder.isConfigSupported(AAC_ENCODE).catch((e) => ({ supported: false, error: String(e) }))
+    result.probes.aacEncodeSupported = !!aac.supported
+  }
+}
+
+function runWorker(frames, cancelAfterMs) {
+  return new Promise((resolve) => {
+    const src = document.getElementById('worker-src').textContent
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))
+    const worker = new Worker(url)
+    const timer = cancelAfterMs ? setTimeout(() => worker.postMessage({ type: 'cancel' }), cancelAfterMs) : null
+    worker.onmessage = (e) => {
+      if (timer) clearTimeout(timer)
+      worker.terminate()
+      URL.revokeObjectURL(url)
+      resolve(e.data)
+    }
+    worker.onerror = (e) => { if (timer) clearTimeout(timer); worker.terminate(); URL.revokeObjectURL(url); resolve({ type: 'worker-error', error: String(e.message || e) }) }
+    worker.postMessage({ type: 'run', config: AVC_ENCODE, frames })
+  })
+}
+
+async function decodeRoundTrip(chunks, decoderConfig) {
+  let decoded = 0
+  let errors = 0
+  const decoder = new VideoDecoder({
+    output: (frame) => { decoded++; frame.close() },
+    error: () => { errors++ },
+  })
+  decoder.configure(decoderConfig)
+  for (const c of chunks) decoder.decode(new EncodedVideoChunk(c))
+  await decoder.flush()
+  decoder.close()
+  return { decoded, errors }
+}
+
+async function opfsRoundTrip(bytes) {
+  const root = await navigator.storage.getDirectory()
+  const estimate = await navigator.storage.estimate()
+  const handle = await root.getFileHandle('carp05a-out.mp4data', { create: true })
+  const writable = await handle.createWritable()
+  await writable.write(bytes)
+  await writable.close()
+  const file = await handle.getFile()
+  const back = new Uint8Array(await file.arrayBuffer())
+  const same = back.length === bytes.length && back.every((b, i) => b === bytes[i])
+  await root.removeEntry('carp05a-out.mp4data')
+  return { estimate, writtenBytes: bytes.length, readBackEqual: same }
+}
+
+async function main() {
+  try {
+    await probe()
+    if (!result.environment.hasVideoEncoder || !result.probes.avcEncodeSupported) {
+      result.failures.push('avc-encode-not-supported')
+      return
+    }
+    const enc = await runWorker(90, 0)
+    if (enc.type !== 'encoded') { result.failures.push('encode-run:' + enc.type + ':' + (enc.error ?? '')); return }
+    result.encode = {
+      wallMs: enc.wallMs, chunkCount: enc.chunkCount, totalBytes: enc.totalBytes,
+      queueHighWater: enc.queueHighWater, framesClosed: enc.framesClosed, errors: enc.errors,
+    }
+    if (enc.errors) result.failures.push('encode-errors')
+    if (enc.framesClosed !== 90) result.failures.push('frame-accounting')
+
+    const decoderConfig = result.probes.avcEncode.config
+    if (decoderConfig) {
+      result.decode = await decodeRoundTrip(enc.chunks, decoderConfig)
+      if (result.decode.decoded !== 90) result.failures.push('decode-count:' + result.decode.decoded)
+    } else {
+      result.failures.push('no-decoder-config-from-encoder')
+    }
+
+    const cancelled = await runWorker(90, 25)
+    result.cancel = cancelled.type === 'encoded'
+      ? { wasCancelled: cancelled.wasCancelled, framesClosed: cancelled.framesClosed, chunkCount: cancelled.chunkCount }
+      : { wasCancelled: false, error: cancelled.error ?? cancelled.type }
+    if (!result.cancel.wasCancelled) result.failures.push('cancel-not-honoured')
+
+    if (result.environment.hasOPFS) {
+      const bytes = new Uint8Array(enc.chunks.reduce((s, c) => s + c.data.byteLength, 0))
+      let off = 0
+      for (const c of enc.chunks) { bytes.set(new Uint8Array(c.data), off); off += c.data.byteLength }
+      result.opfs = await opfsRoundTrip(bytes)
+      if (!result.opfs.readBackEqual) result.failures.push('opfs-roundtrip')
+    } else {
+      result.opfs = { available: false }
+    }
+  } catch (err) {
+    result.failures.push('top-level:' + String((err && err.message) || err))
+  } finally {
+    document.getElementById('out').textContent = JSON.stringify(result, null, 2)
+    document.title = 'CARP05A-DONE'
+  }
+}
+
+main()
+</script>
+</body>
+</html>
