@@ -151,7 +151,7 @@ describe('FLOW-04 Coordinated Release Workflow End-to-End Acceptance Scenario', 
     await payload.create({
       collection: 'media-assets',
       data: {
-        id: '00000000-0000-4000-8000-000000000021',
+        id: 'media-spring-hero',
         site: 'site-demo',
         publication: 'pub-main',
         owner: 'user-author-9',
@@ -173,7 +173,7 @@ describe('FLOW-04 Coordinated Release Workflow End-to-End Acceptance Scenario', 
     await payload.update({
       collection: 'content',
       id: springArticle.content.id,
-      data: { heroMedia: '00000000-0000-4000-8000-000000000021' },
+      data: { heroMedia: 'media-spring-hero' },
     })
 
     // Multiple Pages & Global Presentation
@@ -309,7 +309,7 @@ describe('FLOW-04 Coordinated Release Workflow End-to-End Acceptance Scenario', 
       release.id,
       {
         targetType: 'media',
-        targetId: '00000000-0000-4000-8000-000000000021',
+        targetId: 'media-spring-hero',
         title: 'Spring Hero Photography 8K',
         pinnedHash: 'hash-media-sha256',
         mediaRightsStatus: 'approved',
@@ -530,7 +530,7 @@ describe('FLOW-04 Coordinated Release Workflow End-to-End Acceptance Scenario', 
       where: { targetId: { in: [springArticle.content.id] } },
     })
     expect(usages.docs).toHaveLength(1)
-    expect(usages.docs[0].media).toBe('00000000-0000-4000-8000-000000000021')
+    expect(usages.docs[0].media).toBe('media-spring-hero')
     expect(redirectAttempts).toBe(2)
 
     // Verify resulting public URLs

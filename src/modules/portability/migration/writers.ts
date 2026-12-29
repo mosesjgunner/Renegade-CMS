@@ -68,70 +68,8 @@ function postWrittenFingerprint(doc: DocLike): string {
       title: doc.title ?? null,
       excerpt: doc.excerpt ?? null,
       body: doc.body ?? null,
-      // CSI-05F: tags are engine-written fields for adapters that
-      // declare them preserved, so they belong in the local-edit
-      // tripwire. Normalized to sorted IDs so relationship storage
-      // order cannot produce a false "edited" verdict; posts with
-      // no tags fingerprint exactly as an empty list.
-      tags: Array.isArray(doc.tags)
-        ? doc.tags
-            .map((tag) =>
-              String(tag && typeof tag === 'object' ? ((tag as DocLike).id ?? '') : (tag ?? '')),
-            )
-            .sort()
-        : [],
     }),
   )
-}
-
-/**
- * CSI-05F — resolve a source tag name to the site's canonical tags
- * taxonomy (find by slug, create on first use). Tags are declared
- * preserved by the adapters that supply them (Ghost); dropping them
- * silently is not an option, and inventing a parallel taxonomy is
- * not either — this is the same find-or-create shape as authors.
- */
-async function findOrCreateTag(
-  payload: Payload,
-  siteId: string,
-  name: string,
-): Promise<string | null> {
-  const slug = migrationSlug(name)
-  const existing = await payload.find({
-    collection: 'tags',
-    where: {
-      and: [{ site: { equals: siteId } }, { slug: { equals: slug } }],
-    },
-    limit: 1,
-    depth: 0,
-    overrideAccess: true,
-  })
-  if (existing.docs[0]) return String(existing.docs[0].id)
-  const created = await payload.create({
-    collection: 'tags',
-    overrideAccess: true,
-    // Site-scoped: the taxonomy scope defaults to 'publication',
-    // which would demand a publication the import does not own.
-    data: { site: siteId, name, slug, scope: 'site' } as never,
-  })
-  return String(created.id)
-}
-
-async function resolveTagIds(
-  payload: Payload,
-  siteId: string,
-  envelope: MigrationEnvelope,
-): Promise<string[]> {
-  const raw = envelope.fields.tags
-  if (!Array.isArray(raw)) return []
-  const ids: string[] = []
-  for (const item of raw) {
-    const name = typeof item === 'string' ? item.trim() : ''
-    if (!name) continue
-    const id = await findOrCreateTag(payload, siteId, name)
-    if (id && !ids.includes(id)) ids.push(id)
-  }
-  return ids
 }
 
 function memberWrittenFingerprint(doc: DocLike): string {
@@ -336,7 +274,6 @@ async function writePost(
       message: `Content already exists at ${canonicalPath} and was not written by this import.`,
     }
   const authorId = await findOrCreateAuthor(payload, envelope)
-  const tagIds = await resolveTagIds(payload, ctx.siteId, envelope)
   const created = (await payload.create({
     collection: 'content',
     overrideAccess: true,
@@ -349,7 +286,6 @@ async function writePost(
       pathOverride: true,
       excerpt: envelope.fields.excerpt,
       body: legacyBodyToLexical(String(envelope.fields.body ?? '')),
-      tags: tagIds,
       // Staged: an import never publishes. The run's separate publish
       // approval is what takes imported posts live.
       status: 'draft',
@@ -616,7 +552,6 @@ export async function updateMigrationRecord(
       if (!link.writtenChecksum || postWrittenFingerprint(current) !== link.writtenChecksum)
         return locallyEditedConflict
       const title = String(envelope.fields.title ?? '')
-      const tagIds = await resolveTagIds(payload, ctx.siteId, envelope)
       await payload.update({
         collection: 'content',
         id: link.targetId,
@@ -625,7 +560,6 @@ export async function updateMigrationRecord(
           title,
           excerpt: envelope.fields.excerpt,
           body: legacyBodyToLexical(String(envelope.fields.body ?? '')),
-          tags: tagIds,
         } as never,
       })
       const after = (await payload.findByID({

@@ -15,7 +15,6 @@ import {
   type MigrationManualTask,
   type MigrationRecordKind,
 } from './contracts'
-import { CUTOVER_MANUAL_TASKS } from './cutover'
 import { buildDryRunReport, normalizeRows, type TargetProbe } from './normalize'
 import { inspectMigrationUpload, MigrationInputError } from './parse'
 import * as ledger from './store'
@@ -112,15 +111,7 @@ async function probeTargets(
     links: [...existingLinks.entries()].sort(),
     foreign: [...foreignSlugCollisions].sort(),
   })
-  return {
-    existingLinks,
-    existingLinkRecords: links.map((link) => ({
-      recordType: link.recordType,
-      externalId: link.externalId,
-    })),
-    foreignSlugCollisions,
-    targetFingerprint,
-  }
+  return { existingLinks, foreignSlugCollisions, targetFingerprint }
 }
 
 export async function buildMigrationPlan(
@@ -293,9 +284,7 @@ export async function buildMigrationPlan(
         source: mapping.source,
         target: mapping.target,
         transform:
-          mapping.transform === 'consent' ||
-          mapping.transform === 'email' ||
-          mapping.transform === 'list'
+          mapping.transform === 'consent' || mapping.transform === 'email'
             ? 'copy'
             : mapping.transform === 'number' || mapping.transform === 'boolean'
               ? 'copy'
@@ -336,17 +325,8 @@ export async function buildMigrationPlan(
   // sections) ride the report's unsupported list so the operator
   // approves with them in view; manual handoff tasks are named in
   // the report and persisted on the plan below.
-  // CSI-05G delta labeling: a plan on a project with a prior
-  // completed run is a delta sync. The ledger-based classification in
-  // the base report already marks plans built over existing links;
-  // a prior completed run settles the label even if a fresh export
-  // happens to cover every ledger record.
-  const priorRuns = await ledger.listRuns(payload, project.id)
-  const hasPriorCompletedRun = priorRuns.some((run) => run.status === 'completed')
-  const isDeltaSync = hasPriorCompletedRun || (baseReport.delta?.isDelta ?? false)
   const report = {
     ...baseReport,
-    delta: baseReport.delta ? { ...baseReport.delta, isDelta: isDeltaSync } : undefined,
     unsupported: [
       ...baseReport.unsupported,
       ...conversionWarnings.map((warning) => ({
@@ -372,19 +352,6 @@ export async function buildMigrationPlan(
       projectId: project.id,
       planId: plan.id,
       tasks: allManualTasks,
-    })
-  // CSI-05G cutover checklist surface: a delta plan is the plan a
-  // cutover is prepared from, so the §3 cutover checklist and the §4
-  // reversal procedure are persisted for it as manual tasks (05B's
-  // rows-with-status mechanism, listed per plan in the Migration
-  // Center project view). First-import plans carry no cutover tasks.
-  // The report's adapter manualTasks list is unchanged — the
-  // checklist is a separate persisted surface, not adapter output.
-  if (isDeltaSync)
-    await ledger.createManualTasks(payload, {
-      projectId: project.id,
-      planId: plan.id,
-      tasks: CUTOVER_MANUAL_TASKS,
     })
   return plan
 }

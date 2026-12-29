@@ -103,7 +103,6 @@ export default function AiStudio() {
     inputUsdPer1k: 0.01,
     outputUsdPer1k: 0.01,
   })
-  const [allowSiteDesign, setAllowSiteDesign] = useState(false)
   const [editDrafts, setEditDrafts] = useState<Record<string, string>>({})
 
   const refresh = useCallback(async (selected: string) => {
@@ -161,14 +160,7 @@ export default function AiStudio() {
       const result = await jsonRequest('/api/admin/ai/connections', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...form,
-          siteId,
-          allowedTasks: [
-            ...tasks.map(([key]) => key),
-            ...(allowSiteDesign ? ['site.design-draft', 'site.improve-section'] : []),
-          ],
-        }),
+        body: JSON.stringify({ ...form, siteId, allowedTasks: tasks.map(([key]) => key) }),
       })
       setForm((current) => ({ ...current, apiKey: '' }))
       setMessage(
@@ -387,14 +379,6 @@ export default function AiStudio() {
               </p>
             ) : null
           })()}
-          <label className="block text-sm">
-            <input
-              type="checkbox"
-              checked={allowSiteDesign}
-              onChange={(event) => setAllowSiteDesign(event.target.checked)}
-            />{' '}
-            Allow optional AI site and section design proposals in the visual builder
-          </label>
           <button
             className="rounded border px-4 py-2"
             disabled={busy || !siteId}

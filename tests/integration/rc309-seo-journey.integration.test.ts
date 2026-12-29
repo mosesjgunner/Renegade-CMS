@@ -426,7 +426,7 @@ describe('RC3-09 SEO issue → fix → re-audit journey', () => {
       ['DISC-05-NO-AUDITED-INBOUND-LINK', orphanUrl],
       ['DISC-05-INDEXABILITY-CONTRADICTION', noindexUrl],
     ] as const) {
-      const row = await issueRow(siteA.siteId, `disc-05:${siteA.siteId}:${rule}:${url}`)
+      const row = await issueRow(siteA.siteId, `disc-05:${rule}:${url}`)
       expect(row, `quality issue row for ${rule}`).toBeTruthy()
       expect(row.status).toBe('open')
       expect(String(row.targetId)).toBe(url)
@@ -450,10 +450,7 @@ describe('RC3-09 SEO issue → fix → re-audit journey', () => {
       legacyUrl,
     ])
     expect(ruleIdsFor(audit, legacyUrl)).toContain('DISC-05-REDIRECT')
-    const row = await issueRow(
-      siteA.siteId,
-      `disc-05:${siteA.siteId}:DISC-05-REDIRECT:${legacyUrl}`,
-    )
+    const row = await issueRow(siteA.siteId, `disc-05:DISC-05-REDIRECT:${legacyUrl}`)
     expect(row?.status).toBe('open')
   })
 
@@ -596,7 +593,7 @@ describe('RC3-09 SEO issue → fix → re-audit journey', () => {
       ['DISC-05-NO-AUDITED-INBOUND-LINK', `${siteA.origin}${siteA.paths.orphan}`],
       ['DISC-05-INDEXABILITY-CONTRADICTION', `${siteA.origin}${siteA.paths.noindex}`],
     ] as const) {
-      const row = await issueRow(siteA.siteId, `disc-05:${siteA.siteId}:${rule}:${url}`)
+      const row = await issueRow(siteA.siteId, `disc-05:${rule}:${url}`)
       expect(row?.status, `${rule} row resolved`).toBe('resolved')
     }
 
@@ -607,7 +604,7 @@ describe('RC3-09 SEO issue → fix → re-audit journey', () => {
     // above — and closes the row in the Quality Center.
     const redirectRow = await issueRow(
       siteA.siteId,
-      `disc-05:${siteA.siteId}:DISC-05-REDIRECT:${siteA.origin}${siteA.paths.legacy}`,
+      `disc-05:DISC-05-REDIRECT:${siteA.origin}${siteA.paths.legacy}`,
     )
     expect(redirectRow?.status).toBe('open')
     await payload.update({
@@ -618,7 +615,7 @@ describe('RC3-09 SEO issue → fix → re-audit journey', () => {
     } as never)
     const closedRow = await issueRow(
       siteA.siteId,
-      `disc-05:${siteA.siteId}:DISC-05-REDIRECT:${siteA.origin}${siteA.paths.legacy}`,
+      `disc-05:DISC-05-REDIRECT:${siteA.origin}${siteA.paths.legacy}`,
     )
     expect(closedRow?.status).toBe('resolved')
   })
@@ -638,14 +635,14 @@ describe('RC3-09 SEO issue → fix → re-audit journey', () => {
     expect(ruleIdsFor(audit, orphanUrl)).toContain('DISC-05-NO-AUDITED-INBOUND-LINK')
     const rowB = await issueRow(
       siteB.siteId,
-      `disc-05:${siteB.siteId}:DISC-05-INTERNAL-LINK-UNREACHABLE:${alphaUrl}`,
+      `disc-05:DISC-05-INTERNAL-LINK-UNREACHABLE:${alphaUrl}`,
     )
     expect(rowB?.status).toBe('open')
 
     // Site A's resolved rows are untouched by site B's audit.
     const rowA = await issueRow(
       siteA.siteId,
-      `disc-05:${siteA.siteId}:DISC-05-INTERNAL-LINK-UNREACHABLE:${siteA.origin}${siteA.paths.alpha}`,
+      `disc-05:DISC-05-INTERNAL-LINK-UNREACHABLE:${siteA.origin}${siteA.paths.alpha}`,
     )
     expect(rowA?.status).toBe('resolved')
   })

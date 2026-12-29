@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { isLocalRepairHref } from '../public/rendered-audit-repair'
 
 import { SOURCE_LABELS, type LaunchFindingView, type LaunchReport } from '../site-health/contracts'
 import {
@@ -122,7 +121,7 @@ function FindingRow({
         </p>
       ) : null}
       <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginTop: '8px' }}>
-        {isLocalRepairHref(finding.repairUrl) ? (
+        {finding.repairUrl ? (
           <a href={finding.repairUrl} style={{ fontSize: '13px', fontWeight: 600 }}>
             Go to the repair →
           </a>

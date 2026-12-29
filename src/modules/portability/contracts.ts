@@ -11,12 +11,6 @@ export type ImportAdapterKey =
   | 'facebook-groups'
   | 'wordpress-export'
   | 'wordpress-api'
-  | 'joomla-api'
-  | 'drupal-api'
-  | 'webflow-api'
-  | 'wix-api'
-  | 'framer-api'
-  | 'squarespace-export'
   | 'ghost-export'
   | 'medium-export'
   | 'substack-export'
@@ -41,9 +35,8 @@ export type ImportAdapter = {
  * 'implemented-contract' only where a real executable import path
  * exists today (the Renegade portable format, WordPress WXR via the
  * legacy pipeline, podcast RSS in the podcast modules, and the
- * CSI-05 migration module's registered adapters — generic CSV/JSON,
- * the assisted Facebook Groups supplied-export adapter, and the
- * Ghost native-export adapter);
+ * CSI-05 migration module's registered adapters — generic CSV/JSON
+ * and the assisted Facebook Groups supplied-export adapter);
  * 'contract-only' entries declare a mapping boundary only — there is
  * no parser or executable import behind them.
  */
@@ -121,114 +114,13 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
     ],
   },
   {
-    key: 'joomla-api',
-    version: 1,
-    acceptedInputs: ['renegade-joomla-rest-snapshot-v1 JSON'],
-    access: 'local-export',
-    status: 'requires-source-fixture',
-    preserves: ['public articles', 'categories', 'tags', 'authorized local media'],
-    limitations: [
-      'local snapshot only; live source authorization and capture unverified',
-      'no template, plugin or menu execution',
-    ],
-  },
-  {
-    key: 'drupal-api',
-    version: 1,
-    acceptedInputs: ['renegade-drupal-jsonapi-snapshot-v1 JSON'],
-    access: 'local-export',
-    status: 'requires-source-fixture',
-    preserves: ['public articles and basic pages', 'tags', 'authorized local images'],
-    limitations: [
-      'local Drupal 11 snapshot only; live capture unverified',
-      'custom bundles are reported, not imported',
-    ],
-  },
-  {
-    key: 'webflow-api',
-    version: 1,
-    acceptedInputs: ['renegade-webflow-data-v2-snapshot-v1 JSON'],
-    access: 'local-export',
-    status: 'requires-source-fixture',
-    preserves: ['mapped public CMS content and tag references', 'authorized local images'],
-    limitations: [
-      'primary locale only; live capture unverified',
-      'no layout, commerce or membership import',
-    ],
-  },
-  {
-    key: 'wix-api',
-    version: 1,
-    acceptedInputs: ['renegade-wix-data-v2-snapshot-v1 JSON'],
-    access: 'local-export',
-    status: 'requires-source-fixture',
-    preserves: [
-      'mapped public native CMS articles and pages',
-      'reviewed tag references and local images',
-    ],
-    limitations: [
-      'local snapshot only; live capture unverified',
-      'no Wix apps, layouts, members or commerce',
-    ],
-  },
-  {
-    key: 'framer-api',
-    version: 1,
-    acceptedInputs: ['renegade-framer-cms-snapshot-v1 JSON'],
-    access: 'local-export',
-    status: 'requires-source-fixture',
-    preserves: [
-      'reviewed user-managed public CMS content',
-      'public tag references and local images',
-    ],
-    limitations: [
-      'local capture only; live authorization unverified',
-      'no plugin-managed content, layouts, commerce or membership',
-    ],
-  },
-  {
-    key: 'squarespace-export',
-    version: 1,
-    acceptedInputs: ['renegade-squarespace-wxr-snapshot-v1 JSON'],
-    access: 'local-export',
-    status: 'requires-source-fixture',
-    preserves: ['reviewed public WXR posts and pages', 'referenced terms and local images'],
-    limitations: [
-      'one blog in native export; live source unverified',
-      'no authors, comments, layouts, commerce or members',
-    ],
-  },
-  {
     key: 'ghost-export',
     version: 1,
     acceptedInputs: ['Ghost JSON export'],
     access: 'local-export',
-    status: 'implemented-contract',
-    // CSI-05F REGISTER EXPANSION (explicit, recorded act — Dec 25,
-    // 2026): this entry previously declared only posts, tags and
-    // authors. CSI-05F deliberately expands the declaration to
-    // include members BEFORE any member is imported, so members
-    // may cross — as invitation candidates only, under the consent
-    // discipline in the limitations below. The expansion is
-    // recorded here, in the adapter module (ghost.ts) and in the
-    // CSI-05F pass file; it is not a default and not a side effect,
-    // and the adapter refuses to touch members if this declaration
-    // is ever absent.
-    preserves: [
-      'posts',
-      'pages as articles',
-      'tags (declared preserved — carried onto their posts, never silently dropped)',
-      'authors (attribution only — never accounts)',
-      'members (invitation candidates only, under the CSI-05F register expansion)',
-    ],
-    limitations: [
-      'theme code requires conversion review (manual recreation, named on the plan)',
-      'only the owner-supplied native Ghost export is accepted; no Ghost credentials, Admin API keys or session material are ever used, and credential material anywhere in the file refuses it before any dry run',
-      'members become contacts flagged as invitation candidates only — zero accounts are created, and invitation sending is a separate approved step (CSI-05H)',
-      'only explicit opt-in counts as consent evidence (a member record showing subscribed); unknown consent is never subscribed by default',
-      'Ghost drafts do not cross: imported content is staged for a separate publish approval, which would take a source draft live',
-      'images are references only — media moves through a manual task, never by remote fetching',
-    ],
+    status: 'contract-only',
+    preserves: ['posts', 'tags', 'authors'],
+    limitations: ['theme code requires conversion review'],
   },
   {
     key: 'medium-export',
@@ -287,27 +179,11 @@ export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
   {
     key: 'phpbb-export',
     version: 1,
-    acceptedInputs: [
-      "owner-supplied structured JSON export (renegade-phpbb-supplied-export v1), assembled from the board owner's own backup-derived data",
-    ],
+    acceptedInputs: ['authorized phpBB database/export'],
     access: 'local-export',
-    status: 'implemented-contract',
-    preserves: [
-      'categories as forum sections and forums (subforums keep their parent link)',
-      'topics with their first posts',
-      'replies with threading where the export records it',
-      'user references as invitation candidates',
-      'suppressions',
-    ],
-    limitations: [
-      'a phpBB backup (a database dump) is never accepted — charter §6 forbids imported SQL dumps and the intake gate refuses archives',
-      'credential or session material anywhere in the file (password hashes, session keys, tokens) refuses the file before any dry run',
-      'only an explicit recorded opt-in counts as consent: everyone else arrives NOT subscribed, as an invitation candidate only',
-      'deleted topics and posts are named in the dry run and left behind; unapproved content is staged private; members-only forums stay members-only',
-      'post text is carried as its BBCode source into staged drafts for operator review',
-      'attachments are references only — media moves through a manual task, never by remote fetching',
-      'announcements on the source board are manual handoff tasks, never provider-verified deliveries',
-    ],
+    status: 'contract-only',
+    preserves: ['forum hierarchy', 'threads', 'posts', 'quotes', 'attachments'],
+    limitations: ['extension-specific fields are reported'],
   },
   {
     key: 'bbpress-export',

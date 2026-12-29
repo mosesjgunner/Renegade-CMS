@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import styles from './ThemeCenter.module.css'
 import { ThemeReferencesPanel } from './ThemeReferencesPanel'
-import { ThemeStyleSuggestions } from './ThemeStyleSuggestions'
 import { gt } from 'semver'
 import type { InstalledTheme } from '../presentation/packages'
 import type { ThemeState } from '../presentation/lifecycle'
@@ -718,7 +717,7 @@ export default function ThemeCenter() {
               </li>
             ))}
           </ul>
-          <ThemeReferencesPanel key={'theme-references:' + model.site} site={model.site} />
+          <ThemeReferencesPanel key={model.site} site={model.site} />
           <label htmlFor="draft-package-select">
             Draft package{' '}
             <select
@@ -770,12 +769,6 @@ export default function ThemeCenter() {
               Bundled font licenses and source manifest
             </a>
           </fieldset>
-          <ThemeStyleSuggestions
-            key={model.site}
-            tokens={tokens}
-            disabled={busy}
-            onUse={setTokens}
-          />
           <label htmlFor="token-overrides-textarea">
             Design token overrides (JSON)
             <textarea

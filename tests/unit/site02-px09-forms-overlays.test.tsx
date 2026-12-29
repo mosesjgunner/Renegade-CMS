@@ -122,11 +122,14 @@ const renderFormBlock = (definition: Record<string, unknown> = FORM_DEFINITION) 
   })
 
 describe('PX-09 — registry: the two overlay components and the announcement slot', () => {
-  it('registers announcement-bar and popup (91 total in the composed PX-07..09 tranche)', () => {
+  it('registers announcement-bar and popup (92 total: the composed PX-07..09 tranche plus EXTENSION-PRO A07)', () => {
     // PX-09's two take the registry 80 -> 82; the composed tranche also
     // carries PX-07's five navigation surfaces and PX-08's four query
-    // components, so the composed total is 91.
-    expect(Object.keys(starterComponents)).toHaveLength(91)
+    // components, so the composed total is 91. EXTENSION-PRO A07
+    // registers one further core component, `extension.contribution`
+    // (the plugin-UI layout block), so the true registry total is 92.
+    // (Count updated in EXTENSION-PRO A10 with this reason recorded.)
+    expect(Object.keys(starterComponents)).toHaveLength(92)
     expect(starterComponents['publisher.announcement-bar'].label).toBe('Announcement bar')
     expect(starterComponents['publisher.popup'].label).toBe('Popup')
     const popupFields = starterComponents['publisher.popup'].fields

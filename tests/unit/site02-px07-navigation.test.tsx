@@ -123,11 +123,14 @@ const menuItems: NavMenuItem[] = [
 ]
 
 describe('PX-07 — registry and slot admission', () => {
-  it('registers exactly the five new navigation components (91 total in the composed PX-07..09 tranche)', () => {
+  it('registers exactly the five new navigation components (92 total: the composed PX-07..09 tranche plus EXTENSION-PRO A07)', () => {
     // PX-07's five take the registry 80 -> 85; the composed tranche also
     // carries PX-08's four query components and PX-09's two overlay
-    // components, so the composed total is 91.
-    expect(Object.keys(starterComponents)).toHaveLength(91)
+    // components, so the composed total is 91. EXTENSION-PRO A07
+    // registers one further core component, `extension.contribution`
+    // (the plugin-UI layout block), so the true registry total is 92.
+    // (Count updated in EXTENSION-PRO A10 with this reason recorded.)
+    expect(Object.keys(starterComponents)).toHaveLength(92)
     for (const id of [
       'publisher.header-nav',
       'publisher.mega-menu',
@@ -278,16 +281,14 @@ describe('PX-07 — header-nav block', () => {
 })
 
 describe('PX-07 — NavMenu island: drawer focus behavior and route state', () => {
-  it('server-renders a closed native disclosure that works without JavaScript', () => {
+  it('server-renders the panel visible with a truthful expanded toggle (no-JS state)', () => {
     const html = renderToStaticMarkup(createElement(NavMenu, { label: 'Site', items: menuItems }))
-    expect(html).toContain('<details class="rg-nav-mobile">')
-    expect(html).toContain('<summary class="rg-nav-toggle"')
-    expect(html).not.toContain('aria-expanded=')
+    expect(html).toContain('aria-expanded="true"')
     expect(html).not.toContain('hidden')
     expect(html).toContain('rg-nav-dropdown')
   })
 
-  it('keeps the closed native disclosure stable, opens with focus-in, Esc closes and returns focus', () => {
+  it('collapses on mount, opens with focus-in, Esc closes and returns focus', () => {
     const host = mount(createElement(NavMenu, { label: 'Site', items: menuItems }))
     const toggle = host.querySelector<HTMLButtonElement>('.rg-nav-toggle')!
     const panel = host.querySelector<HTMLElement>('.rg-nav-panel')!
