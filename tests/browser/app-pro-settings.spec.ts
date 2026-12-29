@@ -8,6 +8,13 @@ import { loadConfig } from '@/modules/core/config'
 import { createPasskeySession } from '@/modules/operations/passkey-auth'
 import { uploadMedia } from '@/modules/media/workflow'
 import { AppSpecSchema, canonicalAppJSON } from '@/modules/app-builder/contracts'
+import { AppBuildIntents } from '@/modules/app-builder/build-intents'
+import {
+  AppBuildArtifacts,
+  privateBuildArtifactStorage,
+} from '@/modules/app-builder/build-artifacts'
+import { authorizeBuildScope, buildScopeForSession } from '@/modules/app-builder/build-authority'
+import type { AppSettingsPool } from '@/modules/app-builder/settings'
 import staffFixture from '../fixtures/app-pro-v1/staff-b.json'
 
 test('APP-01A owner saves and reopens settings, preserves offline edits and switches scoped apps', async ({
@@ -240,6 +247,12 @@ test('APP-01A owner saves and reopens settings, preserves offline edits and swit
     await page.setViewportSize({ width: 320, height: 860 })
     const reviewBuild = page.getByRole('button', { name: 'Review Android APK build' })
     await expect(reviewBuild).toBeEnabled()
+    const reviewResponse = page.waitForResponse(
+      (r) =>
+        r.url().includes('/api/admin/app-builder') &&
+        r.request().method() === 'POST' &&
+        (r.request().postData() ?? '').includes('build-review'),
+    )
     await reviewBuild.focus()
     await page.keyboard.press('Enter')
     const buildReview = page.getByRole('region', { name: 'Android build review' })
@@ -250,6 +263,73 @@ test('APP-01A owner saves and reopens settings, preserves offline edits and swit
     const privacy = page.getByRole('region', { name: 'Privacy choices' })
     if (await privacy.isVisible())
       await privacy.getByRole('button', { name: 'Reject non-essential' }).click()
+    // Real browser/owner download boundary with a synthetic executor contract receipt.
+    // Native binary compilation and signer acceptance are separately proven by APP-02.
+    const reviewed = await (await reviewResponse).json()
+    const readerSpec = AppSpecSchema.parse(saved.rows[0].spec)
+    const buildScope = (await buildScopeForSession(payload, readerSpec, {
+      actorId: String(owner.id),
+      sessionId: session.sessionId,
+    }))!
+    expect(buildScope).toBeTruthy()
+    const appPool = (payload.db as unknown as { pool: AppSettingsPool }).pool
+    const builds = new AppBuildIntents(
+      appPool,
+      (s) => authorizeBuildScope(payload, s),
+      () => true,
+    )
+    const run = await builds.executeReviewed(buildScope, reviewed.id, reviewed.digest, randomUUID())
+    const claim = (await builds.claim('browser-download-fixture', 60, run.id))!
+    expect(
+      await builds.recordPreparedSource(
+        run.id,
+        'browser-download-fixture',
+        claim.epoch,
+        'f'.repeat(64),
+        100,
+      ),
+    ).toBe(true)
+    const binary = Buffer.from('synthetic browser artifact receipt ' + tag),
+      binaryDigest = createHash('sha256').update(binary).digest('hex')
+    const artifacts = new AppBuildArtifacts(
+      appPool,
+      privateBuildArtifactStorage(appConfig),
+      (s) => authorizeBuildScope(payload, s),
+      () => true,
+      async (b, a) => Buffer.from(b).equals(binary) && a.signerFingerprint === 'a'.repeat(64),
+    )
+    await artifacts.promote(run.id, 'browser-download-fixture', claim.epoch, binary, {
+      protocol: readerSpec.protocol,
+      siteId: readerSpec.siteId,
+      appId: readerSpec.appId,
+      origin: readerSpec.origin,
+      audience: readerSpec.audience,
+      jobId: run.id,
+      intentDigest: claim.intentDigest,
+      specDigest: claim.intent.specDigest,
+      target: 'android',
+      output: 'apk',
+      artifactDigest: binaryDigest,
+      artifactBytes: binary.length,
+      builderVersion: 'browser-contract-fixture',
+      signerFingerprint: 'a'.repeat(64),
+      completedAt: new Date().toISOString(),
+    })
+    await page.reload()
+    const buildStatus = page.getByRole('region', { name: 'Android build status' })
+    await expect(buildStatus).toContainText('Build: succeeded (100%)')
+    await expect(buildStatus).toContainText(binaryDigest)
+    const artifactDownload = page.waitForEvent('download')
+    const verified = buildStatus.getByRole('button', { name: 'Download verified APK' })
+    await verified.focus()
+    await page.keyboard.press('Enter')
+    const artifactFile = await artifactDownload
+    expect(artifactFile.suggestedFilename()).toBe('renegade-app.apk')
+    expect(await readFile((await artifactFile.path())!)).toEqual(binary)
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Verified APK downloaded.' }),
+    ).toBeFocused()
+
     const signing = page.getByRole('region', { name: 'Signing references' })
     await signing.getByRole('button', { name: 'Load signing references' }).click()
     await expect(signing).toContainText('Public signing references loaded')
@@ -308,6 +388,7 @@ test('APP-01A owner saves and reopens settings, preserves offline edits and swit
       page.getByRole('status').filter({ hasText: 'Android project source exported.' }),
     ).toBeFocused()
     await page.getByRole('combobox', { name: 'App audience' }).selectOption('staff')
+    await expect(page.getByRole('button', { name: 'Download verified APK' })).toHaveCount(0)
     await page.setViewportSize({ width: 320, height: 860 })
     const grants = page.getByRole('region', { name: 'Staff mobile dashboard access' })
     await expect(grants).toBeVisible()

@@ -5,6 +5,8 @@ import os from 'node:os'
 import type { Payload, TaskConfig } from 'payload'
 import { z } from 'zod'
 import { AppBuildIntents } from './build-intents'
+import { AppBuildArtifacts, privateBuildArtifactStorage } from './build-artifacts'
+import { loadConfig } from '../core/config'
 import { appNativePool } from './native-authority'
 import { authorizeBuildScope } from './build-authority'
 import { loadGovernedAppImages } from './app-brand-assets'
@@ -86,6 +88,13 @@ export async function prepareClaimedAndroidSource(
 export async function recoverAppBuildDispatches(payload: Payload) {
   if (!payload.config.jobs?.tasks?.some((t) => t.slug === APP_BUILD_TASK)) return 0
   return withExecutionLock(payload, 'app-builder:dispatch-signal', async () => {
+    const artifacts = new AppBuildArtifacts(
+      appNativePool(payload),
+      privateBuildArtifactStorage(loadConfig()),
+      (scope) => authorizeBuildScope(payload, scope),
+      nativeRunnerSupported,
+    )
+    await artifacts.sweepStaging()
     const active = await payload.count({
       collection: 'payload-jobs',
       where: {

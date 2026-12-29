@@ -5,6 +5,10 @@ import sharp from 'sharp'
 import config from '@payload-config'
 import { assertFixtureSafeDatabase } from '../fixtures/rc2-world'
 import { loadConfig } from '@/modules/core/config'
+import {
+  AppBuildArtifacts,
+  privateBuildArtifactStorage,
+} from '@/modules/app-builder/build-artifacts'
 import { createPasskeySession } from '@/modules/operations/passkey-auth'
 import { uploadMedia } from '@/modules/media/workflow'
 import {
@@ -419,6 +423,91 @@ describe('APP-01A actual owner settings route', () => {
     )
     expect(cancellation.status).toBe(200)
     expect(await builds.status(grant!, cancelledRun.id)).toMatchObject({ state: 'cancelled' })
+    // Controlled storage/HTTP contract fixture. No claim of a real APK from these bytes.
+    const binary = Buffer.from('synthetic verified-executor download fixture')
+    const binaryDigest = createHash('sha256').update(binary).digest('hex')
+    const artifactRun = await enqueue()
+    const artifactClaim = (await builds.claim('fixture-artifact-worker', 60, artifactRun.id))!
+    expect(
+      await builds.recordPreparedSource(
+        artifactRun.id,
+        'fixture-artifact-worker',
+        artifactClaim.epoch,
+        digest,
+        bytes.length,
+      ),
+    ).toBe(true)
+    const attestation = {
+      protocol: app.protocol,
+      siteId: app.siteId,
+      appId: app.appId,
+      origin: app.origin,
+      audience: app.audience,
+      jobId: artifactRun.id,
+      intentDigest: artifactClaim.intentDigest,
+      specDigest: artifactClaim.intent.specDigest,
+      target: 'android',
+      output: 'apk',
+      artifactDigest: binaryDigest,
+      artifactBytes: binary.length,
+      builderVersion: 'route-contract-fixture',
+      signerFingerprint: 'a'.repeat(64),
+      completedAt: new Date().toISOString(),
+    }
+    const artifacts = new AppBuildArtifacts(
+      pool,
+      privateBuildArtifactStorage(loadConfig()),
+      (s) => authorizeBuildScope(payload, s),
+      () => true,
+      async (b, a) => Buffer.from(b).equals(binary) && a.signerFingerprint === 'a'.repeat(64),
+    )
+    await artifacts.promote(
+      artifactRun.id,
+      'fixture-artifact-worker',
+      artifactClaim.epoch,
+      binary,
+      attestation,
+    )
+    const ticketCommand = {
+      action: 'build-ticket',
+      siteId: scope.siteId,
+      audience: 'reader',
+      revision: 1,
+      runId: artifactRun.id,
+    }
+    const ticketResponse = await POST(request('POST', ticketCommand))
+    expect(ticketResponse.status, await ticketResponse.clone().text()).toBe(200)
+    const ticket = await ticketResponse.json()
+    expect(ticket).toMatchObject({ digest: binaryDigest, format: 'apk', bytes: binary.length })
+    expect(ticket).not.toHaveProperty('storage_key')
+    const downloadCommand = { ...ticketCommand, action: 'build-download', ticket: ticket.token }
+    expect((await POST(request('POST', { ...downloadCommand, siteId: foreignId }))).status).toBe(
+      404,
+    )
+    const download = await POST(request('POST', downloadCommand))
+    expect(download.status, await download.clone().text()).toBe(200)
+    expect(download.headers.get('content-disposition')).toBe(
+      'attachment; filename="renegade-app.apk"',
+    )
+    expect(download.headers.get('cache-control')).toBe('private, no-store')
+    expect(download.headers.get('x-artifact-sha256')).toBe(binaryDigest)
+    expect(Buffer.from(await download.arrayBuffer())).toEqual(binary)
+    expect((await POST(request('POST', downloadCommand))).status).toBe(404)
+    const completed = await GET(
+      request(
+        'GET',
+        undefined,
+        '?site=' + scope.siteId + '&audience=reader&buildRun=' + artifactRun.id + '&stream=1',
+      ),
+    )
+    expect(await completed.text()).toContain('"state":"succeeded"')
+    const latest = await GET(
+      request('GET', undefined, '?site=' + scope.siteId + '&audience=reader&buildLatest=1'),
+    )
+    expect(latest.status).toBe(200)
+    expect(await latest.json()).toMatchObject({
+      status: { id: artifactRun.id, state: 'succeeded', attestation },
+    })
     const submissionCommand = {
       action: 'submission-packet',
       siteId: scope.siteId,
