@@ -11,7 +11,7 @@ import {
   type LayoutBlock,
   type PageLayout,
 } from '@/modules/public/page-builder'
-import { assertCanonicalLayoutReferences } from '@/modules/presentation/layout-reference-validation'
+import { resolveTheme } from '@/modules/presentation/registry'
 import {
   checkLayoutDeletionSafeguards,
   isLayoutTrashed,
@@ -22,6 +22,9 @@ import { conversionPublicationBlockers } from '@/modules/portability/legacy-migr
 type Args = { params: Promise<{ id: string }> }
 const staff = (user: { role?: string } | null | undefined) =>
   user?.role === 'owner' || user?.role === 'administrator' || user?.role === 'staff'
+const relationId = (value: unknown) =>
+  typeof value === 'string' ? value : String((value as { id?: unknown } | undefined)?.id ?? '')
+
 export async function PATCH(request: Request, { params }: Args) {
   const payload = await getPayload({ config })
   const auth = await payload.auth({ headers: request.headers })
@@ -151,13 +154,47 @@ export async function PATCH(request: Request, { params }: Args) {
     )
     if ((checked.layout.unknownBlocks ?? []).some((block) => !priorUnknownIds.has(block.id)))
       return NextResponse.json({ error: 'Unknown components cannot be added.' }, { status: 422 })
-    try {
-      await assertCanonicalLayoutReferences(payload, checked.layout, existingSite)
-    } catch (error) {
-      return NextResponse.json(
-        { error: error instanceof Error ? error.message : 'Layout reference validation failed.' },
-        { status: 422 },
-      )
+    const theme = resolveTheme(checked.layout.themeId)
+    for (const block of checked.layout.blocks) {
+      const definition = theme.componentRegistry[block.component]
+      for (const [name, field] of Object.entries(definition.fields)) {
+        const value = block.props[name] as { id?: string; href?: string } | undefined
+        if (!value?.id || (field.type !== 'media' && field.type !== 'link')) continue
+        const collection = field.type === 'media' ? 'media-assets' : value.id.split(':', 1)[0]
+        const reference = field.type === 'media' ? value.id : value.id.slice(collection.length + 1)
+        if (field.type === 'link' && collection === 'route') {
+          const expectedHref = reference === 'home' ? '/' : `/${reference}`
+          if (value.href !== expectedHref)
+            return NextResponse.json(
+              { error: `${name} does not match its canonical record.` },
+              { status: 422 },
+            )
+          continue
+        }
+        if (collection !== 'media-assets' && collection !== 'content')
+          return NextResponse.json(
+            { error: `${name} uses an unsupported reference.` },
+            { status: 422 },
+          )
+        const target = await payload
+          .findByID({
+            collection: collection as never,
+            id: reference,
+            depth: 0,
+            overrideAccess: true,
+          } as never)
+          .catch(() => null)
+        if (!target || relationId((target as { site?: unknown }).site) !== existingSite)
+          return NextResponse.json({ error: `${name} must reference this site.` }, { status: 422 })
+        const canonical = target as unknown as Record<string, unknown>
+        const expectedHref =
+          field.type === 'media' ? `/media/${canonical.id}` : canonical.canonicalPath
+        if (typeof expectedHref !== 'string' || value.href !== expectedHref)
+          return NextResponse.json(
+            { error: `${name} does not match its canonical record.` },
+            { status: 422 },
+          )
+      }
     }
     if (body.publish) {
       // Conversion review gate (S2-14): a converted draft with unresolved

@@ -15,7 +15,6 @@ import {
   withUploadLock,
 } from './upload-staging'
 import { assertMediaPermission, MediaWorkflowError, uploadMediaFile } from './workflow'
-import { queueAssetVariantGeneration } from './variants'
 
 type Doc = Record<string, unknown>
 type Session = Doc & { id: string; state: string; asset?: string }
@@ -197,67 +196,50 @@ export async function writeUploadChunk(
   total: number,
   bytes: Uint8Array,
 ) {
-  return withUploadLock(payload, uploadSessionLock(sessionId), () =>
-    writeUploadChunkUnderLock(payload, config, user, sessionId, index, start, total, bytes),
-  )
-}
-
-/** Caller holds the canonical media-upload session advisory lock. */
-export async function writeUploadChunkUnderLock(
-  payload: Payload,
-  config: AppConfig,
-  user: Doc | null | undefined,
-  sessionId: string,
-  index: number,
-  start: number,
-  total: number,
-  bytes: Uint8Array,
-) {
-  const session = await ownedSession(payload, user, sessionId)
-  if (session.state !== 'open' && session.state !== 'failed')
-    throw new MediaWorkflowError('Upload session is not accepting chunks.', 409)
-  if (
-    !Number.isSafeInteger(index) ||
-    index < 0 ||
-    total !== Number(session.expectedSize) ||
-    start !== index * Number(session.chunkSize) ||
-    start >= total
-  )
-    throw new MediaWorkflowError('Invalid chunk range.', 400)
-  const manifest = (session.chunkManifest ?? {}) as Record<string, unknown>
-  if (manifest[index] && manifest[index] !== sha256(bytes))
-    throw new MediaWorkflowError('Chunk retry bytes do not match the original chunk.', 409)
-  if (bytes.byteLength !== Math.min(Number(session.chunkSize), total - start))
-    throw new MediaWorkflowError('Invalid chunk range.', 400)
-  const hash = await stageUploadChunk(uploadDirectory(config, sessionId), index, bytes)
-  const chunks = Array.isArray(session.receivedChunks) ? session.receivedChunks.map(Number) : []
-  const wasReceived = chunks.includes(index)
-  const receivedBytes = Number(session.receivedBytes) + (wasReceived ? 0 : bytes.byteLength)
-  if (!wasReceived || !manifest[index] || session.state === 'failed') {
-    if (!wasReceived) {
-      chunks.push(index)
-      chunks.sort((a, b) => a - b)
+  return withUploadLock(payload, uploadSessionLock(sessionId), async () => {
+    const session = await ownedSession(payload, user, sessionId)
+    if (session.state !== 'open' && session.state !== 'failed')
+      throw new MediaWorkflowError('Upload session is not accepting chunks.', 409)
+    if (
+      !Number.isSafeInteger(index) ||
+      index < 0 ||
+      total !== Number(session.expectedSize) ||
+      start !== index * Number(session.chunkSize) ||
+      start >= total
+    )
+      throw new MediaWorkflowError('Invalid chunk range.', 400)
+    const manifest = (session.chunkManifest ?? {}) as Record<string, unknown>
+    if (manifest[index] && manifest[index] !== sha256(bytes))
+      throw new MediaWorkflowError('Chunk retry bytes do not match the original chunk.', 409)
+    if (bytes.byteLength !== Math.min(Number(session.chunkSize), total - start))
+      throw new MediaWorkflowError('Invalid chunk range.', 400)
+    const hash = await stageUploadChunk(uploadDirectory(config, sessionId), index, bytes)
+    const chunks = Array.isArray(session.receivedChunks) ? session.receivedChunks.map(Number) : []
+    const wasReceived = chunks.includes(index)
+    const receivedBytes = Number(session.receivedBytes) + (wasReceived ? 0 : bytes.byteLength)
+    if (!wasReceived || !manifest[index] || session.state === 'failed') {
+      if (!wasReceived) {
+        chunks.push(index)
+        chunks.sort((a, b) => a - b)
+      }
+      await payload.update({
+        collection: 'media-upload-sessions',
+        id: sessionId,
+        overrideAccess: true,
+        data: {
+          state: 'open',
+          receivedChunks: chunks,
+          chunkManifest: { ...manifest, [index]: hash },
+          receivedBytes,
+        },
+      } as never)
     }
-    await payload.update({
-      collection: 'media-upload-sessions',
-      id: sessionId,
-      overrideAccess: true,
-      data: {
-        state: 'open',
-        receivedChunks: chunks,
-        chunkManifest: { ...manifest, [index]: hash },
-        receivedBytes,
-      },
-    } as never)
-  }
-  return {
-    received: wasReceived ? 0 : bytes.byteLength,
-    receivedBytes,
-    complete:
-      receivedBytes === total &&
-      chunks.length === Math.ceil(total / Number(session.chunkSize)) &&
-      Array.from({ length: chunks.length }, (_, i) => i).every((i) => chunks.includes(i)),
-  }
+    return {
+      received: wasReceived ? 0 : bytes.byteLength,
+      receivedBytes,
+      complete: start + bytes.byteLength === total,
+    }
+  })
 }
 
 /** Safe resume metadata; this deliberately excludes filenames' physical paths and object keys. */
@@ -286,89 +268,56 @@ export async function finalizeUploadSession(
   user: Doc | null | undefined,
   sessionId: string,
 ): Promise<Asset> {
-  return withUploadLock(payload, uploadSessionLock(sessionId), () =>
-    finalizeUploadSessionUnderLock(payload, config, user, sessionId),
-  )
-}
-
-/** Caller holds the canonical media-upload session advisory lock. */
-export async function finalizeUploadSessionUnderLock(
-  payload: Payload,
-  config: AppConfig,
-  user: Doc | null | undefined,
-  sessionId: string,
-): Promise<Asset> {
-  const session = await ownedSession(payload, user, sessionId)
-  if (session.state === 'completed' && session.asset) {
-    const asset = (await payload.findByID({
-      collection: 'media-assets',
-      id: session.asset,
-      depth: 0,
-      overrideAccess: true,
-    } as never)) as unknown as Asset
-    if (!asset || id(asset.site) !== id(session.site) || id(asset.owner) !== id(session.owner))
-      throw new MediaWorkflowError('Upload asset access denied.', 403)
-    return asset
-  }
-  // Finalization is deliberately restart-safe. Staged chunks are immutable and
-  // idempotent, so a process dying after the state transition must not strand a
-  // publisher with bytes that can neither be resumed nor finalized.
-  if (!['open', 'finalizing', 'failed'].includes(String(session.state)))
-    throw new MediaWorkflowError('Upload session cannot be finalized.', 409)
-  const expectedSize = Number(session.expectedSize),
-    chunkSize = Number(session.chunkSize),
-    count = Math.ceil(expectedSize / chunkSize)
-  const chunks = Array.isArray(session.receivedChunks) ? session.receivedChunks.map(Number) : []
-  if (
-    chunks.length !== count ||
-    !Array.from({ length: count }, (_, i) => chunks.includes(i)).every(Boolean)
-  )
-    throw new MediaWorkflowError('Upload is incomplete; resume the missing chunks.', 409)
-  if (session.state !== 'finalizing')
-    await payload.update({
-      collection: 'media-upload-sessions',
-      id: sessionId,
-      overrideAccess: true,
-      data: { state: 'finalizing', failureReason: null },
-    } as never)
-  try {
-    const directory = uploadDirectory(config, sessionId)
-    const assembled = await assembleUpload(
-      directory,
-      expectedSize,
-      chunkSize,
-      (session.chunkManifest ?? {}) as Record<string, unknown>,
-      false,
-    )
+  return withUploadLock(payload, uploadSessionLock(sessionId), async () => {
+    const session = await ownedSession(payload, user, sessionId)
+    if (session.state === 'completed' && session.asset) {
+      const asset = (await payload.findByID({
+        collection: 'media-assets',
+        id: session.asset,
+        depth: 0,
+        overrideAccess: true,
+      } as never)) as unknown as Asset
+      if (!asset || id(asset.site) !== id(session.site) || id(asset.owner) !== id(session.owner))
+        throw new MediaWorkflowError('Upload asset access denied.', 403)
+      return asset
+    }
+    // Finalization is deliberately restart-safe. Staged chunks are immutable and
+    // idempotent, so a process dying after the state transition must not strand a
+    // publisher with bytes that can neither be resumed nor finalized.
+    if (!['open', 'finalizing', 'failed'].includes(String(session.state)))
+      throw new MediaWorkflowError('Upload session cannot be finalized.', 409)
+    const expectedSize = Number(session.expectedSize),
+      chunkSize = Number(session.chunkSize),
+      count = Math.ceil(expectedSize / chunkSize)
+    const chunks = Array.isArray(session.receivedChunks) ? session.receivedChunks.map(Number) : []
     if (
-      typeof session.expectedChecksum === 'string' &&
-      assembled.checksum !== session.expectedChecksum.toLowerCase()
+      chunks.length !== count ||
+      !Array.from({ length: count }, (_, i) => chunks.includes(i)).every(Boolean)
     )
-      throw new MediaWorkflowError('Uploaded checksum does not match. Retry the upload.', 400)
-    await ownedSession(payload, user, sessionId)
-    const recovered = await payload.find({
-      collection: 'media-assets',
-      where: { sourceUploadSessionId: { equals: sessionId } },
-      limit: 2,
-      depth: 0,
-      overrideAccess: true,
-    } as never)
-    if (recovered.docs.length > 1)
-      throw new MediaWorkflowError('Upload asset identity conflict.', 409)
-    const prior = recovered.docs[0] as unknown as Asset | undefined
-    if (
-      prior &&
-      (id(prior.site) !== id(session.site) ||
-        id(prior.owner) !== id(session.owner) ||
-        id(prior.publication) !== id(session.publication) ||
-        id(prior.space) !== id(session.space) ||
-        Number(prior.sizeBytes) !== expectedSize ||
-        String(prior.checksum) !== assembled.checksum)
-    )
-      throw new MediaWorkflowError('Upload asset identity conflict.', 409)
-    const asset =
-      prior ??
-      ((await uploadMediaFile(
+      throw new MediaWorkflowError('Upload is incomplete; resume the missing chunks.', 409)
+    if (session.state !== 'finalizing')
+      await payload.update({
+        collection: 'media-upload-sessions',
+        id: sessionId,
+        overrideAccess: true,
+        data: { state: 'finalizing', failureReason: null },
+      } as never)
+    try {
+      const directory = uploadDirectory(config, sessionId)
+      const assembled = await assembleUpload(
+        directory,
+        expectedSize,
+        chunkSize,
+        (session.chunkManifest ?? {}) as Record<string, unknown>,
+        false,
+      )
+      if (
+        typeof session.expectedChecksum === 'string' &&
+        assembled.checksum !== session.expectedChecksum.toLowerCase()
+      )
+        throw new MediaWorkflowError('Uploaded checksum does not match. Retry the upload.', 400)
+      await ownedSession(payload, user, sessionId)
+      const asset = (await uploadMediaFile(
         payload,
         config,
         {
@@ -385,52 +334,45 @@ export async function finalizeUploadSessionUnderLock(
           originalFilename: String(session.filename),
         },
         { ...assembled, size: expectedSize },
-        sessionId,
-      )) as unknown as Asset)
-    if (
-      prior &&
-      prior.kind === 'image' &&
-      prior.mimeType !== 'image/svg+xml' &&
-      typeof payload.jobs?.queue === 'function'
-    )
-      await queueAssetVariantGeneration(payload, { assetId: prior.id }).catch(() => undefined)
-    if (id(asset.site) !== id(session.site) || id(asset.owner) !== id(session.owner))
-      throw new MediaWorkflowError('Upload asset access denied.', 403)
-    await payload.update({
-      collection: 'media-upload-sessions',
-      id: sessionId,
-      overrideAccess: true,
-      data: { state: 'completed', asset: asset.id, receivedBytes: expectedSize },
-    } as never)
-    try {
-      await rm(directory, { recursive: true, force: true })
+      )) as unknown as Asset
+      if (id(asset.site) !== id(session.site) || id(asset.owner) !== id(session.owner))
+        throw new MediaWorkflowError('Upload asset access denied.', 403)
       await payload.update({
         collection: 'media-upload-sessions',
         id: sessionId,
         overrideAccess: true,
-        data: { stagingClearedAt: new Date().toISOString() },
-      })
-    } catch {
-      // The cleanup worker retries after the successful asset commit.
-    }
-    return asset
-  } catch (error) {
-    await payload
-      .update({
-        collection: 'media-upload-sessions',
-        id: sessionId,
-        overrideAccess: true,
-        data: {
-          state: 'failed',
-          failureReason:
-            error instanceof MediaWorkflowError
-              ? error.message
-              : 'Finalization failed. Retry the upload.',
-        },
+        data: { state: 'completed', asset: asset.id, receivedBytes: expectedSize },
       } as never)
-      .catch(() => undefined)
-    throw error
-  }
+      try {
+        await rm(directory, { recursive: true, force: true })
+        await payload.update({
+          collection: 'media-upload-sessions',
+          id: sessionId,
+          overrideAccess: true,
+          data: { stagingClearedAt: new Date().toISOString() },
+        })
+      } catch {
+        // The cleanup worker retries after the successful asset commit.
+      }
+      return asset
+    } catch (error) {
+      await payload
+        .update({
+          collection: 'media-upload-sessions',
+          id: sessionId,
+          overrideAccess: true,
+          data: {
+            state: 'failed',
+            failureReason:
+              error instanceof MediaWorkflowError
+                ? error.message
+                : 'Finalization failed. Retry the upload.',
+          },
+        } as never)
+        .catch(() => undefined)
+      throw error
+    }
+  })
 }
 
 export async function cancelUploadSession(
@@ -439,50 +381,18 @@ export async function cancelUploadSession(
   user: Doc | null | undefined,
   sessionId: string,
 ) {
-  return withUploadLock(payload, uploadSessionLock(sessionId), () =>
-    cancelUploadSessionUnderLock(payload, config, user, sessionId),
-  )
-}
-
-/** Caller holds the canonical media-upload session advisory lock. */
-export async function cancelUploadSessionUnderLock(
-  payload: Payload,
-  config: AppConfig,
-  user: Doc | null | undefined,
-  sessionId: string,
-) {
-  const session = await ownedSession(payload, user, sessionId)
-  if (session.state === 'completed')
-    throw new MediaWorkflowError('Completed uploads cannot be cancelled.', 409)
-  const pendingAsset = await payload.find({
-    collection: 'media-assets',
-    where: { sourceUploadSessionId: { equals: sessionId } },
-    limit: 1,
-    depth: 0,
-    overrideAccess: true,
-  } as never)
-  if (pendingAsset.docs.length)
-    throw new MediaWorkflowError(
-      'Upload has a recoverable media asset. Finalize it before cancelling.',
-      409,
-    )
-  const cancelled = await payload.update({
-    collection: 'media-upload-sessions',
-    id: sessionId,
-    overrideAccess: true,
-    data: { state: 'cancelled' },
-  } as never)
-  try {
+  return withUploadLock(payload, uploadSessionLock(sessionId), async () => {
+    const session = await ownedSession(payload, user, sessionId)
+    if (session.state === 'completed')
+      throw new MediaWorkflowError('Completed uploads cannot be cancelled.', 409)
     await rm(uploadDirectory(config, sessionId), { recursive: true, force: true })
-    return await payload.update({
+    return payload.update({
       collection: 'media-upload-sessions',
       id: sessionId,
       overrideAccess: true,
-      data: { stagingClearedAt: new Date().toISOString() },
+      data: { state: 'cancelled', stagingClearedAt: new Date().toISOString() },
     } as never)
-  } catch {
-    return cancelled
-  }
+  })
 }
 
 /** Worker-safe cleanup: only expired incomplete staging directories are removed. */
@@ -528,44 +438,6 @@ export async function cleanupExpiredUploadSessions(
       if (session.stagingClearedAt) return
       const incomplete = ['open', 'failed', 'finalizing'].includes(session.state)
       if (incomplete && Date.parse(session.expiresAt) > Date.now()) return
-      let recoveredAssetId: string | undefined
-      if (incomplete && !session.creatorKey) {
-        const found = await payload.find({
-          collection: 'media-assets',
-          where: { sourceUploadSessionId: { equals: String(session.id) } },
-          limit: 2,
-          depth: 0,
-          overrideAccess: true,
-        } as never)
-        const asset = found.docs[0] as unknown as Asset | undefined
-        if (
-          found.docs.length > 1 ||
-          (asset &&
-            (id(asset.site) !== id(session.site) ||
-              id(asset.owner) !== id(session.owner) ||
-              id(asset.publication) !== id(session.publication) ||
-              id(asset.space) !== id(session.space) ||
-              Number(asset.sizeBytes) !== Number(session.expectedSize) ||
-              (session.expectedChecksum &&
-                String(asset.checksum) !== String(session.expectedChecksum).toLowerCase())))
-        )
-          throw new MediaWorkflowError('Upload asset identity conflict.', 409)
-        if (asset) {
-          recoveredAssetId = asset.id
-          await payload.update({
-            collection: 'media-upload-sessions',
-            id: session.id,
-            overrideAccess: true,
-            data: { state: 'completed', asset: asset.id, receivedBytes: session.expectedSize },
-          } as never)
-          if (
-            asset.kind === 'image' &&
-            asset.mimeType !== 'image/svg+xml' &&
-            typeof payload.jobs?.queue === 'function'
-          )
-            await queueAssetVariantGeneration(payload, { assetId: asset.id }).catch(() => undefined)
-        }
-      }
       const dir = uploadDirectory(config, session.id)
       await rm(dir, { recursive: true, force: true })
       if (session.creatorKey && session.state !== 'completed')
@@ -575,7 +447,7 @@ export async function cleanupExpiredUploadSessions(
         id: session.id,
         overrideAccess: true,
         data: {
-          ...(incomplete && !recoveredAssetId ? { state: 'expired' } : {}),
+          ...(incomplete ? { state: 'expired' } : {}),
           stagingClearedAt: new Date().toISOString(),
         },
       })

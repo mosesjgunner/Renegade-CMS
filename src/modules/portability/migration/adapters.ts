@@ -20,26 +20,12 @@ import {
   inspectDiscourseExport,
 } from './discourse'
 import {
-  PHPBB_BUNDLE_KIND,
-  PHPBB_DEFAULT_MAPPINGS,
-  PHPBB_OPERATOR_INSTRUCTIONS,
-  convertPhpbbExport,
-  inspectPhpbbExport,
-} from './phpbb'
-import {
   FACEBOOK_GROUP_BUNDLE_KIND,
   FACEBOOK_GROUP_DEFAULT_MAPPINGS,
   FACEBOOK_GROUP_OPERATOR_INSTRUCTIONS,
   convertFacebookGroupBundle,
   inspectFacebookGroupBundle,
 } from './facebook-groups'
-import {
-  GHOST_BUNDLE_KIND,
-  GHOST_DEFAULT_MAPPINGS,
-  GHOST_OPERATOR_INSTRUCTIONS,
-  convertGhostExport,
-  inspectGhostExport,
-} from './ghost'
 import { MigrationInputError } from './parse'
 
 /**
@@ -213,63 +199,11 @@ export const DISCOURSE_ADAPTER: MigrationAdapter = {
   inspectBundle: (sourceText) => inspectDiscourseExport(sourceText),
 }
 
-/**
- * phpBB (CSI-05D) — owner-supplied structured export assembled
- * from the board owner's own backup-derived data. See phpbb.ts
- * for the supplied format and its credential-refusal rules.
- */
-export const PHPBB_ADAPTER: MigrationAdapter = {
-  key: 'phpbb',
-  label: 'phpBB (owner-supplied structured export)',
-  frameworkKey: 'phpbb-export',
-  acceptedFormats: ['json'],
-  bundleKinds: [PHPBB_BUNDLE_KIND],
-  supportedKinds: ['suppression', 'member', 'post', 'forum-section', 'forum', 'topic', 'reply'],
-  defaultMappings: PHPBB_DEFAULT_MAPPINGS,
-  operatorInstructions: PHPBB_OPERATOR_INSTRUCTIONS,
-  preConvert: ({ recordKind, sourceText }) => {
-    if (recordKind !== PHPBB_BUNDLE_KIND)
-      throw new MigrationInputError(
-        'The phpBB adapter accepts a single supplied structured export file. Upload the export with record kind "phpbb-bundle".',
-      )
-    return convertPhpbbExport(sourceText)
-  },
-  inspectBundle: (sourceText) => inspectPhpbbExport(sourceText),
-}
-
-/**
- * Ghost (CSI-05F) — the owner's own native Ghost JSON export.
- * Posts/pages become articles, tags are declared preserved,
- * authors are attribution only, and members become invitation
- * candidates only under the deliberate register expansion recorded
- * in ghost.ts and in the framework register entry. See ghost.ts.
- */
-export const GHOST_ADAPTER: MigrationAdapter = {
-  key: 'ghost',
-  label: 'Ghost (native JSON export)',
-  frameworkKey: 'ghost-export',
-  acceptedFormats: ['json'],
-  bundleKinds: [GHOST_BUNDLE_KIND],
-  supportedKinds: ['member', 'post'],
-  defaultMappings: GHOST_DEFAULT_MAPPINGS,
-  operatorInstructions: GHOST_OPERATOR_INSTRUCTIONS,
-  preConvert: ({ recordKind, sourceText }) => {
-    if (recordKind !== GHOST_BUNDLE_KIND)
-      throw new MigrationInputError(
-        'The Ghost adapter accepts a single native Ghost export file. Upload the export with record kind "ghost-export-bundle".',
-      )
-    return convertGhostExport(sourceText)
-  },
-  inspectBundle: (sourceText) => inspectGhostExport(sourceText),
-}
-
 export const MIGRATION_ADAPTERS: readonly MigrationAdapter[] = [
   GENERIC_MIGRATION_ADAPTER,
   FACEBOOK_GROUPS_ADAPTER,
   BBPRESS_ADAPTER,
   DISCOURSE_ADAPTER,
-  PHPBB_ADAPTER,
-  GHOST_ADAPTER,
 ]
 
 const ADAPTERS_BY_KEY = new Map(MIGRATION_ADAPTERS.map((adapter) => [adapter.key, adapter]))

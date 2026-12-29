@@ -23,11 +23,6 @@ export default function LoginPage() {
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const returnPath = postSignInPath(searchParams.get('next'))
-  const publishStepUp =
-    /^\/api\/native\/v1\/staff\/[0-9a-f-]{36}\/publish-confirm\?intent=[0-9a-f-]{36}$/.test(
-      returnPath,
-    )
   const [mode, setMode] = useState<'passkey' | 'recovery'>('passkey')
   const [email, setEmail] = useState('')
   const [recoveryCode, setRecoveryCode] = useState('')
@@ -64,8 +59,6 @@ function LoginForm() {
         throw new Error(optionsBody.error ?? 'Failed to retrieve passkey challenge.')
       }
       const isRegistration = Boolean('user' in optionsBody.options)
-      if (publishStepUp && isRegistration)
-        throw new Error('Use an existing verified passkey to confirm this publication.')
       const credential = isRegistration
         ? await navigator.credentials.create({
             publicKey: decodeRegistrationOptions(optionsBody.options),
@@ -92,8 +85,7 @@ function LoginForm() {
           body.error ?? (isRegistration ? 'Passkey enrollment failed.' : 'Passkey sign-in failed.'),
         )
       }
-      if (publishStepUp) window.location.assign(returnPath)
-      else router.push(returnPath)
+      router.push(postSignInPath(searchParams.get('next')))
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Passkey sign-in failed.')
     } finally {
@@ -103,10 +95,6 @@ function LoginForm() {
 
   async function submitRecovery(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (publishStepUp) {
-      setError('A new verified passkey is required for publication.')
-      return
-    }
     setBusy(true)
     setError(undefined)
     try {
@@ -130,12 +118,7 @@ function LoginForm() {
   return (
     <main className="max-w-md mx-auto px-4 py-16 sm:py-24">
       <div className="surface-card p-8 sm:p-10 space-y-6 shadow-xl">
-        {publishStepUp ? (
-          <p role="status" className="rounded border border-stone-400 px-4 py-3 text-sm">
-            Verify this publication using an existing passkey. Recovery codes do not authorize
-            publication.
-          </p>
-        ) : searchParams.get('reason') === 'signin-required' ? (
+        {searchParams.get('reason') === 'signin-required' ? (
           <p role="status" className="rounded border border-stone-400 px-4 py-3 text-sm">
             Sign in again to continue. If you opened this from a form, return to the original tab
             afterward so you don’t lose your entries.
@@ -177,7 +160,6 @@ function LoginForm() {
                 ? 'bg-white dark:bg-stone-800 shadow-sm text-stone-900 dark:text-stone-100'
                 : 'text-stone-500 hover:text-stone-800 dark:hover:text-stone-300'
             }`}
-            disabled={publishStepUp}
             onClick={() => {
               setMode('recovery')
               setError(undefined)
@@ -210,24 +192,22 @@ function LoginForm() {
                 className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300"
               >
                 <p>⚠️ {error}</p>
-                {!publishStepUp && (
-                  <p className="mt-2">
-                    Lost your passkey? If you saved an emergency recovery code when you enrolled,
-                    you can sign in with it instead. Without a passkey or a recovery code, an owner
-                    or administrator must send you a new enrollment invitation — there is no other
-                    way back in.{' '}
-                    <button
-                      type="button"
-                      className="font-semibold underline"
-                      onClick={() => {
-                        setMode('recovery')
-                        setError(undefined)
-                      }}
-                    >
-                      Use a recovery code
-                    </button>
-                  </p>
-                )}
+                <p className="mt-2">
+                  Lost your passkey? If you saved an emergency recovery code when you enrolled, you
+                  can sign in with it instead. Without a passkey or a recovery code, an owner or
+                  administrator must send you a new enrollment invitation — there is no other way
+                  back in.{' '}
+                  <button
+                    type="button"
+                    className="font-semibold underline"
+                    onClick={() => {
+                      setMode('recovery')
+                      setError(undefined)
+                    }}
+                  >
+                    Use a recovery code
+                  </button>
+                </p>
               </div>
             ) : null}
 

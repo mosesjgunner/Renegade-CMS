@@ -274,13 +274,6 @@ export const enforceSiteTenantBoundary =
           id: relationIDValue,
           depth: 0,
           overrideAccess: true,
-          // CSI-05F: the lookup must run inside the caller's
-          // transaction — a relation created earlier in the same
-          // transaction (e.g. a migration writer's find-or-created
-          // tag) is otherwise invisible and the check fails with a
-          // spurious Not Found. Without a transaction this is the
-          // caller's own req, unchanged.
-          req,
         })) as Record<string, unknown>
         const relatedSiteID = relationID(related.site)
         if (!relatedSiteID || relatedSiteID !== siteID) {

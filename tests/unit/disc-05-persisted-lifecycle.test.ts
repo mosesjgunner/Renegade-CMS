@@ -105,7 +105,7 @@ describe('DISC-05 Persisted Lifecycle Fields & Quality Center Store', () => {
     expect(result.created).toBe(1)
     expect(result.scanId).toBe('scan-123')
     expect(createdIssues[0]).toMatchObject({
-      dedupeKey: 'disc-05:site-1:DISC-05-TITLE-MISSING:https://example.test/a',
+      dedupeKey: 'disc-05:DISC-05-TITLE-MISSING:https://example.test/a',
       status: 'open',
       targetType: 'rendered_audit',
     })

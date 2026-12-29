@@ -116,14 +116,6 @@ describe('progressive module registry', () => {
 
     const floor = gatePayloadRegistrations(full, { enabled: new Set() })
     expect(floor.tasks.map((task) => task.slug)).not.toContain('network-delivery')
-    expect(floor.tasks.map((task) => task.slug)).not.toContain('app-builder-run')
-    const appBuilder = gatePayloadRegistrations(full, {
-      enabled: parseEnabledModules('app-builder'),
-    })
-    expect(appBuilder.tasks.map((task) => task.slug)).toEqual([
-      ...floor.tasks.map((task) => task.slug),
-      'app-builder-run',
-    ])
   })
 
   it('preserves the established collection registration order when gating', () => {
@@ -275,7 +267,7 @@ describe('progressive module registry', () => {
       return true
     }
 
-    it('matches the golden snapshot exactly: Lean 87/1/30, all-modules 284/2/64', () => {
+    it('matches the golden snapshot exactly: Lean 87/1/30, all-modules 293/2/66', () => {
       const full = fullRegistrations()
       const lean = slugs(gatePayloadRegistrations(full, { enabled: new Set() }))
       const all = slugs(
@@ -285,9 +277,9 @@ describe('progressive module registry', () => {
       expect(lean.collections).toHaveLength(87)
       expect(lean.globals).toHaveLength(1)
       expect(lean.tasks).toHaveLength(30)
-      expect(all.collections).toHaveLength(284)
+      expect(all.collections).toHaveLength(293)
       expect(all.globals).toHaveLength(2)
-      expect(all.tasks).toHaveLength(64)
+      expect(all.tasks).toHaveLength(66)
 
       expect(lean).toEqual(golden.lean)
       expect(all).toEqual(golden.all)

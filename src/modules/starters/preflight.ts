@@ -1,6 +1,6 @@
 import { satisfies } from 'semver'
 
-import { getModuleBoundaryRecords, parseEnabledModules, type ModuleId } from '../module-registry'
+import { getModuleBoundaryRecords, type ModuleId } from '../module-registry'
 import { RENEGADE_PRESENTATION_VERSION } from '../presentation/contracts'
 import { themes } from '../public/contracts'
 import { componentRegistry, type LayoutBlock } from '../public/page-builder'
@@ -30,8 +30,6 @@ export type InstallProfile = {
   presentationVersion: string
   /** Collection slugs registered in the running Payload config. */
   registeredCollections: readonly string[]
-  /** Explicit deployment state for optional modules that own no Payload collections. */
-  configuredModules?: readonly ModuleId[]
   /**
    * Provider configuration probed by the service layer, keyed by the
    * provider ids starter declarations name. A missing key probes as
@@ -82,22 +80,18 @@ const moduleEnableAction = (id: string): string =>
   `Enable the ${moduleTitle(id)} module (add "${id}" to RENEGADE_MODULES) and restart the application, then install again.`
 
 /**
- * Collection-backed modules require every owned collection to be registered.
- * Collectionless modules cannot be inferred from collections and require
- * explicit, server-derived deployment configuration.
+ * A module is enabled iff every collection it owns is registered.
+ * That is the ground truth `gatePayloadRegistrations` produces from
+ * RENEGADE_MODULES, derived from the running config itself so it
+ * cannot drift from a re-parsed env value.
  */
 export function deriveEnabledModules(
   registeredCollections: readonly string[],
-  configuredModules: readonly ModuleId[] = [],
 ): ReadonlySet<ModuleId> {
   const registered = new Set(registeredCollections)
   const enabled = new Set<ModuleId>()
   for (const record of Object.values(getModuleBoundaryRecords())) {
-    if (
-      record.collections.length === 0
-        ? configuredModules.includes(record.id)
-        : record.collections.every((slug) => registered.has(slug))
-    )
+    if (record.collections.length > 0 && record.collections.every((slug) => registered.has(slug)))
       enabled.add(record.id)
   }
   return enabled
@@ -142,10 +136,7 @@ export function evaluateStarterPreflight(
   const findings: PreflightFinding[] = []
   const provenance: PreflightProvenanceEntry[] = []
   const registered = new Set(profile.registeredCollections)
-  const enabledModules = deriveEnabledModules(
-    profile.registeredCollections,
-    profile.configuredModules,
-  )
+  const enabledModules = deriveEnabledModules(profile.registeredCollections)
   const requirements = starter.requirements
 
   // 1. Presentation contract range.
@@ -385,7 +376,6 @@ export function currentInstallProfile(registeredCollections: readonly string[]):
   return {
     presentationVersion: RENEGADE_PRESENTATION_VERSION,
     registeredCollections,
-    configuredModules: [...parseEnabledModules(process.env.RENEGADE_MODULES)],
     providerStates: {},
   }
 }

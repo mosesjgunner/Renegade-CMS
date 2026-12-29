@@ -90,14 +90,7 @@ async function resolveSnapshot(
 
 export async function createCommunityPolicy(
   payload: Payload,
-  input: {
-    siteId: string
-    policyKey: string
-    policy: Record<string, unknown>
-    actorId?: string
-    expectedVersion?: number
-    idempotencyKey?: string
-  },
+  input: { siteId: string; policyKey: string; policy: Record<string, unknown>; actorId?: string },
 ) {
   return transaction(payload, async (query) => {
     const key = input.policyKey.trim()
@@ -107,27 +100,6 @@ export async function createCommunityPolicy(
     await query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
       `policy:${input.siteId}:${key}`,
     ])
-    if (input.idempotencyKey) {
-      const prior = (
-        await query<{ id: string; version: number; policy_payload: Record<string, unknown> }>(
-          "SELECT id,version,policy_payload FROM community_policies WHERE site_id=$1 AND policy_key=$2 AND policy_payload->>'requestKey'=$3 LIMIT 1",
-          [input.siteId, key, input.idempotencyKey],
-        )
-      ).rows[0]
-      if (prior) {
-        if (
-          stable(prior.policy_payload) !==
-            stable({ ...input.policy, requestKey: input.idempotencyKey }) ||
-          input.expectedVersion !== prior.version - 1
-        )
-          throw new CommunityError(
-            'Policy request key already used.',
-            409,
-            'POLICY_REQUEST_CONFLICT',
-          )
-        return { id: prior.id, version: prior.version }
-      }
-    }
     const version = Number(
       (
         await query<{ version: number }>(
@@ -136,39 +108,16 @@ export async function createCommunityPolicy(
         )
       ).rows[0]?.version ?? 1,
     )
-    if (input.expectedVersion !== undefined && input.expectedVersion !== version - 1)
-      throw new CommunityError('Policy version changed.', 409, 'POLICY_VERSION_CONFLICT')
     return (
       await query<{ id: string; version: number }>(
         'INSERT INTO community_policies (site_id,policy_key,version,policy_payload,created_by_member_id) VALUES ($1,$2,$3,$4::jsonb,$5) RETURNING id,version',
-        [
-          input.siteId,
-          key,
-          version,
-          JSON.stringify(
-            input.idempotencyKey
-              ? { ...input.policy, requestKey: input.idempotencyKey }
-              : input.policy,
-          ),
-          input.actorId ?? null,
-        ],
+        [input.siteId, key, version, JSON.stringify(input.policy), input.actorId ?? null],
       )
     ).rows[0]!
   })
 }
 export const updateCommunityPolicy = createCommunityPolicy
 
-/** Optional server-only transaction seam for a scoped idempotent caller.
- * It is never populated from HTTP input and commits with the canonical report. */
-export type ModerationReportReceipt = {
-  before(
-    query: Query,
-  ): Promise<{ reportId: string; caseId: string; targetSnapshotHash: string } | null>
-  after(
-    query: Query,
-    result: { reportId: string; caseId: string; targetSnapshotHash: string },
-  ): Promise<void>
-}
 export async function ingestModerationReport(
   payload: Payload,
   input: {
@@ -180,15 +129,12 @@ export async function ingestModerationReport(
     details?: string
     policyKey?: string
   },
-  receipt?: ModerationReportReceipt,
 ) {
   if (!moderationTargetTypes.includes(input.targetType))
     throw new CommunityError('Unsupported report target.', 422, 'INVALID_REPORT_TARGET')
   if (!input.reason.trim())
     throw new CommunityError('A report reason is required.', 422, 'REPORT_REASON_REQUIRED')
   return transaction(payload, async (query) => {
-    const replay = await receipt?.before(query)
-    if (replay) return replay
     const snapshot = await resolveSnapshot(
       query,
       input.siteId,
@@ -241,9 +187,7 @@ export async function ingestModerationReport(
         ],
       )
     ).rows[0]!
-    const result = { reportId: report.id, caseId: parent.id, targetSnapshotHash: hash }
-    await receipt?.after(query, result)
-    return result
+    return { reportId: report.id, caseId: parent.id, targetSnapshotHash: hash }
   })
 }
 

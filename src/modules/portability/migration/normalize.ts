@@ -114,15 +114,6 @@ function applyTransform(
     }
     case 'boolean':
       return { value: raw === true || ['true', 'yes', '1'].includes(String(raw).toLowerCase()) }
-    case 'list': {
-      // CSI-05F: a list-valued source field (e.g. a post's tag
-      // names). Arrays pass through as trimmed non-empty strings; a
-      // single string is split on commas (the CSV-shaped form).
-      const items = Array.isArray(raw) ? raw : String(raw).split(',')
-      return {
-        value: items.map((item) => String(item).trim()).filter((item) => item.length > 0),
-      }
-    }
     case 'consent':
       return { value: classifyConsent(raw) }
     default:
@@ -261,8 +252,6 @@ export function normalizeRows(input: {
 export type TargetProbe = {
   /** idempotency key -> source checksum already written. */
   existingLinks: ReadonlyMap<string, string>
-  /** CSI-05G: ledger records (type + external ID) for the missing-from-source set difference. */
-  existingLinkRecords?: readonly { recordType: string; externalId: string }[]
   /** `kind:slug` pairs that exist on the target site but were NOT written by this engine. */
   foreignSlugCollisions: ReadonlySet<string>
   /** Checksum of the probed target state, folded into the plan fingerprint. */
@@ -325,65 +314,9 @@ export function buildDryRunReport(input: {
     conflicts: conflicts.map((conflict) => conflict.externalId).sort(),
     targetFingerprint: input.probe.targetFingerprint,
   })
-  // CSI-05G delta classification (Half A item 1): new / changed /
-  // unchanged come from the ledger probe; missing-from-source is the
-  // set difference between the ledger records for this source
-  // instance and this plan's envelope keys. Report only — nothing in
-  // this computation writes, deletes or stages anything.
-  const deltaByType: Record<
-    string,
-    { new: number; changed: number; unchanged: number; missingFromSource: number }
-  > = {}
-  const deltaCase = (type: string) =>
-    (deltaByType[type] ??= { new: 0, changed: 0, unchanged: 0, missingFromSource: 0 })
-  const delta = { new: 0, changed: 0, unchanged: 0, missingFromSource: 0 }
-  const envelopeKeys = new Set<string>()
-  for (const envelope of input.envelopes) {
-    envelopeKeys.add(`${envelope.recordType}:${envelope.externalId}`)
-    const existing = input.probe.existingLinks.get(input.keyOf(envelope))
-    if (existing === undefined) {
-      delta.new++
-      deltaCase(envelope.recordType).new++
-    } else if (existing === envelope.sourceChecksum) {
-      delta.unchanged++
-      deltaCase(envelope.recordType).unchanged++
-    } else {
-      delta.changed++
-      deltaCase(envelope.recordType).changed++
-    }
-  }
-  const missing: { recordType: string; externalId: string }[] = []
-  for (const record of input.probe.existingLinkRecords ?? []) {
-    if (envelopeKeys.has(`${record.recordType}:${record.externalId}`)) continue
-    missing.push({ recordType: record.recordType, externalId: record.externalId })
-    delta.missingFromSource++
-    deltaCase(record.recordType).missingFromSource++
-  }
-  missing.sort((a, b) =>
-    `${a.recordType}:${a.externalId}`.localeCompare(`${b.recordType}:${b.externalId}`),
-  )
-  const deltaReport = {
-    isDelta: input.probe.existingLinks.size > 0,
-    ...delta,
-    byType: deltaByType,
-    missing,
-  }
   return {
     canonicalWrites: 0,
     totals,
-    delta: deltaReport,
-    charter: {
-      scope:
-        'One migration project: one destination site and one source instance, imported through the plan -> approve -> run -> per-run publish flow.',
-      formatVersion: 1,
-      unresolvedCount: input.invalid.length + input.duplicates.length,
-      mapping: {
-        M14: 'Owned-domain cutover only: the cutover checklist moves the community address to a domain its owner controls, preserves migrated slugs/legacy URLs, and sets no unsafe or cyclic redirects; external social URLs are covered by announcements, never redirects.',
-        M15: 'Incremental delta sync preserves local edits (the update policy refuses over a locally edited record), detects missing-from-source data in the delta report, and deletion is disabled and explained: missing-from-source records are reported only, never deleted.',
-        M22: 'Restore/retry creates no duplicate external side effects: the ledger makes re-runs idempotent, and already-executed sends (invitations, emails, announcements) are explicitly non-reversible — a correction is a new message.',
-        M23: 'This report is the final migration report: it carries scope, format version, all counts including the four delta cases, unresolved records (invalid + duplicates), privacy/consent decisions (the consent counts on this report), and the evidence trail (plan fingerprint, conflicts and rights flags).',
-      },
-    },
     importable,
     invalid: [...input.invalid],
     duplicates: [...input.duplicates],

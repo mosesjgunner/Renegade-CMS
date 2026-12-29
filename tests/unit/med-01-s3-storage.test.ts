@@ -131,46 +131,6 @@ describe('MED-01 S3-compatible storage adapter & SigV4 verification', () => {
     }
   })
 
-  it('uses object metadata and a signed exact byte range without downloading the object', async () => {
-    const storage = s3MediaStorage(s3Config)
-    const key = 'site-1/large-audio.mp3'
-    globalThis.fetch = vi.fn(async (_input, init) => {
-      const headers = new Headers(init?.headers)
-      if (init?.method === 'HEAD')
-        return new Response(null, { headers: { 'Content-Length': '1000000000' } })
-      expect(init?.method).toBe('GET')
-      expect(headers.get('range')).toBe('bytes=100-102')
-      expect(headers.get('authorization')).toContain('host;range;x-amz-content-sha256')
-      return new Response(Uint8Array.from([1, 2, 3]), {
-        status: 206,
-        headers: {
-          'Content-Range': 'bytes 100-102/1000000000',
-          'Content-Length': '3',
-        },
-      })
-    })
-    await expect(storage.size(key)).resolves.toBe(1000000000)
-    const result = await storage.open(key, 100, 102, 1000000000)
-    expect(new Uint8Array(await new Response(result).arrayBuffer())).toEqual(
-      Uint8Array.from([1, 2, 3]),
-    )
-    globalThis.fetch = vi.fn(
-      async () =>
-        new Response(Uint8Array.from([1, 2, 3]), {
-          status: 206,
-          headers: {
-            'Content-Range': 'bytes 101-103/1000000000',
-            'Content-Length': '3',
-          },
-        }),
-    )
-    await expect(storage.open(key, 100, 102, 1000000000)).rejects.toThrow('did not honor')
-    globalThis.fetch = vi.fn(
-      async () => new Response(null, { headers: { 'Content-Length': 'broken' } }),
-    )
-    await expect(storage.size(key)).rejects.toThrow('valid media length')
-  })
-
   it('signs and executes DELETE requests and handles errors', async () => {
     let capturedMethod: string | undefined
     let capturedHeaders: Record<string, string> = {}

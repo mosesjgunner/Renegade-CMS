@@ -1,5 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { tryWithExecutionLock } from '@/modules/operations/execution-lock'
+import { randomUUID } from 'node:crypto'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { loadConfig } from '@/modules/core/config'
@@ -26,11 +25,7 @@ import {
   type AiBudgetLease,
 } from '@/modules/ai/budget-reservation'
 import type { ConnectionRecord } from '@/modules/extensions/contracts'
-import {
-  checkOperatorRecordAccess,
-  checkOperatorSiteAccess,
-} from '@/modules/operations/operator-grants'
-import { isSiteDesignTask, type SiteDesignInput } from '@/modules/presentation/ai-design-target'
+import { checkOperatorSiteAccess } from '@/modules/operations/operator-grants'
 
 export const runtime = 'nodejs'
 type Doc = Record<string, unknown> & { id: string }
@@ -49,7 +44,6 @@ export async function POST(request: Request) {
     connectionId?: string
     siteId?: string
     selection?: string
-    design?: SiteDesignInput
     contextReviewKey?: string
     reviewedProvider?: { endpoint?: string; model?: string }
   }
@@ -60,50 +54,24 @@ export async function POST(request: Request) {
     if (!(await checkOperatorSiteAccess(payload, auth.user, body.siteId)))
       return fail('Staff site access required.', 403)
     task = body.task as AiWorkflowTask
-    if (
-      isSiteDesignTask(task) &&
-      !(await checkOperatorRecordAccess(payload, auth.user, 'page-layouts', body.targetId))
-    )
-      return fail('Layout access denied.', 403)
-    if (
-      isSiteDesignTask(task) &&
-      (!body.contextReviewKey ||
-        !body.connectionId ||
-        !body.reviewedProvider?.endpoint ||
-        !body.reviewedProvider.model)
-    )
-      return fail('Review the exact source and provider before requesting a design.', 409)
-    target = await loadAiWorkflowTarget(
-      payload,
-      task,
-      body.targetId,
-      body.selection,
-      body.siteId,
-      body.design,
-    )
+    target = await loadAiWorkflowTarget(payload, task, body.targetId, body.selection, body.siteId)
   } catch (error) {
     return fail(error instanceof Error ? error.message : 'Target could not be loaded.')
   }
   if (target.siteId !== body.siteId) return fail('Target belongs to another site.', 403)
   const controls = workflowContextControls(task)
   const { prompt } = buildInspectableContext(AI_TASKS[task], target.context, controls)
-  const isDesign = isSiteDesignTask(task)
-  const nonce =
-    isDesign && typeof body.contextReviewKey === 'string'
-      ? body.contextReviewKey.split('.')[0]
-      : undefined
-  if (isDesign && (!nonce || !/^[0-9a-f-]{36}$/i.test(nonce)))
-    return fail('Preview the current design context before sending it.', 409)
-  const mac = aiContextReviewKey(loadConfig().payloadSecret, {
-    siteId: target.siteId,
-    task,
-    targetId: String(target.doc.id),
-    updatedAt: target.updatedAt,
-    contextText: prompt,
-    ...(nonce ? { actorId: String(auth.user.id), nonce } : {}),
-  })
-  const expectedReviewKey = nonce ? nonce + '.' + mac : mac
-  if (body.contextReviewKey !== undefined && body.contextReviewKey !== expectedReviewKey)
+  if (
+    body.contextReviewKey !== undefined &&
+    body.contextReviewKey !==
+      aiContextReviewKey(loadConfig().payloadSecret, {
+        siteId: target.siteId,
+        task,
+        targetId: String(target.doc.id),
+        updatedAt: target.updatedAt,
+        contextText: prompt,
+      })
+  )
     return fail(
       'The source changed since preview. Preview the current context before sending it.',
       409,
@@ -137,56 +105,6 @@ export async function POST(request: Request) {
     if (!(connection.allowedTasks as string[]).includes(task))
       return fail('Task is disabled on this connection.', 403)
   }
-  const actorId = String(auth.user.id)
-  const requestKey = isDesign
-    ? createHash('sha256')
-        .update(
-          JSON.stringify([actorId, target.siteId, task, body.contextReviewKey, connection?.id]),
-        )
-        .digest('hex')
-    : null
-  if (requestKey) {
-    const result = await tryWithExecutionLock(payload, 'ai-design-request:' + requestKey, () =>
-      executeProposal(
-        payload,
-        request,
-        target,
-        task,
-        connection,
-        controls,
-        prompt,
-        actorId,
-        requestKey,
-      ),
-    )
-    return result.acquired
-      ? result.value
-      : fail('This reviewed request is in progress. Check proposal history before retrying.', 409)
-  }
-  return executeProposal(
-    payload,
-    request,
-    target,
-    task,
-    connection,
-    controls,
-    prompt,
-    actorId,
-    null,
-  )
-}
-
-async function executeProposal(
-  payload: Awaited<ReturnType<typeof getPayload>>,
-  request: Request,
-  target: Awaited<ReturnType<typeof loadAiWorkflowTarget>>,
-  task: AiWorkflowTask,
-  connection: Doc | null,
-  controls: ReturnType<typeof workflowContextControls>,
-  prompt: string,
-  actorId: string,
-  requestKey: string | null,
-) {
   const active =
     connection?.status === 'active' &&
     (connection.capabilities as string[]).includes(AI_TASKS[task].capability)
@@ -203,60 +121,6 @@ async function executeProposal(
     } catch {
       return fail('Connection credential is unavailable. Ask an operator to reconnect.', 503)
     }
-  }
-  // Claim a durable intent before the external provider boundary. A repeat of
-  // the same reviewed request can never spend again: completed rows replay,
-  // interrupted rows remain explicitly uncertain until a fresh preview.
-  let intent: Doc | null = null
-  if (requestKey) {
-    const previous = await payload.db.pool.query(
-      "SELECT id FROM ai_proposals WHERE site_id = $1 AND requested_by_id = $2 AND context_preview->>'designRequestKey' = $3 LIMIT 1",
-      [target.siteId, actorId, requestKey],
-    )
-    if (previous.rows[0]?.id) {
-      const prior = (await payload.findByID({
-        collection: 'ai-proposals' as never,
-        id: String(previous.rows[0].id),
-        depth: 0,
-        overrideAccess: true,
-      })) as Doc
-      return NextResponse.json({
-        proposal: {
-          id: prior.id,
-          task,
-          status: prior.status,
-          original: decodeProposalValue(prior.original),
-          output: decodeProposalValue(prior.output),
-          contextPreview: prior.contextPreview,
-          usage: prior.usage,
-          auditId: prior.auditId,
-          targetUpdatedAt: prior.targetUpdatedAt,
-        },
-        replayed: true,
-      })
-    }
-    intent = (await payload.create({
-      collection: 'ai-proposals' as never,
-      data: {
-        site: target.siteId,
-        connection: connection?.id ?? null,
-        task,
-        targetCollection: target.collection,
-        targetId: target.doc.id,
-        targetUpdatedAt: target.updatedAt,
-        status: 'requesting',
-        original: encodeProposalValue(target.original),
-        contextPreview: {
-          designRequestKey: requestKey,
-          providerKey: connection?.providerKey ?? null,
-          model: connection?.model ?? null,
-          controls,
-        },
-        auditId: randomUUID(),
-        requestedBy: actorId,
-      } as never,
-      overrideAccess: true,
-    })) as Doc
   }
   const record: ConnectionRecord = {
     id: connection?.id ?? 'unconfigured',
@@ -319,7 +183,7 @@ async function executeProposal(
         connection: record,
         siteId: target.siteId,
         publicationId: target.publicationId ?? undefined,
-        actorId,
+        actorId: auth.user.id,
         rateLimit: {
           requestsPerMinute: Number(connection?.requestsPerMinute ?? 60),
           consume: dbRateLimitConsumer(payload),
@@ -344,13 +208,6 @@ async function executeProposal(
       })
     } catch {
       if (lease && connection) await settleAiBudget(payload, connection.id, lease, null)
-      if (intent)
-        await payload.update({
-          collection: 'ai-proposals' as never,
-          id: intent.id,
-          data: { status: 'request-uncertain', failureCode: 'request-uncertain' } as never,
-          overrideAccess: true,
-        })
       return fail('AI proposal could not be prepared. Check task and connection settings.')
     }
   if (lease && connection)
@@ -369,38 +226,27 @@ async function executeProposal(
     targetUpdatedAt: target.updatedAt,
     dependencyVersion: target.dependencyVersion,
     controls,
-    ...(requestKey ? { designRequestKey: requestKey } : {}),
   }
-  const persistence = {
-    site: target.siteId,
-    connection: connection?.id ?? null,
-    task,
-    targetCollection: target.collection,
-    targetId: target.doc.id,
-    targetUpdatedAt: target.updatedAt,
-    status: result.status,
-    original: encodeProposalValue(target.original),
-    output: encodeProposalValue(result.output),
-    contextPreview: result.contextPreview,
-    usage: result.usage ?? null,
-    auditId: result.audit.id,
-    requestedBy: actorId,
-    failureCode: result.status === 'ready' ? null : result.status,
-  }
-  const saved = (
-    intent
-      ? await payload.update({
-          collection: 'ai-proposals' as never,
-          id: intent.id,
-          data: persistence as never,
-          overrideAccess: true,
-        })
-      : await payload.create({
-          collection: 'ai-proposals' as never,
-          data: persistence as never,
-          overrideAccess: true,
-        })
-  ) as Doc
+  const saved = (await payload.create({
+    collection: 'ai-proposals' as never,
+    data: {
+      site: target.siteId,
+      connection: connection?.id ?? null,
+      task,
+      targetCollection: target.collection,
+      targetId: target.doc.id,
+      targetUpdatedAt: target.updatedAt,
+      status: result.status,
+      original: encodeProposalValue(target.original),
+      output: encodeProposalValue(result.output),
+      contextPreview: result.contextPreview,
+      usage: result.usage ?? null,
+      auditId: result.audit.id,
+      requestedBy: auth.user.id,
+      failureCode: result.status === 'ready' ? null : result.status,
+    } as never,
+    overrideAccess: true,
+  })) as Doc
   return NextResponse.json({
     proposal: {
       id: saved.id,

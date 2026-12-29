@@ -8,7 +8,6 @@ import {
   roomIdPattern,
   roomQuery,
   roomTransaction,
-  type RoomQuery,
 } from './rooms'
 
 export type RoomViewer = { siteId: string; conversationId: string; memberId: string | null }
@@ -243,74 +242,65 @@ export async function setRoomInvitation(
   })
 }
 
-export type RoomModerationInput = {
-  action: 'pin' | 'unpin' | 'remove' | 'approve-speaker' | 'decline-speaker'
-  targetId?: string
-}
-
 export async function moderateRoom(
   payload: Payload,
   viewer: RoomMember,
-  input: RoomModerationInput,
-) {
-  return roomTransaction(payload, (query) => moderateRoomInTransaction(query, viewer, input))
-}
-
-/** Canonical room mutation seam; caller owns the transaction. */
-export async function moderateRoomInTransaction(
-  query: RoomQuery,
-  viewer: RoomMember,
-  input: RoomModerationInput,
+  input: {
+    action: 'pin' | 'unpin' | 'remove' | 'approve-speaker' | 'decline-speaker'
+    targetId?: string
+  },
 ) {
   const targetId = input.targetId
   if (input.action !== 'unpin' && (!targetId || !roomIdPattern.test(targetId)))
     throw new CommunityError('Invalid moderation target.', 422, 'INVALID_ROOM_TARGET')
-  await query(
-    'SELECT conversation_id FROM room_bindings WHERE conversation_id=$1 AND site_id=$2 FOR UPDATE',
-    [viewer.conversationId, viewer.siteId],
-  )
-  const { binding } = await requireRoomAccess(query, viewer, 'read')
-  if (!(await canManageRoom(query, binding!, viewer.memberId, true)))
-    throw new CommunityError(
-      'Room moderator permission is required.',
-      403,
-      'ROOM_MODERATOR_REQUIRED',
+  return roomTransaction(payload, async (query) => {
+    await query(
+      'SELECT conversation_id FROM room_bindings WHERE conversation_id=$1 AND site_id=$2 FOR UPDATE',
+      [viewer.conversationId, viewer.siteId],
     )
-  if (input.action === 'approve-speaker' || input.action === 'decline-speaker') {
-    const status = input.action === 'approve-speaker' ? 'approved' : 'declined'
-    const result = await query(
-      'UPDATE room_speaker_requests SET status=$3 WHERE conversation_id=$1 AND member_id=$2 RETURNING member_id',
-      [viewer.conversationId, targetId, status],
-    )
-    if (!result.rows[0])
-      throw new CommunityError('Speaker request not found.', 404, 'ROOM_SPEAKER_NOT_FOUND')
-  } else if (input.action === 'unpin') {
-    await query('UPDATE room_bindings SET pinned_message_id=NULL WHERE conversation_id=$1', [
-      viewer.conversationId,
-    ])
-  } else {
-    const result = await query(
-      `SELECT id FROM messages WHERE id=$1 AND conversation_id=$2 AND kind='member'
-         AND room_removed_at IS NULL AND sequence_number>=room_history_floor($2,$3)`,
-      [targetId, viewer.conversationId, viewer.memberId],
-    )
-    if (!result.rows[0])
-      throw new CommunityError('Message not found.', 404, 'ROOM_MESSAGE_NOT_FOUND')
-    if (input.action === 'pin') {
-      await query('UPDATE room_bindings SET pinned_message_id=$2 WHERE conversation_id=$1', [
+    const { binding } = await requireRoomAccess(query, viewer, 'read')
+    if (!(await canManageRoom(query, binding!, viewer.memberId, true)))
+      throw new CommunityError(
+        'Room moderator permission is required.',
+        403,
+        'ROOM_MODERATOR_REQUIRED',
+      )
+    if (input.action === 'approve-speaker' || input.action === 'decline-speaker') {
+      const status = input.action === 'approve-speaker' ? 'approved' : 'declined'
+      const result = await query(
+        'UPDATE room_speaker_requests SET status=$3 WHERE conversation_id=$1 AND member_id=$2 RETURNING member_id',
+        [viewer.conversationId, targetId, status],
+      )
+      if (!result.rows[0])
+        throw new CommunityError('Speaker request not found.', 404, 'ROOM_SPEAKER_NOT_FOUND')
+    } else if (input.action === 'unpin') {
+      await query('UPDATE room_bindings SET pinned_message_id=NULL WHERE conversation_id=$1', [
         viewer.conversationId,
-        targetId,
       ])
     } else {
-      await query('UPDATE messages SET room_removed_at=now(),room_removed_by=$2 WHERE id=$1', [
-        targetId,
-        viewer.memberId,
-      ])
-      await query(
-        'UPDATE room_bindings SET pinned_message_id=NULL WHERE conversation_id=$1 AND pinned_message_id=$2',
-        [viewer.conversationId, targetId],
+      const result = await query(
+        `SELECT id FROM messages WHERE id=$1 AND conversation_id=$2 AND kind='member'
+         AND room_removed_at IS NULL AND sequence_number>=room_history_floor($2,$3)`,
+        [targetId, viewer.conversationId, viewer.memberId],
       )
+      if (!result.rows[0])
+        throw new CommunityError('Message not found.', 404, 'ROOM_MESSAGE_NOT_FOUND')
+      if (input.action === 'pin') {
+        await query('UPDATE room_bindings SET pinned_message_id=$2 WHERE conversation_id=$1', [
+          viewer.conversationId,
+          targetId,
+        ])
+      } else {
+        await query('UPDATE messages SET room_removed_at=now(),room_removed_by=$2 WHERE id=$1', [
+          targetId,
+          viewer.memberId,
+        ])
+        await query(
+          'UPDATE room_bindings SET pinned_message_id=NULL WHERE conversation_id=$1 AND pinned_message_id=$2',
+          [viewer.conversationId, targetId],
+        )
+      }
     }
-  }
-  return { success: true }
+    return { success: true }
+  })
 }

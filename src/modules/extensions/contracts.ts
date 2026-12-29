@@ -35,8 +35,6 @@ export const CAPABILITY_KEYS = [
   'content.hash.anchor',
   'storage.object',
   'media.stock.search',
-  'location.map.embed',
-  'location.profile.read',
   'commerce.orders',
   'hosting.instance.provision',
   'hosting.instance.lifecycle',
@@ -82,7 +80,21 @@ export type ExtensionManifest = {
   compatibleSchema: SemVerRange
   dependencies: readonly `${string}.${string}`[]
   conflicts: readonly `${string}.${string}`[]
+  /**
+   * Capabilities this extension EXPOSES to the host and other
+   * extensions. Exposure lives here and only here: readiness gates
+   * (A09 commerce checkout) read `provides` through
+   * `lifecycle.capabilities()`, which publishes this list for an
+   * effectively-enabled extension and nothing otherwise.
+   */
   provides: readonly CapabilityKey[]
+  /**
+   * Capabilities this extension CONSUMES — host or peer capabilities
+   * it depends on being provided. Declaring a capability here does
+   * not expose it: a checkout capability named only in `requires`
+   * leaves the plugin's offers not-ready (A08-fix ruling, B06-rerun
+   * F-03).
+   */
   requires: readonly CapabilityKey[]
   permissions: readonly string[]
   configSchema: { version: number; jsonSchema: Record<string, unknown> }

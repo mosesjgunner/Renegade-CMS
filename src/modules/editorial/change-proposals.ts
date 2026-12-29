@@ -1,14 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
-import { sql } from '@payloadcms/db-postgres'
-import { transactionPayload } from '../core/transaction-payload'
+import type { Payload } from 'payload'
 
-import { assertRichTextDocument, type RichTextDocument } from './contracts'
-import {
-  loadBundleByArticleId,
-  lockEditorialDraft,
-  saveEditorialDraftInTransaction,
-} from './persistence'
+import type { RichTextDocument } from './contracts'
+import { loadBundleByArticleId, saveEditorialDraft } from './persistence'
 import { diffParagraphs, paragraphTexts, type ParagraphDiffEntry } from './text-segments'
 import type { EditorialActor } from './workflow'
 
@@ -102,7 +96,7 @@ function toChangeSet(row: Doc): ChangeSet {
 const ROLE_ORDER = { author: 1, editor: 2, publisher: 3 } as const
 
 function requireRole(actor: EditorialActor, minimum: keyof typeof ROLE_ORDER): void {
-  if (!ROLE_ORDER[actor.role] || ROLE_ORDER[actor.role] < ROLE_ORDER[minimum])
+  if (ROLE_ORDER[actor.role] < ROLE_ORDER[minimum])
     throw new ChangeProposalError('CHANGE_SET_FORBIDDEN', `${minimum} permission is required.`, 403)
 }
 
@@ -115,7 +109,6 @@ export async function createChangeProposal(
   },
 ): Promise<ChangeSet> {
   requireRole(input.actor, 'author')
-  assertRichTextDocument(input.proposedDocument)
   const bundle = await loadBundleByArticleId(payload, input.articleId)
   const baseDocument = bundle.article.document as RichTextDocument
   const diff = diffParagraphs(paragraphTexts(baseDocument), paragraphTexts(input.proposedDocument))
@@ -168,115 +161,64 @@ export async function listChangeProposals(
  * the proposed document as a new draft revision through the normal
  * save path (publication state is untouched).
  */
-type DecisionInput = {
-  proposalId: string
-  decision: 'accepted' | 'rejected'
-  actor: EditorialActor
-  actorUserId?: string | null
-  now?: string
-}
-
-const validateDecision = (input: DecisionInput) => {
-  requireRole(input.actor, 'editor')
-  if (input.decision !== 'accepted' && input.decision !== 'rejected')
-    throw new ChangeProposalError(
-      'CHANGE_SET_INVALID_DECISION',
-      'Choose accept or reject explicitly.',
-      400,
-    )
-}
-
-/** Atomic proposal decision for both the canonical web route and scoped
- * native callers. No pool writes are performed outside the caller's
- * transaction. The lock order matches ordinary canonical draft saves. */
-export async function decideChangeProposalInTransaction(
+export async function decideChangeProposal(
   payload: Payload,
-  req: PayloadRequest,
-  input: DecisionInput,
+  input: {
+    proposalId: string
+    decision: 'accepted' | 'rejected'
+    actor: EditorialActor
+    actorUserId?: string | null
+    now?: string
+  },
 ): Promise<ChangeSet> {
-  validateDecision(input)
-  if (!req.transactionID) throw new Error('Proposal decision requires transactional storage.')
-  const db = payload.db.sessions?.[String(req.transactionID)]?.db as {
-    execute: (query: unknown) => Promise<{ rows: Doc[] }>
-  }
-  const initial = (
-    await db.execute(
-      sql`SELECT article_id FROM editorial_change_sets WHERE id=${input.proposalId}::uuid`,
-    )
-  ).rows[0]
-  if (!initial)
+  requireRole(input.actor, 'editor')
+  const current = await getChangeProposal(payload, input.proposalId)
+  if (!current)
     throw new ChangeProposalError('CHANGE_SET_NOT_FOUND', 'Change proposal was not found.', 404)
-  const locked = await lockEditorialDraft(payload, req, String(initial.article_id))
-  const currentRow = (
-    await db.execute(sql`
-    SELECT ${sql.raw(CHANGE_SET_COLUMNS)} FROM editorial_change_sets
-    WHERE id=${input.proposalId}::uuid AND article_id=${String(initial.article_id)}::uuid FOR UPDATE
-  `)
-  ).rows[0]
-  if (!currentRow)
-    throw new ChangeProposalError('CHANGE_SET_NOT_FOUND', 'Change proposal was not found.', 404)
-  const current = toChangeSet(currentRow)
   if (current.status !== 'proposed')
     throw new ChangeProposalError(
       'CHANGE_SET_ALREADY_DECIDED',
       `Change proposal is already ${current.status}.`,
     )
-  const scoped = transactionPayload(payload, req)
-  const bundle = await loadBundleByArticleId(scoped, locked.articleId)
-  if (idOf(bundle.content.site) !== current.siteId)
-    throw new ChangeProposalError('CHANGE_SET_NOT_FOUND', 'Change proposal was not found.', 404)
-  let status: ChangeSetStatus = 'rejected'
-  let appliedRevisionId: string | null = null
-  if (input.decision === 'accepted') {
-    if (
-      idOf(bundle.article.currentRevision) !== current.baseRevisionId ||
-      String(bundle.article.documentHash) !== current.baseDocumentHash
-    )
-      status = 'conflicted'
-    else {
-      // Recheck immutable proposal's own canonical hash as well as its base.
-      assertRichTextDocument(current.proposedDocument)
-      const saved = await saveEditorialDraftInTransaction(payload, req, {
-        articleId: locked.articleId,
-        actor: input.actor,
-        actorUserId: input.actorUserId ?? null,
-        document: current.proposedDocument,
-        baseRevisionId: current.baseRevisionId,
-        mutationId: `change-set:${current.id}`,
-        now: input.now,
-      })
-      appliedRevisionId = idOf(saved.article.currentRevision)
-      status = 'accepted'
-    }
-  }
-  const result = await db.execute(sql`
-    UPDATE editorial_change_sets SET status=${status},decided_by=${input.actor.id},
-      decided_at=now(),applied_revision_id=${appliedRevisionId},updated_at=now()
-    WHERE id=${input.proposalId}::uuid AND status='proposed' RETURNING ${sql.raw(CHANGE_SET_COLUMNS)}
-  `)
-  if (result.rows.length !== 1)
-    throw new ChangeProposalError(
-      'CHANGE_SET_ALREADY_DECIDED',
-      'Change proposal was already decided.',
-    )
-  return toChangeSet(result.rows[0])
-}
 
-export async function decideChangeProposal(
-  payload: Payload,
-  input: DecisionInput,
-): Promise<ChangeSet> {
-  validateDecision(input)
-  const transactionID = await payload.db.beginTransaction()
-  if (!transactionID) throw new Error('Proposal decision requires transactional storage.')
-  const req = await createLocalReq({ context: { editorialWorkflowAction: true } }, payload)
-  req.transactionID = transactionID
-  try {
-    const result = await decideChangeProposalInTransaction(payload, req, input)
-    await payload.db.commitTransaction(transactionID)
-    return result
-  } catch (error) {
-    await payload.db.rollbackTransaction(transactionID)
-    throw error
+  if (input.decision === 'rejected') {
+    await poolOf(payload).query(
+      `UPDATE editorial_change_sets
+         SET status = 'rejected', decided_by = $2, decided_at = now(), updated_at = now()
+       WHERE id = $1`,
+      [input.proposalId, input.actor.id],
+    )
+    return (await getChangeProposal(payload, input.proposalId)) as ChangeSet
   }
+
+  const bundle = await loadBundleByArticleId(payload, current.articleId)
+  const currentRevisionId = idOf(bundle.article.currentRevision)
+  if (currentRevisionId !== current.baseRevisionId) {
+    await poolOf(payload).query(
+      `UPDATE editorial_change_sets
+         SET status = 'conflicted', decided_by = $2, decided_at = now(), updated_at = now()
+       WHERE id = $1`,
+      [input.proposalId, input.actor.id],
+    )
+    return (await getChangeProposal(payload, input.proposalId)) as ChangeSet
+  }
+
+  await saveEditorialDraft(payload, {
+    articleId: current.articleId,
+    actor: input.actor,
+    actorUserId: input.actorUserId ?? null,
+    document: current.proposedDocument,
+    baseRevisionId: current.baseRevisionId,
+    mutationId: `change-set:${current.id}`,
+    now: input.now,
+  })
+  const after = await loadBundleByArticleId(payload, current.articleId)
+  await poolOf(payload).query(
+    `UPDATE editorial_change_sets
+       SET status = 'accepted', decided_by = $2, decided_at = now(),
+           applied_revision_id = $3, updated_at = now()
+     WHERE id = $1`,
+    [input.proposalId, input.actor.id, idOf(after.article.currentRevision)],
+  )
+  return (await getChangeProposal(payload, input.proposalId)) as ChangeSet
 }

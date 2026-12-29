@@ -367,8 +367,8 @@ describe('CSI-05C Discourse adapter', () => {
     expect(await count('forums', { site: { equals: siteId } })).toBe(3)
     expect(await ledger.listLinks(payload, siteId, `discourse-${nonce}`)).toHaveLength(14)
     const tasks = await ledger.listManualTasks(payload, projectId)
-    expect(tasks).toHaveLength(24)
-    expect(new Set(tasks.map((task) => task.kind)).size).toBe(4)
+    expect(tasks).toHaveLength(4)
+    expect(new Set(tasks.map((task) => task.kind)).size).toBe(2)
   })
 
   it('§5: an export carrying credential material is refused before any dry run', async () => {

@@ -368,8 +368,8 @@ describe('CSI-05E bbPress adapter', () => {
     expect(await count('forums', { site: { equals: siteId } })).toBe(4)
     expect(await ledger.listLinks(payload, siteId, `bbpress-${nonce}`)).toHaveLength(17)
     const tasks = await ledger.listManualTasks(payload, projectId)
-    expect(tasks).toHaveLength(26)
-    expect(new Set(tasks.map((task) => task.kind)).size).toBe(5)
+    expect(tasks).toHaveLength(6)
+    expect(new Set(tasks.map((task) => task.kind)).size).toBe(3)
   })
 
   it('§5: an export carrying credential material is refused before any dry run', async () => {

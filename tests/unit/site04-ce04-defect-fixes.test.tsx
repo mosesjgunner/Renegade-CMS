@@ -105,8 +105,6 @@ function makeStore() {
         site: 'site-a',
         kind: 'image',
         title: 'Live asset',
-        width: 1200,
-        height: 800,
       },
       { id: 'asset-foreign', site: 'site-b', kind: 'image', title: 'Foreign asset' },
     ],
@@ -234,65 +232,6 @@ describe('CE04-01 — a deleted media asset degrades the image block, never a de
     const html = renderToStaticMarkup(starterComponents['publisher.image'].render(resolved.props))
     expect(html).toContain('/media/a5510000-1111-4222-8333-444444444444')
     expect(html).not.toContain('data-image-unavailable')
-  })
-
-  it('reserves canonical dimensions for hero and image with one site-scoped lookup', async () => {
-    const { payload, calls } = makeStore()
-    const media = {
-      id: 'a5510000-1111-4222-8333-444444444444',
-      siteId: 'site-a',
-      label: 'Live',
-      href: '/media/a5510000-1111-4222-8333-444444444444',
-    }
-    const hero = storeBlock('publisher.hero', { ...commonProps, title: 'Hero', media }, 'hero')
-    const image = imageBlock(media)
-    const original = storeDocument([hero, image])
-    const hydrated = await hydratePublicComposition(payload, original)
-    for (const block of hydrated.slots.main!) {
-      expect(block.props.hydratedImageDimensions).toEqual({
-        id: media.id,
-        width: 1200,
-        height: 800,
-      })
-      const html = renderToStaticMarkup(starterComponents[block.component].render(block.props))
-      expect(html).toContain('width="1200"')
-      expect(html).toContain('height="800"')
-    }
-    expect(calls['media-assets']).toBe(1)
-    expect(original.slots.main![0].props.hydratedImageDimensions).toBeUndefined()
-  })
-
-  it('does not expose private or foreign image dimensions or accept a forged projection', async () => {
-    const { payload } = makeStore()
-    const find = payload.find
-    payload.find = async (args: any) => {
-      const result = await find(args)
-      return {
-        ...result,
-        docs: result.docs.map((doc: Doc) => ({ ...doc, publicPolicy: 'private' })),
-      }
-    }
-    const media = {
-      id: 'a5510000-1111-4222-8333-444444444444',
-      siteId: 'site-a',
-      href: '/media/a5510000-1111-4222-8333-444444444444',
-    }
-    const hero = storeBlock(
-      'publisher.hero',
-      {
-        ...commonProps,
-        title: 'Hero',
-        media,
-        hydratedImageDimensions: { id: media.id, width: 999, height: 999 },
-      },
-      'hero',
-    )
-    const hydrated = await hydratePublicComposition(payload, storeDocument([hero]))
-    const resolved = hydrated.slots.main![0]
-    expect(resolved.props.hydratedImageDimensions).toBeUndefined()
-    expect(
-      renderToStaticMarkup(starterComponents['publisher.hero'].render(resolved.props)),
-    ).not.toContain('<img')
   })
 
   it('leaves a block with no canonical media reference in its configuration state', async () => {

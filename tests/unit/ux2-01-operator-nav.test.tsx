@@ -82,25 +82,15 @@ const LEGACY_HREFS = [
   '/admin/ai',
   '/admin/telemetry',
   '/admin/operations',
+  '/admin/extensions',
   '/admin/migration',
   '/guided-setup',
 ]
 
 describe('UX2F-001 grouped operator nav', () => {
-  it('adds App Builder Settings only to explicitly enabled operator navigation', () => {
-    expect(operatorNavItems(false, false).some((item) => item.href === '/admin/app-builder')).toBe(
-      false,
-    )
-    expect(
-      operatorNavGroups(false, true).find((group) => group.label === 'Setup')?.links,
-    ).toContainEqual({ label: 'App Builder', href: '/admin/app-builder' })
-    expect(operatorNavCurrentHref('/admin/app-builder', operatorNavItems(false, true))).toBe(
-      '/admin/app-builder',
-    )
-  })
-  it('preserves every legacy URL exactly (20 static links)', () => {
+  it('preserves every legacy URL exactly (21 static links)', () => {
     const hrefs = operatorNavItems(false).map((item) => item.href)
-    expect(hrefs).toHaveLength(20)
+    expect(hrefs).toHaveLength(21)
     expect(new Set(hrefs)).toEqual(new Set(LEGACY_HREFS))
   })
 
@@ -129,7 +119,7 @@ describe('UX2F-001 grouped operator nav', () => {
 
   it('Interviews appears only when enabled, immediately after Media', () => {
     const withInterviews = operatorNavItems(true)
-    expect(withInterviews).toHaveLength(21)
+    expect(withInterviews).toHaveLength(22)
     const mediaIndex = withInterviews.findIndex((item) => item.href === '/admin/media-library')
     expect(withInterviews[mediaIndex + 1].href).toBe('/admin/interviews')
     expect(operatorNavItems(false).some((item) => item.href === '/admin/interviews')).toBe(false)

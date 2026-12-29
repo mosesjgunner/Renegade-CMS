@@ -1,0 +1,383 @@
+{
+  "kind": "renegade.extension-descriptor",
+  "protocol": 1,
+  "plugin": "example.workshops",
+  "versions": {
+    "release": "0.1.2",
+    "contract": 1,
+    "sdkRange": "^0.1.0",
+    "coreRange": "^0.1.0",
+    "schemaRange": "^1.0.0",
+    "dataRevision": 1
+  },
+  "family": "module",
+  "publisher": {
+    "keyId": "dev-local-publisher",
+    "digest": "sha256:1da5f6e0c5d1df8a3f2dc6a07171f0657b6b30ab174d2209406084e7ff8250b1"
+  },
+  "manifest": {
+    "key": "example.workshops",
+    "version": "0.1.2",
+    "contractVersion": 1,
+    "family": "module",
+    "compatibleCore": "^0.1.0",
+    "compatibleSchema": "^1.0.0",
+    "dependencies": [],
+    "conflicts": [],
+    "provides": [
+      "payments.checkout.one_time"
+    ],
+    "requires": [],
+    "permissions": [],
+    "configSchema": {
+      "version": 1,
+      "jsonSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "waitlistEnabled": {
+            "type": "boolean"
+          },
+          "bookingWindowDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90
+          }
+        }
+      }
+    },
+    "migrations": {
+      "owner": "example.workshops",
+      "versions": [
+        "001"
+      ]
+    },
+    "failureMode": "degraded",
+    "dataOwner": "example.workshops",
+    "exportOwner": "example.workshops",
+    "retention": "module-owned",
+    "uninstall": "retain",
+    "budget": {
+      "baseline": "one supervised worker",
+      "peak": "burst of four concurrent commands",
+      "separateWorker": true,
+      "externalProvider": false,
+      "concurrency": 4,
+      "degradedMode": "cached availability; booking commands unavailable"
+    }
+  },
+  "commands": [
+    {
+      "id": "booking.class.create",
+      "kind": "command",
+      "grants": [
+        "booking.manage"
+      ],
+      "idempotency": "supported"
+    },
+    {
+      "id": "booking.class.publish",
+      "kind": "command",
+      "grants": [
+        "booking.manage"
+      ],
+      "idempotency": "supported"
+    },
+    {
+      "id": "booking.settings.update",
+      "kind": "command",
+      "grants": [
+        "booking.manage"
+      ],
+      "idempotency": "supported"
+    },
+    {
+      "id": "booking.reserve",
+      "kind": "command",
+      "grants": [
+        "booking.reserve"
+      ],
+      "idempotency": "required"
+    },
+    {
+      "id": "booking.cancel",
+      "kind": "command",
+      "grants": [
+        "booking.reserve"
+      ],
+      "idempotency": "required"
+    },
+    {
+      "id": "booking.reschedule",
+      "kind": "command",
+      "grants": [
+        "booking.reserve"
+      ],
+      "idempotency": "required"
+    },
+    {
+      "id": "booking.availability",
+      "kind": "read",
+      "grants": [
+        "booking.reserve"
+      ],
+      "idempotency": "none"
+    },
+    {
+      "id": "booking.schedule",
+      "kind": "read",
+      "grants": [],
+      "idempotency": "none"
+    },
+    {
+      "id": "booking.account",
+      "kind": "read",
+      "grants": [
+        "booking.reserve"
+      ],
+      "idempotency": "none"
+    }
+  ],
+  "contributions": [
+    {
+      "id": "example.workshops.schedule",
+      "surface": "public",
+      "label": "Workshop schedule",
+      "requiredGrants": [],
+      "propsVersion": 1,
+      "view": {
+        "primitive": "table",
+        "props": {
+          "columns": [
+            "Workshop",
+            "Starts",
+            "Seats remaining"
+          ],
+          "rows": []
+        }
+      }
+    },
+    {
+      "id": "example.workshops.booking-panel",
+      "surface": "account",
+      "label": "Workshop bookings",
+      "requiredGrants": [
+        "booking.reserve"
+      ],
+      "propsVersion": 1,
+      "view": {
+        "primitive": "table",
+        "props": {
+          "columns": [
+            "Workshop",
+            "Starts",
+            "Seats"
+          ],
+          "rows": []
+        }
+      }
+    },
+    {
+      "id": "example.workshops.availability-note",
+      "surface": "public",
+      "label": "Availability",
+      "requiredGrants": [],
+      "propsVersion": 1,
+      "view": {
+        "primitive": "progress",
+        "props": {
+          "label": "Seats remaining",
+          "max": 100,
+          "value": 0
+        }
+      }
+    },
+    {
+      "id": "example.workshops.operator-settings",
+      "surface": "admin",
+      "label": "Workshop settings",
+      "requiredGrants": [
+        "booking.manage"
+      ],
+      "propsVersion": 1,
+      "view": {
+        "primitive": "form",
+        "props": {
+          "fields": [
+            {
+              "name": "waitlistEnabled",
+              "type": "text"
+            },
+            {
+              "name": "bookingWindowDays",
+              "type": "text"
+            }
+          ],
+          "submitAction": "booking.settings.update"
+        }
+      }
+    }
+  ],
+  "workflows": [
+    {
+      "id": "example.workshops.registration-reminder",
+      "label": "Workshop registration reminder",
+      "trigger": {
+        "kind": "event",
+        "event": "workshops.reservation.confirmed"
+      },
+      "action": {
+        "kind": "notification"
+      },
+      "grants": [
+        "booking.reserve"
+      ],
+      "sensitive": false,
+      "inputFields": [
+        {
+          "name": "reservation",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "classId",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "account",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "startsAt",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "quotaPerMinute": 30,
+      "timeoutMs": 2000,
+      "retry": {
+        "maxAttempts": 3,
+        "backoffMs": 30000
+      },
+      "notifyOnComplete": false
+    },
+    {
+      "id": "example.workshops.reminder-dispatch",
+      "label": "Workshop reminder dispatch",
+      "trigger": {
+        "kind": "schedule",
+        "cron": "*/5 * * * *"
+      },
+      "action": {
+        "kind": "notification"
+      },
+      "grants": [
+        "booking.reserve"
+      ],
+      "sensitive": false,
+      "inputFields": [],
+      "quotaPerMinute": 30,
+      "timeoutMs": 2000,
+      "retry": {
+        "maxAttempts": 3,
+        "backoffMs": 30000
+      },
+      "notifyOnComplete": false
+    },
+    {
+      "id": "example.workshops.reschedule-request",
+      "label": "Workshop reschedule request",
+      "trigger": {
+        "kind": "manual"
+      },
+      "action": {
+        "kind": "tool",
+        "tool": "workshops.reschedule"
+      },
+      "grants": [
+        "booking.reserve"
+      ],
+      "sensitive": true,
+      "inputFields": [
+        {
+          "name": "reservation",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "toClassId",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "expectedRevision",
+          "type": "number",
+          "required": true
+        }
+      ],
+      "quotaPerMinute": 30,
+      "timeoutMs": 2000,
+      "retry": {
+        "maxAttempts": 2,
+        "backoffMs": 30000
+      },
+      "notifyOnComplete": true
+    }
+  ],
+  "tools": [
+    {
+      "name": "workshops.availability",
+      "version": 1,
+      "input": {
+        "classId": "string"
+      },
+      "output": {
+        "classId": "string",
+        "seats": "number",
+        "confirmed": "number",
+        "seatsRemaining": "number",
+        "status": "string"
+      },
+      "permission": "booking.reserve",
+      "dataSensitivity": "member",
+      "rateLimit": "60/min",
+      "idempotency": "none",
+      "approval": "never",
+      "timeoutMs": 2000,
+      "audit": "required",
+      "rollback": "none",
+      "capability": "ai.agent.tool_call",
+      "command": "booking.availability"
+    },
+    {
+      "name": "workshops.reschedule",
+      "version": 1,
+      "input": {
+        "reservation": "string",
+        "toClassId": "string",
+        "expectedRevision": "number"
+      },
+      "output": {
+        "status": "string",
+        "operation": "string",
+        "reservation": "string",
+        "revision": "number",
+        "state": "string",
+        "classId": "string"
+      },
+      "permission": "booking.reserve",
+      "dataSensitivity": "member",
+      "rateLimit": "10/min",
+      "idempotency": "required",
+      "approval": "always",
+      "timeoutMs": 2000,
+      "audit": "required",
+      "rollback": "compensating-action",
+      "capability": "ai.agent.tool_call",
+      "command": "booking.reschedule"
+    }
+  ],
+  "propMigrations": []
+}

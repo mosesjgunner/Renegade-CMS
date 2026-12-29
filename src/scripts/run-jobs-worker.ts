@@ -162,22 +162,6 @@ async function cycle(): Promise<void> {
       await reportHeartbeat()
       return
     }
-    if (workerProfile === 'app-build') {
-      if (registeredTasks.includes('app-builder-run')) {
-        const { recoverAppBuildDispatches, APP_BUILD_QUEUE } = await import(
-          '../modules/app-builder/build-worker'
-        )
-        await recoverAppBuildDispatches(payload)
-        await runQueueOnce(payload, {
-          queue: APP_BUILD_QUEUE,
-          limit: 1,
-          where: registeredJobs,
-          schedules: false,
-        })
-      }
-      await reportHeartbeat()
-      return
-    }
     if (workerProfile === 'media-heavy') {
       const { recoverCreatorCaptionJobs } = await import(
         '../modules/creator-studio/caption-worker-recovery'

@@ -52,7 +52,15 @@ const DEFAULT_H3 = new Set([
   'publisher.donation',
   'publisher.product-showcase',
 ])
-const NO_HEADING = new Set(['publisher.pattern'])
+const NO_HEADING = new Set([
+  'publisher.pattern',
+  // EXTENSION-PRO A07: the contribution block is a stable reference, not
+  // a heading-bearing component — unhydrated it renders the labelled
+  // fallback placeholder (no heading by design); hydrated, the heading
+  // structure belongs to the contribution's own sanitized view tree,
+  // which the A07 suites contract-test directly.
+  'extension.contribution',
+])
 
 const coveredIds = Object.keys(starterComponents).filter(
   (id) => !EXCLUSIONS.some((exclusion) => exclusion.id === id),

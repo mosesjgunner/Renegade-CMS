@@ -27,8 +27,6 @@ describe('CSI-05C Discourse adapter registration (the 05B seam, unchanged)', () 
       'facebook-groups',
       'bbpress',
       'discourse',
-      'phpbb',
-      'ghost',
     ])
     expect(DISCOURSE_ADAPTER.frameworkKey).toBe('discourse-export')
     expect(resolveMigrationAdapter('discourse')).toBe(DISCOURSE_ADAPTER)

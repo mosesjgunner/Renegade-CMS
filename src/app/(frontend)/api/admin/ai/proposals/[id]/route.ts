@@ -15,13 +15,7 @@ import { validateProposalOutput } from '@/modules/ai/gateway'
 import { relationId } from '@/modules/ai/connections'
 import { recordEditorialMetadataRevision } from '@/modules/editorial/persistence'
 import { decodeProposalValue, encodeProposalValue } from '@/modules/ai/persistence'
-import {
-  checkOperatorRecordAccess,
-  checkOperatorSiteAccess,
-} from '@/modules/operations/operator-grants'
-import { isSiteDesignTask } from '@/modules/presentation/ai-design-target'
-import { validateAiDesignPlan } from '@/modules/presentation/ai-design-plan'
-import { saveReviewedSiteDesign } from '@/modules/presentation/ai-design-apply'
+import { checkOperatorSiteAccess } from '@/modules/operations/operator-grants'
 
 export const runtime = 'nodejs'
 type Doc = Record<string, unknown> & { id: string }
@@ -48,7 +42,6 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   try {
     const response = await reviewProposal(
       transactionPayload(payload, req),
-      payload,
       auth.user,
       request,
       params,
@@ -65,7 +58,6 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
 async function reviewProposal(
   payload: Payload,
-  basePayload: Payload,
   user: User,
   request: Request,
   params: Promise<{ id: string }>,
@@ -115,24 +107,6 @@ async function reviewProposal(
   }
   const task = String(proposal.task) as AiWorkflowTask
   if (!AI_WORKFLOW_TASKS.includes(task)) return fail('Unsupported proposal task.', 400)
-  if (isSiteDesignTask(task)) {
-    if (
-      proposal.targetCollection !== 'page-layouts' ||
-      !(await checkOperatorRecordAccess(payload, user, 'page-layouts', String(proposal.targetId)))
-    )
-      return fail('Layout access denied.', 403)
-    // Use the identical advisory key as the manual layout writer. Multiple
-    // new page paths also need a brief table write reservation so concurrent
-    // design applies cannot create duplicates between check and creation.
-    await session.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${'layout:' + String(proposal.targetId)}, 0))`,
-    )
-    if (task === 'site.design-draft')
-      await session.execute(sql`LOCK TABLE page_layouts IN SHARE ROW EXCLUSIVE MODE`)
-    await session.execute(
-      sql`SELECT id FROM page_layouts WHERE id = ${String(proposal.targetId)}::uuid FOR UPDATE`,
-    )
-  }
   if (proposal.targetCollection === 'content')
     await session.execute(
       sql`SELECT id FROM content WHERE id = ${String(proposal.targetId)}::uuid FOR UPDATE`,
@@ -160,9 +134,6 @@ async function reviewProposal(
         ? String(decodeProposalValue(proposal.original) ?? '')
         : undefined,
       body.siteId,
-      isSiteDesignTask(task)
-        ? (decodeProposalValue(proposal.original) as { brief?: unknown; blockId?: unknown })
-        : undefined,
     )
   } catch (error) {
     return fail(error instanceof Error ? error.message : 'Target is no longer available.', 409)
@@ -192,56 +163,6 @@ async function reviewProposal(
       effectiveOutput = validateProposalOutput(AI_TASKS[task], body.editedOutput)
     } catch (error) {
       return fail(error instanceof Error ? error.message : 'Edited output is invalid.', 400)
-    }
-  }
-  if (isSiteDesignTask(task)) {
-    try {
-      // Revalidate even the persisted provider output before compilation.
-      effectiveOutput = validateProposalOutput(AI_TASKS[task], effectiveOutput)
-      const drafts = await saveReviewedSiteDesign(
-        payload,
-        basePayload,
-        target,
-        effectiveOutput,
-        decodeProposalValue(proposal.original),
-        id,
-      )
-      const application = {
-        collection: 'page-layouts',
-        targetId: target.doc.id,
-        drafts,
-        ...(task === 'site.design-draft'
-          ? { styleSuggestion: validateAiDesignPlan(effectiveOutput).styleSuggestion ?? null }
-          : {}),
-        actorId: user.id,
-        appliedAt: new Date().toISOString(),
-        proposalId: id,
-        editedBeforeApply: body.decision === 'edit-apply',
-        ...(body.decision === 'edit-apply'
-          ? { editedOutput: encodeProposalValue(effectiveOutput) }
-          : {}),
-        auditId: proposal.auditId ?? null,
-        providerKey:
-          (proposal.contextPreview as { providerKey?: string | null } | undefined)?.providerKey ??
-          null,
-      }
-      await payload.update({
-        collection: 'ai-proposals' as never,
-        id,
-        data: {
-          status: 'applied',
-          decidedBy: user.id,
-          decidedAt: new Date().toISOString(),
-          application,
-        } as never,
-        overrideAccess: true,
-      })
-      return NextResponse.json({
-        proposal: { id, status: 'applied', application, decidedBy: user.id },
-      })
-    } catch (error) {
-      // Non-OK rolls back all page writes and leaves the proposal ready.
-      return fail(error instanceof Error ? error.message : 'Design draft could not be saved.', 409)
     }
   }
   let update: Record<string, unknown>

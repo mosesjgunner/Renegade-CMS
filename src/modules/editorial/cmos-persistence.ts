@@ -2,7 +2,7 @@ import { sql } from '@payloadcms/db-postgres'
 import { createLocalReq } from 'payload'
 import { transactionPayload } from '../core/transaction-payload'
 import { produceLocalFindings } from '../quality/service'
-import type { Payload, PayloadRequest } from 'payload'
+import type { Payload } from 'payload'
 import {
   BUILTIN_SIMPLE_WORKFLOW_TEMPLATE,
   categorizeWorkflowQueues,
@@ -18,7 +18,6 @@ import {
   type WorkflowTemplate,
 } from './cmos-workflow'
 import type { EditorialActor } from './workflow'
-import { retainsPublicRevision } from './publication-status'
 
 function canonicalStatus(status: WorkflowItem['status'], currentContentStatus: unknown) {
   // The workflow's 'updated' state means a new draft exists. It must not
@@ -99,14 +98,9 @@ export async function getWorkflowItemForArticle(
   if (persisted) {
     const item = {
       ...persisted,
-      status: (doc.status === 'updated' && revision?.latestPublishedRevision
-        ? revision.lifecycle === persisted.status &&
-          persisted.currentRevisionId === String(revision.currentRevision)
-          ? persisted.status
-          : revision.lifecycle || 'updated'
-        : doc.status === canonicalStatus(persisted.status, doc.status)
-          ? persisted.status
-          : doc.status || persisted.status) as WorkflowItem['status'],
+      status: (doc?.status === canonicalStatus(persisted.status, doc.status)
+        ? persisted.status
+        : doc?.status || persisted.status) as WorkflowItem['status'],
     }
     if (revision) {
       item.currentRevisionId = String(revision.currentRevision || item.currentRevisionId)
@@ -150,10 +144,7 @@ export async function getWorkflowItemForArticle(
     })
     if (users.docs[0]) ownerId = String(users.docs[0].id)
   }
-  const status =
-    (doc.status === 'updated' && revision?.latestPublishedRevision
-      ? String(revision.lifecycle || 'updated')
-      : (doc.status as string)) || 'draft'
+  const status = (doc?.status as string) || 'draft'
   const currentRevisionId = String(revision?.currentRevision || doc?.currentRevisionId || 'rev-1')
 
   const newItem: WorkflowItem = {
@@ -173,9 +164,7 @@ export async function getWorkflowItemForArticle(
     currentRevisionId,
     currentRevisionSequence: Number(revision?.currentRevisionSequence || 1),
     currentRevisionHash: String(revision?.documentHash || `sha256-v1:${articleId}-rev1`),
-    latestPublishedRevisionId: revision?.latestPublishedRevision
-      ? String(revision.latestPublishedRevision)
-      : null,
+    latestPublishedRevisionId: null,
     qualityGateSnapshot: revision?.qualityGateSnapshot as WorkflowItem['qualityGateSnapshot'],
     staleApproval: false,
     staleReason: null,
@@ -216,13 +205,7 @@ async function persistWorkflowItem(payload: Payload, item: WorkflowItem): Promis
   if (!doc) throw new WorkflowStateError('Content record not found.')
   const auditMetadata =
     (doc as unknown as { auditMetadata?: Record<string, unknown> }).auditMetadata || {}
-  const retain = retainsPublicRevision(
-    doc.status,
-    item.latestPublishedRevisionId,
-    item.currentRevisionId,
-    item.status,
-  )
-  const status = retain ? 'updated' : canonicalStatus(item.status, doc.status)
+  const status = canonicalStatus(item.status, doc.status)
   await payload.update({
     collection: 'content',
     id: item.id,
@@ -232,25 +215,6 @@ async function persistWorkflowItem(payload: Payload, item: WorkflowItem): Promis
     },
     overrideAccess: true,
   } as never)
-  // The public status remains updated, while the same companion tracks the
-  // current draft's exact workflow lifecycle. This is still in the canonical
-  // transaction (including the content row/document lock).
-  if (retain) {
-    const family = await payload.find({
-      collection: 'article-family-content',
-      where: { content: { equals: item.id } },
-      limit: 1,
-      depth: 0,
-      overrideAccess: true,
-    })
-    if (!family.docs[0]) throw new WorkflowStateError('Editorial companion unavailable.')
-    await payload.update({
-      collection: 'article-family-content',
-      id: family.docs[0].id,
-      data: { lifecycle: item.status },
-      overrideAccess: true,
-    })
-  }
 }
 
 async function executeWorkflowActionUnlocked(
@@ -406,60 +370,45 @@ export async function executeWorkflowAction(
   )
   req.transactionID = transactionID
   try {
-    const result = await executeWorkflowActionInTransaction(payload, req, input)
+    const db = payload.db as unknown as {
+      sessions: Record<string, { db: { execute: (query: unknown) => Promise<unknown> } }>
+    }
+    await db.sessions[transactionID].db.execute(
+      sql`SELECT id FROM content WHERE id = ${input.articleId}::uuid FOR UPDATE`,
+    )
+    const scoped = transactionPayload(payload, req)
+    const locks = await scoped.find({
+      collection: 'payload-locked-documents',
+      where: {
+        and: [
+          { 'document.relationTo': { equals: 'content' } },
+          { 'document.value': { equals: input.articleId } },
+        ],
+      },
+      depth: 0,
+      limit: 1,
+      sort: '-updatedAt',
+      overrideAccess: true,
+    })
+    const lock = locks.docs[0]
+    const owner = lock?.user?.value
+    const ownerId = typeof owner === 'object' ? owner.id : owner
+    if (
+      lock &&
+      String(ownerId) !== input.actor.id &&
+      Date.now() - new Date(lock.updatedAt).getTime() < 300000
+    ) {
+      throw new WorkflowStateError(
+        'Content is locked by another editor. Wait for release before changing its workflow.',
+      )
+    }
+    const result = await executeWorkflowActionUnlocked(scoped, input)
     await payload.db.commitTransaction(transactionID)
     return result
   } catch (error) {
     await payload.db.rollbackTransaction(transactionID)
     throw error
   }
-}
-
-/** Internal canonical workflow path for a caller that already owns a real transaction.
- * Caller must commit or roll back; the usual article and document locks still apply. */
-export async function executeWorkflowActionInTransaction(
-  payload: Payload,
-  req: PayloadRequest,
-  input: Parameters<typeof executeWorkflowActionUnlocked>[1],
-): Promise<WorkflowItem> {
-  if (
-    !req.transactionID ||
-    (typeof req.transactionID !== 'string' && typeof req.transactionID !== 'number')
-  )
-    throw new WorkflowStateError('Workflow transaction unavailable.')
-  const db = payload.db as unknown as {
-    sessions: Record<string, { db: { execute: (query: unknown) => Promise<unknown> } }>
-  }
-  await db.sessions[String(req.transactionID)].db.execute(
-    sql`SELECT id FROM content WHERE id = ${input.articleId}::uuid FOR UPDATE`,
-  )
-  const scoped = transactionPayload(payload, req)
-  const locks = await scoped.find({
-    collection: 'payload-locked-documents',
-    where: {
-      and: [
-        { 'document.relationTo': { equals: 'content' } },
-        { 'document.value': { equals: input.articleId } },
-      ],
-    },
-    depth: 0,
-    limit: 1,
-    sort: '-updatedAt',
-    overrideAccess: true,
-  })
-  const lock = locks.docs[0]
-  const owner = lock?.user?.value
-  const ownerId = typeof owner === 'object' ? owner.id : owner
-  if (
-    lock &&
-    String(ownerId) !== input.actor.id &&
-    Date.now() - new Date(lock.updatedAt).getTime() < 300000
-  ) {
-    throw new WorkflowStateError(
-      'Content is locked by another editor. Wait for release before changing its workflow.',
-    )
-  }
-  return executeWorkflowActionUnlocked(scoped, input)
 }
 
 export async function getWorkflowQueuesForUser(

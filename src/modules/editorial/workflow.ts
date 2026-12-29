@@ -302,22 +302,9 @@ export class EditorialWorkflow {
     return true
   }
 
-  unpublish(
-    actor: EditorialActor,
-    reason?: string,
-    now = new Date().toISOString(),
-    publicRevisionStillLive = false,
-  ): void {
+  unpublish(actor: EditorialActor, reason?: string, now = new Date().toISOString()): void {
     this.require(actor, 'publisher')
-    if (
-      this.article.status !== 'published' &&
-      this.article.status !== 'updated' &&
-      !(
-        publicRevisionStillLive &&
-        this.article.latestPublishedRevisionId &&
-        this.article.firstPublishedAt
-      )
-    ) {
+    if (this.article.status !== 'published' && this.article.status !== 'updated') {
       throw new Error('Only published content can be unpublished.')
     }
     this.article.status = 'draft'

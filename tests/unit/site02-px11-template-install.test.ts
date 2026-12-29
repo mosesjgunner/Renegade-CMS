@@ -47,7 +47,6 @@ const floorProfile: InstallProfile = {
 const fullProfile: InstallProfile = {
   presentationVersion: RENEGADE_PRESENTATION_VERSION,
   registeredCollections: ALL_COLLECTIONS,
-  configuredModules: Object.values(getModuleBoundaryRecords()).map((record) => record.id),
   providerStates: {},
 }
 
@@ -98,17 +97,9 @@ const block = (
 describe('PX-11 preflight: module derivation', () => {
   it('derives no optional modules on the floor profile and all of them on the full profile', () => {
     expect(deriveEnabledModules(FLOOR_COLLECTIONS).size).toBe(0)
-    const all = deriveEnabledModules(ALL_COLLECTIONS, fullProfile.configuredModules)
+    const all = deriveEnabledModules(ALL_COLLECTIONS)
     for (const record of Object.values(getModuleBoundaryRecords()))
       expect(all.has(record.id)).toBe(true)
-  })
-
-  it('requires explicit configuration for collectionless modules without enabling missing collections', () => {
-    expect(deriveEnabledModules(ALL_COLLECTIONS).has('app-builder')).toBe(false)
-    expect(
-      deriveEnabledModules(FLOOR_COLLECTIONS, ['app-builder', 'commerce']).has('app-builder'),
-    ).toBe(true)
-    expect(deriveEnabledModules(FLOOR_COLLECTIONS, ['commerce']).has('commerce')).toBe(false)
   })
 
   it('names the owning module for gated collections', () => {
