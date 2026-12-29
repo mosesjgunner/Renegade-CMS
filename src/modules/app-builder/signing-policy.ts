@@ -45,6 +45,7 @@ const SigningApprovalSchema = z.strictObject({
 })
 export type SigningProfile = z.infer<typeof SigningProfileSchema>
 export type SigningApproval = z.infer<typeof SigningApprovalSchema>
+const MAX_SIGNING_BYTES = 64 * 1024 * 1024
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
 
 /** Policy only: profile/approval/authority must be loaded from protected server state.
@@ -63,7 +64,13 @@ export function authorizeSigning(input: {
 }): SigningApproval | null {
   const profile = SigningProfileSchema.safeParse(input.profile)
   const approval = SigningApprovalSchema.safeParse(input.approval)
-  if (!profile.success || !approval.success || !input.authorized || !input.unsignedBytes.length)
+  if (
+    !profile.success ||
+    !approval.success ||
+    !input.authorized ||
+    !input.unsignedBytes.length ||
+    input.unsignedBytes.length > MAX_SIGNING_BYTES
+  )
     return null
   const p = profile.data
   const a = approval.data
@@ -106,6 +113,10 @@ export function authorizeSigning(input: {
 export function verifySigningPromotion(input: {
   authorized: boolean
   leaseCurrent: boolean
+  scope: VerifiedScope
+  profile: unknown
+  unsignedBytes: Uint8Array
+  now: Date
   spec: AppSpec
   intent: BuildIntent
   approval: SigningApproval
@@ -122,6 +133,11 @@ export function verifySigningPromotion(input: {
   }
 }): boolean {
   const { verification: v, approval: a, spec, signedBytes } = input
+  // Re-authorize the same exact unsigned input against current owner scope,
+  // profile revision, channel, reviewed certificate and expiry. A signature
+  // produced after withdrawal must never be promoted.
+  if (!input.leaseCurrent || !authorizeSigning(input) || signedBytes.length > MAX_SIGNING_BYTES)
+    return false
   const proof = matchAttestation(input.attestation, input.intent, input.jobId, a.intentDigest)
   return Boolean(
     input.authorized &&
@@ -133,6 +149,8 @@ export function verifySigningPromotion(input: {
       a.audience === spec.audience &&
       a.intentDigest === sha(canonicalAppJSON(input.intent)) &&
       input.intent.specDigest === sha(canonicalAppJSON(spec)) &&
+      Date.parse(proof.completedAt) <= input.now.getTime() &&
+      Date.parse(proof.completedAt) < Date.parse(a.expiresAt) &&
       proof.artifactBytes === signedBytes.length &&
       proof.artifactDigest === sha(signedBytes) &&
       v.valid &&

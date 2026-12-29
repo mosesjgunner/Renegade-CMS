@@ -93,6 +93,10 @@ describe('APP-PRO signing policy, fixture only', () => {
     const candidate = {
       authorized: true,
       leaseCurrent: true,
+      scope,
+      profile,
+      unsignedBytes,
+      now: new Date('2026-12-27T00:02:00.000Z'),
       spec,
       intent,
       approval: a,
@@ -104,6 +108,22 @@ describe('APP-PRO signing policy, fixture only', () => {
     expect(verifySigningPromotion(candidate)).toBe(true)
     expect(verifySigningPromotion({ ...candidate, leaseCurrent: false })).toBe(false)
     expect(verifySigningPromotion({ ...candidate, authorized: false })).toBe(false)
+    expect(verifySigningPromotion({ ...candidate, profile: { ...profile, enabled: false } })).toBe(
+      false,
+    )
+    expect(verifySigningPromotion({ ...candidate, profile: { ...profile, revision: 2 } })).toBe(
+      false,
+    )
+    expect(verifySigningPromotion({ ...candidate, now: new Date(approval.expiresAt) })).toBe(false)
+    expect(
+      verifySigningPromotion({ ...candidate, scope: { ...scope, permissionRevision: 2 } }),
+    ).toBe(false)
+    expect(
+      verifySigningPromotion({
+        ...candidate,
+        unsignedBytes: Buffer.from('different approved input'),
+      }),
+    ).toBe(false)
     expect(verifySigningPromotion({ ...candidate, signedBytes: Buffer.from('changed') })).toBe(
       false,
     )
