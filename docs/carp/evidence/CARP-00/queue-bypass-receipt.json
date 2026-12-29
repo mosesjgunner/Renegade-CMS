@@ -1,0 +1,14 @@
+{
+  "probeQueue": "carp00-bypass-44ba21d7",
+  "capForProbeQueue": 100,
+  "jobsRunHooksSetting": null,
+  "attempts": 105,
+  "queuedOk": 105,
+  "queueErrors": 0,
+  "pendingAfterEnqueue": 105,
+  "bypassReproduced": true,
+  "drainError": null,
+  "drainRanJobs": null,
+  "completedAfterDrain": 1,
+  "pendingAfterDrain": 104
+}
