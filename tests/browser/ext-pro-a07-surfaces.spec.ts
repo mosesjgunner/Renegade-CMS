@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 
 import { loadConfig } from '@/modules/core/config'
+import { STAFF_SESSION_COOKIE_NAME } from '@/modules/identity/sign-in-return'
 import { createPasskeySession } from '@/modules/operations/passkey-auth'
 
 /**
@@ -65,18 +66,22 @@ test('A07 surfaces: operator placement lifecycle by keyboard, public render, sit
   } as never)) as unknown as { id: string; email: string }
   const ownerToken = await mintSession(payload, owner)
   await context.addCookies([
-    { name: 'renegade-session', value: ownerToken, url: baseURL, httpOnly: true },
+    { name: STAFF_SESSION_COOKIE_NAME, value: ownerToken, url: baseURL, httpOnly: true },
   ])
 
   const api = await apiRequest.newContext({
     baseURL,
-    extraHTTPHeaders: { cookie: `renegade-session=${ownerToken}` },
+    extraHTTPHeaders: { cookie: `${STAFF_SESSION_COOKIE_NAME}=${ownerToken}` },
   })
   const post = async (body: Record<string, unknown>) => {
     const response = await api.post('/api/admin/integrations', { data: body })
     return { status: response.status(), body: await response.json().catch(() => ({})) }
   }
 
+  // The example requests no permissions; record the explicit empty review first.
+  expect(
+    (await post({ action: 'extensions.review', key: 'example.health-check', approved: [] })).status,
+  ).toBe(200)
   // Enable the example extension, then drive the surfaces page.
   expect((await post({ action: 'extensions.install', key: 'example.health-check' })).status).toBe(
     200,
@@ -87,26 +92,32 @@ test('A07 surfaces: operator placement lifecycle by keyboard, public render, sit
 
   await page.goto('/admin/extensions/surfaces')
   await expect(page.getByRole('heading', { name: 'Extension surfaces' })).toBeVisible()
-  await page.getByLabel(/Slot/).first().selectOption('dashboard')
+  await page.getByLabel('Slot', { exact: true }).selectOption('dashboard')
   await page.getByLabel(/Contribution/).selectOption('example.health-check.dashboard-card')
-  await page.getByRole('button', { name: 'Place as draft' }).click()
-  await expect(page.getByText('example.health-check.dashboard-card').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Place as draft' }).focus()
+  await page.keyboard.press('Enter')
+  const placement = page
+    .getByRole('listitem')
+    .filter({ hasText: 'example.health-check.dashboard-card' })
+  await expect(placement).toContainText('draft')
 
   // Publish the placement and preview the slot: the frozen renderer
   // draws the same markup the public surface would.
-  await page.getByRole('button', { name: 'Publish' }).first().click()
-  await page.getByLabel(/Slot/).last().selectOption('dashboard')
+  await placement.getByRole('button', { name: 'Publish', exact: true }).click()
+  await expect(placement).toContainText('published')
+  await page.getByLabel('Preview slot').selectOption('dashboard')
   await page.getByRole('button', { name: /Preview/ }).click()
-  await expect(page.getByText('Extension health').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Extension health', exact: true })).toBeVisible()
 
   // Reload: the placement is persisted host data.
   await page.reload()
-  await expect(page.getByText('example.health-check.dashboard-card').first()).toBeVisible()
+  await expect(placement).toContainText('published')
 
   // Mobile viewport: the page stays usable.
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('heading', { name: 'Extension surfaces' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Place as draft' })).toBeVisible()
+  await api.dispose()
 })
 
 test('A07 surfaces: unauthenticated visitors are redirected to login', async ({ page }) => {
