@@ -15,7 +15,12 @@ import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const DIR = fileURLToPath(new URL('.', import.meta.url))
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json' }
+const MIME = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.json': 'application/json',
+}
 
 const server = createServer(async (req, res) => {
   const name = req.url === '/' ? 'index.html' : req.url.slice(1)
@@ -23,7 +28,10 @@ const server = createServer(async (req, res) => {
     const body = await readFile(join(DIR, name))
     res.writeHead(200, { 'content-type': MIME[extname(name)] ?? 'application/octet-stream' })
     res.end(body)
-  } catch { res.writeHead(404); res.end('not found') }
+  } catch {
+    res.writeHead(404)
+    res.end('not found')
+  }
 })
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const port = server.address().port
