@@ -871,17 +871,21 @@ test.describe('V1-UX-01 navigation matrix', () => {
       const interviews = nav.locator('a[href="/admin/interviews"]')
       const appBuilder = nav.locator('a[href="/admin/app-builder"]')
       const appBuilderEnabled = parseEnabledModules(process.env.RENEGADE_MODULES).has('app-builder')
+      // Extension Center is a permanent Operations link for all authorized staff.
+      await expect(
+        nav.locator('[role="group"][aria-label="Operations"] a[href="/admin/extensions"]'),
+      ).toHaveCount(1)
       if (role === 'staff') {
         await expect(interviews).toHaveCount(0)
         await expect(appBuilder).toHaveCount(0)
-        await expect(nav.locator('a')).toHaveCount(20)
+        await expect(nav.locator('a')).toHaveCount(21)
       } else {
         await expect(interviews).toHaveCount(1)
         await expect(appBuilder).toHaveCount(appBuilderEnabled ? 1 : 0)
         await expect(
           nav.locator('[role="group"][aria-label="Setup"] a[href="/admin/app-builder"]'),
         ).toHaveCount(appBuilderEnabled ? 1 : 0)
-        await expect(nav.locator('a')).toHaveCount(appBuilderEnabled ? 22 : 21)
+        await expect(nav.locator('a')).toHaveCount(appBuilderEnabled ? 23 : 22)
       }
       // Truthful current marker: Operations is current here and
       // Dashboard must NOT claim current on a non-dashboard route
