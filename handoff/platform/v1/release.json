@@ -1,181 +1,181 @@
 {
- "artifacts": [
-  {
-   "path": "handoff/A/A11-rc6/candidates/renegade-cms-extpro-rc6.tar.gz",
-   "role": "CMS candidate of record (rc6)",
-   "sha256": "ca2141f09aa4996289b02f5cfb65c25d91d02c9b5d1a404ca6e5c5109a157a63"
+  "artifacts": [
+    {
+      "path": "handoff/A/A11-rc6/candidates/renegade-cms-extpro-rc6.tar.gz",
+      "role": "CMS candidate of record (rc6)",
+      "sha256": "ca2141f09aa4996289b02f5cfb65c25d91d02c9b5d1a404ca6e5c5109a157a63"
+    },
+    {
+      "path": "handoff/A/A11-rc5/candidates/renegade-cms-extpro-rc5.tar.gz",
+      "role": "Rollback target (rc5)",
+      "sha256": "d24f4067093d9dd65193cdc49ad97c1331733f2c3093fe0df6119c68ed6eaf9d"
+    },
+    {
+      "path": "handoff/A/A11-rc6/sdk/renegade-extension-sdk-0.1.0.tgz",
+      "role": "Pinned SDK (A07-fix issue)",
+      "sha256": "55fd6bc908a1b10bb64ce36ab50da19e7f059ef270143276da8e3c187df64bd8"
+    },
+    {
+      "path": "handoff/B/B05-fix-3/releases/example.workshops-0.1.3.repkg",
+      "role": "Workshops P (0.1.3)",
+      "sha256": "50ff0ed4798a6cfeaa904e72a5b9c26883d11b51f124b0dc9ce7af4489a97adf"
+    },
+    {
+      "path": "handoff/B/B05-fix-3/releases/example.workshops-0.2.3.repkg",
+      "role": "Workshops P+1 (0.2.3)",
+      "sha256": "981a8412cadd77ffa41437bb15c715302381fc74ecd8ddfe16661d415563aa54"
+    },
+    {
+      "path": "handoff/B/B05-fix-4/releases/example.reading-guide-0.1.4.repkg",
+      "role": "Reading Guide P (0.1.4)",
+      "sha256": "7d46c4b2212a23a55f2c08ad4ea51894d2361cdc2980207c7e0af63826583231"
+    },
+    {
+      "path": "handoff/B/B05-fix-4/releases/example.reading-guide-0.2.4.repkg",
+      "role": "Reading Guide P+1 (0.2.4)",
+      "sha256": "6ec0115d4c9ecf85550f22e0fae7a033a16893afa07a1905f1a8e0951102eeb1"
+    },
+    {
+      "path": "handoff/B/B05-fix-2/releases/example.workshops-0.1.2.repkg",
+      "role": "Workshops hook-less negative control (0.1.2)",
+      "sha256": "aee7702efa587e35077f75386c7b1dfa6d8c05a99eac9066758e9127566739ed"
+    },
+    {
+      "path": "handoff/A/A11-rc6/reference-consumer/example.word-counter-0.1.0.repkg",
+      "role": "Frozen reference consumer (A-side only)",
+      "sha256": "2056586392e6f38a4a616c767a6a20e1cbdcb28b4865e962f5c6cf5886ac2242"
+    }
+  ],
+  "authorizes": "Local package development only. HOST-PRO starts only when status is PASS.",
+  "b09Report": {
+    "path": "handoff/B/B09/report.json",
+    "sha256": "bf50008ea5c5710672e3a1f3237dfb4c15853f07f5e82b7fc64ec0a0b3dcc7bd",
+    "verdict": "PASS"
   },
-  {
-   "path": "handoff/A/A11-rc5/candidates/renegade-cms-extpro-rc5.tar.gz",
-   "role": "Rollback target (rc5)",
-   "sha256": "d24f4067093d9dd65193cdc49ad97c1331733f2c3093fe0df6119c68ed6eaf9d"
+  "cms": {
+    "branch": "agent-a/extension-pro",
+    "buildDigests": {
+      "candidateOfRecord": {
+        "archive": "handoff/A/A11-rc6/candidates/renegade-cms-extpro-rc6.tar.gz",
+        "label": "renegade-cms-extpro-rc6",
+        "sha256": "ca2141f09aa4996289b02f5cfb65c25d91d02c9b5d1a404ca6e5c5109a157a63"
+      },
+      "rollbackTarget": {
+        "archive": "handoff/A/A11-rc5/candidates/renegade-cms-extpro-rc5.tar.gz",
+        "label": "renegade-cms-extpro-rc5",
+        "sha256": "d24f4067093d9dd65193cdc49ad97c1331733f2c3093fe0df6119c68ed6eaf9d"
+      }
+    },
+    "commit": "9e99db69",
+    "productVersion": "0.5.6",
+    "repo": "Renegade-CMS"
   },
-  {
-   "path": "handoff/A/A11-rc6/sdk/renegade-extension-sdk-0.1.0.tgz",
-   "role": "Pinned SDK (A07-fix issue)",
-   "sha256": "55fd6bc908a1b10bb64ce36ab50da19e7f059ef270143276da8e3c187df64bd8"
+  "databaseRevisions": {
+    "note": "Migrations are forward-only and additive across the line (237 rc1/rc2, 238 rc3, 239 rc4/rc5, 240 rc6). Cross-version both directions proven at every step, most recently rc5<->rc6 in handoff/A/A11-rc6/evidence/cross-version-rc5-to-rc6.log and migration interruption at the 240 set in handoff/B/B09/evidence/migint-steps.json.",
+    "rc5": 239,
+    "rc6": 240
   },
-  {
-   "path": "handoff/B/B05-fix-3/releases/example.workshops-0.1.3.repkg",
-   "role": "Workshops P (0.1.3)",
-   "sha256": "50ff0ed4798a6cfeaa904e72a5b9c26883d11b51f124b0dc9ce7af4489a97adf"
+  "generatedBy": "Agent A (Cosmo) \u2014 A12, 2026-12-28",
+  "gettingStarted": "handoff/platform/v1/getting-started.md",
+  "grantCatalogue": [
+    "connections.manage",
+    "content.read",
+    "forms.submission.read",
+    "extensions.review",
+    "extensions.lifecycle",
+    "data.export",
+    "data.delete",
+    "vault.reference",
+    "network.egress"
+  ],
+  "hostStartup": {
+    "installScript": "handoff/A/A11-rc6/install/install-candidate.sh",
+    "instructions": "handoff/A/A11-rc6/install/startup.md",
+    "summary": "Extract the candidate archive, npm ci, build the in-tree SDK, RENEGADE_MODULES=all npm run db:migrate, then boot under the chosen module profile. Staged packages are environment-configured only (RENEGADE_EXTENSION_STAGING_DIR / _RUNTIME_DIR / _PUBLISHERS / _BINDINGS)."
   },
-  {
-   "path": "handoff/B/B05-fix-3/releases/example.workshops-0.2.3.repkg",
-   "role": "Workshops P+1 (0.2.3)",
-   "sha256": "981a8412cadd77ffa41437bb15c715302381fc74ecd8ddfe16661d415563aa54"
+  "openIssues": [
+    "Production build (npm run build) NOT RUN on this VM class (OOM) \u2014 a CI-class hardware step owed before any deployment; this record authorizes local package development only.",
+    "Browser journeys/specs NOT RUN (VM Chromium limitation) \u2014 API-level equivalents stand in their place, labelled; no browser-surface claim is made.",
+    "Performance regression target (<5% unrelated p95) NOT MET on B08 run-1 VM evidence, met on run 2 \u2014 awaiting correction on CI-class hardware or the owner's documented exception (see ownerException).",
+    "Paired-build lifecycle matrix carried from B07-completion (rc3) with rc6 delta cells re-proven in B09, rather than re-run wholesale on rc6 \u2014 recorded openly in handoff/B/B09/status.md \u00a74.",
+    "Same-operator caveat: Cosmo operated both the A and B sides; B's independence is workspace + handoff-only separation, not a second operator.",
+    "The agent-a/extension-pro branch remains local (the user-approved bundle push via Harbor is still pending his route choice); this record references the commit, not a remote."
+  ],
+  "ownerException": {
+    "note": "The workbook's Required release record: 'A failed threshold needs correction or an explicit documented owner exception for performance only.' The failed threshold is the <5% unrelated-p95 regression target (B08 run 1: +13.1% at concurrency 1, +25.5% at concurrency 10; run 2 complied at +1.0% / -4.6%; small shared VM, not CI-class). No correction run has re-measured it on CI-class hardware. When the owner grants the exception, record his words and date here verbatim and set status to PASS.",
+    "performance": {
+      "granted": true,
+      "grantedAt": "2026-12-29 (America/Chicago)",
+      "ownerWords": "Yes \u2014 I grant the performance exception, flip A12 to PASS",
+      "scope": "The <5% unrelated-traffic p95 regression target only (B08 run-1 VM evidence missed it; run 2 complied; variance disclosed). All other thresholds stand as measured."
+    }
   },
-  {
-   "path": "handoff/B/B05-fix-4/releases/example.reading-guide-0.1.4.repkg",
-   "role": "Reading Guide P (0.1.4)",
-   "sha256": "7d46c4b2212a23a55f2c08ad4ea51894d2361cdc2980207c7e0af63826583231"
+  "pluginVersionPairs": {
+    "example.reading-guide": {
+      "P": "0.1.4",
+      "P+1": "0.2.4"
+    },
+    "example.workshops": {
+      "P": "0.1.3",
+      "P+1": "0.2.3",
+      "control": "0.1.2 (hook-less, negative control)"
+    }
   },
-  {
-   "path": "handoff/B/B05-fix-4/releases/example.reading-guide-0.2.4.repkg",
-   "role": "Reading Guide P+1 (0.2.4)",
-   "sha256": "6ec0115d4c9ecf85550f22e0fae7a033a16893afa07a1905f1a8e0951102eeb1"
+  "protocol": {
+    "contractVersion": 1,
+    "coreVersion": "0.1.0",
+    "major": 1,
+    "schemaVersion": "1.0.0"
   },
-  {
-   "path": "handoff/B/B05-fix-2/releases/example.workshops-0.1.2.repkg",
-   "role": "Workshops hook-less negative control (0.1.2)",
-   "sha256": "aee7702efa587e35077f75386c7b1dfa6d8c05a99eac9066758e9127566739ed"
+  "record": "EXTENSION-PRO platform v1 release record (A12)",
+  "recovery": {
+    "instructions": "handoff/A/A11-rc6/install/restore-rollback.md",
+    "runbook": "handoff/platform/v1/recovery-runbook.md",
+    "summary": "Database: restore the pre-change PostgreSQL dump, then boot the chosen candidate against it (forward-only migrations; a 240-set database also boots under rc5, the chapters column inert). Packages: re-stage immutable descriptor+.repkg pairs from their handoff copies and restart; discovery re-verifies every pair. Deliveries: dead-lettered rows are recovered with the operator re-drive (commerce.redrive), never by editing rows."
   },
-  {
-   "path": "handoff/A/A11-rc6/reference-consumer/example.word-counter-0.1.0.repkg",
-   "role": "Frozen reference consumer (A-side only)",
-   "sha256": "2056586392e6f38a4a616c767a6a20e1cbdcb28b4865e962f5c6cf5886ac2242"
-  }
- ],
- "authorizes": "Local package development only. HOST-PRO starts only when status is PASS.",
- "b09Report": {
-  "path": "handoff/B/B09/report.json",
-  "sha256": "bf50008ea5c5710672e3a1f3237dfb4c15853f07f5e82b7fc64ec0a0b3dcc7bd",
-  "verdict": "PASS"
- },
- "cms": {
-  "branch": "agent-a/extension-pro",
-  "buildDigests": {
-   "candidateOfRecord": {
-    "archive": "handoff/A/A11-rc6/candidates/renegade-cms-extpro-rc6.tar.gz",
-    "label": "renegade-cms-extpro-rc6",
-    "sha256": "ca2141f09aa4996289b02f5cfb65c25d91d02c9b5d1a404ca6e5c5109a157a63"
-   },
-   "rollbackTarget": {
-    "archive": "handoff/A/A11-rc5/candidates/renegade-cms-extpro-rc5.tar.gz",
-    "label": "renegade-cms-extpro-rc5",
-    "sha256": "d24f4067093d9dd65193cdc49ad97c1331733f2c3093fe0df6119c68ed6eaf9d"
-   }
+  "requiredEvidenceIds": [
+    "rebuildFromDocumentation",
+    "journeys.delivery-and-race",
+    "journeys.f08-negative-control",
+    "journeys.records-survival",
+    "journeys.workflow-actor",
+    "containment.failures",
+    "containment.invalid-packages",
+    "containment.artifact-and-provider",
+    "redrive",
+    "migration-interrupt",
+    "lifecycle.paired-builds",
+    "performance",
+    "browser-journeys",
+    "production-build"
+  ],
+  "schemas": {
+    "compatibilityPolicy": "handoff/A/A01/compatibility-policy.md",
+    "contract": "handoff/A/A01/contract.md",
+    "contractSha256": "e8218adf399f270c8555ba0555cc11df809b6482609cf17b40297ebf5bd15865",
+    "errors": "handoff/A/A01/errors.json",
+    "grants": "handoff/A/A01/grants.json",
+    "grantsSha256": "93fe0abef2c4865a65fc9ad4e45d59a8522a1e456d30820eb0c21e07be81b368",
+    "lifecycle": "handoff/A/A01/lifecycle.json"
   },
-  "commit": "9e99db69",
-  "productVersion": "0.5.6",
-  "repo": "Renegade-CMS"
- },
- "databaseRevisions": {
-  "note": "Migrations are forward-only and additive across the line (237 rc1/rc2, 238 rc3, 239 rc4/rc5, 240 rc6). Cross-version both directions proven at every step, most recently rc5<->rc6 in handoff/A/A11-rc6/evidence/cross-version-rc5-to-rc6.log and migration interruption at the 240 set in handoff/B/B09/evidence/migint-steps.json.",
-  "rc5": 239,
-  "rc6": 240
- },
- "generatedBy": "Agent A (Cosmo) \u2014 A12, 2026-12-28",
- "gettingStarted": "handoff/platform/v1/getting-started.md",
- "grantCatalogue": [
-  "connections.manage",
-  "content.read",
-  "forms.submission.read",
-  "extensions.review",
-  "extensions.lifecycle",
-  "data.export",
-  "data.delete",
-  "vault.reference",
-  "network.egress"
- ],
- "hostStartup": {
-  "installScript": "handoff/A/A11-rc6/install/install-candidate.sh",
-  "instructions": "handoff/A/A11-rc6/install/startup.md",
-  "summary": "Extract the candidate archive, npm ci, build the in-tree SDK, RENEGADE_MODULES=all npm run db:migrate, then boot under the chosen module profile. Staged packages are environment-configured only (RENEGADE_EXTENSION_STAGING_DIR / _RUNTIME_DIR / _PUBLISHERS / _BINDINGS)."
- },
- "openIssues": [
-  "Production build (npm run build) NOT RUN on this VM class (OOM) \u2014 a CI-class hardware step owed before any deployment; this record authorizes local package development only.",
-  "Browser journeys/specs NOT RUN (VM Chromium limitation) \u2014 API-level equivalents stand in their place, labelled; no browser-surface claim is made.",
-  "Performance regression target (<5% unrelated p95) NOT MET on B08 run-1 VM evidence, met on run 2 \u2014 awaiting correction on CI-class hardware or the owner's documented exception (see ownerException).",
-  "Paired-build lifecycle matrix carried from B07-completion (rc3) with rc6 delta cells re-proven in B09, rather than re-run wholesale on rc6 \u2014 recorded openly in handoff/B/B09/status.md \u00a74.",
-  "Same-operator caveat: Cosmo operated both the A and B sides; B's independence is workspace + handoff-only separation, not a second operator.",
-  "The agent-a/extension-pro branch remains local (the user-approved bundle push via Harbor is still pending his route choice); this record references the commit, not a remote."
- ],
- "ownerException": {
-  "note": "The workbook's Required release record: 'A failed threshold needs correction or an explicit documented owner exception for performance only.' The failed threshold is the <5% unrelated-p95 regression target (B08 run 1: +13.1% at concurrency 1, +25.5% at concurrency 10; run 2 complied at +1.0% / -4.6%; small shared VM, not CI-class). No correction run has re-measured it on CI-class hardware. When the owner grants the exception, record his words and date here verbatim and set status to PASS.",
-  "performance": {
-   "granted": true,
-   "grantedAt": "2026-12-29 (America/Chicago)",
-   "ownerWords": "Yes \u2014 I grant the performance exception, flip A12 to PASS",
-   "scope": "The <5% unrelated-traffic p95 regression target only (B08 run-1 VM evidence missed it; run 2 complied; variance disclosed). All other thresholds stand as measured."
-  }
- },
- "pluginVersionPairs": {
-  "example.reading-guide": {
-   "P": "0.1.4",
-   "P+1": "0.2.4"
+  "sdk": {
+    "artifact": "handoff/A/A11-rc6/sdk/renegade-extension-sdk-0.1.0.tgz",
+    "issue": "A07-fix issue (supersedes the A03-fix-3 issue af2c3a32 and the original A03 issue f37f114e; consumers pin this digest, never a floating range)",
+    "name": "@renegade/extension-sdk",
+    "sha256": "55fd6bc908a1b10bb64ce36ab50da19e7f059ef270143276da8e3c187df64bd8",
+    "version": "0.1.0"
   },
-  "example.workshops": {
-   "P": "0.1.3",
-   "P+1": "0.2.3",
-   "control": "0.1.2 (hook-less, negative control)"
-  }
- },
- "protocol": {
-  "contractVersion": 1,
-  "coreVersion": "0.1.0",
-  "major": 1,
-  "schemaVersion": "1.0.0"
- },
- "record": "EXTENSION-PRO platform v1 release record (A12)",
- "recovery": {
-  "instructions": "handoff/A/A11-rc6/install/restore-rollback.md",
-  "runbook": "handoff/platform/v1/recovery-runbook.md",
-  "summary": "Database: restore the pre-change PostgreSQL dump, then boot the chosen candidate against it (forward-only migrations; a 240-set database also boots under rc5, the chapters column inert). Packages: re-stage immutable descriptor+.repkg pairs from their handoff copies and restart; discovery re-verifies every pair. Deliveries: dead-lettered rows are recovered with the operator re-drive (commerce.redrive), never by editing rows."
- },
- "requiredEvidenceIds": [
-  "rebuildFromDocumentation",
-  "journeys.delivery-and-race",
-  "journeys.f08-negative-control",
-  "journeys.records-survival",
-  "journeys.workflow-actor",
-  "containment.failures",
-  "containment.invalid-packages",
-  "containment.artifact-and-provider",
-  "redrive",
-  "migration-interrupt",
-  "lifecycle.paired-builds",
-  "performance",
-  "browser-journeys",
-  "production-build"
- ],
- "schemas": {
-  "compatibilityPolicy": "handoff/A/A01/compatibility-policy.md",
-  "contract": "handoff/A/A01/contract.md",
-  "contractSha256": "e8218adf399f270c8555ba0555cc11df809b6482609cf17b40297ebf5bd15865",
-  "errors": "handoff/A/A01/errors.json",
-  "grants": "handoff/A/A01/grants.json",
-  "grantsSha256": "93fe0abef2c4865a65fc9ad4e45d59a8522a1e456d30820eb0c21e07be81b368",
-  "lifecycle": "handoff/A/A01/lifecycle.json"
- },
- "sdk": {
-  "artifact": "handoff/A/A11-rc6/sdk/renegade-extension-sdk-0.1.0.tgz",
-  "issue": "A07-fix issue (supersedes the A03-fix-3 issue af2c3a32 and the original A03 issue f37f114e; consumers pin this digest, never a floating range)",
-  "name": "@renegade/extension-sdk",
-  "sha256": "55fd6bc908a1b10bb64ce36ab50da19e7f059ef270143276da8e3c187df64bd8",
-  "version": "0.1.0"
- },
- "simulator": {
-  "kit": "The A03 authoring kit (init/validate/pack/inspect/simulate/conformance), documented in handoff/A/A03/kit.md and handoff/A/A03/simulator.md; the kit ships inside every candidate archive under packages/extension-sdk and the repo CLI.",
-  "note": "Simulator evidence is labelled simulator-only wherever it appears (B02, B04); it was never upgraded to integration evidence."
- },
- "status": "PASS",
- "statusDetail": "PASS. The owner granted the documented performance exception on 2026-12-29 (recorded verbatim in ownerException.performance), satisfying the workbook rule for the one failed acceptance threshold. The verifier passes every artifact, digest, version and evidence check. The two NOT RUN items (production build, browser journeys) remain open issues gating deployment and browser-surface claims, not this record\u2019s local-package-development authorization. HOST-PRO may start on this PASS.",
- "testCommands": [
-  "handoff/A/A11-rc6/install/install-candidate.sh handoff/A/A11-rc6/candidates/renegade-cms-extpro-rc6.tar.gz <fresh-dir> postgres://postgres@127.0.0.1:<port>/<db>_release_acceptance",
-  "npx vitest run tests/integration/extensions-release-a11.integration.test.ts (in an installed candidate: SDK pin + reference consumer, 6/6)",
-  "npx vitest run tests/integration/extensions-fit-a10-pg.integration.test.ts with A10_PG_URL + A10_PHASE=profiles at RENEGADE_MODULES '', 'commerce,newsletter', 'all' (boots 5/5 per profile)",
-  "B09 drivers: handoff/B/B09/driver/*.integration.test.ts copied into an installed candidate's tests/integration, one vitest invocation per file (see handoff/B/B09/status.md for env and sequencing)",
-  "A12 rerun receipt (2026-12-28, A tree at 9e99db69): the release suite + A09-fix-2, A09-fix-3 and A04-fix suites, 25/25 PASS"
- ]
+  "simulator": {
+    "kit": "The A03 authoring kit (init/validate/pack/inspect/simulate/conformance), documented in handoff/A/A03/kit.md and handoff/A/A03/simulator.md; the kit ships inside every candidate archive under packages/extension-sdk and the repo CLI.",
+    "note": "Simulator evidence is labelled simulator-only wherever it appears (B02, B04); it was never upgraded to integration evidence."
+  },
+  "status": "PASS",
+  "statusDetail": "PASS. The owner granted the documented performance exception on 2026-12-29 (recorded verbatim in ownerException.performance), satisfying the workbook rule for the one failed acceptance threshold. The verifier passes every artifact, digest, version and evidence check. The two NOT RUN items (production build, browser journeys) remain open issues gating deployment and browser-surface claims, not this record\u2019s local-package-development authorization. HOST-PRO may start on this PASS.",
+  "testCommands": [
+    "handoff/A/A11-rc6/install/install-candidate.sh handoff/A/A11-rc6/candidates/renegade-cms-extpro-rc6.tar.gz <fresh-dir> postgres://postgres@127.0.0.1:<port>/<db>_release_acceptance",
+    "npx vitest run tests/integration/extensions-release-a11.integration.test.ts (in an installed candidate: SDK pin + reference consumer, 6/6)",
+    "npx vitest run tests/integration/extensions-fit-a10-pg.integration.test.ts with A10_PG_URL + A10_PHASE=profiles at RENEGADE_MODULES '', 'commerce,newsletter', 'all' (boots 5/5 per profile)",
+    "B09 drivers: handoff/B/B09/driver/*.integration.test.ts copied into an installed candidate's tests/integration, one vitest invocation per file (see handoff/B/B09/status.md for env and sequencing)",
+    "A12 rerun receipt (2026-12-28, A tree at 9e99db69): the release suite + A09-fix-2, A09-fix-3 and A04-fix suites, 25/25 PASS"
+  ]
 }
