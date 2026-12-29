@@ -325,7 +325,11 @@ export default function SurfacePlacements() {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Preview a slot</h2>
         <div className="flex gap-3">
-          <select value={previewSlot} onChange={(event) => setPreviewSlot(event.target.value)}>
+          <select
+            aria-label="Preview slot"
+            value={previewSlot}
+            onChange={(event) => setPreviewSlot(event.target.value)}
+          >
             {slots.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.label}
