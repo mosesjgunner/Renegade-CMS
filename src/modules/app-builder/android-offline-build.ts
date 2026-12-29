@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { spawn } from 'node:child_process'
+import { runBuildProcess } from './run-build-process'
 import { lstat, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 import { androidToolchain, renderAndroidProject } from './android-template'
@@ -66,43 +66,6 @@ async function verifiedFile(path: string, expected: string) {
     throw Error('Pinned toolchain file digest mismatch.')
   return value
 }
-function run(
-  bin: string,
-  args: string[],
-  cwd: string,
-  env: NodeJS.ProcessEnv,
-  timeoutMs: number,
-): Promise<{ stdout: string; stderr: string }> {
-  return new Promise((resolvePromise, reject) => {
-    const child = spawn(bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], shell: false })
-    let stdout = '',
-      stderr = '',
-      timedOut = false
-    const timer = setTimeout(() => {
-      timedOut = true
-      child.kill('SIGKILL')
-    }, timeoutMs)
-    child.stdout.on('data', (chunk) => {
-      stdout = (stdout + String(chunk)).slice(-64_000)
-    })
-    child.stderr.on('data', (chunk) => {
-      stderr = (stderr + String(chunk)).slice(-64_000)
-    })
-    child.on('error', (error) => {
-      clearTimeout(timer)
-      reject(error)
-    })
-    child.on('exit', (code) => {
-      clearTimeout(timer)
-      if (timedOut || code !== 0)
-        reject(
-          Error('Offline Android build step failed (' + String(code) + '). ' + stderr.slice(-1500)),
-        )
-      else resolvePromise({ stdout, stderr })
-    })
-  })
-}
-
 /**
  * Build only in a caller-provisioned network-isolated executor with approved,
  * prewarmed SDK/Gradle cache. This function never downloads toolchain packages.
@@ -120,11 +83,15 @@ export async function assembleAndroidFixture(
   toolchain: OfflineAndroidToolchain,
   networkIsolated: boolean,
   output: 'apk' | 'aab' = 'apk',
+  signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted()
   if (output !== 'apk' && output !== 'aab') throw Error('Unsupported Android fixture output.')
   if (!networkIsolated) throw Error('An isolated offline Android build executor is required.')
   // Only render a validated frozen snapshot, never execute a caller-supplied file map.
-  const project = await renderAndroidBuildProject(input)
+  const frozenSpec = AppSpecSchema.parse(input.spec)
+  if (!frozenSpec.androidId) throw Error('Android identity required.')
+  const project = await renderAndroidBuildProject({ ...input, spec: frozenSpec })
   const javaHome = absolute(toolchain.javaHome),
     sdk = absolute(toolchain.sdkRoot),
     gradleHome = absolute(toolchain.gradleHome)
@@ -173,11 +140,11 @@ export async function assembleAndroidFixture(
     LANG: 'C.UTF-8',
     NODE_ENV: 'production' as const,
   }
-  const javaVersion = await run(java, ['-version'], target, env, 30_000)
+  const javaVersion = await runBuildProcess(java, ['-version'], target, env, 30_000, signal)
   const versionText = javaVersion.stdout + javaVersion.stderr
   if (!/(?:openjdk|java) version "17(?:[."]|$)/.test(versionText))
     throw Error('Pinned JDK 17 required.')
-  await run(
+  await runBuildProcess(
     join(target, 'gradlew'),
     [
       '--offline',
@@ -189,6 +156,7 @@ export async function assembleAndroidFixture(
     target,
     env,
     15 * 60_000,
+    signal,
   )
   const artifact = await regular(
     join(
@@ -205,12 +173,13 @@ export async function assembleAndroidFixture(
   if (size < 1 || size > 64 * 1024 * 1024) throw Error('Android fixture artifact exceeds bounds.')
   const bytes = await readFile(artifact)
   if (output === 'apk') {
-    const result = await run(
+    const result = await runBuildProcess(
       apksigner,
       ['verify', '--verbose', '--print-certs', artifact],
       target,
       env,
       60_000,
+      signal,
     )
     const certs = [
       ...result.stdout.matchAll(/Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})/g),
@@ -223,7 +192,7 @@ export async function assembleAndroidFixture(
   // precise generated AppSpec and compiled code. Never trust a file extension.
   const verifier = join(target, 'VerifyAndroidArtifact.java')
   await writeFile(verifier, androidArtifactVerifierJava, { flag: 'wx', mode: 0o600 })
-  await run(
+  await runBuildProcess(
     java,
     [
       verifier,
@@ -231,11 +200,16 @@ export async function assembleAndroidFixture(
       output,
       toolchain.debugCertificateSha256,
       sha(project.files['app/src/main/assets/app-spec.json']),
+      frozenSpec.androidId,
+      String(frozenSpec.versionCode),
+      frozenSpec.versionName,
     ],
     target,
     env,
     60_000,
+    signal,
   )
+  signal?.throwIfAborted()
   return {
     artifact,
     output,

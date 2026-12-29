@@ -4,6 +4,8 @@ import path from 'node:path'
 import os from 'node:os'
 import type { Payload, TaskConfig } from 'payload'
 import { z } from 'zod'
+import { runWithBuildLease } from './build-execution-lifecycle'
+import type { AppSpec } from './contracts'
 import { AppBuildIntents } from './build-intents'
 import { AppBuildArtifacts, privateBuildArtifactStorage } from './build-artifacts'
 import { loadConfig } from '../core/config'
@@ -28,33 +30,63 @@ export function configuredAppBuildIntents(payload: Payload) {
     nativeRunnerSupported,
   )
 }
-/** Real governed source preparation stage, invoked only for an already approved
- * build with current authority and claimed lease. No binary is manufactured or
- * success marked; the separate SDK/signer adapter remains unconfigured. */
+/** Internal adapter contract. The independently isolated executor receives only
+ * the frozen spec and governed image bytes, never a Payload/DB handle, user
+ * session or arbitrary executable paths. Registration remains disabled until
+ * the installation has qualified its worker and reviewed signer. */
+export type TrustedAndroidExecution = {
+  artifacts: AppBuildArtifacts
+  execute(
+    input: {
+      spec: AppSpec
+      specDigest: string
+      sourceDigest: string
+      projectDigest: string
+      icon: Buffer
+      splash: Buffer
+      output: 'apk' | 'aab'
+    },
+    signal: AbortSignal,
+  ): Promise<{ bytes: Uint8Array; signerFingerprint: string; builderVersion: string }>
+}
+/** Claim, prepare exact governed source, run only an injected trusted executor,
+ * and promote exclusively through the independent artifact verifier and lease
+ * fence. The ordinary worker still has no configured production executor. */
 export async function prepareClaimedAndroidSource(
   payload: Payload,
   store: AppBuildIntents,
   runId: string,
   workerId: string,
+  executor?: TrustedAndroidExecution,
 ) {
   const claim = await store.claim(workerId, 60, runId)
   if (!claim) return { state: 'not-claimed' as const }
   const epoch = claim.epoch,
     scope = claim.intent,
     fail = async (
-      code: 'unconfigured' | 'unsupported-platform' | 'invalid-input' | 'runner-failed',
+      code:
+        | 'unconfigured'
+        | 'unsupported-platform'
+        | 'invalid-input'
+        | 'runner-failed'
+        | 'resource-limit',
     ) => ({
       state: (await store.fail(runId, workerId, epoch, code))
         ? ('failed' as const)
         : ('fenced' as const),
       failureCode: code,
     })
-  if (scope.target !== 'android') return fail('unsupported-platform')
+  if (scope.target !== 'android' || (scope.output !== 'apk' && scope.output !== 'aab'))
+    return fail('unsupported-platform')
+  const output = scope.output
+  // A reclaimed run may already have a recorded source/progress. Never regress.
+  const progress = (value: number, leaseSeconds = 60) =>
+    store.progress(runId, workerId, epoch, Math.max(claim.progress, value), leaseSeconds)
   let directory: string | undefined
   try {
-    if (!(await store.progress(runId, workerId, epoch, 5, 60))) return { state: 'fenced' as const }
+    if (!(await progress(5))) return { state: 'fenced' as const }
     const images = await loadGovernedAppImages(payload, claim.spec, scope.actorId)
-    if (!(await store.progress(runId, workerId, epoch, 15, 60))) return { state: 'fenced' as const }
+    if (!(await progress(15))) return { state: 'fenced' as const }
     const kit = await renderAndroidSourceKit({
       spec: claim.spec,
       specDigest: scope.specDigest,
@@ -71,8 +103,59 @@ export async function prepareClaimedAndroidSource(
       return fail('invalid-input')
     if (!(await store.recordPreparedSource(runId, workerId, epoch, kit.digest, persisted.length)))
       return { state: 'fenced' as const }
+    if (!executor)
+      return {
+        ...(await fail('unconfigured')),
+        sourceDigest: kit.digest,
+        sourceBytes: persisted.length,
+      }
+    const execution = await runWithBuildLease(
+      () => progress(50),
+      (signal) =>
+        executor.execute(
+          {
+            spec: structuredClone(claim.spec),
+            specDigest: scope.specDigest,
+            sourceDigest: kit.digest,
+            projectDigest: kit.projectDigest,
+            icon: Buffer.from(images.icon),
+            splash: Buffer.from(images.splash),
+            output,
+          },
+          signal,
+        ),
+    )
+    if (execution.state === 'fenced') return { state: 'fenced' as const }
+    if (execution.state === 'timeout') return fail('resource-limit')
+    if (execution.state !== 'completed') return fail('runner-failed')
+    const result = execution.value
+    if (result.bytes.byteLength < 1 || result.bytes.byteLength > 64 * 1024 * 1024)
+      return fail('invalid-input')
+    const bytes = Buffer.from(result.bytes)
+    // The bounded independent SDK verifier and storage commit may take longer
+    // than a normal execution heartbeat on a small host. Renew once before
+    // verification; promotion still checks the same epoch and current scope.
+    if (!(await progress(75, 120))) return { state: 'fenced' as const }
+    const attestation = await executor.artifacts.promote(runId, workerId, epoch, bytes, {
+      protocol: scope.protocol,
+      siteId: scope.siteId,
+      appId: scope.appId,
+      origin: scope.origin,
+      audience: scope.audience,
+      jobId: runId,
+      intentDigest: claim.intentDigest,
+      specDigest: scope.specDigest,
+      target: 'android',
+      output,
+      artifactDigest: createHash('sha256').update(bytes).digest('hex'),
+      artifactBytes: bytes.length,
+      signerFingerprint: result.signerFingerprint,
+      builderVersion: result.builderVersion,
+      completedAt: new Date().toISOString(),
+    })
     return {
-      ...(await fail('unconfigured')),
+      state: 'succeeded' as const,
+      attestation,
       sourceDigest: kit.digest,
       sourceBytes: persisted.length,
     }
