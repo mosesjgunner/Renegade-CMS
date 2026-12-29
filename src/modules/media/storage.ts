@@ -217,7 +217,13 @@ type StreamingMediaStorage = MediaStorage & {
     checksum: string,
   ): Promise<void>
   exists(key: string): Promise<boolean>
-  open(key: string, start: number, end: number): Promise<ReadableStream<Uint8Array> | null>
+  size(key: string): Promise<number | undefined>
+  open(
+    key: string,
+    start: number,
+    end: number,
+    expectedTotal?: number,
+  ): Promise<ReadableStream<Uint8Array> | null>
 }
 
 /** A browser PUT capability.  Its signature binds the key, MIME type, and expiry;
@@ -336,6 +342,17 @@ export function localMediaStorage(mediaDir: string): StreamingMediaStorage {
         },
       )
     },
+    async size(key) {
+      try {
+        const info = await stat(localPath(mediaDir, key))
+        return info.isFile() && Number.isSafeInteger(info.size) && info.size >= 0
+          ? info.size
+          : undefined
+      } catch (error: unknown) {
+        if ((error as { code?: string }).code === 'ENOENT') return undefined
+        throw error
+      }
+    },
     async get(key) {
       try {
         return await readFile(localPath(mediaDir, key))
@@ -344,9 +361,36 @@ export function localMediaStorage(mediaDir: string): StreamingMediaStorage {
         throw error
       }
     },
-    async open(key, start, end) {
-      const file = await open(localPath(mediaDir, key), 'r')
-      return Readable.toWeb(file.createReadStream({ start, end })) as ReadableStream<Uint8Array>
+    async open(key, start, end, expectedTotal) {
+      let file
+      try {
+        file = await open(localPath(mediaDir, key), 'r')
+      } catch (error: unknown) {
+        if (expectedTotal !== undefined && (error as { code?: string }).code === 'ENOENT')
+          return null
+        throw error
+      }
+      try {
+        if (expectedTotal !== undefined) {
+          const info = await file.stat()
+          if (
+            !info.isFile() ||
+            info.size !== expectedTotal ||
+            start < 0 ||
+            end < start ||
+            end >= expectedTotal ||
+            !Number.isSafeInteger(start) ||
+            !Number.isSafeInteger(end)
+          ) {
+            await file.close()
+            return null
+          }
+        }
+        return Readable.toWeb(file.createReadStream({ start, end })) as ReadableStream<Uint8Array>
+      } catch (error) {
+        await file.close().catch(() => undefined)
+        throw error
+      }
     },
     async remove(key) {
       await rm(localPath(mediaDir, key), { force: true })
@@ -436,11 +480,19 @@ export function s3MediaStorage(
     putFile: (key, filename, mimeType, size, checksum) =>
       request('PUT', key, undefined, mimeType, { filename, size, checksum }).then(() => undefined),
     exists: (key) => request('HEAD', key).then((response) => response !== undefined),
+    async size(key) {
+      const response = await request('HEAD', key)
+      if (!response) return undefined
+      const value = response.headers.get('content-length')
+      if (value === null || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)))
+        throw new Error('Object storage did not report a valid media length.')
+      return Number(value)
+    },
     async get(key) {
       const response = await request('GET', key)
       return response ? new Uint8Array(await response.arrayBuffer()) : undefined
     },
-    async open(key, start, end) {
+    async open(key, start, end, expectedTotal) {
       const response = await request(
         'GET',
         key,
@@ -449,7 +501,15 @@ export function s3MediaStorage(
         undefined,
         `bytes=${start}-${end}`,
       )
-      if (response && response.status !== 206) {
+      if (
+        response &&
+        (response.status !== 206 ||
+          (expectedTotal !== undefined &&
+            (response.headers.get('content-range') !== `bytes ${start}-${end}/${expectedTotal}` ||
+              response.headers.get('content-length') !== String(end - start + 1) ||
+              (response.headers.get('content-encoding') ?? 'identity').toLowerCase() !==
+                'identity')))
+      ) {
         await response.body?.cancel()
         throw new Error('Object storage did not honor the media byte range.')
       }
