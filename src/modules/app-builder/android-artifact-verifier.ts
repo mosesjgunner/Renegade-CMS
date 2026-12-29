@@ -89,8 +89,9 @@ class VerifyAndroidArtifact {
     if (checked.size() != 3) throw new SecurityException("Bundle package/version fields missing");
   }
   public static void main(String[] args) throws Exception {
-    boolean bundle = args[1].equals("aab");
-    try (ZipFile zip = bundle ? new JarFile(args[0], true) : new ZipFile(args[0])) {
+    boolean bundle = args[1].equals("aab") || args[1].equals("unsigned-aab");
+    boolean requireSignature = args[1].equals("aab");
+    try (ZipFile zip = requireSignature ? new JarFile(args[0], true) : new ZipFile(args[0])) {
       String prefix = bundle ? "base/" : "";
       String manifest = bundle ? prefix + "manifest/AndroidManifest.xml" : "AndroidManifest.xml";
       String dex = bundle ? prefix + "dex/classes.dex" : "classes.dex";
@@ -118,7 +119,8 @@ class VerifyAndroidArtifact {
           String upper = e.getName().toUpperCase(Locale.ROOT);
           boolean signatureMetadata = upper.equals("META-INF/MANIFEST.MF") ||
               upper.matches("META-INF/[A-Z0-9_-]{1,8}\\\\.(SF|RSA|DSA|EC)");
-          if (bundle && !signatureMetadata) {
+          if (bundle && !requireSignature && signatureMetadata) throw new SecurityException("Unexpected unsigned bundle signature metadata");
+          if (requireSignature && !signatureMetadata) {
             var signers = ((JarEntry)e).getCodeSigners();
             if (signers == null || signers.length != 1 || !sha(signers[0].getSignerCertPath().getCertificates().get(0).getEncoded()).equals(args[2]))
               throw new SecurityException("Bundle signer fingerprint mismatch");
@@ -126,7 +128,7 @@ class VerifyAndroidArtifact {
           }
         }
       }
-      if (bundle && signed < 5) throw new SecurityException("Bundle is incomplete");
+      if (requireSignature && signed < 5) throw new SecurityException("Bundle is incomplete");
       System.out.println("Verified artifact structure, frozen snapshot and signature boundary");
     }
   }

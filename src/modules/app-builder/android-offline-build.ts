@@ -27,7 +27,7 @@ export async function materializeAndroidProject(root: string, project: Rendered)
   const target = absolute(root)
   const parent = await realpath(resolve(target, '..'))
   if (parent !== resolve(target, '..')) throw Error('Destination parent must be canonical.')
-  await mkdir(target, { recursive: false })
+  await mkdir(target, { recursive: false, mode: 0o700 })
   for (const [relative, bytes] of Object.entries(project.files)) {
     const parts = relative.split('/')
     if (
@@ -44,7 +44,7 @@ export async function materializeAndroidProject(root: string, project: Rendered)
   return target
 }
 
-export type OfflineAndroidToolchain = {
+export type OfflineAndroidBuildTools = {
   javaHome: string
   sdkRoot: string
   gradleHome: string
@@ -56,6 +56,8 @@ export type OfflineAndroidToolchain = {
   dependencyVerificationSha256: string
   dependencyLockFile: string
   dependencyLockSha256: string
+}
+export type OfflineAndroidToolchain = OfflineAndroidBuildTools & {
   /** Local fixture-only Android debug keystore, never production signing material. */
   debugKeystore: string
   debugCertificateSha256: string
@@ -77,17 +79,14 @@ export async function renderAndroidBuildProject(input: Parameters<typeof renderA
     ? renderAndroidReaderProject(input)
     : renderAndroidStaffProject(input)
 }
-export async function assembleAndroidFixture(
+/** Common pinned source materialization. No signer field is read here. */
+async function prepareOfflineAndroidWorkspace(
   root: string,
   input: Parameters<typeof renderAndroidProject>[0],
-  toolchain: OfflineAndroidToolchain,
-  networkIsolated: boolean,
-  output: 'apk' | 'aab' = 'apk',
+  toolchain: OfflineAndroidBuildTools,
   signal?: AbortSignal,
 ) {
   signal?.throwIfAborted()
-  if (output !== 'apk' && output !== 'aab') throw Error('Unsupported Android fixture output.')
-  if (!networkIsolated) throw Error('An isolated offline Android build executor is required.')
   // Only render a validated frozen snapshot, never execute a caller-supplied file map.
   const frozenSpec = AppSpecSchema.parse(input.spec)
   if (!frozenSpec.androidId) throw Error('Android identity required.')
@@ -109,13 +108,9 @@ export async function assembleAndroidFixture(
     toolchain.dependencyVerificationSha256,
   )
   const lock = await verifiedFile(toolchain.dependencyLockFile, toolchain.dependencyLockSha256)
-  if (!/^[a-f0-9]{64}$/.test(toolchain.debugCertificateSha256))
-    throw Error('Fixture signer fingerprint required.')
-  const key = await readFile(await regular(absolute(toolchain.debugKeystore)))
   const target = await materializeAndroidProject(root, project)
   const home = join(target, '.fixture-home')
-  await mkdir(join(home, '.android'), { recursive: true })
-  await writeFile(join(home, '.android', 'debug.keystore'), key, { flag: 'wx', mode: 0o600 })
+  await mkdir(join(home, '.android'), { recursive: true, mode: 0o700 })
   await writeFile(join(target, 'gradle', 'wrapper', 'gradle-wrapper.jar'), wrapper, {
     flag: 'wx',
     mode: 0o600,
@@ -144,6 +139,25 @@ export async function assembleAndroidFixture(
   const versionText = javaVersion.stdout + javaVersion.stderr
   if (!/(?:openjdk|java) version "17(?:[."]|$)/.test(versionText))
     throw Error('Pinned JDK 17 required.')
+  return { frozenSpec, project, target, home, java, apksigner, sdk, env, versionText }
+}
+export async function assembleAndroidFixture(
+  root: string,
+  input: Parameters<typeof renderAndroidProject>[0],
+  toolchain: OfflineAndroidToolchain,
+  networkIsolated: boolean,
+  output: 'apk' | 'aab' = 'apk',
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted()
+  if (output !== 'apk' && output !== 'aab') throw Error('Unsupported Android fixture output.')
+  if (!networkIsolated) throw Error('An isolated offline Android build executor is required.')
+  if (!/^[a-f0-9]{64}$/.test(toolchain.debugCertificateSha256))
+    throw Error('Fixture signer fingerprint required.')
+  const { frozenSpec, project, target, home, java, apksigner, env, versionText } =
+    await prepareOfflineAndroidWorkspace(root, input, toolchain, signal)
+  const key = await readFile(await regular(absolute(toolchain.debugKeystore)))
+  await writeFile(join(home, '.android', 'debug.keystore'), key, { flag: 'wx', mode: 0o600 })
   await runBuildProcess(
     join(target, 'gradlew'),
     [
@@ -200,7 +214,7 @@ export async function assembleAndroidFixture(
       output,
       toolchain.debugCertificateSha256,
       sha(project.files['app/src/main/assets/app-spec.json']),
-      frozenSpec.androidId,
+      frozenSpec.androidId!,
       String(frozenSpec.versionCode),
       frozenSpec.versionName,
     ],
@@ -216,6 +230,126 @@ export async function assembleAndroidFixture(
     bytes: size,
     sha256: sha(bytes),
     signerSha256: toolchain.debugCertificateSha256,
+    specDigest: project.specDigest,
+    sourceDigest: project.digest,
+    toolchain: androidToolchain,
+    javaVersion: versionText.trim(),
+  }
+}
+
+/** Build an unsigned release variant from the same canonical source template,
+ * using public pinned tool metadata only. No debug or owner key is mounted,
+ * read, generated, or returned. Signing is a separately reviewed operation. */
+export async function assembleAndroidUnsignedFixture(
+  root: string,
+  input: Parameters<typeof renderAndroidProject>[0],
+  toolchain: OfflineAndroidBuildTools,
+  networkIsolated: boolean,
+  output: 'apk' | 'aab',
+  signal?: AbortSignal,
+) {
+  if (!networkIsolated || (output !== 'apk' && output !== 'aab'))
+    throw Error('Isolated offline release fixture required.')
+  const { frozenSpec, project, target, home, java, apksigner, sdk, env, versionText } =
+    await prepareOfflineAndroidWorkspace(root, input, toolchain, signal)
+  if (
+    !frozenSpec.androidId?.startsWith('com.example.') ||
+    !new URL(frozenSpec.origin).hostname.endsWith('.example.test')
+  )
+    throw Error('Only reserved unsigned fixture app identity allowed.')
+  await runBuildProcess(
+    join(target, 'gradlew'),
+    [
+      '--offline',
+      '--no-daemon',
+      '--dependency-verification=strict',
+      'clean',
+      output === 'apk' ? ':app:assembleRelease' : ':app:bundleRelease',
+    ],
+    target,
+    env,
+    15 * 60_000,
+    signal,
+  )
+  // A release project must not silently generate a debug key.
+  try {
+    await lstat(join(home, '.android', 'debug.keystore'))
+    throw Error('Unexpected compiler signing key.')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+  const artifact = await regular(
+    join(
+      target,
+      'app',
+      'build',
+      'outputs',
+      output === 'apk' ? 'apk' : 'bundle',
+      'release',
+      output === 'apk' ? 'app-release-unsigned.apk' : 'app-release.aab',
+    ),
+  )
+  const size = (await stat(artifact)).size
+  if (size < 1 || size > 64 * 1024 * 1024) throw Error('Unsigned fixture exceeds bounds.')
+  const bytes = await readFile(artifact)
+  if (bytes.length !== size) throw Error('Unsigned fixture changed.')
+  const verifier = join(target, 'VerifyAndroidArtifact.java')
+  await writeFile(verifier, androidArtifactVerifierJava, { flag: 'wx', mode: 0o600 })
+  await runBuildProcess(
+    java,
+    [
+      verifier,
+      artifact,
+      output === 'apk' ? 'unsigned-apk' : 'unsigned-aab',
+      '0'.repeat(64),
+      sha(project.files['app/src/main/assets/app-spec.json']),
+      frozenSpec.androidId,
+      String(frozenSpec.versionCode),
+      frozenSpec.versionName,
+    ],
+    target,
+    env,
+    60_000,
+    signal,
+  )
+  if (output === 'apk') {
+    let unsigned = false
+    try {
+      await runBuildProcess(apksigner, ['verify', artifact], target, env, 30_000, signal)
+    } catch (error) {
+      unsigned = error instanceof Error && /Missing META-INF\/MANIFEST\.MF/.test(error.message)
+    }
+    if (!unsigned) throw Error('Expected unsigned APK; signing approval must precede signing.')
+    const zipalign = await regular(
+      join(sdk, 'build-tools', androidToolchain.buildTools, 'zipalign'),
+    )
+    await runBuildProcess(zipalign, ['-c', '-P', '16', '4', artifact], target, env, 30_000, signal)
+    const aapt = await regular(join(sdk, 'build-tools', androidToolchain.buildTools, 'aapt2'))
+    const result = await runBuildProcess(
+      aapt,
+      ['dump', 'badging', artifact],
+      target,
+      env,
+      30_000,
+      signal,
+    )
+    const match = result.stdout.match(
+      /^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'/m,
+    )
+    if (
+      !match ||
+      match[1] !== frozenSpec.androidId ||
+      match[2] !== String(frozenSpec.versionCode) ||
+      match[3] !== frozenSpec.versionName
+    )
+      throw Error('Unsigned APK package/version mismatch.')
+  }
+  signal?.throwIfAborted()
+  return {
+    artifact,
+    output,
+    bytes: size,
+    sha256: sha(bytes),
     specDigest: project.specDigest,
     sourceDigest: project.digest,
     toolchain: androidToolchain,
