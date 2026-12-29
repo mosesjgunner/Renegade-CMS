@@ -1,5 +1,6 @@
 import type { FixedWindowRateLimiter } from '../ai/rate-limit'
 import { sha256Canonical } from '../core/canonical'
+import type { ExtensionRecordsClientV1 } from './contract-v1'
 import type { AgentRun, ApprovalRequest, ToolCall, ToolManifest } from './contracts'
 import {
   executeWithTimeout,
@@ -7,7 +8,33 @@ import {
   parseRateLimitPerMinute,
   toolRateLimitScope,
 } from './tool-enforcement'
-export type ToolExecutor = (input: Record<string, unknown>) => Promise<Record<string, unknown>>
+/**
+ * Host-resolved execution context for one tool call (A04). The in-process
+ * agent runtime invokes executors with the input only; the supervised
+ * package boundary also passes the context the host bound to the invoke
+ * (plugin, site, actor, action, request ID) so package tools can scope
+ * their work to the tenant the host resolved — never to a value the
+ * caller supplied inside the input body.
+ */
+export type ToolExecutionContext = {
+  plugin: string
+  site: string
+  actor: { id: string; grants: readonly string[] }
+  action: string
+  requestId: string
+  /**
+   * A07-fix: the worker records client, bound by the host bootstrap
+   * to this operation's context (the plugin's own declared record
+   * definitions, this site, this actor). Present on the supervised
+   * package boundary; absent for in-process native tools, which use
+   * the host's record service directly.
+   */
+  records?: ExtensionRecordsClientV1
+}
+export type ToolExecutor = (
+  input: Record<string, unknown>,
+  context?: ToolExecutionContext,
+) => Promise<Record<string, unknown>>
 
 /**
  * RC4-08 / RAI-00: AgentToolRuntime now enforces what ToolManifest
@@ -47,12 +74,29 @@ export class AgentToolRuntime {
     return this.tools.has(name)
   }
 
+  /** The declared manifest for a registered tool, when present (A08: sensitivity checks). */
+  toolManifest(name: string): ToolManifest | undefined {
+    return this.tools.get(name)?.manifest
+  }
+
   async invoke(
     run: AgentRun,
     toolName: string,
     input: Record<string, unknown>,
     permissions: readonly string[],
-    options: { idempotencyKey?: string; signal?: AbortSignal } = {},
+    options: {
+      idempotencyKey?: string
+      signal?: AbortSignal
+      approved?: boolean
+      /**
+       * A08-fix: the host-resolved execution context, passed through
+       * to the executor's second argument. In-process tools ignore
+       * it; package tool proxies (package-workflows.ts) dispatch on
+       * it — plugin, site and actor are resolved by the host caller,
+       * never taken from the tool input.
+       */
+      context?: ToolExecutionContext
+    } = {},
   ): Promise<{ run: AgentRun; approval?: ApprovalRequest }> {
     const tool = this.tools.get(toolName)
     const auditId = `audit:${run.id}:${toolName}`
@@ -124,7 +168,12 @@ export class AgentToolRuntime {
       auditId,
       ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
     }
-    if (manifest.approval === 'always')
+    // A tool that declares approval 'always' parks here — the tool has
+    // NOT executed — unless the caller carries an explicit recorded
+    // approval (`approved`), the same resume contract the durable
+    // integration agent service applies (A08's workflow layer records
+    // the approval on the run before passing this flag).
+    if (manifest.approval === 'always' && !options.approved)
       return {
         run: { ...run, status: 'awaiting-approval', toolCalls: [...run.toolCalls, call] },
         approval: {
@@ -155,7 +204,7 @@ export class AgentToolRuntime {
         },
       }
     const result = await executeWithTimeout(
-      () => tool.execute(input),
+      () => tool.execute(input, options.context),
       manifest.timeoutMs,
       options.signal,
     )

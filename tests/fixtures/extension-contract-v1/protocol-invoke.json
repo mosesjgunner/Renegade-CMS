@@ -1,0 +1,10 @@
+{
+  "action": "booking.reserve",
+  "actor": { "grants": ["booking.reserve"], "id": "user-9" },
+  "body": { "offerRevision": "class-1", "order": "order-42", "orderLine": "item-1" },
+  "id": "req-7",
+  "key": "order-42/item-1/create",
+  "plugin": "example.workshops",
+  "site": "company-1",
+  "v": 1
+}

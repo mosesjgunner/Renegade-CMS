@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "event": "evt-gap-1",
+  "site": "site-red",
+  "kind": "entitlement.changed",
+  "aggregate": "order-42",
+  "revision": 1,
+  "sequence": 7,
+  "body": {
+    "line": "item-1",
+    "state": "active",
+    "account": "user-9",
+    "offerRevision": "class-1"
+  }
+}

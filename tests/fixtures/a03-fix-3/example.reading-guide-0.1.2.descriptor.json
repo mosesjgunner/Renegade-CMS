@@ -1,0 +1,159 @@
+{
+  "kind": "renegade.extension-descriptor",
+  "protocol": 1,
+  "plugin": "example.reading-guide",
+  "versions": {
+    "release": "0.1.2",
+    "contract": 1,
+    "sdkRange": "^0.1.0",
+    "coreRange": "^0.1.0",
+    "schemaRange": "^1.0.0",
+    "dataRevision": 1
+  },
+  "family": "module",
+  "publisher": {
+    "keyId": "dev-local-publisher",
+    "digest": "sha256:f3aa273790ff90863aec92c830aaca8fa2137c1be970edfc592a83fe0f8ffd46"
+  },
+  "manifest": {
+    "key": "example.reading-guide",
+    "version": "0.1.2",
+    "contractVersion": 1,
+    "family": "module",
+    "compatibleCore": "^0.1.0",
+    "compatibleSchema": "^1.0.0",
+    "dependencies": [],
+    "conflicts": [],
+    "provides": [],
+    "requires": [],
+    "permissions": ["content.read"],
+    "configSchema": {
+      "version": 1,
+      "jsonSchema": {
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    "migrations": {
+      "owner": "example.reading-guide",
+      "versions": []
+    },
+    "failureMode": "degraded",
+    "dataOwner": "example.reading-guide",
+    "exportOwner": "example.reading-guide",
+    "retention": "module-owned",
+    "uninstall": "retain",
+    "budget": {
+      "baseline": "none",
+      "peak": "none",
+      "separateWorker": false,
+      "externalProvider": false,
+      "concurrency": 1,
+      "degradedMode": "unavailable"
+    }
+  },
+  "commands": [
+    {
+      "id": "reading-guide.list.create",
+      "kind": "command",
+      "grants": ["reading-guide.list.write"],
+      "idempotency": "supported"
+    },
+    {
+      "id": "reading-guide.list.publish",
+      "kind": "command",
+      "grants": ["reading-guide.list.write"],
+      "idempotency": "supported"
+    },
+    {
+      "id": "reading-guide.list.read",
+      "kind": "read",
+      "grants": ["reading-guide.list.read"],
+      "idempotency": "none"
+    }
+  ],
+  "contributions": [
+    {
+      "id": "example.reading-guide.editor-panel",
+      "surface": "admin",
+      "label": "Insert a reading list",
+      "requiredGrants": ["reading-guide.list.write"],
+      "propsVersion": 1,
+      "view": {
+        "primitive": "form",
+        "props": {
+          "fields": [
+            {
+              "name": "list",
+              "type": "text"
+            },
+            {
+              "name": "heading",
+              "type": "text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "example.reading-guide.block",
+      "surface": "public",
+      "label": "Reading list",
+      "requiredGrants": [],
+      "propsVersion": 2,
+      "view": {
+        "primitive": "table",
+        "props": {
+          "columns": ["Title", "Note"],
+          "rows": []
+        }
+      }
+    },
+    {
+      "id": "example.reading-guide.dashboard-summary",
+      "surface": "admin",
+      "label": "Reading lists",
+      "requiredGrants": ["reading-guide.list.read"],
+      "propsVersion": 1,
+      "view": {
+        "primitive": "table",
+        "props": {
+          "columns": ["List", "Entries", "Status"],
+          "rows": []
+        }
+      }
+    },
+    {
+      "id": "example.reading-guide.theme-slot",
+      "surface": "public",
+      "label": "Reading guide",
+      "requiredGrants": [],
+      "propsVersion": 1,
+      "view": {
+        "primitive": "heading",
+        "props": {
+          "text": "Reading guide"
+        }
+      }
+    }
+  ],
+  "propMigrations": [
+    {
+      "viewId": "example.reading-guide.block",
+      "from": 1,
+      "to": 2,
+      "steps": [
+        {
+          "op": "rename",
+          "from": "listId",
+          "to": "list"
+        },
+        {
+          "op": "default",
+          "key": "showNotes",
+          "value": true
+        }
+      ]
+    }
+  ]
+}

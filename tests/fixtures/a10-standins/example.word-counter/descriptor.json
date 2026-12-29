@@ -1,0 +1,80 @@
+{
+  "kind": "renegade.extension-descriptor",
+  "protocol": 1,
+  "plugin": "example.word-counter",
+  "versions": {
+    "release": "0.1.0",
+    "contract": 1,
+    "sdkRange": "^0.1.0",
+    "coreRange": "^0.1.0",
+    "schemaRange": "^1.0.0",
+    "dataRevision": 1
+  },
+  "family": "module",
+  "publisher": {
+    "keyId": "dev-local-publisher",
+    "digest": "sha256:5a3a125689ba97c65bcaff28efe1e91415200e4cd4483d52944869589a2b0476"
+  },
+  "manifest": {
+    "key": "example.word-counter",
+    "version": "0.1.0",
+    "contractVersion": 1,
+    "family": "module",
+    "compatibleCore": "^0.1.0",
+    "compatibleSchema": "^1.0.0",
+    "dependencies": [],
+    "conflicts": [],
+    "provides": [],
+    "requires": [],
+    "permissions": [],
+    "configSchema": {
+      "version": 1,
+      "jsonSchema": {
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    "migrations": {
+      "owner": "example.word-counter",
+      "versions": []
+    },
+    "failureMode": "degraded",
+    "dataOwner": "example.word-counter",
+    "exportOwner": "example.word-counter",
+    "retention": "module-owned",
+    "uninstall": "retain",
+    "budget": {
+      "baseline": "none",
+      "peak": "none",
+      "separateWorker": false,
+      "externalProvider": false,
+      "concurrency": 1,
+      "degradedMode": "unavailable"
+    }
+  },
+  "commands": [
+    {
+      "id": "word-counter.count",
+      "kind": "read",
+      "grants": ["word-counter.count"],
+      "idempotency": "none"
+    }
+  ],
+  "contributions": [
+    {
+      "id": "example.word-counter.panel",
+      "surface": "account",
+      "label": "Word counter",
+      "requiredGrants": ["word-counter.count"],
+      "propsVersion": 1,
+      "view": {
+        "primitive": "table",
+        "props": {
+          "columns": ["Text", "Words"],
+          "rows": []
+        }
+      }
+    }
+  ],
+  "propMigrations": []
+}

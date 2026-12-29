@@ -857,8 +857,14 @@
     {
       "file": "src/app/(frontend)/api/admin/integrations/route.ts",
       "class": "overrideAccess",
-      "count": 40,
-      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs."
+      "count": 46,
+      "justification": "Route handler: the handler authenticates the request first (payload.auth and/or a role/grant gate — spot-checked on admin routes) and then uses overrideAccess for the gated local-API operations it performs. Count rose 40 -> 44 in EXTENSION-PRO A06: the Extension Center writes and reads integration-audit-events for lifecycle and module-profile actions behind the same in-handler authentication, operator gate and site scoping. Count rose 44 -> 46 in EXTENSION-PRO A07: editor.insert reads and updates the target page-layouts document behind the same authentication, the operator-only gate for surface mutations, and a site-scope check on the layout's own site."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/integrations/route.ts",
+      "class": "processEnv",
+      "count": 2,
+      "justification": "EXTENSION-PRO A06 Extension Center: center.list and the module apply/rollback handlers read RENEGADE_MODULE_PROFILE_FILE (and hand process.env to A05's resolveEnabledModules) to report and stage the deployment's real module profile — the same deployment configuration the boot path reads. Read-only: the handlers never write environment state, and applies are refused when no profile file is configured."
     },
     {
       "file": "src/app/(frontend)/api/admin/marketplace/listings/route.ts",
@@ -2259,10 +2265,46 @@
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
+      "file": "src/modules/extensions/package-host.ts",
+      "class": "processEnv",
+      "count": 2,
+      "justification": "EXTENSION-PRO A04 package supervisor: reads RENEGADE_EXTENSION_WORKER_BOOTSTRAP (operator override for the worker bootstrap path) and PATH (passed through when constructing the restricted worker environment) at the deployment-policy boundary; the worker itself receives a constructed environment, never the host's. Entry recorded at A05, where the RC4-14 ratchet first flagged it."
+    },
+    {
       "file": "src/modules/extensions/payload-store.ts",
       "class": "overrideAccess",
       "count": 5,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/extensions/surface-store.ts",
+      "class": "overrideAccess",
+      "count": 4,
+      "justification": "EXTENSION-PRO A07 surface stores: the placement and custom-record stores are the surface service's persistence seam, mirroring the A02 lifecycle store (payload-store.ts). They run server-side with no request user; access is enforced by the calling gates — the admin route's staff authentication, site scoping and operator-only mutation gate, and the public hydration path, which only ever reads the published snapshot's own site scope. An unregistered collection (floor deployments) is reported via unavailableReason() and the service fails closed."
+    },
+    {
+      "file": "src/modules/extensions/workflow-service.ts",
+      "class": "overrideAccess",
+      "count": 5,
+      "justification": "EXTENSION-PRO A08 workflow composition sinks: the notification sink writes the local notification (activity-events + notifications) the audience system owns, the audit sink writes the shared integration-audit-events store, and the event sink writes realtime-events wake-up records for the authorized SSE stream. All three run server-side inside the workflow service with no request user; authority is enforced before dispatch by the workflow service itself (subscription approval, lifecycle effective state, grant intersection) and by the calling gates (the admin route's operator-only mutation gate and the Payload task worker)."
+    },
+    {
+      "file": "src/modules/extensions/workflow-store.ts",
+      "class": "overrideAccess",
+      "count": 4,
+      "justification": "EXTENSION-PRO A08 workflow stores: the subscription and run stores are the workflow service's persistence seam, mirroring the A02 lifecycle store (payload-store.ts) and the A07 surface stores. They run server-side with no request user; access is enforced by the calling gates — the admin route's staff authentication, site scoping and operator-only mutation gate, and the Payload task worker. An unregistered collection (floor deployments) is reported via unavailableReason() and the service fails closed."
+    },
+    {
+      "file": "src/modules/extensions/commerce-service.ts",
+      "class": "overrideAccess",
+      "count": 2,
+      "justification": "EXTENSION-PRO A09 commerce composition sinks: the alert sink writes operator alerts as activity-events of type extension.commerce.alert, and the audit sink writes the shared integration-audit-events store. Both run server-side inside the commerce service with no request user; authority is enforced by the commerce service itself (capability readiness gating, fact-revision ordering, the private-account actor rule) and by the calling gates (the admin route's staff authentication, site scoping and operator-only mutation gate, and the Payload task worker)."
+    },
+    {
+      "file": "src/modules/extensions/commerce-store.ts",
+      "class": "overrideAccess",
+      "count": 4,
+      "justification": "EXTENSION-PRO A09 commerce stores: the fact, order, entitlement, outbox and delivery stores are the commerce service's persistence seam, mirroring the A02 lifecycle store (payload-store.ts) and the A07/A08 stores. They run server-side with no request user; access is enforced by the calling gates — the admin route's staff authentication, site scoping and operator-only mutation gate, and the Payload task worker. An unregistered collection (floor deployments) is reported via unavailableReason() and the service fails closed."
     },
     {
       "file": "src/modules/graphics/documents.ts",
@@ -3595,6 +3637,12 @@
       "class": "payloadDb",
       "count": 1,
       "justification": "Operator-invoked CLI script: direct adapter access for migration/seed/maintenance work, plus payload.db.destroy teardown before process exit."
+    },
+    {
+      "file": "src/scripts/module-profile.ts",
+      "class": "processEnv",
+      "count": 1,
+      "justification": "EXTENSION-PRO A05 operator CLI for module profiles: reads RENEGADE_MODULE_PROFILE_FILE to locate the managed profile file (the --profile-file flag overrides it) and hands the process environment to resolveEnabledModules, the boot path's own precedence resolver. Operator-invoked tooling; no other env values are read directly."
     },
     {
       "file": "src/scripts/pod19-migrate-scratch.ts",

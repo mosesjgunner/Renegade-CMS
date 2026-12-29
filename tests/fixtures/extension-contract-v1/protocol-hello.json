@@ -1,0 +1,12 @@
+{
+  "contributions": ["example.workshops.booking-panel", "example.workshops.availability-note"],
+  "digest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "health": "healthy",
+  "keyId": "publisher-example",
+  "plugin": "example.workshops",
+  "protocolMajors": [1],
+  "release": "1.2.0",
+  "schemaRange": "^1.0.0",
+  "type": "hello",
+  "v": 1
+}

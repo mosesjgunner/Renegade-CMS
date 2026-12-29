@@ -7,6 +7,11 @@ import {
   type ExecutionEvent,
 } from '../execution/contracts'
 import { executionHandlerFor } from '../execution/service'
+import { extensionCommerceDeliverTask } from '../extensions/commerce-tasks'
+import {
+  extensionWorkflowDispatchTask,
+  extensionWorkflowRunTask,
+} from '../extensions/workflow-tasks'
 import { deliverWebhook, enqueueWebhookDeliveries } from '../integrations/webhooks'
 import { processIndexingExecutionEvent } from '../public/indexing'
 import { loadConfig } from '../core/config'
@@ -43,7 +48,7 @@ export const operationalHeartbeatTask: TaskConfig<HeartbeatTask> = {
   schedule: [{ cron: '*/5 * * * *', queue: OPERATIONS_QUEUE }],
   handler: async ({ req }) => {
     const observedAt = new Date().toISOString()
-    const version = process.env.APP_VERSION ?? '0.5.1-dev'
+    const version = process.env.APP_VERSION ?? '0.5.6-dev'
     req.payload.logger.info({ event: 'operations.job.heartbeat', observedAt, version })
     return { output: { observedAt, version } }
   },
@@ -645,4 +650,13 @@ export const operationsTasks = [
   // CSI-05A: migration import runs execute on the existing operations
   // queue/worker — no new durable service (CSI-05 §1).
   migrationImportRunTask,
+  // EXTENSION-PRO A08: extension workflow execution + schedule sweep.
+  // Both slugs are claimed by the integrations module, so they only
+  // register when that module is enabled (webhook-delivery pattern).
+  extensionWorkflowRunTask,
+  extensionWorkflowDispatchTask,
+  // EXTENSION-PRO A09: the commerce outbox delivery pump. Claimed by
+  // the integrations module, so it only registers when that module
+  // is enabled.
+  extensionCommerceDeliverTask,
 ]

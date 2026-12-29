@@ -1,0 +1,37 @@
+{
+  "contributions": [
+    {
+      "id": "example.workshops.booking-panel",
+      "label": "Workshop bookings",
+      "propsVersion": 1,
+      "requiredGrants": ["booking.reserve"],
+      "surface": "account",
+      "view": {
+        "primitive": "table",
+        "props": {
+          "columns": ["Workshop", "Starts", "Seats"],
+          "rows": []
+        }
+      }
+    },
+    {
+      "id": "example.workshops.availability-note",
+      "label": "Availability",
+      "propsVersion": 1,
+      "requiredGrants": [],
+      "surface": "public",
+      "view": {
+        "primitive": "progress",
+        "props": {
+          "label": "Seats remaining",
+          "max": 100,
+          "value": 0
+        }
+      }
+    }
+  ],
+  "plugin": "example.workshops",
+  "type": "describe",
+  "v": 1,
+  "futureField": "from-a-newer-minor"
+}

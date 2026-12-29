@@ -1,0 +1,207 @@
+{
+  "kind": "renegade.extension-descriptor-set",
+  "descriptors": [
+    {
+      "commands": [
+        {
+          "grants": ["booking.reserve"],
+          "id": "booking.reserve",
+          "idempotency": "required",
+          "kind": "command"
+        },
+        {
+          "grants": [],
+          "id": "booking.availability",
+          "idempotency": "none",
+          "kind": "read"
+        }
+      ],
+      "contributions": [
+        {
+          "id": "example.workshops.booking-panel",
+          "label": "Workshop bookings",
+          "propsVersion": 1,
+          "requiredGrants": ["booking.reserve"],
+          "surface": "account",
+          "view": {
+            "primitive": "table",
+            "props": {
+              "columns": ["Workshop", "Starts", "Seats"],
+              "rows": []
+            }
+          }
+        },
+        {
+          "id": "example.workshops.availability-note",
+          "label": "Availability",
+          "propsVersion": 1,
+          "requiredGrants": [],
+          "surface": "public",
+          "view": {
+            "primitive": "progress",
+            "props": {
+              "label": "Seats remaining",
+              "max": 100,
+              "value": 0
+            }
+          }
+        }
+      ],
+      "family": "module",
+      "kind": "renegade.extension-descriptor",
+      "manifest": {
+        "budget": {
+          "baseline": "one supervised worker",
+          "concurrency": 4,
+          "degradedMode": "cached availability; booking commands unavailable",
+          "externalProvider": false,
+          "peak": "burst of four concurrent commands",
+          "separateWorker": true
+        },
+        "compatibleCore": "^0.1.0",
+        "compatibleSchema": "^1.0.0",
+        "configSchema": {
+          "jsonSchema": {
+            "additionalProperties": false,
+            "type": "object"
+          },
+          "version": 1
+        },
+        "conflicts": [],
+        "contractVersion": 1,
+        "dataOwner": "example.workshops",
+        "dependencies": [],
+        "exportOwner": "example.workshops",
+        "failureMode": "degraded",
+        "family": "module",
+        "key": "example.workshops",
+        "migrations": {
+          "owner": "example.workshops",
+          "versions": []
+        },
+        "permissions": [],
+        "provides": [],
+        "requires": [],
+        "retention": "module-owned",
+        "uninstall": "retain",
+        "version": "1.2.0"
+      },
+      "plugin": "example.workshops",
+      "propMigrations": [],
+      "protocol": 1,
+      "publisher": {
+        "digest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "keyId": "publisher-example"
+      },
+      "versions": {
+        "contract": 1,
+        "coreRange": "^0.1.0",
+        "dataRevision": 1,
+        "release": "1.2.0",
+        "schemaRange": "^1.0.0",
+        "sdkRange": "^0.1.0"
+      }
+    },
+    {
+      "commands": [
+        {
+          "grants": ["booking.reserve"],
+          "id": "booking.reserve",
+          "idempotency": "required",
+          "kind": "command"
+        },
+        {
+          "grants": [],
+          "id": "booking.availability",
+          "idempotency": "none",
+          "kind": "read"
+        }
+      ],
+      "contributions": [
+        {
+          "id": "example.workshops.booking-panel",
+          "label": "Workshop bookings",
+          "propsVersion": 1,
+          "requiredGrants": ["booking.reserve"],
+          "surface": "account",
+          "view": {
+            "primitive": "table",
+            "props": {
+              "columns": ["Workshop", "Starts", "Seats"],
+              "rows": []
+            }
+          }
+        },
+        {
+          "id": "example.workshops.availability-note",
+          "label": "Availability",
+          "propsVersion": 1,
+          "requiredGrants": [],
+          "surface": "public",
+          "view": {
+            "primitive": "progress",
+            "props": {
+              "label": "Seats remaining",
+              "max": 100,
+              "value": 0
+            }
+          }
+        }
+      ],
+      "family": "module",
+      "kind": "renegade.extension-descriptor",
+      "manifest": {
+        "budget": {
+          "baseline": "one supervised worker",
+          "concurrency": 4,
+          "degradedMode": "cached availability; booking commands unavailable",
+          "externalProvider": false,
+          "peak": "burst of four concurrent commands",
+          "separateWorker": true
+        },
+        "compatibleCore": "^0.1.0",
+        "compatibleSchema": "^1.0.0",
+        "configSchema": {
+          "jsonSchema": {
+            "additionalProperties": false,
+            "type": "object"
+          },
+          "version": 1
+        },
+        "conflicts": [],
+        "contractVersion": 1,
+        "dataOwner": "example.workshops",
+        "dependencies": [],
+        "exportOwner": "example.workshops",
+        "failureMode": "degraded",
+        "family": "module",
+        "key": "example.workshops",
+        "migrations": {
+          "owner": "example.workshops",
+          "versions": []
+        },
+        "permissions": [],
+        "provides": [],
+        "requires": [],
+        "retention": "module-owned",
+        "uninstall": "retain",
+        "version": "1.3.0"
+      },
+      "plugin": "example.workshops",
+      "propMigrations": [],
+      "protocol": 1,
+      "publisher": {
+        "digest": "sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+        "keyId": "publisher-example"
+      },
+      "versions": {
+        "contract": 1,
+        "coreRange": "^0.1.0",
+        "dataRevision": 1,
+        "release": "1.3.0",
+        "schemaRange": "^1.0.0",
+        "sdkRange": "^0.1.0"
+      }
+    }
+  ]
+}

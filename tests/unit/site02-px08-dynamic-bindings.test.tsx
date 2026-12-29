@@ -916,7 +916,10 @@ describe('PX-08 — registry and lifecycle', () => {
     expect(starterComponents['commerce.product-carousel'].requiresModules).toEqual(['commerce'])
     // PX-08's four take the registry 80 -> 84; the composed PX-07..09
     // tranche also carries PX-07's five and PX-09's two: 91 total.
-    expect(Object.keys(starterComponents)).toHaveLength(91)
+    // EXTENSION-PRO A07 registers one further core component,
+    // `extension.contribution` (the plugin-UI layout block): 92 total.
+    // (Count updated in EXTENSION-PRO A10 with this reason recorded.)
+    expect(Object.keys(starterComponents)).toHaveLength(92)
   })
 
   it('validates and renders the query kit through the page-builder lifecycle', () => {
