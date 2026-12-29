@@ -34,6 +34,53 @@ describe('APP-03 portable Apple project source, no IPA', () => {
     )
     expect(a.files['Renegade/PrivacyInfo.xcprivacy'].toString()).toContain('NSPrivacyTracking')
     expect(a.files['Renegade/NativeApp.swift'].toString()).toContain('/api/native/v1/reader/')
+    const swift = a.files['Renegade/NativeApp.swift'].toString()
+    expect(swift).toContain(
+      'let audience: String; let kind: String; let title: String; let summary: String',
+    )
+    expect(swift).toContain('func search(_ query: String)')
+    expect(swift).toContain('URLQueryItem(name:"q",value:normalized)')
+    expect(swift).toContain('guard generation == token')
+    expect(swift).toContain('ArticleView(spec:spec, id:item.id)')
+    expect(swift).toContain('completionHandler(nil)')
+    expect(swift).toContain('func podcasts() async throws -> [PublicPodcast]')
+    expect(swift).toContain('AVAssetResourceLoaderDelegate')
+    expect(swift).toContain('renegade-audio://local/')
+    expect(swift).toContain('http.statusCode == 206')
+    expect(swift).toContain('Content-Range')
+    expect(swift).toContain('revision == etag')
+    expect(swift).toContain('configuration.urlCredentialStorage=nil')
+    expect(swift).toContain('pending.count < 4')
+    expect(swift).toContain('data.count < Int(length)')
+    expect(swift).toContain('setCategory(.playback,mode:.spokenAudio)')
+    expect(a.files['Renegade/Info.plist'].toString()).toContain(
+      '<key>UIBackgroundModes</key><array><string>audio</string></array>',
+    )
+    expect(swift).not.toContain('AVPlayer(url:')
+    expect(swift).toContain('ASWebAuthenticationSession')
+    expect(swift).toContain('SecRandomCopyBytes')
+    expect(swift).toContain('SHA256.hash')
+    expect(swift).toContain('attempt=nil;exchanging=true')
+    expect(swift).toContain('equalNativeState(state,claim.state)')
+    expect(swift).toContain('refreshTask=task')
+    expect(swift).toContain('validSession(session,device:candidate.device)')
+    expect(swift).toContain('urlCredentialStorage=nil')
+    expect(swift).not.toContain('WKWebView')
+    expect(swift).not.toContain('UserDefaults')
+    expect(swift).toContain('struct NativeProtectedArticle:Decodable,Sendable')
+    expect(swift).toContain('!offlineAllowed')
+    expect(swift).toContain('protected-podcast-audio')
+    expect(swift).toContain('X-Renegade-Audio-Revision')
+    expect(swift).toContain('length<=256*1024')
+    expect(swift).toContain('ProtectedAudioRangeClient')
+    expect(swift).toContain('playback.stop()')
+    expect(swift).toContain('safeNativeReaderPath')
+    expect(swift).toContain('navigationDestination(item:$linkedArticle)')
+    expect(swift).toContain('profile:NativeProfileInfo?')
+
+    expect(a.files['Renegade/Info.plist'].toString()).toContain(
+      '<key>CFBundleURLSchemes</key><array><string>' + spec.iosId + '</string></array>',
+    )
     expect(
       Object.keys(a.files).some((p) => /\.ipa$|\.p12$|\.mobileprovision$|\.xcarchive$/.test(p)),
     ).toBe(false)

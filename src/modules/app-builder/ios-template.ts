@@ -3,6 +3,9 @@ import sharp from 'sharp'
 import { AppSpecSchema, canonicalAppJSON, type AppSpec } from './contracts'
 import { deterministicSourceZip } from './app-source-kit'
 import { domainProofHost } from './settings'
+import { iosPublicAudioSwift } from './ios-public-audio-template'
+import { iosAccountSwift } from './ios-account-template'
+import { iosProtectedReaderSwift } from './ios-protected-reader-template'
 
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
 const xml = (value: string) =>
@@ -26,12 +29,19 @@ export const appleSourceToolchain = {
   sdkCandidate: 'iOS 26.0',
   validated: false,
 }
-const swift = String.raw`import SwiftUI
+const swift =
+  String.raw`import SwiftUI
 import Foundation
+import AVFoundation
+import UniformTypeIdentifiers
+import AuthenticationServices
+import CryptoKit
+import Security
+import UIKit
 
-struct FrozenSpec: Decodable {
+struct FrozenSpec: Decodable, Sendable {
     let siteId: String; let appId: String; let origin: String; let audience: String
-    let revision: Int; let name: String; let features: [String]
+    let revision: Int; let name: String; let features: [String]; let iosId: String?
     static func load() -> FrozenSpec? {
         guard let url = Bundle.main.url(forResource: "renegade-spec", withExtension: "json"),
               let data = try? Data(contentsOf: url),
@@ -44,11 +54,16 @@ struct FrozenSpec: Decodable {
 }
 struct Article: Decodable, Identifiable {
     let siteId: String; let appId: String; let revision: Int; let resourceId: String
-    let title: String; let summary: String; let path: String
+    let audience: String; let kind: String; let title: String; let summary: String
     var id: String { resourceId }
 }
 struct Feed: Decodable { let articles: [Article] }
-struct Block: Decodable { let text: String }
+struct SearchArticle: Decodable, Identifiable {
+    let resourceId: String; let title: String; let summary: String
+    var id: String { resourceId }
+}
+struct SearchFeed: Decodable { let items: [SearchArticle] }
+struct Block: Decodable, Sendable { let text: String }
 struct Detail: Decodable {
     let siteId: String; let appId: String; let origin: String; let revision: Int
     let kind: String; let visibility: String; let resourceId: String; let path: String
@@ -60,8 +75,9 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
 struct PublicReader {
     let spec: FrozenSpec
     private func read(_ action: String, query: [URLQueryItem] = []) async throws -> Data {
-        guard spec.audience == "reader", spec.features.contains("articles"),
-              ["articles", "article"].contains(action),
+        guard spec.audience == "reader",
+              (action == "podcasts" ? spec.features.contains("podcasts") : spec.features.contains("articles")),
+              ["articles", "article", "search", "podcasts"].contains(action),
               UUID(uuidString: spec.appId) != nil,
               var url = URLComponents(string: spec.origin + "/api/native/v1/reader/" + spec.appId + "/" + action)
         else { throw URLError(.badURL) }
@@ -69,6 +85,7 @@ struct PublicReader {
         guard let address = url.url else { throw URLError(.badURL) }
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil; config.httpShouldSetCookies = false; config.urlCache = nil
+        config.urlCredentialStorage = nil; config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 15
         let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
@@ -87,16 +104,47 @@ struct PublicReader {
         let data = try await read("articles")
         return Array(try JSONDecoder().decode(Feed.self, from: data).articles.prefix(25)).filter {
             $0.siteId == spec.siteId && $0.appId == spec.appId && $0.revision == spec.revision &&
-            UUID(uuidString: $0.resourceId) != nil && $0.title.count <= 200
+            $0.audience == "reader" && $0.kind == "article" && UUID(uuidString: $0.resourceId) != nil &&
+            $0.title.utf16.count <= 200 && $0.summary.utf16.count <= 2000
+        }
+    }
+    func search(_ query: String) async throws -> [SearchArticle] {
+        let normalized = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty, normalized.utf16.count <= 120 else { throw URLError(.badURL) }
+        let data = try await read("search", query: [URLQueryItem(name:"q",value:normalized)])
+        // Search is compact metadata only. Every result is resolved again
+        // through the current same-site public article endpoint on selection.
+        var seen = Set<String>()
+        return Array(try JSONDecoder().decode(SearchFeed.self, from:data).items.prefix(10)).filter {
+            UUID(uuidString:$0.resourceId) != nil && $0.title.count <= 200 &&
+            $0.summary.count <= 2000 && seen.insert($0.resourceId.lowercased()).inserted
+        }
+    }
+    func podcasts() async throws -> [PublicPodcast] {
+        let data=try await read("podcasts")
+        var seen=Set<String>()
+        return Array(try JSONDecoder().decode([PublicPodcast].self,from:data).prefix(20)).filter {
+            $0.valid(for:spec) && seen.insert($0.resourceId.lowercased()).inserted
         }
     }
     func article(_ id: String) async throws -> Detail {
-        guard UUID(uuidString: id) != nil else { throw URLError(.badURL) }
-        let item = try JSONDecoder().decode(Detail.self, from: await read("article", query: [URLQueryItem(name:"id",value:id)]))
-        guard item.siteId == spec.siteId, item.appId == spec.appId, item.origin == spec.origin,
-              item.revision == spec.revision, item.visibility == "public", item.kind == "published-article",
-              item.resourceId == id, item.blocks.count <= 100,
-              item.blocks.allSatisfy({ $0.text.count <= 4000 }) else { throw URLError(.badServerResponse) }
+        guard UUID(uuidString:id) != nil else {throw URLError(.badURL)}
+        return try await articleLookup(URLQueryItem(name:"id",value:id))
+    }
+    func article(path:String) async throws -> Detail {
+        guard safeNativeReaderPath(path,origin:spec.origin)==path else {throw URLError(.badURL)}
+        return try await articleLookup(URLQueryItem(name:"path",value:path))
+    }
+    private func articleLookup(_ lookup:URLQueryItem) async throws -> Detail {
+        let item=try JSONDecoder().decode(Detail.self,from:await read("article",query:[lookup]))
+        guard item.siteId==spec.siteId,item.appId==spec.appId,item.origin==spec.origin,
+              item.revision==spec.revision,item.visibility=="public",item.kind=="published-article",
+              UUID(uuidString:item.resourceId) != nil,
+              safeNativeReaderPath(item.path,origin:spec.origin)==item.path,
+              (lookup.name=="id" ? item.resourceId==lookup.value : item.path==lookup.value),
+              item.title.utf16.count<=200,item.blocks.count<=100,
+              item.blocks.reduce(0, { $0 + $1.text.utf16.count }) <= 20000,
+              item.blocks.allSatisfy({ $0.text.utf16.count <= 4000 }) else { throw URLError(.badServerResponse) }
         return item
     }
 }
@@ -105,26 +153,78 @@ struct PublicReader {
 }
 struct Home: View {
     let spec: FrozenSpec
+    @StateObject private var account:NativeAccountController
+    init(spec:FrozenSpec){self.spec=spec;_account=StateObject(wrappedValue:NativeAccountController(spec:spec))}
     @State private var articles: [Article] = []
+    @State private var searchItems: [SearchArticle]? = nil
+    @State private var query = ""
+    @State private var generation = UUID()
+    @State private var linkedArticle:NativeArticleRoute?
     @State private var status = "Loading published articles…"
     var body: some View {
         NavigationStack {
             List {
                 if spec.audience == "reader" && spec.features.contains("articles") {
                     Text(status).accessibilityLabel(status)
-                    Button("Refresh") { Task { await load() } }
-                    ForEach(articles) { item in
-                        NavigationLink(destination: ArticleView(spec:spec, id:item.id)) { VStack(alignment:.leading) { Text(item.title).font(.headline); Text(item.summary).font(.subheadline) } }
+                    TextField("Search published articles", text:$query)
+                        .submitLabel(.search).onSubmit { Task { await search() } }
+                    Button("Search") { Task { await search() } }
+                        .disabled(query.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                    Button("Refresh published articles") { Task { await load() } }
+                    if let results = searchItems {
+                        ForEach(results) { item in
+                            NavigationLink(destination: ArticleView(spec:spec, id:item.id)) {
+                                VStack(alignment:.leading) { Text(item.title).font(.headline); Text(item.summary).font(.subheadline) }
+                            }
+                        }
+                    } else {
+                        ForEach(articles) { item in
+                            NavigationLink(destination: ArticleView(spec:spec, id:item.id)) { VStack(alignment:.leading) { Text(item.title).font(.headline); Text(item.summary).font(.subheadline) } }
+                        }
                     }
-                } else { Text("This native Apple source does not yet include the selected private or staff workflows.") }
+                }
+                if spec.audience == "reader" && spec.features.contains("podcasts") {
+                    NavigationLink("Public podcasts",destination:PublicPodcastView(spec:spec))
+                }
+                if spec.audience=="staff" || spec.features.contains(where:{["community","membership","notifications","store"].contains($0)}) {
+                    NavigationLink("Account",destination:NativeAccountView(account:account))
+                }
+                if spec.audience == "staff" {Text("Staff operations still require native source integration and device proof.")}
                 Text("Source preview: installed device, member access, notifications and store submission are not yet verified.").font(.caption)
             }.navigationTitle(spec.name).task { await load() }
+            .navigationDestination(item:$linkedArticle){route in LinkedNativeArticleView(account:account,path:route.path)}
+        }.onOpenURL{url in
+            if spec.audience=="reader",spec.features.contains("articles"),
+               let path=safeNativeReaderPath(url.absoluteString,origin:spec.origin) {
+                linkedArticle=NativeArticleRoute(path:path)
+            }
         }
     }
     @MainActor private func load() async {
         guard spec.audience == "reader" && spec.features.contains("articles") else { return }
-        do { articles = try await PublicReader(spec:spec).feed(); status = articles.isEmpty ? "No public articles yet." : "Published articles" }
-        catch { articles = []; status = "Connection unavailable. Try again." }
+        let token = UUID(); generation = token
+        query = ""; searchItems = nil; articles = []; status = "Loading published articles…"
+        do {
+            let result = try await PublicReader(spec:spec).feed()
+            guard generation == token else { return }
+            articles = result; status = articles.isEmpty ? "No public articles yet." : "Published articles"
+        } catch {
+            guard generation == token else { return }
+            articles = []; status = "Connection unavailable. Try again."
+        }
+    }
+    @MainActor private func search() async {
+        let term = query.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !term.isEmpty, term.utf16.count <= 120 else { status = "Enter up to 120 characters."; return }
+        let token = UUID(); generation = token; searchItems = []; status = "Searching published articles…"
+        do {
+            let result = try await PublicReader(spec:spec).search(term)
+            guard generation == token else { return }
+            searchItems = result; status = result.isEmpty ? "No matching published articles." : "Search results"
+        } catch {
+            guard generation == token else { return }
+            searchItems = []; status = "Search unavailable. Try again."
+        }
     }
 }
 struct ArticleView: View {
@@ -141,7 +241,10 @@ struct ArticleView: View {
         }
     }
 }
-`
+` +
+  iosPublicAudioSwift +
+  iosAccountSwift +
+  iosProtectedReaderSwift
 
 function pbx(spec: AppSpec) {
   // Fixed identifiers belong to the generated project, not to tenant data.
@@ -265,7 +368,13 @@ export async function renderAppleSourceKit(input: {
         key('CFBundleVersion', '$(CURRENT_PROJECT_VERSION)') +
         key('CFBundleDevelopmentRegion', spec.locale) +
         key('CFBundleName', '$(PRODUCT_NAME)') +
+        '<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Renegade native sign-in</string><key>CFBundleURLSchemes</key><array><string>' +
+        xml(spec.iosId) +
+        '</string></array></dict></array>' +
         defaultUsage +
+        (spec.audience === 'reader' && spec.features.includes('podcasts')
+          ? '<key>UIBackgroundModes</key><array><string>audio</string></array>'
+          : '') +
         '<key>UILaunchScreen</key><dict><key>UIImageName</key><string>Splash</string></dict>',
     ),
   )
@@ -335,7 +444,7 @@ export async function renderAppleSourceKit(input: {
   )
   put(
     'README-source-kit.txt',
-    'Renegade Apple source kit — NOT an IPA.\nNo Apple signing profile, keys, Xcode or installed-device proof. Candidate Xcode 26.0 / iOS 26.0 is UNVERIFIED; use an owner-approved Mac and verify the exact toolchain and current store rules.\nSource supports a bounded public article reader only; member, staff, commerce, notifications and universal link device proof remain incomplete. Privacy manifest is source-draft evidence, not a verified final disclosure. Signing disabled by default.\n',
+    'Renegade Apple source kit — NOT an IPA.\nNo Apple signing profile, keys, Xcode or installed-device proof. Candidate Xcode 26.0 / iOS 26.0 is UNVERIFIED; use an owner-approved Mac and verify the exact toolchain and current store rules.\nSource includes bounded public articles, search, a native public podcast range player, and system-browser process-memory account sign-in scaffolding; Swift compilation and all installed-device behavior are unverified. Protected article and foreground member podcast source uses existing entitlement endpoints; installed-device access/revocation, staff operations, commerce, notifications and universal link proof remain incomplete. Privacy manifest is source-draft evidence, not a verified final disclosure. Signing disabled by default.\n',
   )
   put('renegade-toolchain.json', canonicalAppJSON(appleSourceToolchain) + '\n')
   const entries = Object.entries(files)
