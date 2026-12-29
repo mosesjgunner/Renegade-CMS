@@ -9,8 +9,6 @@ import Link from 'next/link'
 import { VisualEditor } from '../presentation/VisualEditor'
 import { ConversionReviewPanel } from '../presentation/ConversionReviewPanel'
 import { DesignerHandoffPanel } from '../presentation/DesignerHandoffPanel'
-import { NativeDesignPanel } from '../presentation/NativeDesignPanel'
-import { AiDesignPanel } from '../presentation/AiDesignPanel'
 import { filterStudioLists } from '../guided/finder'
 import {
   BUILDER_SHORTCUTS,
@@ -1093,63 +1091,6 @@ export function BuilderShell({ layoutId }: { layoutId: string }) {
             Keep my edits for an explicit save
           </button>
         </div>
-      ) : null}
-
-      {(!layout.surface || layout.surface === 'page') &&
-      (!layout.slot || layout.slot === 'main') &&
-      !layout.isRetired ? (
-        <NativeDesignPanel
-          key={'native-design:' + layoutId}
-          layout={layout}
-          responsivePolicy={overview?.responsivePolicy ?? undefined}
-          canApply={!busy && !conflict && !requiresSignIn}
-          onApply={(next) => {
-            applyDraft(next)
-            setEditorEpoch((value) => value + 1)
-          }}
-        />
-      ) : null}
-
-      {(!layout.surface || layout.surface === 'page') &&
-      (!layout.slot || layout.slot === 'main') &&
-      !layout.isRetired ? (
-        <AiDesignPanel
-          key={'ai-design:' + layoutId}
-          layout={layout}
-          disabled={dirty || busy || !!conflict || requiresSignIn}
-          onApplying={(applying) => {
-            if (applying) designApplyEdits.current = edits.current
-            setBusy(applying)
-          }}
-          onApplied={async () => {
-            const response = await fetch('/api/page-layouts/' + encodeURIComponent(layoutId), {
-              cache: 'no-store',
-            })
-            if (!response.ok) {
-              setMessage('AI draft was saved. Reload the editor before editing again.')
-              setManualSaveOnly(true)
-              return
-            }
-            const row = (await response.json()) as Record<string, unknown>
-            const saved = toLayout(row)
-            if (designApplyEdits.current !== edits.current) {
-              setConflict(saved)
-              setMessage(
-                'AI draft saved on the server. Your newer local edits were preserved; resolve the draft conflict.',
-              )
-              return
-            }
-            setEditorEpoch((value) => value + 1)
-            setLayout(saved)
-            setServerRevision(saved.revision)
-            setDirty(false)
-            setLastSaved(typeof row.updatedAt === 'string' ? row.updatedAt : undefined)
-            setPublishReview(null)
-            setMessage('AI proposal saved as draft. Review the page before publishing.')
-            refreshOverview(saved.siteId)
-            fetchHistory()
-          }}
-        />
       ) : null}
 
       {(!layout.surface || layout.surface === 'page') &&

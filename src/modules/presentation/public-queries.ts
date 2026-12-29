@@ -2,10 +2,6 @@ import type { Album, MediaAsset } from '@/payload-types'
 import { publishedPortfolio, resolvePortfolioAsset } from '../creator-studio/portfolio-public'
 import { portfolioMediaKind } from '../creator-studio/portfolio-service'
 import type { Payload } from 'payload'
-import type { Pool } from 'pg'
-import { resolveSiteSettings } from '../core/site-settings'
-import { extensionCredentialBoundary } from '../extensions/provider-connection-admin'
-import { readVerifiedPublicMap } from '../location/map-connection-store'
 import type { HydratedGalleryItem, PresentationDocument } from './contracts'
 import { slotFieldNames, type LayoutBlock } from '../public/page-builder'
 import {
@@ -21,9 +17,90 @@ import { isHiddenEverywhere } from './responsive'
 import { readPublishedPresentation } from './snapshots'
 import { loadPublicForm } from '../audience/form-runtime'
 import { canRenderPodcast, publicVideo } from '../media/publishing'
-import { publicMedia, resolveMediaReplacement } from '../media/workflow'
+import { publicMedia } from '../media/workflow'
 import { importedImageCredit } from './image-credit'
 import type { HydratedAudio, HydratedPlaylist, HydratedVideo } from './contracts'
+
+/**
+ * EXTENSION-PRO A07: resolve `extension.contribution` blocks in a
+ * published snapshot into sanitized view trees. Runs on the cloned
+ * snapshot only (the stored presentation is never mutated, so drafts
+ * stay drafts and public caches hold no private data). A contribution
+ * the host cannot currently render — plugin absent, disabled, or its
+ * stored props unmigratable — resolves to a non-rendered state and is
+ * omitted from the page; the frozen code is logged, per the A01
+ * public-missing rule. Resolution failure of the surface service
+ * itself (stores unavailable) omits every contribution rather than
+ * leaking a fallback into public output.
+ */
+async function hydrateExtensionContributions(
+  payload: Payload,
+  document: PresentationDocument,
+): Promise<PresentationDocument> {
+  const blocks: LayoutBlock[] = []
+  const registry = resolveTheme(document.theme.id).componentRegistry
+  const collect = (list: readonly LayoutBlock[]) => {
+    for (const block of list) {
+      blocks.push(block)
+      const definition = registry[block.component]
+      if (!definition) continue
+      for (const field of slotFieldNames(definition)) {
+        const children = block.props[field]
+        if (Array.isArray(children)) collect(children as LayoutBlock[])
+      }
+    }
+  }
+  for (const list of Object.values(document.slots)) if (Array.isArray(list)) collect(list)
+  const targets = blocks.filter((block) => block.component === 'extension.contribution')
+  if (targets.length === 0) return document
+
+  let service: Awaited<
+    ReturnType<typeof import('../extensions/surface-service').createPayloadSurfaceService>
+  > | null = null
+  try {
+    const { createPayloadSurfaceService } = await import('../extensions/surface-service')
+    service = await createPayloadSurfaceService(payload)
+  } catch (error) {
+    console.warn(
+      `[extensions] contribution resolution unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+
+  for (const block of targets) {
+    const contributionId =
+      typeof block.props.contributionId === 'string' ? block.props.contributionId : ''
+    let values: Record<string, unknown> = {}
+    try {
+      const parsed: unknown = JSON.parse(
+        typeof block.props.valuesJson === 'string' ? block.props.valuesJson : '{}',
+      )
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        values = parsed as Record<string, unknown>
+    } catch {
+      block.props.resolution = 'invalid'
+      continue
+    }
+    const propsVersion = typeof block.props.propsVersion === 'number' ? block.props.propsVersion : 1
+    if (!service) {
+      block.props.resolution = 'missing'
+      console.warn(
+        `[extensions] public contribution omitted: ${contributionId || '(unnamed)'} (surface.store_unavailable)`,
+      )
+      continue
+    }
+    const resolution = service.resolveContributionView(contributionId, values, propsVersion)
+    if (resolution.state === 'rendered') {
+      block.props.resolvedView = resolution.view
+      block.props.resolution = 'rendered'
+    } else {
+      block.props.resolution = resolution.state
+      console.warn(
+        `[extensions] public contribution omitted: ${contributionId || '(unnamed)'} (${resolution.code})`,
+      )
+    }
+  }
+  return document
+}
 
 export async function hydratePublicLayoutRecord(payload: Payload, record: Record<string, unknown>) {
   const snapshot = readPublishedPresentation(record.publishedPresentation)
@@ -34,9 +111,12 @@ export async function hydratePublicLayoutRecord(payload: Payload, record: Record
     ...record,
     publishedPresentation: {
       ...snapshot,
-      document: await hydratePublicComposition(
+      document: await hydrateExtensionContributions(
         payload,
-        await hydratePublicQueries(payload, snapshot.document),
+        await hydratePublicComposition(
+          payload,
+          await hydratePublicQueries(payload, snapshot.document),
+        ),
       ),
     },
   }
@@ -220,15 +300,8 @@ async function resolveGalleryBlock(payload: Payload, siteId: string, block: Layo
  * carries no canonical reference is left untouched (the renderer's
  * own configuration state).
  */
-async function resolveImageBlock(
-  payload: Payload,
-  siteId: string,
-  block: LayoutBlock,
-  cache: Map<string, Promise<StoreDoc | undefined>>,
-) {
+async function resolveImageBlock(payload: Payload, siteId: string, block: LayoutBlock) {
   delete block.props.importedImageCredit
-  delete block.props.hydratedImageDimensions
-  delete block.props.imageUnavailable
   const media =
     block.props.media && typeof block.props.media === 'object'
       ? (block.props.media as StoreDoc)
@@ -243,51 +316,28 @@ async function resolveImageBlock(
     block.props.imageUnavailable = 'The selected image belongs to another site.'
     return
   }
-  // The document is already site-scoped. Reuse one canonical lookup per
-  // distinct image across hero/image blocks, including linked pattern instances.
-  let lookup = cache.get(mediaId)
-  if (!lookup) {
-    lookup = (async () => {
-      const found = await payload.find({
-        collection: 'media-assets',
-        where: { and: [{ id: { equals: mediaId } }, { site: { equals: siteId } }] },
-        limit: 1,
-        depth: 0,
-        overrideAccess: true,
-      } as never)
-      const asset = (found.docs as unknown as StoreDoc[])[0]
-      if (!asset || docSite(asset) !== siteId) return undefined
-      // Resolve the same bounded replacement chain as the delivery route,
-      // including rights, quarantine, private and retirement checks. It does
-      // not grant delivery: /media still independently verifies public use.
-      if (['Openverse', 'Wikimedia Commons'].includes(String(asset.source))) {
-        return publicMedia(payload, mediaId)
-      }
-      return resolveMediaReplacement(payload, asset, true)
-    })()
-    cache.set(mediaId, lookup)
-  }
-  const deliverable = await lookup
-  if (!deliverable || docSite(deliverable) !== siteId) {
+  const found = await payload.find({
+    collection: 'media-assets',
+    where: { and: [{ id: { equals: mediaId } }, { site: { equals: siteId } }] },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  } as never)
+  const asset = (found.docs as unknown as StoreDoc[])[0]
+  if (!asset) {
     block.props.imageUnavailable = 'The selected image is not available on this site.'
     return
   }
-  if (hrefId !== mediaId) return
-  const width = deliverable.width
-  const height = deliverable.height
-  // Only dimensions of the resolved image, never its private metadata or
-  // arbitrary author-provided dimensions, are projected into public output.
-  if (
-    reference?.id === mediaId &&
-    Number.isSafeInteger(width) &&
-    Number.isSafeInteger(height) &&
-    Number(width) > 0 &&
-    Number(height) > 0
-  ) {
-    block.props.hydratedImageDimensions = { id: mediaId, width, height }
+  // Use the canonical public asset, including any approved replacement, not
+  // private/draft metadata or the editor's stored label. Ordinary uploads do
+  // not incur this additional rights and delivery lookup.
+  if (hrefId !== mediaId || !['Openverse', 'Wikimedia Commons'].includes(String(asset.source)))
+    return
+  const deliverable = await publicMedia(payload, mediaId)
+  if (deliverable) {
+    const credit = importedImageCredit(deliverable, siteId)
+    if (credit) block.props.importedImageCredit = credit
   }
-  const credit = importedImageCredit(deliverable, siteId)
-  if (credit) block.props.importedImageCredit = credit
 }
 
 /** Resolve a form block through the audience runtime: published, site-scoped, consent intact. */
@@ -656,37 +706,10 @@ async function resolveBindingBlock(context: VisitContext, block: LayoutBlock) {
   }
 }
 
-async function resolveContactMap(payload: Payload, siteId: string, block: LayoutBlock) {
-  delete block.props.hydratedMap
-  if (block.props.showMap !== true || typeof block.props.address !== 'string') return
-  try {
-    const { configured, cipher } = extensionCredentialBoundary()
-    if (!configured) return
-    const origin = (await resolveSiteSettings(payload, { includeTheme: false }))
-      .canonicalOriginsBySite[siteId]
-    if (!origin) return
-    const map = await readVerifiedPublicMap(
-      (payload.db as typeof payload.db & { pool: Pool }).pool,
-      cipher,
-      {
-        siteId,
-        origin,
-        address: block.props.address,
-        now: new Date().toISOString(),
-      },
-    )
-    if (map?.verification === 'real-provider')
-      block.props.hydratedMap = { src: map.src, address: map.address }
-  } catch {
-    // Missing table/configuration or a revoked provider never breaks contact information.
-  }
-}
-
 const compositionResolvers: Record<
   string,
   (payload: Payload, siteId: string, block: LayoutBlock) => Promise<void>
 > = {
-  'publisher.contact-info': resolveContactMap,
   'publisher.album-and-gallery': resolveGalleryBlock,
   'publisher.form': resolveFormBlock,
   'publisher.custom-embed': resolveEmbedBlock,
@@ -709,6 +732,7 @@ const compositionResolvers: Record<
   'publisher.portfolio-grid': resolvePortfolioGridBlock,
   // SITE-04 CE-04 (CE04-01): the image block resolves its media
   // reference so a deleted asset degrades to an explicit reason.
+  'publisher.image': resolveImageBlock,
 }
 
 const MAX_PATTERN_DEPTH = 5
@@ -743,7 +767,6 @@ type VisitContext = {
   /** SITE-02 PX-08: the document's shared query-adapter cache, so
    * identical bound queries across blocks execute exactly once. */
   cache: QueryAdapterCache
-  imageCache: Map<string, Promise<StoreDoc | undefined>>
 }
 
 /**
@@ -817,8 +840,6 @@ async function visitBlock(
   await resolveBindingBlock(context, block)
   const resolver = compositionResolvers[block.component]
   if (resolver) await resolver(context.payload, context.siteId, block)
-  if (block.component === 'publisher.hero' || block.component === 'publisher.image')
-    await resolveImageBlock(context.payload, context.siteId, block, context.imageCache)
   if (block.component === 'publisher.pattern') await resolvePatternBlock(context, block, chain)
   const definition = context.theme.componentRegistry[block.component]
   if (!definition) return
@@ -846,7 +867,6 @@ export async function hydratePublicComposition(
     siteId: document.siteId,
     theme: resolveTheme(document.theme.id),
     cache: createQueryAdapterCache(),
-    imageCache: new Map(),
   }
   for (const blocks of Object.values(next.slots))
     for (const block of blocks ?? []) await visitBlock(context, block, [])
@@ -868,7 +888,6 @@ export async function hydrateLayoutPatterns(
     siteId: layout.siteId,
     theme: resolveTheme(layout.themeId),
     cache: createQueryAdapterCache(),
-    imageCache: new Map(),
   }
   for (const block of blocks) await visitBlock(context, block, [])
   return blocks

@@ -27,11 +27,10 @@ export type RoomMode = (typeof roomModes)[number]
 export type RoomAccessPolicy = (typeof roomAccessPolicies)[number]
 export const roomIdPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 
-export type RoomQuery = <T = Record<string, unknown>>(
+type Query = <T = Record<string, unknown>>(
   text: string,
   values?: unknown[],
 ) => Promise<{ rows: T[] }>
-type Query = RoomQuery
 type Client = { query: Query; release?: () => void }
 type DbPayload = Payload & { db: { pool?: { connect?: () => Promise<Client>; query?: Query } } }
 
@@ -721,20 +720,7 @@ export async function listRoomMessages(
     latest?: boolean
   },
 ) {
-  return listRoomMessagesInTransaction(roomQuery(payload), input)
-}
-
-export async function listRoomMessagesInTransaction(
-  query: RoomQuery,
-  input: {
-    siteId: string
-    conversationId: string
-    memberId: string | null
-    afterSequence?: number
-    limit?: number
-    latest?: boolean
-  },
-) {
+  const query = roomQuery(payload)
   const audience = await requireRoomAccess(query, input, 'read')
   const binding = audience.binding!
   const state = input.memberId

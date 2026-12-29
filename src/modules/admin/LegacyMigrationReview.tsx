@@ -94,7 +94,7 @@ export default function LegacyMigrationReview({
         body: JSON.stringify({
           pkg: { wxr: wxrText, mediaFiles },
           options: { targetSiteMode: 'new-isolated-site', remoteMediaDownloadAllowed: false },
-          ...(report?.sourceFormat ? { runId: report.runId } : {}),
+          ...(report?.sourceFormat === 'wordpress-rest-snapshot' ? { runId: report.runId } : {}),
         }),
       })
       const data = await res.json()
@@ -344,15 +344,13 @@ export default function LegacyMigrationReview({
           }}
         >
           <h2 style={{ fontSize: '18px', fontWeight: 600, marginTop: 0, color: '#0f172a' }}>
-            Import legacy site exports (WordPress, Joomla, Drupal, Webflow, Wix, Framer or
-            Squarespace)
+            Import Legacy WordPress Export (WXR or REST snapshot)
           </h2>
           <p style={{ fontSize: '14px', color: '#475569', marginBottom: '12px' }}>
-            Paste WordPress WXR XML or upload an authorized WordPress, Joomla, Drupal, Webflow, Wix,
-            Framer API snapshot, or reviewed Squarespace WXR snapshot JSON file. The pipeline will
-            inspect, normalize, map, dry-run preflight, and import into an isolated site. Versioned
-            snapshots must be supplied lawfully; live provider capture is disabled. Only public
-            content and locally supplied media are staged as drafts.
+            Paste WordPress WXR XML or upload an authorized local REST snapshot JSON file. The
+            pipeline will inspect, normalize, map, dry-run preflight, and import into an isolated
+            site. REST snapshots must be supplied lawfully; live REST capture is disabled. Only
+            public content and locally supplied media are staged as drafts.
           </p>
           <p style={{ fontSize: '14px', color: '#475569' }}>
             Supports WXR 1.0?1.2 articles, pages, author mapping, taxonomy, acquired images and URL

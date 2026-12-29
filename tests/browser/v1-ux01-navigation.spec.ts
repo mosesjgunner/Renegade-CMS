@@ -6,7 +6,6 @@ import config from '@payload-config'
 import { getPayload, type Payload } from 'payload'
 
 import { loadConfig } from '@/modules/core/config'
-import { parseEnabledModules } from '@/modules/module-registry'
 import { issueMagicLink } from '@/modules/identity/member-identity'
 import { bindPresentationSite } from './support/presentation-site'
 import { createPasskeySession } from '@/modules/operations/passkey-auth'
@@ -869,19 +868,12 @@ test.describe('V1-UX-01 navigation matrix', () => {
         await expect(nav.locator(`[role="group"][aria-label="${label}"]`)).toHaveCount(1)
       }
       const interviews = nav.locator('a[href="/admin/interviews"]')
-      const appBuilder = nav.locator('a[href="/admin/app-builder"]')
-      const appBuilderEnabled = parseEnabledModules(process.env.RENEGADE_MODULES).has('app-builder')
       if (role === 'staff') {
         await expect(interviews).toHaveCount(0)
-        await expect(appBuilder).toHaveCount(0)
         await expect(nav.locator('a')).toHaveCount(20)
       } else {
         await expect(interviews).toHaveCount(1)
-        await expect(appBuilder).toHaveCount(appBuilderEnabled ? 1 : 0)
-        await expect(
-          nav.locator('[role="group"][aria-label="Setup"] a[href="/admin/app-builder"]'),
-        ).toHaveCount(appBuilderEnabled ? 1 : 0)
-        await expect(nav.locator('a')).toHaveCount(appBuilderEnabled ? 22 : 21)
+        await expect(nav.locator('a')).toHaveCount(21)
       }
       // Truthful current marker: Operations is current here and
       // Dashboard must NOT claim current on a non-dashboard route

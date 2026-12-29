@@ -79,7 +79,6 @@ export type ModuleId =
   | 'quality'
   | 'commerce'
   | 'monetization'
-  | 'app-builder'
 
 export type ProviderBoundaryType =
   | 'local-only'
@@ -350,11 +349,29 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'api-clients',
       'api-request-records',
       'extension-records',
+      'extension-surface-placements',
+      'extension-custom-records',
+      'extension-workflow-subscriptions',
+      'extension-workflow-runs',
+      // EXTENSION-PRO A09: the commerce bridge — settlement facts,
+      // CMS-owned orders, the entitlement ledger, the transactional
+      // outbox and per-consumer delivery rows.
+      'extension-commerce-facts',
+      'extension-commerce-orders',
+      'extension-commerce-entitlements',
+      'extension-commerce-outbox',
+      'extension-commerce-deliveries',
       'webhook-subscriptions',
       'webhook-deliveries',
       'integration-audit-events',
     ],
-    tasks: ['webhook-delivery-dispatch'],
+    tasks: [
+      'webhook-delivery-dispatch',
+      'extension-workflow-run',
+      'extension-workflow-dispatch',
+      // EXTENSION-PRO A09: the outbox delivery pump.
+      'extension-commerce-deliver',
+    ],
   },
   {
     id: 'releases',
@@ -606,17 +623,6 @@ export const OPTIONAL_MODULES: readonly ModuleManifestEntry[] = [
       'service-bookings',
       'distribution-submissions',
     ],
-  },
-  {
-    id: 'app-builder',
-    title: 'App Builder',
-    summary: 'Owner-controlled native application settings and export preparation.',
-    providerBoundary: {
-      type: 'local-only',
-      claim: 'Draft and proof preparation only; a configured native runner is required to build.',
-    },
-    collections: [],
-    tasks: ['app-builder-run'],
   },
 ] as const
 

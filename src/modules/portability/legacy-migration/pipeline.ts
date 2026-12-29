@@ -1,12 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { acquireLegacyMedia, rewireMediaUrls } from './media'
 import { parseWxr } from './parser'
-import { SQUARESPACE_WXR_SNAPSHOT, parseSquarespaceWxrSnapshot } from './squarespace-wxr'
-import { FRAMER_DATA_SNAPSHOT, parseFramerDataSnapshot } from './framer-data'
-import { WIX_DATA_SNAPSHOT, parseWixDataSnapshot } from './wix-data'
-import { WEBFLOW_DATA_SNAPSHOT, parseWebflowDataSnapshot } from './webflow-data'
-import { DRUPAL_JSONAPI_SNAPSHOT, parseDrupalJsonApiSnapshot } from './drupal-jsonapi'
-import { JOOMLA_REST_SNAPSHOT, parseJoomlaRestSnapshot } from './joomla-rest'
 import { parseWordpressRestSnapshot } from './wordpress-rest'
 import { reconstructPresentation } from './presentation'
 import type { LegacyMigrationStore, SnapshotEntity } from './store'
@@ -27,18 +21,7 @@ export function computeSha256(content: string): string {
 
 /** Historical wxr field carries either XML or an explicitly versioned local REST snapshot. */
 function parseLegacySource(source: string): NormalizedWxr {
-  if (!source.trimStart().startsWith('{')) return parseWxr(source)
-  if (Buffer.byteLength(source, 'utf8') > 1024 * 1024)
-    throw new Error('REST snapshot exceeds 1 MiB.')
-  const format = JSON.parse(source)?.format
-  if (format === SQUARESPACE_WXR_SNAPSHOT) return parseSquarespaceWxrSnapshot(source)
-  if (format === FRAMER_DATA_SNAPSHOT) return parseFramerDataSnapshot(source)
-  if (format === WIX_DATA_SNAPSHOT) return parseWixDataSnapshot(source)
-  if (format === WEBFLOW_DATA_SNAPSHOT) return parseWebflowDataSnapshot(source)
-  if (format === DRUPAL_JSONAPI_SNAPSHOT) return parseDrupalJsonApiSnapshot(source)
-  return format === JOOMLA_REST_SNAPSHOT
-    ? parseJoomlaRestSnapshot(source)
-    : parseWordpressRestSnapshot(source)
+  return source.trimStart().startsWith('{') ? parseWordpressRestSnapshot(source) : parseWxr(source)
 }
 
 async function snapshotRevisions(
@@ -1278,7 +1261,7 @@ export async function activateLegacyMigration(
     throw new Error(
       'Migration acceptance checks are incomplete; repair the report before activation.',
     )
-  if (report.sourceFormat && report.stage !== 'activated') {
+  if (report.sourceFormat === 'wordpress-rest-snapshot' && report.stage !== 'activated') {
     await requireUnchangedSnapshot(report, store, actorId)
     for (const contentId of report.createdEntityIds.contentIds)
       await store.publishSnapshotContent(contentId, report.siteId)
