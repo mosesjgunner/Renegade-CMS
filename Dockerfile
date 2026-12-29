@@ -35,7 +35,7 @@ ENV BUILD_SHA=$BUILD_SHA
 WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY . .
-RUN npm run build
+RUN npm run build:extension-sdk && npm run build
 
 FROM node:24-alpine AS runner
 WORKDIR /app
@@ -72,6 +72,12 @@ COPY --from=builder --chown=nextjs:nodejs /app/package.json /app/package-lock.js
 COPY --from=builder --chown=nextjs:nodejs /app/build-provenance.json ./
 COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts /app/tsconfig.json ./
 COPY --from=builder --chown=nextjs:nodejs /app/src ./src
+# Extension discovery in the source-based CLI imports the archive inspector;
+# package workers link to this SDK's built entry point. Ship both, without
+# installing the authoring/test toolchain in production.
+COPY --from=builder --chown=nextjs:nodejs /app/packages/extension-sdk/src ./packages/extension-sdk/src
+COPY --from=builder --chown=nextjs:nodejs /app/packages/extension-sdk/package.json ./packages/extension-sdk/package.json
+COPY --from=builder --chown=nextjs:nodejs /app/packages/extension-sdk/dist ./packages/extension-sdk/dist
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/install-bundled-ffmpeg.mjs ./scripts/install-bundled-ffmpeg.mjs
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/ffmpeg-bundle.json ./scripts/ffmpeg-bundle.json
 COPY --from=builder --chown=nextjs:nodejs /app/docker ./docker
