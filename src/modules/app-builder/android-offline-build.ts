@@ -6,6 +6,7 @@ import { androidToolchain, renderAndroidProject } from './android-template'
 import { renderAndroidReaderProject } from './android-reader-template'
 import { renderAndroidStaffProject } from './android-staff-template'
 import { AppSpecSchema } from './contracts'
+import { androidArtifactVerifierJava } from './android-artifact-verifier'
 
 type Rendered = Awaited<ReturnType<typeof renderAndroidProject>>
 const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
@@ -105,7 +106,7 @@ function run(
 /**
  * Build only in a caller-provisioned network-isolated executor with approved,
  * prewarmed SDK/Gradle cache. This function never downloads toolchain packages.
- * No artifact may be returned until the APK signature matches the test identity.
+ * No artifact may be returned until its signature and embedded snapshot match the test identity.
  */
 export async function renderAndroidBuildProject(input: Parameters<typeof renderAndroidProject>[0]) {
   const spec = AppSpecSchema.parse(input.spec)
@@ -118,7 +119,9 @@ export async function assembleAndroidFixture(
   input: Parameters<typeof renderAndroidProject>[0],
   toolchain: OfflineAndroidToolchain,
   networkIsolated: boolean,
+  output: 'apk' | 'aab' = 'apk',
 ) {
+  if (output !== 'apk' && output !== 'aab') throw Error('Unsupported Android fixture output.')
   if (!networkIsolated) throw Error('An isolated offline Android build executor is required.')
   // Only render a validated frozen snapshot, never execute a caller-supplied file map.
   const project = await renderAndroidBuildProject(input)
@@ -176,30 +179,69 @@ export async function assembleAndroidFixture(
     throw Error('Pinned JDK 17 required.')
   await run(
     join(target, 'gradlew'),
-    ['--offline', '--no-daemon', '--dependency-verification=strict', 'clean', ':app:assembleDebug'],
+    [
+      '--offline',
+      '--no-daemon',
+      '--dependency-verification=strict',
+      'clean',
+      output === 'apk' ? ':app:assembleDebug' : ':app:bundleDebug',
+    ],
     target,
     env,
     15 * 60_000,
   )
-  const artifact = join(target, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk')
-  const bytes = await readFile(await regular(artifact))
-  const result = await run(
-    apksigner,
-    ['verify', '--verbose', '--print-certs', artifact],
+  const artifact = await regular(
+    join(
+      target,
+      'app',
+      'build',
+      'outputs',
+      output === 'apk' ? 'apk' : 'bundle',
+      'debug',
+      'app-debug.' + output,
+    ),
+  )
+  const size = (await stat(artifact)).size
+  if (size < 1 || size > 64 * 1024 * 1024) throw Error('Android fixture artifact exceeds bounds.')
+  const bytes = await readFile(artifact)
+  if (output === 'apk') {
+    const result = await run(
+      apksigner,
+      ['verify', '--verbose', '--print-certs', artifact],
+      target,
+      env,
+      60_000,
+    )
+    const certs = [
+      ...result.stdout.matchAll(/Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})/g),
+    ].map((m) => m[1].toLowerCase())
+    if (certs.length !== 1 || certs[0] !== toolchain.debugCertificateSha256)
+      throw Error('APK signer fingerprint mismatch.')
+  }
+  // APK signatures are verified by apksigner; AAB signatures are verified by
+  // Java's signed-JAR verifier, entry by entry. Both formats must carry the
+  // precise generated AppSpec and compiled code. Never trust a file extension.
+  const verifier = join(target, 'VerifyAndroidArtifact.java')
+  await writeFile(verifier, androidArtifactVerifierJava, { flag: 'wx', mode: 0o600 })
+  await run(
+    java,
+    [
+      verifier,
+      artifact,
+      output,
+      toolchain.debugCertificateSha256,
+      sha(project.files['app/src/main/assets/app-spec.json']),
+    ],
     target,
     env,
     60_000,
   )
-  const certs = [
-    ...result.stdout.matchAll(/Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})/g),
-  ].map((m) => m[1].toLowerCase())
-  if (certs.length !== 1 || certs[0] !== toolchain.debugCertificateSha256)
-    throw Error('APK signer fingerprint mismatch.')
   return {
     artifact,
-    bytes: (await stat(artifact)).size,
+    output,
+    bytes: size,
     sha256: sha(bytes),
-    signerSha256: certs[0],
+    signerSha256: toolchain.debugCertificateSha256,
     specDigest: project.specDigest,
     sourceDigest: project.digest,
     toolchain: androidToolchain,

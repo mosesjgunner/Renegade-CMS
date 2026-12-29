@@ -98,6 +98,11 @@ describe('APP-02 offline build preflight', () => {
         /isolated/,
       )
       await expect(stat(blocked)).rejects.toThrow()
+      const invalid = join(parent, 'invalid-output')
+      await expect(
+        assembleAndroidFixture(invalid, input, {} as never, true, 'ipa' as never),
+      ).rejects.toThrow(/Unsupported Android fixture output/)
+      await expect(stat(invalid)).rejects.toThrow()
     } finally {
       await rm(parent, { recursive: true, force: true })
     }
