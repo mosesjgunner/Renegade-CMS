@@ -39,5 +39,35 @@ describe('APP-03 portable Apple project source, no IPA', () => {
     ).toBe(false)
     expect(a.files['README-source-kit.txt'].toString()).toContain('NOT an IPA')
     await expect(renderAppleSourceKit({ ...input, icon: Buffer.from('wrong') })).rejects.toThrow()
+    for (const origin of ['https://reader.example.test:8443', 'https://127.0.0.1']) {
+      const invalid = AppSpecSchema.parse({ ...spec, origin })
+      await expect(
+        renderAppleSourceKit({
+          ...input,
+          spec: invalid,
+          specDigest: sha(canonicalAppJSON(invalid)),
+        }),
+      ).rejects.toThrow()
+    }
+    const declared = AppSpecSchema.parse({
+      ...spec,
+      usageDescriptions: [
+        {
+          locale: spec.locale,
+          permissions: [{ permission: 'microphone', description: 'Record approved audio.' }],
+        },
+      ],
+    })
+    const source = await renderAppleSourceKit({
+      ...input,
+      spec: declared,
+      specDigest: sha(canonicalAppJSON(declared)),
+    })
+    expect(source.files['Renegade/Info.plist'].toString()).toContain(
+      '<key>NSMicrophoneUsageDescription</key><string>Record approved audio.</string>',
+    )
+    expect(source.files['Renegade/en-US.lproj/InfoPlist.strings'].toString()).toContain(
+      'Record approved audio.',
+    )
   })
 })
