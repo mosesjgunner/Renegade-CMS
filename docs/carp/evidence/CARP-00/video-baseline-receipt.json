@@ -1,0 +1,756 @@
+{
+  "generatedAt": "2026-12-29T15:10:17.258Z",
+  "recipe": {
+    "key": "web-video-v1",
+    "version": 2
+  },
+  "processor": "LocalFfmpegVideoProcessor (src/modules/media/video.ts)",
+  "encodeCallsPerProcessRun": 2,
+  "encodeNote": "process() always runs two full libx264 encodes (baseline MP4 + HLS) plus poster and contact-sheet spawns; see RESULT.md.",
+  "results": [
+    {
+      "fixture": "compatible-avc-aac-720p-gop2s",
+      "classification": "AVC yuv420p 1280x720 30fps + AAC 48k stereo, keyframe every 2s — the CARP streamcopy-eligible shape",
+      "sourceBytes": 4797888,
+      "probe": {
+        "container": "mov,mp4,m4a,3gp,3g2,mj2",
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "width": 1280,
+        "height": 720,
+        "durationSeconds": 12
+      },
+      "runs": [
+        {
+          "run": 0,
+          "kind": "cold",
+          "wallMs": 13071,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 17080,
+            "peakRssBytes": 205930496,
+            "subprocessWallMs": 13006
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 3992381
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 179
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 45971
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 65300
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 2587820
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 1133076
+            }
+          ],
+          "totalOutputBytes": 7824727
+        },
+        {
+          "run": 1,
+          "kind": "warm",
+          "wallMs": 11677,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 16210,
+            "peakRssBytes": 206241792,
+            "subprocessWallMs": 11621
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 3992381
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 179
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 45971
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 65300
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 2587820
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 1133076
+            }
+          ],
+          "totalOutputBytes": 7824727
+        },
+        {
+          "run": 2,
+          "kind": "warm",
+          "wallMs": 11399,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 15720,
+            "peakRssBytes": 206544896,
+            "subprocessWallMs": 11347
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 3992381
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 179
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 45971
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 65300
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 2587820
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 1133076
+            }
+          ],
+          "totalOutputBytes": 7824727
+        },
+        {
+          "run": 3,
+          "kind": "warm",
+          "wallMs": 11005,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 15200,
+            "peakRssBytes": 206839808,
+            "subprocessWallMs": 10944
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 3992381
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 179
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 45971
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 65300
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 2587820
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 1133076
+            }
+          ],
+          "totalOutputBytes": 7824727
+        }
+      ]
+    },
+    {
+      "fixture": "incompatible-1080p-longgop",
+      "classification": "AVC 1920x1080 30fps + AAC, keyframe every ~8.3s (GOP 250) — long-GOP, HLS streamcopy-ineligible; also above the 1280 baseline width",
+      "sourceBytes": 9397137,
+      "probe": {
+        "container": "mov,mp4,m4a,3gp,3g2,mj2",
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "width": 1920,
+        "height": 1080,
+        "durationSeconds": 12
+      },
+      "runs": [
+        {
+          "run": 0,
+          "kind": "cold",
+          "wallMs": 20076,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 27360,
+            "peakRssBytes": 384950272,
+            "subprocessWallMs": 19990
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 2054949
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 179
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 40741
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 60330
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 4920712
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 2170460
+            }
+          ],
+          "totalOutputBytes": 9247371
+        },
+        {
+          "run": 1,
+          "kind": "warm",
+          "wallMs": 20375,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 27440,
+            "peakRssBytes": 385191936,
+            "subprocessWallMs": 20249
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 2054949
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 179
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 40741
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 60330
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 4920712
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 2170460
+            }
+          ],
+          "totalOutputBytes": 9247371
+        },
+        {
+          "run": 2,
+          "kind": "warm",
+          "wallMs": 21760,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 27940,
+            "peakRssBytes": 385212416,
+            "subprocessWallMs": 21663
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 2054949
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 179
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 40741
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 60330
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 4920712
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 2170460
+            }
+          ],
+          "totalOutputBytes": 9247371
+        },
+        {
+          "run": 3,
+          "kind": "warm",
+          "wallMs": 20363,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 26100,
+            "peakRssBytes": 384811008,
+            "subprocessWallMs": 20262
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 2054949
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 179
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 40741
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 60330
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 4920712
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 2170460
+            }
+          ],
+          "totalOutputBytes": 9247371
+        }
+      ]
+    },
+    {
+      "fixture": "no-audio-avc-720p",
+      "classification": "AVC yuv420p 1280x720 30fps, NO audio stream, GOP 2s",
+      "sourceBytes": 4599610,
+      "probe": {
+        "container": "mov,mp4,m4a,3gp,3g2,mj2",
+        "videoCodec": "h264",
+        "audioCodec": null,
+        "width": 1280,
+        "height": 720,
+        "durationSeconds": 12
+      },
+      "runs": [
+        {
+          "run": 0,
+          "kind": "cold",
+          "wallMs": 10420,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 14140,
+            "peakRssBytes": 202559488,
+            "subprocessWallMs": 10364
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 3794046
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 179
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 45971
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 65300
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 2446068
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 1067088
+            }
+          ],
+          "totalOutputBytes": 7418652
+        },
+        {
+          "run": 1,
+          "kind": "warm",
+          "wallMs": 10871,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 14780,
+            "peakRssBytes": 202813440,
+            "subprocessWallMs": 10773
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 3794046
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 179
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 45971
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 65300
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 2446068
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 1067088
+            }
+          ],
+          "totalOutputBytes": 7418652
+        },
+        {
+          "run": 2,
+          "kind": "warm",
+          "wallMs": 11292,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 15280,
+            "peakRssBytes": 202457088,
+            "subprocessWallMs": 11195
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 3794046
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 179
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 45971
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 65300
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 2446068
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 1067088
+            }
+          ],
+          "totalOutputBytes": 7418652
+        },
+        {
+          "run": 3,
+          "kind": "warm",
+          "wallMs": 11961,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 15450,
+            "peakRssBytes": 202756096,
+            "subprocessWallMs": 11882
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 3794046
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 179
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 45971
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 65300
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 2446068
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 1067088
+            }
+          ],
+          "totalOutputBytes": 7418652
+        }
+      ]
+    },
+    {
+      "fixture": "incompatible-vp9-webm",
+      "classification": "VP9 1280x720 30fps + Opus in WebM — codec/container incompatible with the MP4/HLS AVC delivery profile",
+      "sourceBytes": 735810,
+      "probe": {
+        "container": "matroska,webm",
+        "videoCodec": "vp9",
+        "audioCodec": "opus",
+        "width": 1280,
+        "height": 720,
+        "durationSeconds": 6.008
+      },
+      "runs": [
+        {
+          "run": 0,
+          "kind": "cold",
+          "wallMs": 5797,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 7120,
+            "peakRssBytes": 199004160,
+            "subprocessWallMs": 5767
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 1426013
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 146
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 44487
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 62275
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 1345892
+            }
+          ],
+          "totalOutputBytes": 2878813
+        },
+        {
+          "run": 1,
+          "kind": "warm",
+          "wallMs": 5399,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 6990,
+            "peakRssBytes": 199081984,
+            "subprocessWallMs": 5358
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 1426013
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 146
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 44487
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 62275
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 1345892
+            }
+          ],
+          "totalOutputBytes": 2878813
+        },
+        {
+          "run": 2,
+          "kind": "warm",
+          "wallMs": 5522,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 6980,
+            "peakRssBytes": 199053312,
+            "subprocessWallMs": 5486
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 1426013
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 146
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 44487
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 62275
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 1345892
+            }
+          ],
+          "totalOutputBytes": 2878813
+        },
+        {
+          "run": 3,
+          "kind": "warm",
+          "wallMs": 5624,
+          "subprocess": {
+            "commands": 5,
+            "cpuMs": 7230,
+            "peakRssBytes": 199311360,
+            "subprocessWallMs": 5529
+          },
+          "outputs": [
+            {
+              "key": "baseline",
+              "mimeType": "video/mp4",
+              "bytes": 1426013
+            },
+            {
+              "key": "hls",
+              "mimeType": "application/vnd.apple.mpegurl",
+              "bytes": 146
+            },
+            {
+              "key": "poster",
+              "mimeType": "image/jpeg",
+              "bytes": 44487
+            },
+            {
+              "key": "contact-sheet",
+              "mimeType": "image/jpeg",
+              "bytes": 62275
+            },
+            {
+              "key": "hls",
+              "mimeType": "video/mp2t",
+              "bytes": 1345892
+            }
+          ],
+          "totalOutputBytes": 2878813
+        }
+      ]
+    }
+  ]
+}

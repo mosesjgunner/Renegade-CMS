@@ -1,0 +1,106 @@
+{
+  "status": "PASS",
+  "scope": "isolated compatible synthetic AVC/AAC HLS only",
+  "ffmpeg": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "seconds": 12,
+  "fps": 30,
+  "width": 1280,
+  "height": 720,
+  "source_bytes": 4458637,
+  "source_frames": 360,
+  "source_audio_samples": 576000,
+  "trials": [
+    {
+      "encode": {
+        "wall_s": 4.834,
+        "cpu_s": 6.7124,
+        "output_bytes": 3630505,
+        "segments": 3,
+        "decoded_frames": 360,
+        "decoded_audio_samples_per_channel": 577536,
+        "decoded_video_equals_source": false
+      },
+      "copy": {
+        "wall_s": 0.0939,
+        "cpu_s": 0.0975,
+        "output_bytes": 4602653,
+        "segments": 3,
+        "decoded_frames": 360,
+        "decoded_audio_samples_per_channel": 577536,
+        "decoded_video_equals_source": true
+      }
+    },
+    {
+      "copy": {
+        "wall_s": 0.085,
+        "cpu_s": 0.0916,
+        "output_bytes": 4602653,
+        "segments": 3,
+        "decoded_frames": 360,
+        "decoded_audio_samples_per_channel": 577536,
+        "decoded_video_equals_source": true
+      },
+      "encode": {
+        "wall_s": 4.8095,
+        "cpu_s": 7.0009,
+        "output_bytes": 3630505,
+        "segments": 3,
+        "decoded_frames": 360,
+        "decoded_audio_samples_per_channel": 577536,
+        "decoded_video_equals_source": false
+      }
+    },
+    {
+      "encode": {
+        "wall_s": 4.6907,
+        "cpu_s": 6.67,
+        "output_bytes": 3630505,
+        "segments": 3,
+        "decoded_frames": 360,
+        "decoded_audio_samples_per_channel": 577536,
+        "decoded_video_equals_source": false
+      },
+      "copy": {
+        "wall_s": 0.0854,
+        "cpu_s": 0.0891,
+        "output_bytes": 4602653,
+        "segments": 3,
+        "decoded_frames": 360,
+        "decoded_audio_samples_per_channel": 577536,
+        "decoded_video_equals_source": true
+      }
+    }
+  ],
+  "median": {
+    "copy": {
+      "cpu_s": 0.0916,
+      "wall_s": 0.0854,
+      "output_bytes": 4602653
+    },
+    "encode": {
+      "cpu_s": 6.7124,
+      "wall_s": 4.8095,
+      "output_bytes": 3630505
+    }
+  },
+  "cpu_reduction_pct": 98.64,
+  "checks": {
+    "all_copy_video_frames_equal": true,
+    "keyframe_segment_starts": true,
+    "segments_decode": true,
+    "whole_stream_decodes": true,
+    "audio_sample_tolerance": 3072,
+    "long_gop_refused": true,
+    "source_unchanged": true
+  },
+  "not_proven": [
+    "browser export",
+    "production integration",
+    "arbitrary codecs or source profiles",
+    "precise audio sync or sample equality",
+    "security or multi-tenant isolation",
+    "VPS or dedicated-server throughput",
+    "HLS adaptive bitrate ladder",
+    "player seeking"
+  ]
+}
