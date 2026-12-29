@@ -1,0 +1,10 @@
+run_id: 52630039461
+sha: a7c7ca23a41930cab74c9570f467581ba9bbb5d9
+ref: refs/heads/main
+harness_outcome: success
+compose_outcome: success
+REPOSITORY                                   TAG               DIGEST                                                                    IMAGE ID       CREATED          SIZE
+renegade-cms-media-heavy                     ci                sha256:092fd205cb0c08e89966dec7463c3cd28f58611a9533a1ae6914023e55f5956c   092fd205cb0c   2 minutes ago    2.82GB
+renegade-cms                                 ci                sha256:39baf7f9bd3786261b328248291dd9ab00e69f4082baf57b1fc5f6a7b9a2f6fb   39baf7f9bd37   2 minutes ago    2.8GB
+renegade-cms-media-heavy                     rc117c-a7c7ca23   sha256:ae52bd3da6790e5a36a98cb475582f5c86bfd1dafc703ab7ac350867e0ad9bc0   ae52bd3da679   9 minutes ago    2.82GB
+renegade-cms                                 rc117c-a7c7ca23   sha256:c7cc7b5b43dbf148203464d636ad4f011629ee12826a49674766fe4765bf7a01   c7cc7b5b43db   10 minutes ago   2.8GB

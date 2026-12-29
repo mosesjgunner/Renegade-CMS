@@ -1,0 +1,1369 @@
+Client: Docker Engine - Community
+ Version:           29.4.2
+ API version:       1.54
+ Go version:        go1.26.2
+ Git commit:        055a478
+ Built:             Fri May  1 10:24:04 2026
+ OS/Arch:           linux/amd64
+ Context:           default
+
+Server: Docker Engine - Community
+ Engine:
+  Version:          29.4.2
+  API version:      1.54 (minimum version 1.40)
+  Go version:       go1.26.2
+  Git commit:       d329809
+  Built:            Fri May  1 10:24:04 2026
+  OS/Arch:          linux/amd64
+  Experimental:     false
+ containerd:
+  Version:          v2.4.3
+  GitCommit:        4c315d1b6e22360ebab31214e9e4302f503988df
+ runc:
+  Version:          1.5.3
+  GitCommit:        v1.5.3-0-g46365c62
+ docker-init:
+  Version:          0.19.0
+  GitCommit:        de40ad0
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 5.64kB 0.0s done
+#1 DONE 0.0s
+
+#2 [auth] library/node:pull token for registry-1.docker.io
+#2 DONE 0.0s
+
+#3 [auth] library/golang:pull token for registry-1.docker.io
+#3 DONE 0.0s
+
+#4 [internal] load metadata for docker.io/library/golang:1.27.2-alpine
+#4 ...
+
+#5 [internal] load metadata for docker.io/library/node:24-alpine
+#5 DONE 0.8s
+
+#4 [internal] load metadata for docker.io/library/golang:1.27.2-alpine
+#4 DONE 0.8s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 274B done
+#6 DONE 0.0s
+
+#7 [production-dependencies 1/6] FROM docker.io/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+#7 resolve docker.io/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f 0.0s done
+#7 DONE 0.1s
+
+#8 [esbuild-runtime 1/4] FROM docker.io/library/golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d
+#8 resolve docker.io/library/golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d 0.0s done
+#8 sha256:6ff05f868da7888e9c1d6b4967ff0892cf86b51d23c81149794e72c001604803 126B / 126B 0.1s done
+#8 sha256:b2b6413ae8f393d11d32262c8dc6bd053dbaea3d074f95edd5605d3eb116e3c2 0B / 71.15MB 0.2s
+#8 sha256:e2443a591f6296d5e94b53e785f358049a0c73d97e9e0941fcf48cf482f385b8 247.53kB / 247.53kB 0.2s done
+#8 sha256:b2b6413ae8f393d11d32262c8dc6bd053dbaea3d074f95edd5605d3eb116e3c2 16.78MB / 71.15MB 0.3s
+#8 extracting sha256:e2443a591f6296d5e94b53e785f358049a0c73d97e9e0941fcf48cf482f385b8
+#8 ...
+
+#9 [esbuild-runtime 3/4] ADD --checksum=sha256:04cb2d38fb6af093577aa8bf174add7286099b65ef7854480cbbb8ff061cef1f https://codeload.github.com/evanw/esbuild/tar.gz/609683d892977362a0f99026cb74b96263d728a9 /tmp/esbuild.tar.gz
+#9 DONE 0.5s
+
+#8 [esbuild-runtime 1/4] FROM docker.io/library/golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d
+#8 sha256:b2b6413ae8f393d11d32262c8dc6bd053dbaea3d074f95edd5605d3eb116e3c2 33.55MB / 71.15MB 0.5s
+#8 extracting sha256:e2443a591f6296d5e94b53e785f358049a0c73d97e9e0941fcf48cf482f385b8 0.2s done
+#8 sha256:b2b6413ae8f393d11d32262c8dc6bd053dbaea3d074f95edd5605d3eb116e3c2 52.43MB / 71.15MB 0.6s
+#8 ...
+
+#10 [internal] load build context
+#10 transferring context: 45.14MB 0.8s done
+#10 DONE 0.9s
+
+#8 [esbuild-runtime 1/4] FROM docker.io/library/golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d
+#8 sha256:b2b6413ae8f393d11d32262c8dc6bd053dbaea3d074f95edd5605d3eb116e3c2 71.15MB / 71.15MB 0.7s done
+#8 extracting sha256:b2b6413ae8f393d11d32262c8dc6bd053dbaea3d074f95edd5605d3eb116e3c2
+#8 ...
+
+#7 [production-dependencies 1/6] FROM docker.io/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+#7 sha256:83945018ef1d3aa4549cb1365427798691677d6ba0daa9f8b92a7d7860987dbd 444B / 444B 0.1s done
+#7 sha256:b2c0fd336fa55771e605f285876d0d87bfe532815a216c1ffd967d2d3f0d10c6 1.26MB / 1.26MB 0.2s done
+#7 sha256:bb13f0333d2bfd72be96f30fd646a54050c49a5dd5dfbf7bc34c1dd99df56b64 57.67MB / 57.67MB 0.8s done
+#7 extracting sha256:bb13f0333d2bfd72be96f30fd646a54050c49a5dd5dfbf7bc34c1dd99df56b64 1.3s done
+#7 DONE 2.2s
+
+#7 [production-dependencies 1/6] FROM docker.io/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+#7 extracting sha256:b2c0fd336fa55771e605f285876d0d87bfe532815a216c1ffd967d2d3f0d10c6 0.0s done
+#7 extracting sha256:83945018ef1d3aa4549cb1365427798691677d6ba0daa9f8b92a7d7860987dbd done
+#7 DONE 2.3s
+
+#11 [production-dependencies 2/6] WORKDIR /app
+#11 DONE 0.9s
+
+#8 [esbuild-runtime 1/4] FROM docker.io/library/golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d
+#8 ...
+
+#12 [production-dependencies 3/6] COPY package.json package-lock.json ./
+#12 DONE 0.1s
+
+#13 [production-dependencies 4/6] COPY scripts ./scripts
+#13 DONE 0.0s
+
+#14 [dependencies 5/5] RUN npm ci
+#14 ...
+
+#8 [esbuild-runtime 1/4] FROM docker.io/library/golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d
+#8 extracting sha256:b2b6413ae8f393d11d32262c8dc6bd053dbaea3d074f95edd5605d3eb116e3c2 4.4s done
+#8 DONE 5.3s
+
+#8 [esbuild-runtime 1/4] FROM docker.io/library/golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d
+#8 extracting sha256:6ff05f868da7888e9c1d6b4967ff0892cf86b51d23c81149794e72c001604803 0.0s done
+#8 extracting sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1 0.0s done
+#8 DONE 5.3s
+
+#15 [esbuild-runtime 2/4] WORKDIR /src
+#15 DONE 0.2s
+
+#16 [production-dependencies 5/6] RUN npm ci --omit=dev --omit=peer
+#16 ...
+
+#17 [esbuild-runtime 3/4] ADD --checksum=sha256:04cb2d38fb6af093577aa8bf174add7286099b65ef7854480cbbb8ff061cef1f https://codeload.github.com/evanw/esbuild/tar.gz/609683d892977362a0f99026cb74b96263d728a9 /tmp/esbuild.tar.gz
+#17 DONE 0.0s
+
+#18 [esbuild-runtime 4/4] RUN tar -xzf /tmp/esbuild.tar.gz --strip-components=1 -C /src &&     CGO_ENABLED=0 go build -trimpath -buildvcs=false -o /out/esbuild ./cmd/esbuild &&     go version -m /out/esbuild > /out/esbuild-build.txt
+#18 0.725 go: downloading golang.org/x/sys v0.0.0-20220715151400-c0bba94af5f8
+#18 ...
+
+#19 [runner  3/25] RUN npm install --global npm@12.2.0 &&     npm install --prefix /opt/npm-patches --ignore-scripts --no-audit --no-fund --save-exact brace-expansion@5.0.12 undici@6.28.1 &&     rm -rf /usr/local/lib/node_modules/npm/node_modules/brace-expansion /usr/local/lib/node_modules/npm/node_modules/undici &&     cp -a /opt/npm-patches/node_modules/brace-expansion /usr/local/lib/node_modules/npm/node_modules/brace-expansion &&     cp -a /opt/npm-patches/node_modules/undici /usr/local/lib/node_modules/npm/node_modules/undici &&     rm -rf /opt/npm-patches
+#19 8.646 
+#19 8.646 removed 8 packages, and changed 77 packages in 8s
+#19 11.00 
+#19 11.00 added 3 packages in 2s
+#19 11.00 npm notice
+#19 11.00 npm notice New patch version of npm available! 12.2.0 -> 12.2.3
+#19 11.00 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#19 11.00 npm notice To update run: npm install -g npm@12.2.3
+#19 11.00 npm notice
+#19 DONE 11.6s
+
+#18 [esbuild-runtime 4/4] RUN tar -xzf /tmp/esbuild.tar.gz --strip-components=1 -C /src &&     CGO_ENABLED=0 go build -trimpath -buildvcs=false -o /out/esbuild ./cmd/esbuild &&     go version -m /out/esbuild > /out/esbuild-build.txt
+#18 ...
+
+#20 [runner  4/25] RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
+#20 DONE 0.3s
+
+#16 [production-dependencies 5/6] RUN npm ci --omit=dev --omit=peer
+#16 ...
+
+#21 [runner  5/25] RUN apk add --no-cache ffmpeg poppler-utils postgresql17-client tar
+#21 0.883 (  1/126) Installing libSvtAv1Enc (4.3.1-r0)
+#21 0.996 (  2/126) Installing aom-libs (3.15.3-r0)
+#21 1.105 (  3/126) Installing libxau (1.0.12-r0)
+#21 1.124 (  4/126) Installing libmd (1.3.0-r0)
+#21 1.143 (  5/126) Installing libbsd (0.12.2-r0)
+#21 1.164 (  6/126) Installing libxdmcp (1.1.5-r1)
+#21 1.183 (  7/126) Installing libxcb (1.17.0-r2)
+#21 1.225 (  8/126) Installing libx11 (1.8.14-r0)
+#21 1.318 (  9/126) Installing hwdata-pci (0.413-r0)
+#21 1.350 ( 10/126) Installing libpciaccess (0.19-r0)
+#21 1.372 ( 11/126) Installing libdrm (2.4.134-r0)
+#21 1.403 ( 12/126) Installing libxext (1.3.7-r0)
+#21 1.422 ( 13/126) Installing libxfixes (6.0.2-r0)
+#21 1.443 ( 14/126) Installing libffi (3.8.3-r0)
+#21 1.462 ( 15/126) Installing wayland-libs-client (1.26.0-r0)
+#21 1.482 ( 16/126) Installing libva (2.24.1-r0)
+#21 1.509 ( 17/126) Installing libvdpau (1.5-r4)
+#21 1.529 ( 18/126) Installing libvpl (2.17.0-r0)
+#21 1.556 ( 19/126) Installing ffmpeg-libavutil (9.1-r0)
+#21 1.587 ( 20/126) Installing libdav1d (1.5.5-r0)
+#21 1.634 ( 21/126) Installing brotli-libs (1.2.1-r0)
+#21 1.669 ( 22/126) Installing libhwy (1.4.0-r1)
+#21 1.693 ( 23/126) Installing lcms2 (2.19.1-r0)
+#21 1.714 ( 24/126) Installing libjxl (0.12.0-r1)
+#21 1.798 ( 25/126) Installing lame-libs (3.100-r5)
+#21 1.823 ( 26/126) Installing opus (1.6.1-r0)
+#21 1.848 ( 27/126) Installing rav1e-libs (0.8.1-r0)
+#21 1.897 ( 28/126) Installing libgomp (15.2.0-r9)
+#21 1.921 ( 29/126) Installing soxr (0.1.3-r7)
+#21 1.943 ( 30/126) Installing ffmpeg-libswresample (9.1-r0)
+#21 1.965 ( 31/126) Installing libogg (1.3.6-r0)
+#21 1.986 ( 32/126) Installing libtheora (1.2.0-r1)
+#21 2.015 ( 33/126) Installing libvorbis (1.3.7-r2)
+#21 2.041 ( 34/126) Installing libvpx (1.17.0-r0)
+#21 2.095 ( 35/126) Installing libsharpyuv (1.6.0-r0)
+#21 2.114 ( 36/126) Installing libwebp (1.6.0-r0)
+#21 2.140 ( 37/126) Installing libwebpmux (1.6.0-r0)
+#21 2.159 ( 38/126) Installing x264-libs (0.164.3108-r1)
+#21 2.205 ( 39/126) Installing numactl (2.0.19-r0)
+#21 2.224 ( 40/126) Installing x265-libs (4.2-r0)
+#21 2.376 ( 41/126) Installing xvidcore (1.3.7-r2)
+#21 2.402 ( 42/126) Installing ffmpeg-libavcodec (9.1-r0)
+#21 2.615 ( 43/126) Installing alsa-lib (1.2.16.1-r0)
+#21 2.662 ( 44/126) Installing libexpat (2.11.0-r0)
+#21 2.682 ( 45/126) Installing libbz2 (1.0.8-r6)
+#21 2.708 ( 46/126) Installing libpng (1.6.59-r0)
+#21 2.729 ( 47/126) Installing freetype (2.14.3-r0)
+#21 2.759 ( 48/126) Installing fontconfig (2.18.4-r0)
+#21 2.809 ( 49/126) Installing fribidi (1.0.18-r1)
+#21 2.831 ( 50/126) Installing libintl (1.0-r0)
+#21 2.850 ( 51/126) Installing libeconf (0.8.8-r0)
+#21 2.871 ( 52/126) Installing libblkid (2.42.4-r3)
+#21 2.891 ( 53/126) Installing libmount (2.42.4-r3)
+#21 2.915 ( 54/126) Installing pcre2 (10.49-r0)
+#21 2.943 ( 55/126) Installing glib (2.90.2-r0)
+#21 3.024 ( 56/126) Installing graphite2 (1.3.15-r0)
+#21 3.045 ( 57/126) Installing harfbuzz (15.1.0-r0)
+#21 3.089 ( 58/126) Installing libunibreak (6.1-r0)
+#21 3.109 ( 59/126) Installing libass (0.17.5-r0)
+#21 3.129 ( 60/126) Installing libudfread (1.2.0-r1)
+#21 3.149 ( 61/126) Installing libbluray (1.5.0-r0)
+#21 3.172 ( 62/126) Installing libdvdcss (1.4.3-r0)
+#21 3.191 ( 63/126) Installing libdvdread (6.1.3-r2)
+#21 3.211 ( 64/126) Installing libdvdnav (6.1.1-r1)
+#21 3.241 ( 65/126) Installing mpg123-libs (1.33.7-r0)
+#21 3.268 ( 66/126) Installing libopenmpt (0.8.10-r0)
+#21 3.306 ( 67/126) Installing cjson (1.7.19-r1)
+#21 3.325 ( 68/126) Installing mbedtls3 (3.6.8-r0)
+#21 3.356 ( 69/126) Installing librist (0.2.15-r0)
+#21 3.378 ( 70/126) Installing libsrt (1.5.5-r0)
+#21 3.412 ( 71/126) Installing libssh (0.12.2-r0)
+#21 3.440 ( 72/126) Installing xz-libs (5.8.5-r0)
+#21 3.462 ( 73/126) Installing libxml2 (2.13.9-r5)
+#21 3.493 ( 74/126) Installing libsodium (1.0.22-r0)
+#21 3.518 ( 75/126) Installing libzmq (4.3.5-r2)
+#21 3.546 ( 76/126) Installing ffmpeg-libavformat (9.1-r0)
+#21 3.604 ( 77/126) Installing serd-libs (0.32.10-r0)
+#21 3.624 ( 78/126) Installing zix-libs (0.8.2-r0)
+#21 3.643 ( 79/126) Installing sord-libs (0.16.22-r0)
+#21 3.662 ( 80/126) Installing sratom (0.6.22-r0)
+#21 3.682 ( 81/126) Installing lilv-libs (0.28.0-r0)
+#21 3.701 ( 82/126) Installing libdovi (3.3.2-r0)
+#21 3.742 ( 83/126) Installing spirv-tools (1.4.357.0-r0)
+#21 3.830 ( 84/126) Installing glslang-libs (1.4.341.0-r0)
+#21 3.876 ( 85/126) Installing shaderc (2026.1-r0)
+#21 3.897 ( 86/126) Installing vulkan-loader (1.4.360-r0)
+#21 3.926 ( 87/126) Installing libplacebo (7.387.0-r0)
+#21 3.960 ( 88/126) Installing ffmpeg-libswscale (9.1-r0)
+#21 4.006 ( 89/126) Installing vidstab (1.1.2-r0)
+#21 4.026 ( 90/126) Installing zimg (3.0.6-r0)
+#21 4.054 ( 91/126) Installing ffmpeg-libavfilter (9.1-r0)
+#21 4.150 ( 92/126) Installing libasyncns (0.8-r5)
+#21 4.168 ( 93/126) Installing dbus-libs (1.16.6-r0)
+#21 4.190 ( 94/126) Installing libltdl (2.6.2-r1)
+#21 4.211 ( 95/126) Installing orc (0.4.42-r1)
+#21 4.245 ( 96/126) Installing libflac (1.5.0-r0)
+#21 4.271 ( 97/126) Installing libsndfile (1.2.2-r3)
+#21 4.304 ( 98/126) Installing speexdsp (1.2.1-r2)
+#21 4.322 ( 99/126) Installing tdb-libs (1.4.15-r1)
+#21 4.345 (100/126) Installing libpulse (17.0-r10)
+#21 4.396 (101/126) Installing sndio-libs (1.11.0-r0)
+#21 4.415 (102/126) Installing libjpeg-turbo (3.1.3-r0)
+#21 4.442 (103/126) Installing json-c (0.19-r1)
+#21 4.461 (104/126) Installing v4l-utils-libs (1.32.0-r1)
+#21 4.490 (105/126) Installing ffmpeg-libavdevice (9.1-r0)
+#21 4.515 (106/126) Installing ffmpeg (9.1-r0)
+#21 4.543 (107/126) Installing libxrender (0.9.13-r0)
+#21 4.563 (108/126) Installing pixman (0.46.4-r0)
+#21 4.591 (109/126) Installing cairo (1.18.4-r1)
+#21 4.628 (110/126) Installing nspr (4.38.2-r0)
+#21 4.652 (111/126) Installing sqlite-libs (3.54.1-r1)
+#21 4.692 (112/126) Installing nss (3.134-r0)
+#21 4.759 (113/126) Installing openjpeg (2.5.4-r2)
+#21 4.783 (114/126) Installing zstd-libs (1.6.0-r1)
+#21 4.814 (115/126) Installing tiff (4.7.2-r0)
+#21 4.841 (116/126) Installing poppler (25.12.0-r1)
+#21 4.900 (117/126) Installing poppler-utils (25.12.0-r1)
+#21 4.928 (118/126) Installing postgresql-common (1.4-r1)
+#21 4.947   Executing postgresql-common-1.4-r1.pre-install
+#21 4.983 (119/126) Installing lz4-libs (1.10.0-r1)
+#21 5.003 (120/126) Installing libpq (19.0-r1)
+#21 5.025 (121/126) Installing ncurses-terminfo-base (6.6_p20261114-r0)
+#21 5.053 (122/126) Installing libncursesw (6.6_p20261114-r0)
+#21 5.076 (123/126) Installing readline (8.3.3-r1)
+#21 5.098 (124/126) Installing postgresql17-client (17.12-r1)
+#21 5.186 (125/126) Installing acl-libs (2.3.2-r1)
+#21 5.208 (126/126) Installing tar (1.35-r5)
+#21 5.233 Executing busybox-1.38.0-r9.trigger
+#21 5.260 Executing glib-2.90.2-r0.trigger
+#21 5.272 Executing postgresql-common-1.4-r1.trigger
+#21 5.289 * Setting postgresql17 as the default version
+#21 6.241 * 
+#21 6.241 * You are using 'postgresql17'. It's recommended to upgrade to the latest
+#21 6.241 * major version provided by package 'postgresql19'.
+#21 6.241 * Use command 'pg_versions' to switch between versions.
+#21 6.241 * 
+#21 6.245 OK: 158.2 MiB in 145 packages
+#21 DONE 7.1s
+
+#22 [runner  6/25] RUN mkdir -p /app/media /app/backups /tmp/renegade-worker && chown -R nextjs:nodejs /app /tmp/renegade-worker
+#22 DONE 0.2s
+
+#16 [production-dependencies 5/6] RUN npm ci --omit=dev --omit=peer
+#16 15.32 npm warn deprecated deep-diff@1.0.2: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+#16 ...
+
+#14 [dependencies 5/5] RUN npm ci
+#14 22.34 npm warn deprecated deep-diff@1.0.2: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+#14 ...
+
+#18 [esbuild-runtime 4/4] RUN tar -xzf /tmp/esbuild.tar.gz --strip-components=1 -C /src &&     CGO_ENABLED=0 go build -trimpath -buildvcs=false -o /out/esbuild ./cmd/esbuild &&     go version -m /out/esbuild > /out/esbuild-build.txt
+#18 DONE 45.0s
+
+#16 [production-dependencies 5/6] RUN npm ci --omit=dev --omit=peer
+#16 49.20 
+#16 49.20 > renegade-cms@0.5.6 postinstall
+#16 49.20 > node scripts/apply-patches.mjs
+#16 49.20 
+#16 49.24 Applied ordinary global REST document-lock enforcement patch.
+#16 49.25 Applied RC08D-01 patch to getIsLocked.js
+#16 49.33 
+#16 49.33 added 552 packages, and audited 553 packages in 49s
+#16 49.33 
+#16 49.33 141 packages are looking for funding
+#16 49.33   run `npm fund` for details
+#16 49.34 
+#16 49.34 2 vulnerabilities (1 low, 1 high)
+#16 49.34 
+#16 49.34 To address all issues (including breaking changes), run:
+#16 49.34   npm audit fix --force
+#16 49.34 
+#16 49.34 Run `npm audit` for details.
+#16 49.34 npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+#16 49.34 npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+#16 49.34 npm warn install-scripts
+#16 49.34 npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+#16 49.34 npm notice
+#16 49.34 npm notice New major version of npm available! 11.21.3 -> 12.2.3
+#16 49.34 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#16 49.34 npm notice To update run: npm install -g npm@12.2.3
+#16 49.34 npm notice
+#16 DONE 50.3s
+
+#14 [dependencies 5/5] RUN npm ci
+#14 ...
+
+#23 [production-dependencies 6/6] RUN rm -rf node_modules/typescript node_modules/@playwright     node_modules/playwright node_modules/playwright-core
+#23 DONE 0.7s
+
+#14 [dependencies 5/5] RUN npm ci
+#14 53.73 
+#14 53.73 > renegade-cms@0.5.6 postinstall
+#14 53.73 > node scripts/apply-patches.mjs
+#14 53.73 
+#14 53.77 Applied ordinary global REST document-lock enforcement patch.
+#14 53.78 Applied RC08D-01 patch to getIsLocked.js
+#14 53.88 
+#14 53.88 added 885 packages, and audited 886 packages in 54s
+#14 53.88 
+#14 53.88 286 packages are looking for funding
+#14 53.88   run `npm fund` for details
+#14 53.90 
+#14 53.90 3 vulnerabilities (1 low, 1 moderate, 1 high)
+#14 53.90 
+#14 53.90 To address issues that do not require attention, run:
+#14 53.90   npm audit fix
+#14 53.90 
+#14 53.90 To address all issues (including breaking changes), run:
+#14 53.90   npm audit fix --force
+#14 53.90 
+#14 53.90 Run `npm audit` for details.
+#14 53.90 npm warn install-scripts 2 packages have install scripts not yet covered by allowScripts:
+#14 53.90 npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+#14 53.90 npm warn install-scripts   unrs-resolver@1.12.2 (postinstall: node postinstall.js)
+#14 53.90 npm warn install-scripts
+#14 53.90 npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+#14 53.90 npm notice
+#14 53.90 npm notice New major version of npm available! 11.21.3 -> 12.2.3
+#14 53.90 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#14 53.90 npm notice To update run: npm install -g npm@12.2.3
+#14 53.90 npm notice
+#14 DONE 54.4s
+
+#24 [builder 3/5] COPY --from=dependencies /app/node_modules ./node_modules
+#24 DONE 11.4s
+
+#25 [builder 4/5] COPY . .
+#25 DONE 1.1s
+
+#26 [builder 5/5] RUN npm run build:extension-sdk && npm run build
+#26 0.469 
+#26 0.469 > renegade-cms@0.5.6 build:extension-sdk
+#26 0.469 > npm --prefix packages/extension-sdk run build
+#26 0.469 
+#26 0.632 
+#26 0.632 > @renegade/extension-sdk@0.1.0 build
+#26 0.632 > node scripts/build.mjs
+#26 0.632 
+#26 4.412 extension-sdk build complete
+#26 4.437 npm notice
+#26 4.437 npm notice New major version of npm available! 11.21.3 -> 12.2.3
+#26 4.437 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#26 4.437 npm notice To update run: npm install -g npm@12.2.3
+#26 4.437 npm notice
+#26 4.626 
+#26 4.626 > renegade-cms@0.5.6 build
+#26 4.626 > node scripts/build.mjs
+#26 4.626 
+#26 4.732 Wrote sbom.cdx.json with 1050 components.
+#26 5.149 ▲ Next.js 16.5.2 (Turbopack)
+#26 5.221 ✓ Running next.config.ts took 70ms
+#26 5.240 Attention: Next.js now collects completely anonymous telemetry regarding usage.
+#26 5.240 This information is used to shape Next.js' roadmap and prioritize features.
+#26 5.240 You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
+#26 5.240 https://nextjs.org/telemetry
+#26 5.240 
+#26 5.283 - Experiments (use with caution):
+#26 5.283   ⨯ turbopackServerFastRefresh
+#26 5.284   ✓ webpackMemoryOptimizations
+#26 5.284 
+#26 5.420   Creating an optimized production build ...
+#26 56.79 ✓ Compiled successfully in 51s
+#26 56.80   Running TypeScript ...
+#26 68.09 ✓ Finished writing to filesystem cache in 11.3s
+#26 130.0   Finished TypeScript in 73s ...
+#26 130.0   Collecting page data using 3 workers ...
+#26 131.9 The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+#26 132.1 The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+#26 132.5 The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+#26 133.5 The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+#26 134.1 The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+#26 134.3 The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+#26 134.3   Generating static pages using 3 workers (0/227) ...
+#26 134.5   Generating static pages using 3 workers (56/227) 
+#26 134.5   Generating static pages using 3 workers (113/227) 
+#26 134.6   Generating static pages using 3 workers (170/227) 
+#26 134.7 ✓ Generating static pages using 3 workers (227/227) in 372ms
+#26 134.7 Turbopack build encountered 3 warnings:
+#26 134.7 ./src/modules/community/room-media.ts:90:22
+#26 134.7 Warning: Dynamic filesystem access causes tracing of the whole project
+#26 134.7   [90m88 |[0m   [36mconst[0m path = [36mawait[0m mediaPath([36mawait[0m roomDirectory(viewer), [32m'premiere.mp4'[0m)
+#26 134.7   [90m89 |[0m   [36mif[0m (!path) [36mreturn[0m [36mfalse[0m
+#26 134.7 [33m[1m>[0m [90m90 |[0m   [36mconst[0m file = [36mawait[0m open(path, [32m'r'[0m).[36mcatch[0m(() => [36mnull[0m)
+#26 134.7   [90m   |[0m                      [33m[1m^^^^^^^^^^^^^^^[0m
+#26 134.7   [90m91 |[0m   [36mif[0m (!file) [36mreturn[0m [36mfalse[0m
+#26 134.7   [90m92 |[0m   [36mtry[0m {
+#26 134.7   [90m93 |[0m     [36mconst[0m stat = [36mawait[0m file.stat()
+#26 134.7 
+#26 134.7 Static analysis determined that this filesystem access causes the whole project to be traced and included in the output.
+#26 134.7 This is usually unintentional and leads to all source files (including the public folder) to be deployed as part of the server code.
+#26 134.7 This can slow down deployments or lead to failures when size limits are exceeded.
+#26 134.7 To resolve this, you can
+#26 134.7 - make sure the path is statically scoped to some subfolder, for example path.join(process.cwd(), 'data', bar), or
+#26 134.7 - only use them in development, or
+#26 134.7 - opt out by adding an ignore comment to the highlighted call: fs.open(/*turbopackIgnore: true*/ ...), or
+#26 134.7 - remove them.
+#26 134.7 
+#26 134.7 Import traces:
+#26 134.7   #1 [App Route]:
+#26 134.7     ./src/modules/community/room-media.ts
+#26 134.7     ./src/app/(frontend)/api/rooms/[roomId]/token/route.ts
+#26 134.7 
+#26 134.7   #2 [App Route]:
+#26 134.7     ./src/modules/community/room-media.ts
+#26 134.7     ./src/modules/creator-studio/submissions.ts
+#26 134.7     ./src/app/(frontend)/api/creator-studio/portfolio/route.ts
+#26 134.7 
+#26 134.7   #3 [Server Component]:
+#26 134.7     ./src/modules/community/room-media.ts
+#26 134.7     ./src/modules/community/live-events.ts
+#26 134.7     ./src/modules/live-media/sessions.ts
+#26 134.7     ./src/app/(frontend)/rooms/[roomId]/page.tsx
+#26 134.7 
+#26 134.7 
+#26 134.7 ./src/modules/creator-studio/submissions.ts:684:33
+#26 134.7 Warning: Dynamic filesystem access causes tracing of the whole project
+#26 134.7   [90m682 |[0m     [36mif[0m (!assetId) {
+#26 134.7   [90m683 |[0m       [36mconst[0m hash = createHash([32m'sha256'[0m)
+#26 134.7 [33m[1m>[0m [90m684 |[0m       [36mfor[0m [36mawait[0m ([36mconst[0m chunk [36mof[0m createReadStream(filename)) hash.update(chunk)
+#26 134.7   [90m    |[0m                                 [33m[1m^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+#26 134.7   [90m685 |[0m       [36mconst[0m checksum = [32m'sha256:'[0m + hash.digest([32m'hex'[0m)
+#26 134.7   [90m686 |[0m       [36mconst[0m image =
+#26 134.7   [90m687 |[0m         source.kind === [32m'image'[0m
+#26 134.7 
+#26 134.7 Static analysis determined that this filesystem access causes the whole project to be traced and included in the output.
+#26 134.7 This is usually unintentional and leads to all source files (including the public folder) to be deployed as part of the server code.
+#26 134.7 This can slow down deployments or lead to failures when size limits are exceeded.
+#26 134.7 To resolve this, you can
+#26 134.7 - make sure the path is statically scoped to some subfolder, for example path.join(process.cwd(), 'data', bar), or
+#26 134.7 - only use them in development, or
+#26 134.7 - opt out by adding an ignore comment to the highlighted call: fs.createReadStream(/*turbopackIgnore: true*/ ...), or
+#26 134.7 - remove them.
+#26 134.7 
+#26 134.7 Import traces:
+#26 134.7   #1 [App Route]:
+#26 134.7     ./src/modules/creator-studio/submissions.ts
+#26 134.7     ./src/app/(frontend)/api/creator-studio/submissions/[id]/route.ts
+#26 134.7 
+#26 134.7   #2 [App Route]:
+#26 134.7     ./src/modules/creator-studio/submissions.ts
+#26 134.7     ./src/modules/creator-studio/submissions.ts
+#26 134.7     ./src/app/(frontend)/api/creator-studio/portfolio/route.ts
+#26 134.7 
+#26 134.7   #3 [Server Component]:
+#26 134.7     ./src/modules/creator-studio/submissions.ts
+#26 134.7     ./src/modules/creator-studio/portfolio-service.ts
+#26 134.7     ./src/modules/creator-studio/PortfolioView.tsx
+#26 134.7     ./src/app/(frontend)/studio/portfolio/preview/[kind]/[id]/page.tsx
+#26 134.7 
+#26 134.7 
+#26 134.7 ./src/modules/presentation/packages.ts:239:22
+#26 134.7 Warning: Dynamic filesystem access causes tracing of the whole project
+#26 134.7   [90m237 |[0m   [36mlet[0m boundary: string
+#26 134.7   [90m238 |[0m   [36mtry[0m {
+#26 134.7 [33m[1m>[0m [90m239 |[0m     boundary = [36mawait[0m realpath(root)
+#26 134.7   [90m    |[0m                      [33m[1m^^^^^^^^^^^^^^[0m
+#26 134.7   [90m240 |[0m   } [36mcatch[0m {
+#26 134.7   [90m241 |[0m     [36mreturn[0m [
+#26 134.7   [90m242 |[0m       {
+#26 134.7 
+#26 134.7 Static analysis determined that this filesystem access causes the whole project to be traced and included in the output.
+#26 134.7 This is usually unintentional and leads to all source files (including the public folder) to be deployed as part of the server code.
+#26 134.7 This can slow down deployments or lead to failures when size limits are exceeded.
+#26 134.7 To resolve this, you can
+#26 134.7 - make sure the path is statically scoped to some subfolder, for example path.join(process.cwd(), 'data', bar), or
+#26 134.7 - only use them in development, or
+#26 134.7 - opt out by adding an ignore comment to the highlighted call: fs.realpath(/*turbopackIgnore: true*/ ...), or
+#26 134.7 - remove them.
+#26 134.7 
+#26 134.7 Import traces:
+#26 134.7   #1 [App Route]:
+#26 134.7     ./src/modules/presentation/packages.ts
+#26 134.7     ./src/app/(frontend)/api/admin/themes/route.ts
+#26 134.7 
+#26 134.7   #2 [App Route]:
+#26 134.7     ./src/modules/presentation/packages.ts
+#26 134.7     ./src/modules/creator-studio/submissions.ts
+#26 134.7     ./src/app/(frontend)/api/creator-studio/portfolio/route.ts
+#26 134.7 
+#26 134.7   #3 [Server Component]:
+#26 134.7     ./src/modules/presentation/packages.ts
+#26 134.7     ./src/modules/presentation/lifecycle.ts
+#26 134.7     ./src/modules/presentation/request-theme.ts
+#26 134.7     ./src/app/(frontend)/layout.tsx
+#26 134.7 
+#26 134.7   #4 [Middleware]:
+#26 134.7     ./src/modules/presentation/packages.ts
+#26 134.7     ./src/modules/presentation/lifecycle.ts
+#26 134.7     ./src/modules/presentation/request-theme.ts
+#26 134.7     ./src/modules/core/site-settings.ts
+#26 134.7     ./src/modules/public/discovery.ts
+#26 134.7     ./src/proxy.ts
+#26 134.7 
+#26 134.7 
+#26 134.7   Finalizing page optimization ...
+#26 147.7 
+#26 147.7 Route (app)
+#26 147.7 ┌ ƒ /
+#26 147.7 ├ ○ /_not-found
+#26 147.7 ├ ƒ /.well-known/nodeinfo
+#26 147.7 ├ ƒ /.well-known/webfinger
+#26 147.7 ├ ƒ /[...path]
+#26 147.7 ├ ƒ /admin/[[...segments]]
+#26 147.7 ├ ƒ /admin/ai
+#26 147.7 ├ ƒ /admin/app-builder
+#26 147.7 ├ ƒ /admin/audience
+#26 147.7 ├ ƒ /admin/calendar
+#26 147.7 ├ ƒ /admin/catalog
+#26 147.7 ├ ƒ /admin/catalog/preview/[id]
+#26 147.7 ├ ƒ /admin/commerce
+#26 147.7 ├ ƒ /admin/earn
+#26 147.7 ├ ƒ /admin/email-composer
+#26 147.7 ├ ƒ /admin/extensions
+#26 147.7 ├ ƒ /admin/extensions/surfaces
+#26 147.7 ├ ƒ /admin/fulfillment
+#26 147.7 ├ ƒ /admin/interviews
+#26 147.7 ├ ƒ /admin/migration
+#26 147.7 ├ ƒ /admin/migration/center
+#26 147.7 ├ ƒ /admin/operations
+#26 147.7 ├ ƒ /admin/releases
+#26 147.7 ├ ƒ /admin/social
+#26 147.7 ├ ƒ /admin/telemetry
+#26 147.7 ├ ƒ /admin/workflow
+#26 147.7 ├ ƒ /affiliate/[offerId]
+#26 147.7 ├ ƒ /ap/actors/[handle]
+#26 147.7 ├ ƒ /ap/actors/[handle]/followers
+#26 147.7 ├ ƒ /ap/actors/[handle]/following
+#26 147.7 ├ ƒ /ap/actors/[handle]/inbox
+#26 147.7 ├ ƒ /ap/actors/[handle]/outbox
+#26 147.7 ├ ƒ /api/[...slug]
+#26 147.7 ├ ƒ /api/admin/active-site
+#26 147.7 ├ ƒ /api/admin/ai/connections
+#26 147.7 ├ ƒ /api/admin/ai/preview
+#26 147.7 ├ ƒ /api/admin/ai/proposals
+#26 147.7 ├ ƒ /api/admin/ai/proposals/[id]
+#26 147.7 ├ ƒ /api/admin/ai/sites
+#26 147.7 ├ ƒ /api/admin/app-builder
+#26 147.7 ├ ƒ /api/admin/audience/campaign
+#26 147.7 ├ ƒ /api/admin/audience/command-center
+#26 147.7 ├ ƒ /api/admin/audience/crm
+#26 147.7 ├ ƒ /api/admin/audience/intake
+#26 147.7 ├ ƒ /api/admin/audience/retry
+#26 147.7 ├ ƒ /api/admin/audio-engine
+#26 147.7 ├ ƒ /api/admin/calendar/schedule
+#26 147.7 ├ ƒ /api/admin/catalog
+#26 147.7 ├ ƒ /api/admin/catalog/import
+#26 147.7 ├ ƒ /api/admin/commerce/affiliate
+#26 147.7 ├ ƒ /api/admin/commerce/dashboard
+#26 147.7 ├ ƒ /api/admin/commerce/donations
+#26 147.7 ├ ƒ /api/admin/commerce/loyalty
+#26 147.7 ├ ƒ /api/admin/commerce/receipts/[orderId]/resend
+#26 147.7 ├ ƒ /api/admin/commerce/reconcile
+#26 147.7 ├ ƒ /api/admin/commerce/refunds
+#26 147.7 ├ ƒ /api/admin/commerce/subscriptions
+#26 147.7 ├ ƒ /api/admin/commerce/subscriptions/grant
+#26 147.7 ├ ƒ /api/admin/commerce/webhooks/[eventId]/retry
+#26 147.7 ├ ƒ /api/admin/content/preview
+#26 147.7 ├ ƒ /api/admin/discovery
+#26 147.7 ├ ƒ /api/admin/discovery/ai-suggestion/accept
+#26 147.7 ├ ƒ /api/admin/discovery/audit
+#26 147.7 ├ ƒ /api/admin/earn
+#26 147.7 ├ ƒ /api/admin/earn/ads
+#26 147.7 ├ ƒ /api/admin/earn/bookings
+#26 147.7 ├ ƒ /api/admin/earn/catalog
+#26 147.7 ├ ƒ /api/admin/earn/import
+#26 147.7 ├ ƒ /api/admin/earn/rights
+#26 147.7 ├ ƒ /api/admin/earn/sponsorships
+#26 147.7 ├ ƒ /api/admin/earn/statement
+#26 147.7 ├ ƒ /api/admin/editorial/change-proposals
+#26 147.7 ├ ƒ /api/admin/editorial/grammar
+#26 147.7 ├ ƒ /api/admin/editorial/offline
+#26 147.7 ├ ƒ /api/admin/editorial/repurpose
+#26 147.7 ├ ƒ /api/admin/fulfillment
+#26 147.7 ├ ƒ /api/admin/guided-setup
+#26 147.7 ├ ƒ /api/admin/indexing/export
+#26 147.7 ├ ƒ /api/admin/indexing/search/reconcile
+#26 147.7 ├ ƒ /api/admin/integrations
+#26 147.7 ├ ƒ /api/admin/integrations/location
+#26 147.7 ├ ƒ /api/admin/integrations/stock
+#26 147.7 ├ ƒ /api/admin/interviews
+#26 147.7 ├ ƒ /api/admin/marketplace/listings
+#26 147.7 ├ ƒ /api/admin/marketplace/sellers
+#26 147.7 ├ ƒ /api/admin/members/deletion
+#26 147.7 ├ ƒ /api/admin/navigation
+#26 147.7 ├ ƒ /api/admin/notifications
+#26 147.7 ├ ƒ /api/admin/public-exports
+#26 147.7 ├ ƒ /api/admin/redirects
+#26 147.7 ├ ƒ /api/admin/redirects/export
+#26 147.7 ├ ƒ /api/admin/redirects/import
+#26 147.7 ├ ƒ /api/admin/releases
+#26 147.7 ├ ƒ /api/admin/releases/[id]
+#26 147.7 ├ ƒ /api/admin/schedule-health
+#26 147.7 ├ ƒ /api/admin/semantic-url/preview
+#26 147.7 ├ ƒ /api/admin/site-health
+#26 147.7 ├ ƒ /api/admin/site-health/issues/[id]/acknowledge
+#26 147.7 ├ ƒ /api/admin/site-health/run
+#26 147.7 ├ ƒ /api/admin/social/accounts
+#26 147.7 ├ ƒ /api/admin/social/advocacy
+#26 147.7 ├ ƒ /api/admin/social/analytics
+#26 147.7 ├ ƒ /api/admin/social/assisted
+#26 147.7 ├ ƒ /api/admin/social/bulk-import
+#26 147.7 ├ ƒ /api/admin/social/dispatch
+#26 147.7 ├ ƒ /api/admin/social/drafts
+#26 147.7 ├ ƒ /api/admin/social/inbound
+#26 147.7 ├ ƒ /api/admin/social/inbox
+#26 147.7 ├ ƒ /api/admin/social/links
+#26 147.7 ├ ƒ /api/admin/social/listening
+#26 147.7 ├ ƒ /api/admin/social/publishing
+#26 147.7 ├ ƒ /api/admin/social/release
+#26 147.7 ├ ƒ /api/admin/social/workbench
+#26 147.7 ├ ƒ /api/admin/social/worker
+#26 147.7 ├ ƒ /api/admin/social/youtube-connect
+#26 147.7 ├ ƒ /api/admin/staff/invite
+#26 147.7 ├ ƒ /api/admin/starters
+#26 147.7 ├ ƒ /api/admin/telecom/simulate
+#26 147.7 ├ ƒ /api/admin/telemetry/acquisition
+#26 147.7 ├ ƒ /api/admin/telemetry/dashboard
+#26 147.7 ├ ƒ /api/admin/telemetry/experiment/winner
+#26 147.7 ├ ƒ /api/admin/telemetry/funnel
+#26 147.7 ├ ƒ /api/admin/themes
+#26 147.7 ├ ƒ /api/admin/translations
+#26 147.7 ├ ƒ /api/admin/webhooks
+#26 147.7 ├ ƒ /api/admin/workflow/actions
+#26 147.7 ├ ƒ /api/admin/workflow/audit
+#26 147.7 ├ ƒ /api/admin/workflow/bulk
+#26 147.7 ├ ƒ /api/admin/workflow/command-center
+#26 147.7 ├ ƒ /api/admin/workflow/comments
+#26 147.7 ├ ƒ /api/admin/workflow/manifests
+#26 147.7 ├ ƒ /api/admin/workflow/queues
+#26 147.7 ├ ƒ /api/admin/workflow/revisions
+#26 147.7 ├ ƒ /api/admin/workflow/templates
+#26 147.7 ├ ƒ /api/analytics/collect
+#26 147.7 ├ ƒ /api/analytics/consent
+#26 147.7 ├ ƒ /api/analytics/report
+#26 147.7 ├ ƒ /api/auth/enrollment
+#26 147.7 ├ ƒ /api/auth/logout
+#26 147.7 ├ ƒ /api/auth/passkey/complete
+#26 147.7 ├ ƒ /api/auth/passkey/enroll
+#26 147.7 ├ ƒ /api/auth/passkey/options
+#26 147.7 ├ ƒ /api/auth/passkeys
+#26 147.7 ├ ƒ /api/auth/recovery
+#26 147.7 ├ ƒ /api/auth/recovery/rotate
+#26 147.7 ├ ƒ /api/auth/security-events
+#26 147.7 ├ ƒ /api/auth/sso/callback
+#26 147.7 ├ ƒ /api/auth/sso/start
+#26 147.7 ├ ƒ /api/calendar/export
+#26 147.7 ├ ƒ /api/catalog
+#26 147.7 ├ ƒ /api/commerce/affiliate/conversions
+#26 147.7 ├ ƒ /api/commerce/affiliate/redirect
+#26 147.7 ├ ƒ /api/commerce/cart
+#26 147.7 ├ ƒ /api/commerce/cart/merge
+#26 147.7 ├ ƒ /api/commerce/checkout/initiate
+#26 147.7 ├ ƒ /api/commerce/checkout/methods
+#26 147.7 ├ ƒ /api/commerce/checkout/status
+#26 147.7 ├ ƒ /api/commerce/checkout/test/confirm
+#26 147.7 ├ ƒ /api/commerce/crypto/verify
+#26 147.7 ├ ƒ /api/commerce/donations/campaign/[campaignId]
+#26 147.7 ├ ƒ /api/commerce/donations/intent
+#26 147.7 ├ ƒ /api/commerce/donations/privacy
+#26 147.7 ├ ƒ /api/commerce/download/[grantKey]
+#26 147.7 ├ ƒ /api/commerce/loyalty
+#26 147.7 ├ ƒ /api/commerce/orders
+#26 147.7 ├ ƒ /api/commerce/pod/assets/[id]
+#26 147.7 ├ ƒ /api/commerce/pod/webhook
+#26 147.7 ├ ƒ /api/commerce/policies
+#26 147.7 ├ ƒ /api/commerce/proposal
+#26 147.7 ├ ƒ /api/commerce/referrals/claim
+#26 147.7 ├ ƒ /api/commerce/subscriptions
+#26 147.7 ├ ƒ /api/commerce/subscriptions/checkout
+#26 147.7 ├ ƒ /api/commerce/subscriptions/download/[mediaId]
+#26 147.7 ├ ƒ /api/commerce/subscriptions/plans
+#26 147.7 ├ ƒ /api/commerce/webhooks/[provider]
+#26 147.7 ├ ƒ /api/community/blocks
+#26 147.7 ├ ƒ /api/community/bookmarks
+#26 147.7 ├ ƒ /api/community/comments
+#26 147.7 ├ ƒ /api/community/conversations
+#26 147.7 ├ ƒ /api/community/conversations/[conversationId]
+#26 147.7 ├ ƒ /api/community/directory
+#26 147.7 ├ ƒ /api/community/feature-settings
+#26 147.7 ├ ƒ /api/community/feed
+#26 147.7 ├ ƒ /api/community/history
+#26 147.7 ├ ƒ /api/community/join
+#26 147.7 ├ ƒ /api/community/message-requests
+#26 147.7 ├ ƒ /api/community/messages
+#26 147.7 ├ ƒ /api/community/messages/report
+#26 147.7 ├ ƒ /api/community/moderation
+#26 147.7 ├ ƒ /api/community/moderation-sites
+#26 147.7 ├ ƒ /api/community/moderation/appeals
+#26 147.7 ├ ƒ /api/community/notification-preferences
+#26 147.7 ├ ƒ /api/community/notification-unsubscribe
+#26 147.7 ├ ƒ /api/community/notifications
+#26 147.7 ├ ƒ /api/community/polls
+#26 147.7 ├ ƒ /api/community/polls/close
+#26 147.7 ├ ƒ /api/community/polls/vote
+#26 147.7 ├ ƒ /api/community/posts
+#26 147.7 ├ ƒ /api/community/profiles/[handle]
+#26 147.7 ├ ƒ /api/community/reactions
+#26 147.7 ├ ƒ /api/community/relationships
+#26 147.7 ├ ƒ /api/community/reports
+#26 147.7 ├ ƒ /api/community/retention
+#26 147.7 ├ ƒ /api/community/search
+#26 147.7 ├ ƒ /api/community/threads
+#26 147.7 ├ ƒ /api/community/xp
+#26 147.7 ├ ƒ /api/community/xp/leaderboard
+#26 147.7 ├ ƒ /api/creator-studio
+#26 147.7 ├ ƒ /api/creator-studio/catalog-import
+#26 147.7 ├ ƒ /api/creator-studio/catalog-releases
+#26 147.7 ├ ƒ /api/creator-studio/external-video
+#26 147.7 ├ ƒ /api/creator-studio/external-video/callback
+#26 147.7 ├ ƒ /api/creator-studio/library-upload
+#26 147.7 ├ ƒ /api/creator-studio/live-room
+#26 147.7 ├ ƒ /api/creator-studio/media-edits
+#26 147.7 ├ ƒ /api/creator-studio/portability
+#26 147.7 ├ ƒ /api/creator-studio/portfolio
+#26 147.7 ├ ƒ /api/creator-studio/submissions
+#26 147.7 ├ ƒ /api/creator-studio/submissions/[id]
+#26 147.7 ├ ƒ /api/creator/capture-sessions
+#26 147.7 ├ ƒ /api/email/webhook
+#26 147.7 ├ ƒ /api/email/webhook/postmark
+#26 147.7 ├ ƒ /api/events/[id]/rsvp
+#26 147.7 ├ ƒ /api/experiences/active
+#26 147.7 ├ ƒ /api/experiences/conversion
+#26 147.7 ├ ƒ /api/experiences/exposure
+#26 147.7 ├ ƒ /api/forms/[formId]
+#26 147.7 ├ ƒ /api/foundation-smoke
+#26 147.7 ├ ƒ /api/graphics/documents
+#26 147.7 ├ ƒ /api/graphics/documents/[id]
+#26 147.7 ├ ƒ /api/graphics/documents/[id]/approve
+#26 147.7 ├ ƒ /api/graphics/documents/[id]/render
+#26 147.7 ├ ƒ /api/graphql
+#26 147.7 ├ ƒ /api/graphql-playground
+#26 147.7 ├ ƒ /api/layouts
+#26 147.7 ├ ƒ /api/layouts/[id]
+#26 147.7 ├ ƒ /api/layouts/[id]/choices
+#26 147.7 ├ ƒ /api/layouts/[id]/conversion-review
+#26 147.7 ├ ƒ /api/layouts/[id]/design-preview
+#26 147.7 ├ ƒ /api/layouts/[id]/history
+#26 147.7 ├ ƒ /api/layouts/[id]/rollback
+#26 147.7 ├ ƒ /api/layouts/overview
+#26 147.7 ├ ƒ /api/layouts/patterns
+#26 147.7 ├ ƒ /api/layouts/templates
+#26 147.7 ├ ƒ /api/live-media/gate/[sessionId]/[action]
+#26 147.7 ├ ƒ /api/marketplace/catalog
+#26 147.7 ├ ƒ /api/marketplace/discover
+#26 147.7 ├ ƒ /api/media
+#26 147.7 ├ ƒ /api/media/[id]
+#26 147.7 ├ ƒ /api/media/[id]/private-link
+#26 147.7 ├ ƒ /api/media/[id]/variants
+#26 147.7 ├ ƒ /api/media/attach
+#26 147.7 ├ ƒ /api/media/command-center
+#26 147.7 ├ ƒ /api/media/governance
+#26 147.7 ├ ƒ /api/media/open-library
+#26 147.7 ├ ƒ /api/media/sessions
+#26 147.7 ├ ƒ /api/media/sessions/[id]
+#26 147.7 ├ ƒ /api/media/stock-library
+#26 147.7 ├ ƒ /api/media/upload
+#26 147.7 ├ ƒ /api/member-auth/deactivate
+#26 147.7 ├ ƒ /api/member-auth/delete
+#26 147.7 ├ ƒ /api/member-auth/export
+#26 147.7 ├ ƒ /api/member-auth/invites
+#26 147.7 ├ ƒ /api/member-auth/link
+#26 147.7 ├ ƒ /api/member-auth/link/email
+#26 147.7 ├ ƒ /api/member-auth/link/email/confirm
+#26 147.7 ├ ƒ /api/member-auth/logout
+#26 147.7 ├ ƒ /api/member-auth/magic-link/complete
+#26 147.7 ├ ƒ /api/member-auth/magic-link/request
+#26 147.7 ├ ƒ /api/member-auth/me
+#26 147.7 ├ ƒ /api/member-auth/passkey/login/complete
+#26 147.7 ├ ƒ /api/member-auth/passkey/login/options
+#26 147.7 ├ ƒ /api/member-auth/passkey/register/complete
+#26 147.7 ├ ƒ /api/member-auth/passkey/register/options
+#26 147.7 ├ ƒ /api/member-auth/profile
+#26 147.7 ├ ƒ /api/member-auth/profile-media
+#26 147.7 ├ ƒ /api/member-auth/reactivate
+#26 147.7 ├ ƒ /api/member-auth/recovery-codes/issue
+#26 147.7 ├ ƒ /api/member-auth/recovery-codes/use
+#26 147.7 ├ ƒ /api/member-auth/sessions
+#26 147.7 ├ ƒ /api/member-auth/sessions/[id]/revoke
+#26 147.7 ├ ƒ /api/member-auth/sessions/revoke-all
+#26 147.7 ├ ƒ /api/member-auth/unlink
+#26 147.7 ├ ƒ /api/member-auth/wallet
+#26 147.7 ├ ƒ /api/migration/center/plans/[planId]/approve
+#26 147.7 ├ ƒ /api/migration/center/plans/[planId]/runs
+#26 147.7 ├ ƒ /api/migration/center/projects
+#26 147.7 ├ ƒ /api/migration/center/projects/[projectId]
+#26 147.7 ├ ƒ /api/migration/center/projects/[projectId]/artifacts
+#26 147.7 ├ ƒ /api/migration/center/projects/[projectId]/invitations
+#26 147.7 ├ ƒ /api/migration/center/projects/[projectId]/plans
+#26 147.7 ├ ƒ /api/migration/center/runs/[runId]/control
+#26 147.7 ├ ƒ /api/migration/center/runs/[runId]/publish
+#26 147.7 ├ ƒ /api/migration/export
+#26 147.7 ├ ƒ /api/migration/legacy/activate/[runId]
+#26 147.7 ├ ƒ /api/migration/legacy/execute
+#26 147.7 ├ ƒ /api/migration/legacy/inspect
+#26 147.7 ├ ƒ /api/migration/legacy/preflight
+#26 147.7 ├ ƒ /api/migration/legacy/report/[runId]
+#26 147.7 ├ ƒ /api/migration/legacy/rollback/[runId]
+#26 147.7 ├ ƒ /api/migration/legacy/verify/[runId]
+#26 147.7 ├ ƒ /api/native/v1/[audience]/[appId]/[action]
+#26 147.7 ├ ƒ /api/network/renegade/revoke
+#26 147.7 ├ ƒ /api/network/renegade/send
+#26 147.7 ├ ƒ /api/network/renegade/syndicate
+#26 147.7 ├ ƒ /api/oembed
+#26 147.7 ├ ƒ /api/operations/backup-destination
+#26 147.7 ├ ƒ /api/operations/backup-run
+#26 147.7 ├ ƒ /api/operations/diagnostics
+#26 147.7 ├ ƒ /api/operations/guided
+#26 147.7 ├ ƒ /api/operations/jobs/[jobId]
+#26 147.7 ├ ƒ /api/operations/restore-fixture
+#26 147.7 ├ ƒ /api/operations/support-bundle
+#26 147.7 ├ ƒ /api/operations/tasks
+#26 147.7 ├ ƒ /api/podcast-studio/edit-projects
+#26 147.7 ├ ƒ /api/podcast-studio/edit-projects/[id]
+#26 147.7 ├ ƒ /api/podcast-studio/edit-projects/[id]/render
+#26 147.7 ├ ƒ /api/podcast-studio/episodes/[episodeId]/assists
+#26 147.7 ├ ƒ /api/podcast-studio/episodes/[episodeId]/transcribe
+#26 147.7 ├ ƒ /api/podcast-studio/guests/admit
+#26 147.7 ├ ƒ /api/podcast-studio/guests/chunks
+#26 147.7 ├ ƒ /api/podcast-studio/guests/clips
+#26 147.7 ├ ƒ /api/podcast-studio/guests/drop
+#26 147.7 ├ ƒ /api/podcast-studio/guests/invites
+#26 147.7 ├ ƒ /api/podcast-studio/guests/invites/revoke
+#26 147.7 ├ ƒ /api/podcast-studio/guests/join
+#26 147.7 ├ ƒ /api/podcast-studio/guests/signalling
+#26 147.7 ├ ƒ /api/podcast-studio/live
+#26 147.7 ├ ƒ /api/podcast-studio/live/ingest
+#26 147.7 ├ ƒ /api/podcast-studio/member-feeds
+#26 147.7 ├ ƒ /api/podcast-studio/member-feeds/revoke
+#26 147.7 ├ ƒ /api/podcast-studio/member-feeds/rotate
+#26 147.7 ├ ƒ /api/podcast-studio/production
+#26 147.7 ├ ƒ /api/podcast-studio/production/approvals
+#26 147.7 ├ ƒ /api/podcast-studio/production/guests
+#26 147.7 ├ ƒ /api/podcast-studio/production/guests/admission
+#26 147.7 ├ ƒ /api/podcast-studio/production/guests/appearances
+#26 147.7 ├ ƒ /api/podcast-studio/production/guests/consent
+#26 147.7 ├ ƒ /api/podcast-studio/production/publish
+#26 147.7 ├ ƒ /api/podcast-studio/production/replace-audio
+#26 147.7 ├ ƒ /api/podcast-studio/production/restore
+#26 147.7 ├ ƒ /api/podcast-studio/production/sessions
+#26 147.7 ├ ƒ /api/podcast-studio/production/withdraw
+#26 147.7 ├ ƒ /api/podcast-studio/room-check
+#26 147.7 ├ ƒ /api/podcast-studio/sessions
+#26 147.7 ├ ƒ /api/podcast-studio/sessions/[id]
+#26 147.7 ├ ƒ /api/podcast-studio/sessions/[id]/opml
+#26 147.7 ├ ƒ /api/podcasts/[slug]/feed-health
+#26 147.7 ├ ƒ /api/presentation/export
+#26 147.7 ├ ƒ /api/presentation/import
+#26 147.7 ├ ƒ /api/provenance/keys/[id]
+#26 147.7 ├ ƒ /api/provenance/manifests/[id]
+#26 147.7 ├ ƒ /api/realtime/drafts/[articleId]/checkpoint
+#26 147.7 ├ ƒ /api/realtime/presence
+#26 147.7 ├ ƒ /api/realtime/stream
+#26 147.7 ├ ƒ /api/renegade-id/assert
+#26 147.7 ├ ƒ /api/renegade-id/challenge
+#26 147.7 ├ ƒ /api/renegade-id/enroll
+#26 147.7 ├ ƒ /api/renegade-id/keys
+#26 147.7 ├ ƒ /api/renegade-id/revoke
+#26 147.7 ├ ƒ /api/renegade-id/status
+#26 147.7 ├ ƒ /api/renegade-id/verify
+#26 147.7 ├ ƒ /api/rooms
+#26 147.7 ├ ƒ /api/rooms/[roomId]
+#26 147.7 ├ ƒ /api/rooms/[roomId]/broadcast
+#26 147.7 ├ ƒ /api/rooms/[roomId]/broadcast/destinations
+#26 147.7 ├ ƒ /api/rooms/[roomId]/playback/[file]
+#26 147.7 ├ ƒ /api/rooms/[roomId]/token
+#26 147.7 ├ ƒ /api/setup/complete
+#26 147.7 ├ ƒ /api/setup/draft
+#26 147.7 ├ ƒ /api/setup/options
+#26 147.7 ├ ƒ /api/setup/readiness
+#26 147.7 ├ ƒ /api/social/inbound/[network]
+#26 147.7 ├ ƒ /api/subscribers/confirm
+#26 147.7 ├ ƒ /api/subscribers/preferences
+#26 147.7 ├ ƒ /api/subscribers/subscribe
+#26 147.7 ├ ƒ /api/subscribers/unsubscribe
+#26 147.7 ├ ƒ /api/telecom/webhook/[provider]
+#26 147.7 ├ ƒ /api/v1/[...segments]
+#26 147.7 ├ ƒ /api/v1/attachments/presign
+#26 147.7 ├ ƒ /api/v1/moderation/cases
+#26 147.7 ├ ƒ /api/v1/moderation/cases/batch
+#26 147.7 ├ ƒ /api/v1/moderation/cases/export
+#26 147.7 ├ ƒ /api/v1/notifications
+#26 147.7 ├ ƒ /api/v1/notifications/[id]/read
+#26 147.7 ├ ƒ /api/v1/notifications/mark-all-read
+#26 147.7 ├ ƒ /api/v1/notifications/stream
+#26 147.7 ├ ƒ /api/v1/sites/[site_id]/comments/[comment_id]/reactions
+#26 147.7 ├ ƒ /api/v1/sites/[site_id]/threads/[thread_id]
+#26 147.7 ├ ƒ /api/v1/sites/[site_id]/threads/[thread_id]/comments
+#26 147.7 ├ ƒ /api/v1/sites/[site_id]/threads/[thread_id]/comments/[comment_id]
+#26 147.7 ├ ƒ /api/v1/sites/[site_id]/threads/[thread_id]/subscriptions
+#26 147.7 ├ ƒ /articles
+#26 147.7 ├ ƒ /articles/[slug]
+#26 147.7 ├ ƒ /browse
+#26 147.7 ├ ƒ /builder/[id]
+#26 147.7 ├ ƒ /builder/[id]/preview
+#26 147.7 ├ ƒ /calendar
+#26 147.7 ├ ƒ /cart
+#26 147.7 ├ ƒ /checkout
+#26 147.7 ├ ƒ /checkout/cancel
+#26 147.7 ├ ƒ /checkout/return
+#26 147.7 ├ ƒ /checkout/test/[reference]
+#26 147.7 ├ ƒ /commerce/referrals
+#26 147.7 ├ ƒ /community
+#26 147.7 ├ ƒ /community/bookmarks
+#26 147.7 ├ ƒ /connections
+#26 147.7 ├ ƒ /creator-release/[id]
+#26 147.7 ├ ƒ /creator-release/[id]/download/[asset]
+#26 147.7 ├ ƒ /donate
+#26 147.7 ├ ƒ /donate/[campaignId]
+#26 147.7 ├ ƒ /enroll
+#26 147.7 ├ ƒ /events
+#26 147.7 ├ ƒ /events/[slug]/ics
+#26 147.7 ├ ƒ /events/feed.ics
+#26 147.7 ├ ƒ /feed.json
+#26 147.7 ├ ƒ /feed.xml
+#26 147.7 ├ ƒ /feeds/[scope]/[slug]
+#26 147.7 ├ ƒ /forms/[formId]
+#26 147.7 ├ ƒ /forums
+#26 147.7 ├ ƒ /forums/[forumSlug]
+#26 147.7 ├ ƒ /forums/[forumSlug]/[topicSlug]
+#26 147.7 ├ ƒ /go/[key]
+#26 147.7 ├ ƒ /graphics-studio
+#26 147.7 ├ ƒ /guided-setup
+#26 147.7 ├ ƒ /health/live
+#26 147.7 ├ ƒ /health/ready
+#26 147.7 ├ ƒ /invite/[token]
+#26 147.7 ├ ƒ /links
+#26 147.7 ├ ƒ /login
+#26 147.7 ├ ƒ /market
+#26 147.7 ├ ƒ /media/[id]
+#26 147.7 ├ ƒ /member-auth
+#26 147.7 ├ ƒ /member-auth/verify
+#26 147.7 ├ ƒ /members
+#26 147.7 ├ ƒ /members/[handle]
+#26 147.7 ├ ƒ /members/[handle]/studio
+#26 147.7 ├ ƒ /members/settings
+#26 147.7 ├ ƒ /members/settings/delete
+#26 147.7 ├ ƒ /members/settings/orders
+#26 147.7 ├ ƒ /messages
+#26 147.7 ├ ƒ /moderation
+#26 147.7 ├ ƒ /network
+#26 147.7 ├ ƒ /nodeinfo/2.1
+#26 147.7 ├ ƒ /notifications
+#26 147.7 ├ ƒ /podcasts/[slug]
+#26 147.7 ├ ƒ /podcasts/[slug]/feed.xml
+#26 147.7 ├ ƒ /podcasts/[slug]/member-feed/[token]
+#26 147.7 ├ ƒ /podcasts/[slug]/member-feed/[token]/episode/[episodeId]/audio
+#26 147.7 ├ ƒ /podcasts/episodes/[slug]
+#26 147.7 ├ ƒ /podcasts/episodes/[slug]/chapters.json
+#26 147.7 ├ ƒ /podcasts/episodes/[slug]/embed
+#26 147.7 ├ ƒ /podcasts/episodes/[slug]/transcript
+#26 147.7 ├ ƒ /podcasts/episodes/[slug]/transcript.json
+#26 147.7 ├ ƒ /podcasts/episodes/[slug]/transcript.srt
+#26 147.7 ├ ƒ /policies/[type]
+#26 147.7 ├ ƒ /pos
+#26 147.7 ├ ƒ /preferences
+#26 147.7 ├ ƒ /preview/article/[token]
+#26 147.7 ├ ƒ /referrals/[code]
+#26 147.7 ├ ƒ /robots.txt
+#26 147.7 ├ ƒ /rooms
+#26 147.7 ├ ƒ /rooms/[roomId]
+#26 147.7 ├ ƒ /search
+#26 147.7 ├ ƒ /setup
+#26 147.7 ├ ƒ /sitemap.xml
+#26 147.7 ├ ƒ /sitemaps/[page]
+#26 147.7 ├ ƒ /store
+#26 147.7 ├ ƒ /store/[slug]
+#26 147.7 ├ ƒ /studio
+#26 147.7 ├ ƒ /studio/[showId]
+#26 147.7 ├ ƒ /studio/catalog-import
+#26 147.7 ├ ƒ /studio/catalog-release
+#26 147.7 ├ ƒ /studio/create
+#26 147.7 ├ ƒ /studio/create/live
+#26 147.7 ├ ƒ /studio/create/upload
+#26 147.7 ├ ƒ /studio/external-video
+#26 147.7 ├ ƒ /studio/guest/[token]
+#26 147.7 ├ ƒ /studio/media-edit
+#26 147.7 ├ ƒ /studio/portability
+#26 147.7 ├ ƒ /studio/portfolio
+#26 147.7 ├ ƒ /studio/portfolio/preview/[kind]/[id]
+#26 147.7 ├ ƒ /studio/record
+#26 147.7 ├ ƒ /studio/submissions
+#26 147.7 ├ ƒ /subscribe
+#26 147.7 ├ ƒ /subscribe/confirm
+#26 147.7 ├ ƒ /subscribe/preferences
+#26 147.7 ├ ƒ /unsubscribe
+#26 147.7 ├ ƒ /video-captions/[id]
+#26 147.7 ├ ƒ /video-media/[id]/[filename]
+#26 147.7 ├ ƒ /videos
+#26 147.7 └ ƒ /videos/[slug]
+#26 147.7 
+#26 147.7 
+#26 147.7 ƒ Proxy (Middleware)
+#26 147.7 
+#26 147.7 ○  (Static)   prerendered as static content
+#26 147.7 ƒ  (Dynamic)  server-rendered on demand
+#26 147.7 
+#26 149.0 Built source a7c7ca23a41930cab74c9570f467581ba9bbb5d9; clean source: null.
+#26 DONE 149.2s
+
+#27 [runner  7/25] COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./standalone
+#27 DONE 2.6s
+
+#28 [runner  8/25] COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./standalone/.next/static
+#28 DONE 0.1s
+
+#29 [runner  9/25] COPY --from=builder --chown=nextjs:nodejs /app/public ./standalone/public
+#29 DONE 0.0s
+
+#30 [runner 10/25] COPY --from=builder --chown=nextjs:nodejs /app/public/fonts/licenses ./public/fonts/licenses
+#30 DONE 0.0s
+
+#31 [runner 11/25] COPY --from=production-dependencies --chown=nextjs:nodejs /app/node_modules ./node_modules
+#31 DONE 12.3s
+
+#32 [runner 12/25] COPY --from=builder --chown=nextjs:nodejs /app/package.json /app/package-lock.json ./
+#32 DONE 0.4s
+
+#33 [runner 13/25] COPY --from=builder --chown=nextjs:nodejs /app/build-provenance.json ./
+#33 DONE 0.0s
+
+#34 [runner 14/25] COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts /app/tsconfig.json ./
+#34 DONE 0.0s
+
+#35 [runner 15/25] COPY --from=builder --chown=nextjs:nodejs /app/src ./src
+#35 DONE 0.4s
+
+#36 [runner 16/25] COPY --from=builder --chown=nextjs:nodejs /app/packages/extension-sdk/src ./packages/extension-sdk/src
+#36 DONE 0.0s
+
+#37 [runner 17/25] COPY --from=builder --chown=nextjs:nodejs /app/packages/extension-sdk/package.json ./packages/extension-sdk/package.json
+#37 DONE 0.0s
+
+#38 [runner 18/25] COPY --from=builder --chown=nextjs:nodejs /app/packages/extension-sdk/dist ./packages/extension-sdk/dist
+#38 DONE 0.0s
+
+#39 [runner 19/25] COPY --from=builder --chown=nextjs:nodejs /app/scripts/install-bundled-ffmpeg.mjs ./scripts/install-bundled-ffmpeg.mjs
+#39 DONE 0.0s
+
+#40 [runner 20/25] COPY --from=builder --chown=nextjs:nodejs /app/scripts/ffmpeg-bundle.json ./scripts/ffmpeg-bundle.json
+#40 DONE 0.0s
+
+#41 [runner 21/25] COPY --from=builder --chown=nextjs:nodejs /app/docker ./docker
+#41 DONE 0.0s
+
+#42 [runner 22/25] COPY --from=builder --chown=nextjs:nodejs /app/theme-packages ./theme-packages
+#42 DONE 0.0s
+
+#43 [runner 23/25] COPY --from=esbuild-runtime /out/esbuild /tmp/runtime-esbuild
+#43 DONE 0.0s
+
+#44 [runner 24/25] COPY --from=esbuild-runtime /out/esbuild-build.txt ./esbuild-build.txt
+#44 DONE 0.0s
+
+#45 [runner 25/25] RUN node docker/install-runtime-esbuild.mjs && rm /tmp/runtime-esbuild
+#45 0.438 Installed patched Go esbuild executable at 4 runtime package paths.
+#45 DONE 0.5s
+
+#46 exporting to image
+#46 exporting layers
+#46 exporting layers 38.0s done
+#46 exporting manifest sha256:76f10cb1e0f79423b82cb923298a8ce94d69821c245b971f5ae7d08184a6b5ec done
+#46 exporting config sha256:36db7b93d375fe1f692d43541299f6345b3eb31649c879c27a492698269b43db done
+#46 exporting attestation manifest sha256:bfd66699e2c8d794032d40b291151b36ca57664e276f5414b21ea379a2ce50fd done
+#46 exporting manifest list sha256:c7cc7b5b43dbf148203464d636ad4f011629ee12826a49674766fe4765bf7a01 done
+#46 naming to docker.io/library/renegade-cms:rc117c-a7c7ca23 done
+#46 unpacking to docker.io/library/renegade-cms:rc117c-a7c7ca23
+#46 unpacking to docker.io/library/renegade-cms:rc117c-a7c7ca23 16.2s done
+#46 DONE 54.3s
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 5.64kB done
+#1 DONE 0.0s
+
+#2 [auth] library/golang:pull token for registry-1.docker.io
+#2 DONE 0.0s
+
+#3 [auth] library/node:pull token for registry-1.docker.io
+#3 DONE 0.0s
+
+#4 [internal] load metadata for docker.io/library/golang:1.27.2-alpine
+#4 ...
+
+#5 [internal] load metadata for docker.io/library/node:24-alpine
+#5 DONE 0.6s
+
+#4 [internal] load metadata for docker.io/library/golang:1.27.2-alpine
+#4 DONE 0.6s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 274B done
+#6 DONE 0.0s
+
+#7 [esbuild-runtime 3/4] ADD --checksum=sha256:04cb2d38fb6af093577aa8bf174add7286099b65ef7854480cbbb8ff061cef1f https://codeload.github.com/evanw/esbuild/tar.gz/609683d892977362a0f99026cb74b96263d728a9 /tmp/esbuild.tar.gz
+#7 DONE 0.0s
+
+#8 [production-dependencies 1/6] FROM docker.io/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+#8 resolve docker.io/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f 0.0s done
+#8 DONE 0.0s
+
+#9 [esbuild-runtime 1/4] FROM docker.io/library/golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d
+#9 resolve docker.io/library/golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d 0.0s done
+#9 DONE 0.0s
+
+#10 [internal] load build context
+#10 transferring context: 311.02kB 0.2s done
+#10 DONE 0.2s
+
+#11 [production-dependencies 4/6] COPY scripts ./scripts
+#11 CACHED
+
+#12 [runner 16/25] COPY --from=builder --chown=nextjs:nodejs /app/packages/extension-sdk/src ./packages/extension-sdk/src
+#12 CACHED
+
+#13 [esbuild-runtime 2/4] WORKDIR /src
+#13 CACHED
+
+#14 [runner 24/25] COPY --from=esbuild-runtime /out/esbuild-build.txt ./esbuild-build.txt
+#14 CACHED
+
+#15 [runner 20/25] COPY --from=builder --chown=nextjs:nodejs /app/scripts/ffmpeg-bundle.json ./scripts/ffmpeg-bundle.json
+#15 CACHED
+
+#16 [runner  4/25] RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
+#16 CACHED
+
+#17 [runner 17/25] COPY --from=builder --chown=nextjs:nodejs /app/packages/extension-sdk/package.json ./packages/extension-sdk/package.json
+#17 CACHED
+
+#18 [runner  8/25] COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./standalone/.next/static
+#18 CACHED
+
+#19 [runner 23/25] COPY --from=esbuild-runtime /out/esbuild /tmp/runtime-esbuild
+#19 CACHED
+
+#20 [runner  7/25] COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./standalone
+#20 CACHED
+
+#21 [production-dependencies 2/6] WORKDIR /app
+#21 CACHED
+
+#22 [runner 14/25] COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts /app/tsconfig.json ./
+#22 CACHED
+
+#23 [production-dependencies 6/6] RUN rm -rf node_modules/typescript node_modules/@playwright     node_modules/playwright node_modules/playwright-core
+#23 CACHED
+
+#24 [runner 18/25] COPY --from=builder --chown=nextjs:nodejs /app/packages/extension-sdk/dist ./packages/extension-sdk/dist
+#24 CACHED
+
+#25 [runner 12/25] COPY --from=builder --chown=nextjs:nodejs /app/package.json /app/package-lock.json ./
+#25 CACHED
+
+#26 [runner 21/25] COPY --from=builder --chown=nextjs:nodejs /app/docker ./docker
+#26 CACHED
+
+#27 [esbuild-runtime 3/4] ADD --checksum=sha256:04cb2d38fb6af093577aa8bf174add7286099b65ef7854480cbbb8ff061cef1f https://codeload.github.com/evanw/esbuild/tar.gz/609683d892977362a0f99026cb74b96263d728a9 /tmp/esbuild.tar.gz
+#27 CACHED
+
+#28 [builder 4/5] COPY . .
+#28 CACHED
+
+#29 [production-dependencies 3/6] COPY package.json package-lock.json ./
+#29 CACHED
+
+#30 [builder 5/5] RUN npm run build:extension-sdk && npm run build
+#30 CACHED
+
+#31 [runner 13/25] COPY --from=builder --chown=nextjs:nodejs /app/build-provenance.json ./
+#31 CACHED
+
+#32 [runner  3/25] RUN npm install --global npm@12.2.0 &&     npm install --prefix /opt/npm-patches --ignore-scripts --no-audit --no-fund --save-exact brace-expansion@5.0.12 undici@6.28.1 &&     rm -rf /usr/local/lib/node_modules/npm/node_modules/brace-expansion /usr/local/lib/node_modules/npm/node_modules/undici &&     cp -a /opt/npm-patches/node_modules/brace-expansion /usr/local/lib/node_modules/npm/node_modules/brace-expansion &&     cp -a /opt/npm-patches/node_modules/undici /usr/local/lib/node_modules/npm/node_modules/undici &&     rm -rf /opt/npm-patches
+#32 CACHED
+
+#33 [production-dependencies 5/6] RUN npm ci --omit=dev --omit=peer
+#33 CACHED
+
+#34 [runner 19/25] COPY --from=builder --chown=nextjs:nodejs /app/scripts/install-bundled-ffmpeg.mjs ./scripts/install-bundled-ffmpeg.mjs
+#34 CACHED
+
+#35 [runner 22/25] COPY --from=builder --chown=nextjs:nodejs /app/theme-packages ./theme-packages
+#35 CACHED
+
+#36 [runner  6/25] RUN mkdir -p /app/media /app/backups /tmp/renegade-worker && chown -R nextjs:nodejs /app /tmp/renegade-worker
+#36 CACHED
+
+#37 [dependencies 5/5] RUN npm ci
+#37 CACHED
+
+#38 [runner  5/25] RUN apk add --no-cache ffmpeg poppler-utils postgresql17-client tar
+#38 CACHED
+
+#39 [runner 15/25] COPY --from=builder --chown=nextjs:nodejs /app/src ./src
+#39 CACHED
+
+#40 [runner 10/25] COPY --from=builder --chown=nextjs:nodejs /app/public/fonts/licenses ./public/fonts/licenses
+#40 CACHED
+
+#41 [runner 11/25] COPY --from=production-dependencies --chown=nextjs:nodejs /app/node_modules ./node_modules
+#41 CACHED
+
+#42 [esbuild-runtime 4/4] RUN tar -xzf /tmp/esbuild.tar.gz --strip-components=1 -C /src &&     CGO_ENABLED=0 go build -trimpath -buildvcs=false -o /out/esbuild ./cmd/esbuild &&     go version -m /out/esbuild > /out/esbuild-build.txt
+#42 CACHED
+
+#43 [runner  9/25] COPY --from=builder --chown=nextjs:nodejs /app/public ./standalone/public
+#43 CACHED
+
+#44 [builder 3/5] COPY --from=dependencies /app/node_modules ./node_modules
+#44 CACHED
+
+#45 [runner 25/25] RUN node docker/install-runtime-esbuild.mjs && rm /tmp/runtime-esbuild
+#45 CACHED
+
+#46 [media-heavy 1/1] RUN apk add --no-cache font-dejavu
+#46 0.647 (1/4) Installing encodings (1.1.0-r0)
+#46 0.685 (2/4) Installing libfontenc (1.1.10-r0)
+#46 0.705 (3/4) Installing mkfontscale (1.2.4-r0)
+#46 0.726 (4/4) Installing font-dejavu (2.37-r6)
+#46 0.821 Executing busybox-1.38.0-r9.trigger
+#46 0.829 Executing fontconfig-2.18.4-r0.trigger
+#46 0.865 Executing mkfontscale-1.2.4-r0.trigger
+#46 0.898 OK: 168.6 MiB in 149 packages
+#46 DONE 2.5s
+
+#47 exporting to image
+#47 exporting layers
+#47 exporting layers 0.4s done
+#47 exporting manifest sha256:b910ccaeea161e6ce77702c91f05363424e9b3886fb55391622265d6474dc453 done
+#47 exporting config sha256:a3d839ac7dc85c920dd9144ad18c782b234d7bf6d383503231f5eb640efccc08 done
+#47 exporting attestation manifest sha256:25675d33b16d5881ae381d910a8d00c11e5d6d9c4c3d66239d551e22d040b3c7 done
+#47 exporting manifest list sha256:ae52bd3da6790e5a36a98cb475582f5c86bfd1dafc703ab7ac350867e0ad9bc0 done
+#47 naming to docker.io/library/renegade-cms-media-heavy:rc117c-a7c7ca23 done
+#47 unpacking to docker.io/library/renegade-cms-media-heavy:rc117c-a7c7ca23 0.1s done
+#47 DONE 0.6s
+PASS image 1: production runner image built from clean candidate a7c7ca23a41930cab74c9570f467581ba9bbb5d9
+PASS image 2: media-heavy target built from the same Dockerfile
+PASS image 3: image default user is unprivileged nextjs (uid=1001(nextjs) gid=65533(nogroup) groups=65533(nogroup),65533(nogroup))
+PASS image 4: required packaged files present (standalone server, static, public, src, docker, provenance)
+PASS image 5: embedded root+standalone provenance agree and match the shipped lockfile hash
+PASS image 6: shipped source byte-identical to candidate (2128 files compared)
+PASS image 7: runtime dependency graph resolves with next/payload/tsx and no dev toolchain at top level
+PASS image 8: secret-pattern sweep of shipped app files is clean and no .env file is packaged
+PASS image 9: media-heavy image runs unprivileged and carries ffmpeg
+DROP DATABASE
+CREATE DATABASE
+NOTICE:  database "rc117c_release_acceptance" does not exist, skipping
+npm notice run renegade-cms@0.5.6 db:migrate
+npm notice run tsx src/scripts/run-migrations.ts
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+npm notice
+npm notice New patch version of npm available! 12.2.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+PASS a 1: rc117ca: migration service (image CLI) exits 0 on the disposable database
+Error response from daemon: No such container: rc117ca-web
+PASS a 2: rc117ca: production web container reports ready over HTTP
+Error response from daemon: No such container: rc117ca-worker
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+PASS a 3: floor registration: sites/users/media-assets/payload-jobs present; commerce+newsletter collections absent
+PASS a 4: anonymous media upload is refused (not 201)
+PASS a 5: staff scoped to site Alpha cannot upload into site Beta (403)
+PASS a 6: owner uploads media over HTTP into site Alpha (201)
+PASS a 7: uploaded media serves back byte-identical (sha256 recorded)
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+PASS a 8: separate worker container drains a durable operations-heartbeat job to completion
+npm notice run renegade-cms@0.5.6 db:status
+npm notice run npm run payload -- migrate:status
+npm notice run renegade-cms@0.5.6 payload
+npm notice run cross-env NODE_OPTIONS=--no-deprecation payload migrate:status
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+npm notice
+npm notice New patch version of npm available! 12.2.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+PASS a 9: operational CLI inside the image reports migration status (exit 0)
+PASS a 10: worker healthcheck passes against the live heartbeat file
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+rc117ca-web
+rc117ca-worker
+PASS restart 1: web container reports ready again after restart
+PASS restart 2: pre-restart owner session still authenticates after restart (session state persisted)
+PASS restart 3: persistent media bytes are unchanged after restart (volume state survived)
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+PASS restart 4: job queued before the restart (delayed 75s) completes afterwards — queue state not lost
+PASS restart 5: runtime configuration (BUILD_SHA) still applied after restart
+npm notice run renegade-cms@0.5.6 db:migrate
+npm notice run tsx src/scripts/run-migrations.ts
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+npm notice
+npm notice New patch version of npm available! 12.2.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+PASS b 1: rc117cb: migration service (image CLI) exits 0 on the disposable database
+Error response from daemon: No such container: rc117cb-web
+PASS b 2: rc117cb: production web container reports ready over HTTP
+Error response from daemon: No such container: rc117cb-worker
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+PASS b 3: configured modules register: commerce (products) and newsletter (subscribers) collections present
+PASS b 4: unconfigured modules stay off in the same image (no forum-sections from community)
+Error response from daemon: No such container: rc117cb-media
+The jobsCollectionOverrides function is returning a collection with an additional beforeChange hook defined. These hooks will not run unless the jobs.runHooks option is set to true. Setting this option to true will negatively impact performance.
+PASS b 5: adding a media-heavy worker container does not change web feature registration
+PASS b 6: media-heavy worker container is up with ffmpeg available

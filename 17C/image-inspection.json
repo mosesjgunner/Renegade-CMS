@@ -1,0 +1,82 @@
+{
+  "user": {
+    "uid": 1001,
+    "gid": 65533
+  },
+  "files": {
+    "standalone/server.js": true,
+    "build-provenance.json": true,
+    "standalone/build-provenance.json": true,
+    "package.json": true,
+    "package-lock.json": true,
+    "next.config.ts": true,
+    "tsconfig.json": true,
+    "src/payload.config.ts": true,
+    "packages/extension-sdk/package.json": true,
+    "packages/extension-sdk/src/kit.ts": true,
+    "packages/extension-sdk/src/archive.ts": true,
+    "packages/extension-sdk/dist/index.js": true,
+    "src/modules/extensions/package-worker-bootstrap.mjs": true,
+    "docker/worker-healthcheck.mjs": true,
+    "docker/install-runtime-esbuild.mjs": true,
+    "esbuild-build.txt": true,
+    "node_modules/next/package.json": true,
+    "node_modules/payload/package.json": true,
+    "node_modules/tsx/package.json": true,
+    "standalone/.next/static": true,
+    "standalone/public": true,
+    "src": true,
+    "theme-packages": true
+  },
+  "provenance": {
+    "root": {
+      "sourceSha": "a7c7ca23a41930cab74c9570f467581ba9bbb5d9",
+      "clean": null,
+      "version": "0.5.6",
+      "lockfileSha256": "2023f73fcb2952ee060c656e7726b028f6ee5d033674a61d33800f3d88f118fc",
+      "sbomSha256": "5c4b38b3680176bba415768cf80acd133967257e0a8cc261a799d3e13138f6ea"
+    },
+    "standalone": {
+      "sourceSha": "a7c7ca23a41930cab74c9570f467581ba9bbb5d9",
+      "clean": null,
+      "version": "0.5.6",
+      "lockfileSha256": "2023f73fcb2952ee060c656e7726b028f6ee5d033674a61d33800f3d88f118fc",
+      "sbomSha256": "5c4b38b3680176bba415768cf80acd133967257e0a8cc261a799d3e13138f6ea",
+      "artifactTreeSha256": "7b475644d5a3fac97bf41e75d1fcf5413611b0775a761cfd80bad52e692c2f7a"
+    },
+    "lockfileSha256": "2023f73fcb2952ee060c656e7726b028f6ee5d033674a61d33800f3d88f118fc",
+    "lockfileMatches": true
+  },
+  "sourceComparison": {
+    "compared": 2128,
+    "mismatches": [],
+    "mismatchCount": 0
+  },
+  "dependencies": {
+    "graphPackageCount": 627,
+    "topLevelCount": 358,
+    "forbiddenPresent": [],
+    "requiredProductionTooling": [
+      {
+        "name": "prettier",
+        "version": "3.6.2",
+        "requiredBy": "payload > json-schema-to-typescript"
+      }
+    ],
+    "hasNext": true,
+    "hasPayload": true,
+    "hasTsx": true
+  },
+  "secrets": {
+    "hitCount": 0,
+    "hitPaths": [],
+    "knownPublicFixtures": [
+      {
+        "path": "standalone/.next/server/chunks/ssr/[root-of-the-server]__0mypoe63pbxrx._.js",
+        "package": "happy-dom@21.0.4",
+        "sha256": "7f7f8c83ded111336dca167452776b8b6c35e4223882103df5edeb55875a2d41"
+      }
+    ],
+    "envFiles": []
+  }
+}
