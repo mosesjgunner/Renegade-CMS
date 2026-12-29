@@ -733,7 +733,6 @@ export interface Config {
       'commerce-reconcile-payments': TaskCommerceReconcilePayments;
       'commerce-reconcile-subscriptions': TaskCommerceReconcileSubscriptions;
       'commerce-reconcile-referrals': TaskCommerceReconcileReferrals;
-      'app-builder-run': TaskAppBuilderRun;
       inline: {
         input: unknown;
         output: unknown;
@@ -1219,7 +1218,6 @@ export interface MediaAsset {
   storageLocation?: string | null;
   storageProvider: string;
   originalBlob?: (string | null) | MediaBlob;
-  sourceUploadSessionId?: string | null;
   originalFilename?: string | null;
   mimeType?: string | null;
   sizeBytes?: number | null;
@@ -4187,8 +4185,7 @@ export interface PayloadJob {
           | 'commerce-process-payment-event'
           | 'commerce-reconcile-payments'
           | 'commerce-reconcile-subscriptions'
-          | 'commerce-reconcile-referrals'
-          | 'app-builder-run';
+          | 'commerce-reconcile-referrals';
         taskID: string;
         input?:
           | {
@@ -4287,7 +4284,6 @@ export interface PayloadJob {
         | 'commerce-reconcile-payments'
         | 'commerce-reconcile-subscriptions'
         | 'commerce-reconcile-referrals'
-        | 'app-builder-run'
       )
     | null;
   queue?: string | null;
@@ -16222,7 +16218,6 @@ export interface MediaAssetsSelect<T extends boolean = true> {
   storageLocation?: T;
   storageProvider?: T;
   originalBlob?: T;
-  sourceUploadSessionId?: T;
   originalFilename?: T;
   mimeType?: T;
   sizeBytes?: T;
@@ -23193,18 +23188,6 @@ export interface TaskCommerceReconcileReferrals {
     siteId?: string | null;
   };
   output?: unknown;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "TaskApp-builder-run".
- */
-export interface TaskAppBuilderRun {
-  input: {
-    runId: string;
-  };
-  output: {
-    state?: string | null;
-  };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
