@@ -133,7 +133,7 @@ check "audio engine fetch attempted when vendor binary absent" "[[ $rc -eq 0 ]] 
 mkdir -p "$work/site/vendor/ffmpeg"
 cat > "$work/site/vendor/ffmpeg/ffmpeg" <<'EOF'
 #!/usr/bin/env bash
-echo "ffmpeg version 7.0.2"
+echo "ffmpeg version 7.1.5"
 exit 0
 EOF
 chmod +x "$work/site/vendor/ffmpeg/ffmpeg"

@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any -- Payload relationship normalization at the runtime boundary */
 import type { Payload } from 'payload'
 
@@ -354,7 +355,7 @@ export async function sweepDueSocialInboundPolls(
   for (const checkpoint of due.docs) {
     if (queued >= limit) break
     if (checkpoint.nextRunAt && Date.parse(checkpoint.nextRunAt) > now.getTime()) continue
-    await payload.jobs.queue({
+    await queueJobGuarded(payload, {
       task: 'social-inbound-poll',
       queue: 'operations',
       input: { accountId: id(checkpoint.account), stream: String(checkpoint.stream) },

@@ -148,16 +148,17 @@ export default buildConfig({
     },
     deleteJobOnComplete: false,
     enableConcurrencyControl: true,
-    // HARD-07 F7-8 note: Payload 3.90.2 only routes jobs.queue / job
-    // updates through the jobs collection's hooks when
-    // jobs.runHooks is set, but enabling runHooks in this tree breaks
-    // the runner (claimed jobs never complete — the existing
-    // operations-jobs integration suite fails 2/3 with runHooks alone,
-    // no custom hook involved). runHooks therefore stays OFF and the
-    // F7-8 admission hook below is registered but only fires on
-    // direct collection creates until that framework interaction is
-    // resolved; see job-admission.ts. Filed forward in the HARD-07
-    // lane report.
+    // Admission note (HARD-07 F7-8 + CARP-02): Payload 3.90.2 only
+    // routes jobs.queue / job updates through the jobs collection's
+    // hooks when jobs.runHooks is set, but enabling runHooks in this
+    // tree breaks the runner (claimed jobs never complete — the
+    // existing operations-jobs integration suite fails 2/3 with
+    // runHooks alone, no custom hook involved). runHooks therefore
+    // stays OFF. The F7-8 admission hook below is the seam for direct
+    // collection creates of payload-jobs; the jobs.queue path is
+    // guarded by CARP-02's atomic wrapper (`queueJobGuarded` in
+    // job-admission.ts), which every production enqueue callsite
+    // routes through.
     jobsCollectionOverrides: ({ defaultJobsCollection }) => ({
       ...defaultJobsCollection,
       admin: {
@@ -169,8 +170,9 @@ export default buildConfig({
         ...defaultJobsCollection.hooks,
         beforeChange: [
           ...(defaultJobsCollection.hooks?.beforeChange ?? []),
-          // HARD-07 F7-8: per-queue admission caps at the one seam
-          // every payload.jobs.queue call passes through.
+          // HARD-07 F7-8: per-queue admission caps on direct
+          // payload-jobs creates (the jobs.queue path is guarded by
+          // the CARP-02 wrapper — see job-admission.ts).
           jobsQueueAdmissionHook,
         ],
       },

@@ -2549,8 +2549,14 @@
     {
       "file": "src/modules/operations/job-admission.ts",
       "class": "overrideAccess",
-      "count": 1,
-      "justification": "HARD-07 F7-8: jobs-collection beforeChange admission hook counts pending payload-jobs rows for the job's queue; it runs inside the collection create with no request user by design (the hook is itself the admission control being enforced)."
+      "count": 5,
+      "justification": "HARD-07 F7-8: jobs-collection beforeChange admission hook counts pending payload-jobs rows for the job's queue; it runs inside the collection create with no request user by design (the hook is itself the admission control being enforced). CARP-02: the guarded enqueue wrapper and schedule guard in the same module count/find pending payload-jobs rows inside the admission transaction for the cap, per-site and idempotency checks — the module is itself the admission control being enforced, and callsites reach it only through their existing route/task gates."
+    },
+    {
+      "file": "src/modules/operations/job-admission.ts",
+      "class": "payloadDb",
+      "count": 5,
+      "justification": "CARP-02 guarded atomic enqueue wrapper: the module owns the admission transaction lifecycle (begin/commit/rollback) and reads the transaction's Drizzle session to take the per-queue pg_advisory_xact_lock. This is the single deliberate home for jobs enqueue transaction management — the 53 migrated callsites no longer touch the adapter directly. The adapter calls only manage the transaction the already-authorized enqueue runs in; they are not a data-access bypass."
     },
     {
       "file": "src/modules/operations/job-runner.ts",
@@ -4307,7 +4313,7 @@
     {
       "file": "src/payload.config.ts",
       "class": "processEnv",
-      "count": 4,
+      "count": 3,
       "justification": "Designated configuration surface: reading process.env (RENEGADE_ALLOW_UNSAFE_COLLECTION_COUNT, RENEGADE_MODULES, SEED_ON_INIT, ALLOW_FIXTURE_SEED to suppress external telemetry for disposable acceptance fixtures) is the sanctioned pattern here; other code is expected to consume the parsed configuration instead of reading env itself."
     },
     {

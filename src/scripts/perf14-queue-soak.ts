@@ -20,11 +20,14 @@
  * the sanctioned `runOperationsQueueOnce` entry point while sampling
  * pending depth every ~250 ms. Failure injection is therefore the
  * product's own failure path, and the fairness split (HARD-07 F7-7)
- * is exercised as shipped. Admission caps are visibility-only today
- * (the Payload runHooks admission hook is inert — PERF-11 F7-8), so
- * the soak also records the HC-103 assessor's verdict on the backlog:
- * the load-shedding evidence is the assessor flagging at-cap, NOT a
- * claim that admission was refused.
+ * is exercised as shipped. Admission history: the Payload runHooks
+ * admission hook was inert on the jobs.queue path (PERF-11 F7-8);
+ * CARP-02 closed that path for production callsites with the atomic
+ * wrapper (`queueJobGuarded`). This soak is an operator vehicle and
+ * deliberately still enqueues through raw `payload.jobs.queue`
+ * (group S in the CARP-02 census), so its backlog can exceed caps by
+ * design; the soak records the HC-103 assessor's verdict on the
+ * backlog, NOT a claim that admission was refused.
  *
  * Safety: refuses to run unless PERF14_SOAK_DB_URL (or DATABASE_URL)
  * names a scratch database (marker `perf14` or `_release_acceptance`),

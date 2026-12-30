@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any -- media persistence spans polymorphic Payload collections. */
 /**
  * POD-02 (POD-REQ-06, POD-REQ-07): podcast import completion.
@@ -392,7 +393,7 @@ export async function queuePodcastImportMediaTask(
     .catch(() => ({ docs: [] as Doc[] }))
   const active = existing.docs.find((job) => !job.hasError && !job.completedAt)
   if (active) return { id: String(active.id), queued: false }
-  const job = await payload.jobs.queue({
+  const job = await queueJobGuarded(payload, {
     task: 'podcast-import-media',
     queue: 'media',
     input: { episodeId, idempotencyKey },

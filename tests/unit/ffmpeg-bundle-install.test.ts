@@ -16,7 +16,7 @@ const scriptPath = path.join(repoRoot, 'scripts', 'install-bundled-ffmpeg.mjs')
 
 const FAKE_FFMPEG = `#!/bin/sh
 if [ "$1" = "-version" ] || [ "$1" = "--version" ]; then
-  echo "ffmpeg version 7.0.2 Copyright (c) 2000-2024 the FFmpeg developers"
+  echo "ffmpeg version n7.1.5-12-g1fdbca85aa-20260731 Copyright (c) 2000-2026 the FFmpeg developers"
   exit 0
 fi
 if [ "$1" = "-filters" ]; then
@@ -30,7 +30,7 @@ exit 0
 
 const FAKE_FFPROBE = `#!/bin/sh
 if [ "$1" = "-version" ] || [ "$1" = "--version" ]; then
-  echo "ffprobe version 7.0.2 Copyright (c) 2007-2024 the FFmpeg developers"
+  echo "ffprobe version n7.1.5-12-g1fdbca85aa-20260731 Copyright (c) 2007-2026 the FFmpeg developers"
   exit 0
 fi
 exit 0
@@ -68,13 +68,15 @@ describe('bundled ffmpeg installer script', () => {
 
   beforeAll(async () => {
     workDir = await mkdtemp(path.join(os.tmpdir(), 'ffmpeg-bundle-test-'))
-    const fixtureDir = path.join(workDir, 'ffmpeg-7.0.2-amd64-static')
+    const fixtureDir = path.join(workDir, 'ffmpeg-7.1.5-amd64-static')
     await mkdir(fixtureDir, { recursive: true })
     const ffmpegPath = path.join(fixtureDir, 'ffmpeg')
     const ffprobePath = path.join(fixtureDir, 'ffprobe')
     await writeFile(ffmpegPath, FAKE_FFMPEG)
     await writeFile(ffprobePath, FAKE_FFPROBE)
-    await writeFile(path.join(fixtureDir, 'GPLv3.txt'), 'GNU GENERAL PUBLIC LICENSE\n')
+    // The pinned BtbN tarball ships the license text as LICENSE.txt; the
+    // installer must still preserve it as GPLv3.txt beside the binaries.
+    await writeFile(path.join(fixtureDir, 'LICENSE.txt'), 'GNU GENERAL PUBLIC LICENSE\n')
     await chmod(ffmpegPath, 0o755)
     await chmod(ffprobePath, 0o755)
     ffmpegFixtureSha256 = createHash('sha256')
@@ -85,7 +87,7 @@ describe('bundled ffmpeg installer script', () => {
       .digest('hex')
 
     const archivePath = path.join(workDir, 'fixture.tar.xz')
-    await execFileAsync('tar', ['-cJf', archivePath, '-C', workDir, 'ffmpeg-7.0.2-amd64-static'])
+    await execFileAsync('tar', ['-cJf', archivePath, '-C', workDir, 'ffmpeg-7.1.5-amd64-static'])
     const archive = await readFile(archivePath)
     bundleSha256 = createHash('sha256').update(archive).digest('hex')
 
@@ -186,7 +188,7 @@ describe('bundled ffmpeg installer script', () => {
     const first = await runInstaller(targetDir, env)
     expect(first.code, first.stderr).toBe(0)
     expect(first.stdout).toContain('Checksum verified.')
-    expect(first.stdout).toContain('Audio engine ready: ffmpeg 7.0.2')
+    expect(first.stdout).toContain('Audio engine ready: ffmpeg n7.1.5-12-g1fdbca85aa-20260731')
     expect(existsSync(path.join(targetDir, 'ffmpeg'))).toBe(true)
     expect(existsSync(path.join(targetDir, 'ffprobe'))).toBe(true)
     expect(existsSync(path.join(targetDir, 'GPLv3.txt'))).toBe(true)
@@ -217,7 +219,7 @@ describe('bundled ffmpeg installer script', () => {
     expect(result.code, result.stderr).toBe(0)
     expect(result.stdout).toContain('did not match its pinned checksum')
     expect(result.stdout).toContain('Checksum verified.')
-    expect(result.stdout).toContain('Audio engine ready: ffmpeg 7.0.2')
+    expect(result.stdout).toContain('Audio engine ready: ffmpeg n7.1.5-12-g1fdbca85aa-20260731')
     expect(existsSync(path.join(targetDir, 'ffmpeg'))).toBe(true)
     expect(existsSync(path.join(targetDir, 'ffprobe'))).toBe(true)
     expect(requestCounts.get('/flaky-checksum.tar.xz')).toBe(2)
@@ -232,7 +234,7 @@ describe('bundled ffmpeg installer script', () => {
     expect(result.code, result.stderr).toBe(0)
     expect(result.stdout).toContain('the download failed')
     expect(result.stdout).toContain('Checksum verified.')
-    expect(result.stdout).toContain('Audio engine ready: ffmpeg 7.0.2')
+    expect(result.stdout).toContain('Audio engine ready: ffmpeg n7.1.5-12-g1fdbca85aa-20260731')
     expect(existsSync(path.join(targetDir, 'ffmpeg'))).toBe(true)
     expect(existsSync(path.join(targetDir, 'ffprobe'))).toBe(true)
     expect(requestCounts.get('/flaky-http.tar.xz')).toBe(2)
@@ -247,7 +249,7 @@ describe('bundled ffmpeg installer script', () => {
     expect(result.code, result.stderr).toBe(0)
     expect(result.stdout).toContain('the download failed')
     expect(result.stdout).toContain('Checksum verified.')
-    expect(result.stdout).toContain('Audio engine ready: ffmpeg 7.0.2')
+    expect(result.stdout).toContain('Audio engine ready: ffmpeg n7.1.5-12-g1fdbca85aa-20260731')
     expect(existsSync(path.join(targetDir, 'ffmpeg'))).toBe(true)
     expect(existsSync(path.join(targetDir, 'ffprobe'))).toBe(true)
     expect(requestCounts.get('/truncated.tar.xz')).toBe(2)
@@ -262,7 +264,7 @@ describe('bundled ffmpeg installer script', () => {
     expect(result.code, result.stderr).toBe(0)
     expect(result.stdout).toContain('wrong size')
     expect(result.stdout).toContain('Checksum verified.')
-    expect(result.stdout).toContain('Audio engine ready: ffmpeg 7.0.2')
+    expect(result.stdout).toContain('Audio engine ready: ffmpeg n7.1.5-12-g1fdbca85aa-20260731')
     expect(existsSync(path.join(targetDir, 'ffmpeg'))).toBe(true)
     expect(existsSync(path.join(targetDir, 'ffprobe'))).toBe(true)
     expect(requestCounts.get('/wrong-size.tar.xz')).toBe(2)
@@ -278,7 +280,7 @@ describe('bundled ffmpeg installer script', () => {
     const okDir = path.join(workDir, 'binary-pins-ok')
     const ok = await runInstaller(okDir, pins)
     expect(ok.code, ok.stderr).toBe(0)
-    expect(ok.stdout).toContain('Audio engine ready: ffmpeg 7.0.2')
+    expect(ok.stdout).toContain('Audio engine ready: ffmpeg n7.1.5-12-g1fdbca85aa-20260731')
 
     const badDir = path.join(workDir, 'binary-pins-bad')
     const bad = await runInstaller(badDir, {

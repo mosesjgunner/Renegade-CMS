@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any -- Payload documents are runtime-shaped at this boundary. */
 /**
  * SOI-06 — publishing parity services (charter A20–A22; pre-clear
@@ -510,7 +511,7 @@ export async function resumeSocialQueueScope(
       data: { status: 'scheduled' } as never,
       overrideAccess: true,
     })
-    await payload.jobs.queue({
+    await queueJobGuarded(payload, {
       task: 'social-publish',
       queue: 'operations',
       input: { queueItemId: String(item.id), workerId: 'social-resume', mode: 'dispatch' },
@@ -548,7 +549,7 @@ export async function moveSocialQueueItem(
     overrideAccess: true,
   })
   if (String(item.status) === 'scheduled') {
-    await payload.jobs.queue({
+    await queueJobGuarded(payload, {
       task: 'social-publish',
       queue: 'operations',
       input: { queueItemId: String(item.id), workerId: 'social-calendar-move', mode: 'dispatch' },
@@ -658,7 +659,7 @@ export async function scheduleApprovedVariant(
     data: { status: 'scheduled' } as never,
     overrideAccess: true,
   })
-  await payload.jobs.queue({
+  await queueJobGuarded(payload, {
     task: 'social-publish',
     queue: 'operations',
     input: { queueItemId: String(queueDoc.id), workerId: 'social-scheduled', mode: 'dispatch' },

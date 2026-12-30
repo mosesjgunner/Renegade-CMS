@@ -105,12 +105,17 @@ const binaryVersion = async (binary) => {
   }
 }
 
-// The pinned static build reports itself as e.g. "7.0.2-static": the
-// pinned release number with a build suffix is the pinned version.
+// The pinned static build reports itself with the pinned release number
+// plus a build suffix: e.g. "7.0.2-static" (johnvansickle builds), or the
+// FFmpeg git-describe form "n7.1.5-12-g1fdbca85aa-20260731" (BtbN builds
+// of the release/7.1 branch). Both are the pinned version; the SHA-256
+// pins above are what make the match exact.
 const isPinnedVersion = (version, pinnedVersion) =>
   version === pinnedVersion ||
   (typeof version === 'string' &&
-    (version.startsWith(`${pinnedVersion}-`) || version.startsWith(`${pinnedVersion}_`)))
+    (version.startsWith(`${pinnedVersion}-`) ||
+      version.startsWith(`${pinnedVersion}_`) ||
+      version.startsWith(`n${pinnedVersion}-`)))
 
 const binaryFilters = async (binary) => {
   try {
@@ -360,10 +365,33 @@ const main = async () => {
           extractDir,
           '*/ffmpeg',
           '*/ffprobe',
-          '*/GPLv3.txt',
         ],
         { timeout: 120_000 },
       )
+      // The license is extracted separately and its failure is ignored:
+      // tar exits non-zero when ANY pattern matches nothing, and the
+      // license ships as GPLv3.txt in some builds (johnvansickle) and
+      // LICENSE.txt in others (BtbN) — never both. Whichever file landed
+      // is found below; a tarball with neither simply has no license to
+      // preserve, which the activation step notes.
+      try {
+        await execFileAsync(
+          'tar',
+          [
+            '--no-same-owner',
+            '--wildcards',
+            '-xf',
+            archivePath,
+            '-C',
+            extractDir,
+            '*/GPLv3.txt',
+            '*/LICENSE.txt',
+          ],
+          { timeout: 120_000 },
+        )
+      } catch {
+        // No license file under either name — noted at activation time.
+      }
     } catch {
       // Layout surprise: fall back to unpacking everything and searching it.
       await rm(extractDir, { recursive: true, force: true })
@@ -388,7 +416,11 @@ const main = async () => {
         'The audio engine download did not contain both ffmpeg and ffprobe, so nothing was installed.',
       )
     }
-    const licenseSource = await findByName(extractDir, 'GPLv3.txt')
+    // The license text ships under GPLv3.txt (johnvansickle builds) or
+    // LICENSE.txt (BtbN builds); either is preserved as GPLv3.txt beside
+    // the installed binaries.
+    const licenseSource =
+      (await findByName(extractDir, 'GPLv3.txt')) ?? (await findByName(extractDir, 'LICENSE.txt'))
 
     // Per-binary verification (A05): each extracted binary must match
     // its own pinned checksum when a pin is known. The archive checksum
@@ -450,7 +482,9 @@ const main = async () => {
       if (licenseSource) {
         await rename(path.join(stagingDir, 'GPLv3.txt'), path.join(targetDir, 'GPLv3.txt'))
       } else {
-        console.log('Note: no GPLv3.txt was found in the download, so no license file was copied.')
+        console.log(
+          'Note: no license file (GPLv3.txt or LICENSE.txt) was found in the download, so no license file was copied.',
+        )
       }
     } finally {
       await rm(stagingDir, { recursive: true, force: true })

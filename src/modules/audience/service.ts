@@ -4,6 +4,7 @@ import { withExecutionLock } from '../operations/execution-lock'
 import { triggerAutomations } from './automation-executor'
 import { CONFIRMED_SUBSCRIPTION_TRIGGER } from './automation-sources'
 import { executeIntakeActions } from './form-runtime'
+import { queueJobGuarded } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* Durable commands for public forms, subscriber lifecycle, and bulk delivery. */
 import {
@@ -1192,7 +1193,7 @@ export async function queueNewsletterDeliveries(payload: Store, messageId: strin
           overrideAccess: true,
         }))
       if (!exists.docs.length) {
-        await payload.jobs.queue({
+        await queueJobGuarded(payload, {
           task: 'audience-email-delivery',
           input: { deliveryId: delivery.id },
           queue: 'operations',
@@ -1251,7 +1252,7 @@ export async function queueNewsletterDeliveries(payload: Store, messageId: strin
             overrideAccess: true,
           }))
         if (!exists.docs.length) {
-          await payload.jobs.queue({
+          await queueJobGuarded(payload, {
             task: 'audience-email-delivery',
             input: { deliveryId: delivery.id },
             queue: 'operations',
@@ -1574,7 +1575,7 @@ export async function queueTestSend(
       overrideAccess: true,
     }))
   if (!prior.docs[0])
-    await payload.jobs.queue({
+    await queueJobGuarded(payload, {
       task: 'audience-email-delivery',
       input: { deliveryId: delivery.id },
       queue: 'operations',
@@ -1633,7 +1634,7 @@ export async function queueSubscriptionConfirmation(
       overrideAccess: true,
     }))
   if (!existingDelivery.docs[0])
-    await payload.jobs.queue({
+    await queueJobGuarded(payload, {
       task: 'audience-email-delivery',
       input: { deliveryId: delivery.id },
       queue: 'operations',

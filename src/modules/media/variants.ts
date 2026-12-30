@@ -4,6 +4,7 @@ import sharp from 'sharp'
 
 import type { AppConfig } from '../core/config'
 import { MAX_IMAGE_PIXELS, mediaStorage, type SupportedMimeType } from './storage'
+import { queueJobGuarded } from '../operations/job-admission'
 
 export { MAX_IMAGE_PIXELS }
 import { MediaWorkflowError } from './workflow'
@@ -436,7 +437,7 @@ export async function queueAssetVariantGeneration(
     }
   }
 
-  const queued = (await payload.jobs.queue({
+  const queued = (await queueJobGuarded(payload, {
     task: 'media-variant-generate',
     queue: 'media',
     input: {

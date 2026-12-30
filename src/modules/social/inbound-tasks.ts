@@ -2,6 +2,7 @@ import type { Payload, TaskConfig } from 'payload'
 
 import { projectInboundEnvelope, runSocialInboundRetention } from './inbound'
 import { runSocialInboundPoll, sweepDueSocialInboundPolls } from './inbound-poll'
+import { jobsQueueScheduleGuard } from '../operations/job-admission'
 
 /**
  * SOI-02 — inbound runtime jobs (CONTRACTS route/job matrix).
@@ -58,7 +59,13 @@ export const socialInboundPollSweepTask = {
   outputSchema: [],
   retries: 0,
   concurrency: () => 'social.inbound-poll-sweep',
-  schedule: [{ cron: '0 */5 * * * *', queue: 'operations' }],
+  schedule: [
+    {
+      cron: '0 */5 * * * *',
+      queue: 'operations',
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }: { req: { payload: Payload } }) =>
     sweepDueSocialInboundPolls(req.payload).then((output) => ({ output })),
 } as unknown as TaskConfig
@@ -70,7 +77,13 @@ export const socialInboundRetentionTask = {
   outputSchema: [],
   retries: { attempts: 2, backoff: { delay: 5000, type: 'exponential' } },
   concurrency: () => 'social.inbound-retention',
-  schedule: [{ cron: '0 30 3 * * *', queue: 'operations' }],
+  schedule: [
+    {
+      cron: '0 30 3 * * *',
+      queue: 'operations',
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }: { req: { payload: Payload } }) =>
     runSocialInboundRetention(req.payload).then((output) => ({ output })),
 } as unknown as TaskConfig

@@ -14,6 +14,7 @@ import {
   generateSettlementExport,
   summarizeCommissionLiabilities,
 } from '../../../../../../modules/commerce/settlement-service'
+import { queueJobGuarded } from '@/modules/operations/job-admission'
 
 export const dynamic = 'force-dynamic'
 
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest) {
       )
     }
     if (action === 'reconcile-referrals') {
-      const job = await payload.jobs.queue({
+      const job = await queueJobGuarded(payload, {
         task: 'commerce-reconcile-referrals',
         queue: 'commerce',
         input: { siteId: body.siteId },

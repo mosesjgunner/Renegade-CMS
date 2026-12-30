@@ -8,6 +8,7 @@ import { redactSocialAccountRelations } from '@/modules/social/account-view'
 import { socialHash } from '@/modules/social/contracts'
 import { approvalBindingCurrent, detectScheduleCollisions } from '@/modules/social/publishing'
 import { getSocialAdapter } from '@/modules/social/worker'
+import { JobsQueueAdmissionError, queueJobGuarded } from '@/modules/operations/job-admission'
 
 const idOf = (val: unknown): string => {
   if (typeof val === 'object' && val !== null && 'id' in val) {
@@ -977,12 +978,20 @@ export async function POST(request: Request) {
           overrideAccess: true,
         })
 
-        await payload.jobs.queue({
-          task: 'social-publish',
-          queue: 'operations',
-          input: { queueItemId: String(qDoc.id), workerId: 'social-scheduled', mode: 'dispatch' },
-          waitUntil: new Date(scheduledFor),
-        })
+        try {
+          await queueJobGuarded(payload, {
+            task: 'social-publish',
+            queue: 'operations',
+            input: { queueItemId: String(qDoc.id), workerId: 'social-scheduled', mode: 'dispatch' },
+            waitUntil: new Date(scheduledFor),
+          })
+        } catch (error) {
+          // CARP-02: admission refusal is explicit backpressure
+          // (503), not a server fault.
+          if (error instanceof JobsQueueAdmissionError)
+            return NextResponse.json({ error: error.message }, { status: 503 })
+          throw error
+        }
         queueDocs.push(qDoc)
       }
 

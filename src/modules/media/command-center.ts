@@ -19,6 +19,7 @@ import {
 import { queueVideoProcessing } from './video-workflow'
 import { resolvePublicUrl } from '../public/semantic-url'
 import { routeTemplatesForPayloadSite } from '../public/semantic-url-service'
+import { queueJobGuarded } from '../operations/job-admission'
 
 export type HonestMediaState =
   | 'uploaded'
@@ -874,7 +875,7 @@ export async function executeCommandCenterAction(
       }
       const task = String((job as { task?: string }).task ?? 'media-variant-generate')
 
-      const queued = await payload.jobs.queue({
+      const queued = await queueJobGuarded(payload, {
         task: task as never,
         queue: 'media',
         input: {
@@ -1053,7 +1054,7 @@ export async function executeCommandCenterAction(
       }
 
       // Default: Image variants
-      const queuedJob = await payload.jobs.queue({
+      const queuedJob = await queueJobGuarded(payload, {
         task: 'media-variant-generate',
         queue: 'media',
         input: {

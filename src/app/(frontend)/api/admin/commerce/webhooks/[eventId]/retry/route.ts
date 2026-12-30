@@ -2,6 +2,7 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 import { checkOperatorSiteAccess } from '@/modules/operations/operator-grants'
+import { queueJobGuarded } from '@/modules/operations/job-admission'
 
 const relationId = (value: unknown) =>
   typeof value === 'string' ? value : String((value as { id?: unknown } | null)?.id ?? '')
@@ -46,7 +47,7 @@ export async function POST(request: Request, context: { params: Promise<{ eventI
       { error: 'The verified event has no matching payment attempt.' },
       { status: 409 },
     )
-  const job = await payload.jobs.queue({
+  const job = await queueJobGuarded(payload, {
     task: 'commerce-process-payment-event',
     input: { webhookEventId: eventId, requestedBy: String(user.id) },
     queue: 'commerce',

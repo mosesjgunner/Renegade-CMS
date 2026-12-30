@@ -1,3 +1,5 @@
+import { queueJobGuarded } from './job-admission'
+import { jobsQueueScheduleGuard } from './job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any -- Payload task request types are collection-polymorphic. */
 import type { TaskConfig } from 'payload'
 import {
@@ -45,7 +47,13 @@ export const operationalHeartbeatTask: TaskConfig<HeartbeatTask> = {
   ],
   retries: 0,
   concurrency: () => 'operations.heartbeat',
-  schedule: [{ cron: '*/5 * * * *', queue: OPERATIONS_QUEUE }],
+  schedule: [
+    {
+      cron: '*/5 * * * *',
+      queue: OPERATIONS_QUEUE,
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }) => {
     const observedAt = new Date().toISOString()
     const version = process.env.APP_VERSION ?? '0.5.6-dev'
@@ -95,7 +103,13 @@ export const executionOutboxDispatchTask = {
   outputSchema: [],
   retries: { attempts: 2, backoff: { delay: 250, type: 'exponential' } },
   concurrency: () => 'execution.outbox.dispatch',
-  schedule: [{ cron: '*/10 * * * * *', queue: EXECUTION_QUEUE }],
+  schedule: [
+    {
+      cron: '*/10 * * * * *',
+      queue: EXECUTION_QUEUE,
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }: { req: any }) => {
     const events = await req.payload.find({
       collection: 'execution-events' as never,
@@ -106,7 +120,7 @@ export const executionOutboxDispatchTask = {
       overrideAccess: true,
     } as never)
     for (const event of events.docs as unknown as ExecutionEvent[]) {
-      const job = await req.payload.jobs.queue({
+      const job = await queueJobGuarded(req.payload, {
         task: 'execution-outbox-handle',
         input: { eventId: event.id },
         queue: EXECUTION_QUEUE,
@@ -211,7 +225,13 @@ export const webhookDeliveryDispatchTask = {
   outputSchema: [],
   retries: { attempts: 2, backoff: { delay: 250, type: 'exponential' } },
   concurrency: () => 'integrations.webhooks.dispatch',
-  schedule: [{ cron: '*/10 * * * * *', queue: EXECUTION_QUEUE }],
+  schedule: [
+    {
+      cron: '*/10 * * * * *',
+      queue: EXECUTION_QUEUE,
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }: { req: any }) => {
     const deliveries = await req.payload.find({
       collection: 'webhook-deliveries' as never,
@@ -529,7 +549,13 @@ export const jobsRetentionTask: TaskConfig<JobsRetentionTask> = {
   ],
   retries: 0,
   concurrency: () => 'operations.jobs-retention',
-  schedule: [{ cron: '23 4 * * *', queue: OPERATIONS_QUEUE }],
+  schedule: [
+    {
+      cron: '23 4 * * *',
+      queue: OPERATIONS_QUEUE,
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }) => {
     const result = await pruneExpiredPayloadJobs(req.payload as never)
     req.payload.logger.info({
@@ -566,7 +592,13 @@ export const queueDepthSampleTask: TaskConfig<QueueDepthSampleTask> = {
   ],
   retries: 0,
   concurrency: () => 'operations.queue-depth-sample',
-  schedule: [{ cron: '*/5 * * * *', queue: OPERATIONS_QUEUE }],
+  schedule: [
+    {
+      cron: '*/5 * * * *',
+      queue: OPERATIONS_QUEUE,
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }) => {
     const result = await recordQueueDepthSamples(req.payload as never)
     logOperationalEvent({
@@ -614,7 +646,13 @@ export const auditRetentionTask: TaskConfig<AuditRetentionTask> = {
   ],
   retries: 0,
   concurrency: () => 'operations.audit-retention',
-  schedule: [{ cron: '41 4 * * *', queue: OPERATIONS_QUEUE }],
+  schedule: [
+    {
+      cron: '41 4 * * *',
+      queue: OPERATIONS_QUEUE,
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }) => {
     const result = await pruneExpiredAuditEvents(req.payload as never)
     logOperationalEvent({

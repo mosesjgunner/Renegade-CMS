@@ -18,6 +18,8 @@ import {
 import { executeRefund } from './refund-execution'
 import { reconcileOrderReferral, reconcileSiteReferrals } from './referral-lifecycle'
 import { revokeOrderDigitalAccess } from './digital-delivery'
+import { queueJobGuarded } from '../operations/job-admission'
+import { jobsQueueScheduleGuard } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { TaskConfig } from 'payload'
 import { withExecutionLock } from '../operations/execution-lock'
@@ -133,7 +135,7 @@ async function queueReceipt(payload: any, input: { order: any; session: any; pro
     },
     overrideAccess: true,
   })
-  await payload.jobs.queue({
+  await queueJobGuarded(payload, {
     task: 'audience-email-delivery',
     input: { deliveryId: String(delivery.id) },
     queue: 'operations',
@@ -236,7 +238,7 @@ async function settleOrder(req: any, intent: any, session: any, attempt: any, in
     ) {
       // Commit the order and the durable source event together. Never send
       // marketing inline or derive permission from a checkout email.
-      await payload.jobs.queue({
+      await queueJobGuarded(payload, {
         task: 'audience-automation-resume',
         input: { shopPurchaseOrderId: String(finalized.order.id) },
         queue: 'operations',
@@ -255,7 +257,13 @@ export const abandonCheckoutTask = {
   outputSchema: [],
   retries: { attempts: 2, backoff: { delay: 1000, type: 'exponential' } },
   concurrency: () => 'commerce.abandon-checkouts',
-  schedule: [{ cron: '0 */15 * * * *', queue: 'operations' }],
+  schedule: [
+    {
+      cron: '0 */15 * * * *',
+      queue: 'operations',
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }: { req: any }) => {
     const payload = req.payload
     const cutoff = new Date().toISOString()
@@ -908,7 +916,9 @@ export const reconcilePaymentsTask = {
   outputSchema: [],
   retries: { attempts: 3, backoff: { delay: 5000, type: 'exponential' } },
   concurrency: () => 'commerce.reconcile-payments',
-  schedule: [{ cron: '0 */5 * * * *', queue: 'commerce' }],
+  schedule: [
+    { cron: '0 */5 * * * *', queue: 'commerce', hooks: { beforeSchedule: jobsQueueScheduleGuard } },
+  ],
   handler: async ({ req, input }: { req: any; input?: { siteId?: string } }) => {
     const pending = await req.payload.find({
       collection: 'payment-attempts',
@@ -1077,7 +1087,7 @@ export const reconcilePaymentsTask = {
               },
               overrideAccess: true,
             })
-            await req.payload.jobs.queue({
+            await queueJobGuarded(req.payload, {
               task: 'commerce-process-payment-event',
               input: { webhookEventId: String(inbox.id) },
               queue: 'commerce',
@@ -1112,7 +1122,9 @@ export const reconcileSubscriptionsTask = {
   outputSchema: [],
   retries: { attempts: 3, backoff: { delay: 5000, type: 'exponential' } },
   concurrency: () => 'commerce.reconcile-subscriptions',
-  schedule: [{ cron: '0 * * * *', queue: 'commerce' }],
+  schedule: [
+    { cron: '0 * * * *', queue: 'commerce', hooks: { beforeSchedule: jobsQueueScheduleGuard } },
+  ],
   handler: async ({ req, input }: { req: any; input?: { siteId?: string } }) => {
     let page = 1
     let more = true
@@ -1140,7 +1152,9 @@ export const reconcileReferralsTask = {
   outputSchema: [],
   retries: { attempts: 3, backoff: { delay: 5000, type: 'exponential' } },
   concurrency: () => 'commerce.reconcile-referrals',
-  schedule: [{ cron: '* * * * *', queue: 'commerce' }],
+  schedule: [
+    { cron: '* * * * *', queue: 'commerce', hooks: { beforeSchedule: jobsQueueScheduleGuard } },
+  ],
   handler: async ({ req, input }: { req: any; input?: { siteId?: string } }) => {
     await reconcileSiteReferrals(req.payload, input?.siteId)
     return { output: {} }

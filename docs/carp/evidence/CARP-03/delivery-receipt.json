@@ -1,0 +1,408 @@
+{
+  "receiptVersion": 1,
+  "pass": "CARP-03",
+  "purpose": "Cold/warm vs legacy comparison for the streamcopy delivery path; the streamcopy rows are the no-second-encode receipt handed to CARP-06 (B06).",
+  "fixture": "Synthetic conforming source: testsrc2 1280x720@30fps 12s + 440Hz sine AAC-LC 48kHz stereo, H.264 High, GOP 2s, BT.709, fast-start MP4 (generated with the resolved FFmpeg at measurement time).",
+  "sourceBytes": 4441738,
+  "runs": [
+    {
+      "label": "streamcopy-cold",
+      "wallMs": 18779,
+      "subprocess": {
+        "accountingSource": "proc",
+        "commands": 17,
+        "peakRssBytes": 100122624,
+        "cpuMs": 23100,
+        "wallMs": 18331,
+        "perCommand": [
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 46804992,
+            "peakHwmBytes": 46804992,
+            "cpuMs": 100,
+            "wallMs": 129,
+            "samples": 3
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 46587904,
+            "peakHwmBytes": 46587904,
+            "cpuMs": 100,
+            "wallMs": 131,
+            "samples": 3
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 50835456,
+            "peakHwmBytes": 51380224,
+            "cpuMs": 140,
+            "wallMs": 187,
+            "samples": 4
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 63266816,
+            "peakHwmBytes": 63266816,
+            "cpuMs": 150,
+            "wallMs": 200,
+            "samples": 4
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 80830464,
+            "peakHwmBytes": 80830464,
+            "cpuMs": 2420,
+            "wallMs": 1862,
+            "samples": 26
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 97742848,
+            "peakHwmBytes": 97742848,
+            "cpuMs": 4560,
+            "wallMs": 3376,
+            "samples": 65
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 44441600,
+            "peakHwmBytes": 44441600,
+            "cpuMs": 90,
+            "wallMs": 130,
+            "samples": 3
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 95784960,
+            "peakHwmBytes": 95784960,
+            "cpuMs": 4490,
+            "wallMs": 3318,
+            "samples": 62
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 58204160,
+            "peakHwmBytes": 71630848,
+            "cpuMs": 250,
+            "wallMs": 216,
+            "samples": 5
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 42881024,
+            "peakHwmBytes": 42881024,
+            "cpuMs": 100,
+            "wallMs": 138,
+            "samples": 3
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 95817728,
+            "peakHwmBytes": 95817728,
+            "cpuMs": 1590,
+            "wallMs": 1231,
+            "samples": 23
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 44638208,
+            "peakHwmBytes": 44638208,
+            "cpuMs": 100,
+            "wallMs": 138,
+            "samples": 3
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 97280000,
+            "peakHwmBytes": 97280000,
+            "cpuMs": 1670,
+            "wallMs": 1480,
+            "samples": 26
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 50507776,
+            "peakHwmBytes": 50507776,
+            "cpuMs": 110,
+            "wallMs": 184,
+            "samples": 4
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 94482432,
+            "peakHwmBytes": 94482432,
+            "cpuMs": 1820,
+            "wallMs": 1529,
+            "samples": 29
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 100122624,
+            "peakHwmBytes": 100122624,
+            "cpuMs": 4890,
+            "wallMs": 3652,
+            "samples": 69
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 77160448,
+            "peakHwmBytes": 77160448,
+            "cpuMs": 520,
+            "wallMs": 430,
+            "samples": 8
+          }
+        ]
+      },
+      "outputBytes": 9138888,
+      "outputCount": 7,
+      "delivery": {
+        "mode": "streamcopy-delivery",
+        "plan": {
+          "baseline": "reuse-original",
+          "hls": "streamcopy",
+          "reasons": ["compatible_faststart_original", "compatible_streamcopy"]
+        },
+        "streamEncodeCalls": 0,
+        "verificationStatus": "verified",
+        "byteBudgetEncode": false,
+        "engine": {
+          "ffmpeg": "9.1",
+          "ffprobe": "9.1"
+        }
+      }
+    },
+    {
+      "label": "streamcopy-warm",
+      "wallMs": 17445,
+      "subprocess": {
+        "accountingSource": "proc",
+        "commands": 17,
+        "peakRssBytes": 99647488,
+        "cpuMs": 22580,
+        "wallMs": 17173,
+        "perCommand": [
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 46219264,
+            "peakHwmBytes": 46219264,
+            "cpuMs": 100,
+            "wallMs": 125,
+            "samples": 3
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 29192192,
+            "peakHwmBytes": 29192192,
+            "cpuMs": 100,
+            "wallMs": 144,
+            "samples": 3
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 38707200,
+            "peakHwmBytes": 38707200,
+            "cpuMs": 150,
+            "wallMs": 154,
+            "samples": 4
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 64987136,
+            "peakHwmBytes": 64987136,
+            "cpuMs": 260,
+            "wallMs": 211,
+            "samples": 5
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 80932864,
+            "peakHwmBytes": 80932864,
+            "cpuMs": 2350,
+            "wallMs": 1705,
+            "samples": 24
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 93261824,
+            "peakHwmBytes": 93261824,
+            "cpuMs": 4590,
+            "wallMs": 3383,
+            "samples": 65
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 38678528,
+            "peakHwmBytes": 38678528,
+            "cpuMs": 90,
+            "wallMs": 130,
+            "samples": 3
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 91828224,
+            "peakHwmBytes": 91828224,
+            "cpuMs": 4490,
+            "wallMs": 3299,
+            "samples": 65
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 63963136,
+            "peakHwmBytes": 63963136,
+            "cpuMs": 150,
+            "wallMs": 187,
+            "samples": 4
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 46280704,
+            "peakHwmBytes": 46280704,
+            "cpuMs": 100,
+            "wallMs": 139,
+            "samples": 3
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 97529856,
+            "peakHwmBytes": 97529856,
+            "cpuMs": 1700,
+            "wallMs": 1280,
+            "samples": 25
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 52158464,
+            "peakHwmBytes": 54009856,
+            "cpuMs": 150,
+            "wallMs": 171,
+            "samples": 4
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 95727616,
+            "peakHwmBytes": 95727616,
+            "cpuMs": 1650,
+            "wallMs": 1244,
+            "samples": 24
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 48173056,
+            "peakHwmBytes": 48173056,
+            "cpuMs": 90,
+            "wallMs": 140,
+            "samples": 3
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 95825920,
+            "peakHwmBytes": 95825920,
+            "cpuMs": 1660,
+            "wallMs": 1276,
+            "samples": 25
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 99647488,
+            "peakHwmBytes": 99647488,
+            "cpuMs": 4390,
+            "wallMs": 3187,
+            "samples": 63
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 77950976,
+            "peakHwmBytes": 77950976,
+            "cpuMs": 560,
+            "wallMs": 398,
+            "samples": 7
+          }
+        ]
+      },
+      "outputBytes": 9138888,
+      "outputCount": 7,
+      "delivery": {
+        "mode": "streamcopy-delivery",
+        "plan": {
+          "baseline": "reuse-original",
+          "hls": "streamcopy",
+          "reasons": ["compatible_faststart_original", "compatible_streamcopy"]
+        },
+        "streamEncodeCalls": 0,
+        "verificationStatus": "verified",
+        "byteBudgetEncode": false,
+        "engine": {
+          "ffmpeg": "9.1",
+          "ffprobe": "9.1"
+        }
+      }
+    },
+    {
+      "label": "legacy-encode-flag-off",
+      "wallMs": 19551,
+      "subprocess": {
+        "accountingSource": "proc",
+        "commands": 5,
+        "peakRssBytes": 205676544,
+        "cpuMs": 27180,
+        "wallMs": 19394,
+        "perCommand": [
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 47206400,
+            "peakHwmBytes": 47206400,
+            "cpuMs": 100,
+            "wallMs": 123,
+            "samples": 3
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 203677696,
+            "peakHwmBytes": 203677696,
+            "cpuMs": 11780,
+            "wallMs": 8313,
+            "samples": 106
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 205676544,
+            "peakHwmBytes": 205676544,
+            "cpuMs": 12830,
+            "wallMs": 9091,
+            "samples": 112
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 77438976,
+            "peakHwmBytes": 77438976,
+            "cpuMs": 220,
+            "wallMs": 241,
+            "samples": 5
+          },
+          {
+            "accountingSource": "proc",
+            "peakRssBytes": 80830464,
+            "peakHwmBytes": 80830464,
+            "cpuMs": 2250,
+            "wallMs": 1626,
+            "samples": 25
+          }
+        ]
+      },
+      "outputBytes": 7441228,
+      "outputCount": 6,
+      "delivery": {
+        "mode": "legacy-encode",
+        "plan": null,
+        "streamEncodeCalls": 2,
+        "verificationStatus": "not-applicable",
+        "byteBudgetEncode": false,
+        "engine": {
+          "ffmpeg": "9.1",
+          "ffprobe": "9.1"
+        }
+      }
+    }
+  ],
+  "measuredAt": "2026-12-30T17:38:09.983Z"
+}

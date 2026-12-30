@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any -- Payload dynamic collections at operational boundary */
 /**
  * EXTENSION-PRO A08: compose the workflow service for one request (or
@@ -180,7 +181,7 @@ class PayloadWorkflowQueue implements WorkflowJobQueue {
   constructor(private readonly payload: any) {}
 
   async enqueue(runId: string, options?: { delayMs?: number }): Promise<{ jobId: string | null }> {
-    const job = await this.payload.jobs.queue({
+    const job = await queueJobGuarded(this.payload, {
       task: 'extension-workflow-run',
       input: { runId },
       queue: 'operations',

@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   isWithinQuietHours,
@@ -563,7 +564,7 @@ export async function queueTelecomCampaignDeliveries(
           overrideAccess: true,
         })
 
-        await payload.jobs.queue({
+        await queueJobGuarded(payload, {
           task: 'audience-telecom-delivery',
           input: { deliveryId: delivery.id },
           queue: 'operations',

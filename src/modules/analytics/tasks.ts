@@ -2,6 +2,7 @@ import type { TaskConfig } from 'payload'
 import { ANALYTICS_SCHEMA_VERSION, rollupEvents, type FirstPartyEvent } from './contracts'
 import { TELEMETRY_METRIC_DEFINITIONS } from './definitions'
 import { reportableAnalyticsRows } from './reporting'
+import { jobsQueueScheduleGuard } from '../operations/job-admission'
 
 type RetentionTask = {
   input: Record<string, never>
@@ -20,7 +21,9 @@ export const analyticsRetentionTask: TaskConfig<RetentionTask> = {
   ],
   retries: { attempts: 2, backoff: { delay: 500, type: 'exponential' } },
   concurrency: () => 'analytics.retention',
-  schedule: [{ cron: '17 3 * * *', queue: 'analytics' }],
+  schedule: [
+    { cron: '17 3 * * *', queue: 'analytics', hooks: { beforeSchedule: jobsQueueScheduleGuard } },
+  ],
   handler: async ({ req }) => {
     const observedAt = new Date().toISOString()
     const expired = await req.payload.find({
@@ -74,7 +77,9 @@ export const analyticsRollupTask: TaskConfig<RollupTask> = {
   ],
   retries: { attempts: 2, backoff: { delay: 500, type: 'exponential' } },
   concurrency: () => 'analytics.rollup',
-  schedule: [{ cron: '41 2 * * *', queue: 'analytics' }],
+  schedule: [
+    { cron: '41 2 * * *', queue: 'analytics', hooks: { beforeSchedule: jobsQueueScheduleGuard } },
+  ],
   handler: async ({ req }) => {
     const observedAt = new Date().toISOString()
     const dayStart = new Date(`${observedAt.slice(0, 10)}T00:00:00.000Z`)
