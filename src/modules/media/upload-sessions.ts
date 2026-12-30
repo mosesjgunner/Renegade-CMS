@@ -15,7 +15,7 @@ import {
   withUploadLock,
 } from './upload-staging'
 import { assertMediaPermission, MediaWorkflowError, uploadMediaFile } from './workflow'
-import { queueAssetVariantGeneration } from './variants'
+import { intakeRecipeKeys, queueAssetVariantGeneration } from './variants'
 
 type Doc = Record<string, unknown>
 type Session = Doc & { id: string; state: string; asset?: string }
@@ -393,7 +393,10 @@ export async function finalizeUploadSessionUnderLock(
       prior.mimeType !== 'image/svg+xml' &&
       typeof payload.jobs?.queue === 'function'
     )
-      await queueAssetVariantGeneration(payload, { assetId: prior.id }).catch(() => undefined)
+      await queueAssetVariantGeneration(payload, {
+        assetId: prior.id,
+        recipeKeys: intakeRecipeKeys(),
+      }).catch(() => undefined)
     if (id(asset.site) !== id(session.site) || id(asset.owner) !== id(session.owner))
       throw new MediaWorkflowError('Upload asset access denied.', 403)
     await payload.update({
@@ -563,7 +566,10 @@ export async function cleanupExpiredUploadSessions(
             asset.mimeType !== 'image/svg+xml' &&
             typeof payload.jobs?.queue === 'function'
           )
-            await queueAssetVariantGeneration(payload, { assetId: asset.id }).catch(() => undefined)
+            await queueAssetVariantGeneration(payload, {
+              assetId: asset.id,
+              recipeKeys: intakeRecipeKeys(),
+            }).catch(() => undefined)
         }
       }
       const dir = uploadDirectory(config, session.id)
