@@ -5,6 +5,8 @@ import type { Payload } from 'payload'
 import type { AppConfig } from '../core/config'
 import { mediaStorage } from './storage'
 import { configuredVideoProcessor, localVideoRecipe } from './video'
+import { probeAudioEngine } from './ffmpeg'
+import { deliveryFingerprint, streamcopyEnabledFromEnv } from './video-delivery'
 import { queueJobGuarded } from '../operations/job-admission'
 
 const id = (value: unknown) => String((value as { id?: string } | null)?.id ?? value ?? '')
@@ -13,7 +15,7 @@ export async function processVideoAsset(
   payload: Payload,
   config: AppConfig,
   videoAssetId: string,
-  options?: { force?: boolean },
+  options?: { force?: boolean; streamcopy?: boolean },
 ) {
   const record = (await payload.findByID({
     collection: 'video-assets' as never,
@@ -49,11 +51,44 @@ export async function processVideoAsset(
   // source bytes' checksum, and every persisted output object still
   // present in storage (a missing object regenerates — self-heal).
   // An explicit force (operator regeneration) always reprocesses.
+  // CARP-03: when the prior run stored a delivery receipt, reuse
+  // additionally requires the CARP-01 fingerprint to match (source
+  // digest + recipe + delivery profile + engine version, tenant-scoped
+  // to the source's site) and every stored artifact verification to
+  // have passed — an unverified or stale-profile delivery never stands
+  // in for fresh work.
   if (!options?.force) {
     const priorOutputs = Array.isArray(record.outputs) ? record.outputs : []
     const priorMetadata = (record.metadata ?? {}) as Record<string, unknown>
     const sourceChecksum = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+    let deliveryMatches = true
+    const priorDelivery = priorMetadata.delivery as
+      | { fingerprint?: unknown; artifacts?: unknown; verificationStatus?: unknown }
+      | undefined
+    if (priorDelivery) {
+      const engine = await probeAudioEngine().catch(() => null)
+      const currentFingerprint = deliveryFingerprint({
+        siteId: id(source.site),
+        sourceChecksum,
+        recipeKey: localVideoRecipe.key,
+        recipeVersion: localVideoRecipe.version,
+        ffmpegVersion: engine?.ffmpeg.version ?? null,
+        ffprobeVersion: engine?.ffprobe.version ?? null,
+      })
+      const artifacts = Array.isArray(priorDelivery.artifacts)
+        ? (priorDelivery.artifacts as Array<Record<string, unknown>>)
+        : []
+      // Legacy-mode receipts carry no artifact list (verification
+      // not-applicable); streamcopy receipts must show every artifact
+      // verified. A receipt claiming verification with a missing or
+      // failed artifact never matches.
+      deliveryMatches =
+        priorDelivery.fingerprint === currentFingerprint &&
+        (priorDelivery.verificationStatus === 'not-applicable' ||
+          (artifacts.length > 0 && artifacts.every((artifact) => artifact.status === 'verified')))
+    }
     if (
+      deliveryMatches &&
       priorOutputs.length > 0 &&
       record.recipeKey === localVideoRecipe.key &&
       Number(record.recipeVersion) === localVideoRecipe.version &&
@@ -101,6 +136,9 @@ export async function processVideoAsset(
     const result = await processor.process({
       source: bytes,
       recipe: localVideoRecipe,
+      // CARP-03: streamcopy delivery is opt-in (env CARP_VIDEO_STREAMCOPY)
+      // until the rollout is ratified; an explicit caller option wins.
+      delivery: { streamcopy: options?.streamcopy ?? streamcopyEnabledFromEnv() },
       onProgress: async (progress) => {
         const latest = (await payload.findByID({
           collection: 'video-assets' as never,
@@ -122,6 +160,24 @@ export async function processVideoAsset(
       },
     })
     const siteId = id(source.site)
+    // CARP-03: stamp the tenant-scoped delivery fingerprint onto the
+    // receipt before it is persisted on the record. The record flip to
+    // `ready` below is the atomic publication point: outputs are
+    // written under versioned keys first and become visible only when
+    // this update lands with the verified receipt attached.
+    const delivery = result.delivery
+      ? {
+          ...result.delivery,
+          fingerprint: deliveryFingerprint({
+            siteId,
+            sourceChecksum: result.metadata.checksum,
+            recipeKey: localVideoRecipe.key,
+            recipeVersion: localVideoRecipe.version,
+            ffmpegVersion: result.delivery.engine.ffmpeg,
+            ffprobeVersion: result.delivery.engine.ffprobe,
+          }),
+        }
+      : null
     const persisted: Array<Record<string, unknown>> = []
     let hlsIndex = 0
     for (const output of result.outputs) {
@@ -160,7 +216,7 @@ export async function processVideoAsset(
         recipeKey: localVideoRecipe.key,
         recipeVersion: localVideoRecipe.version,
         progress: 100,
-        metadata: { ...result.metadata, processor: processor.provider },
+        metadata: { ...result.metadata, processor: processor.provider, delivery },
         outputs: persisted,
         lastGoodOutputs: previous.length ? previous : persisted,
         heartbeatAt: new Date().toISOString(),
@@ -181,8 +237,21 @@ export async function processVideoAsset(
     } as never)
     // PERF-12 / F-B12: the job record carries the transcode's measured
     // subprocess resource use (peak RSS / CPU), so the media-heavy
-    // envelope has per-job evidence instead of folklore.
-    return { completed: true, count: persisted.length, subprocess: result.subprocess ?? null }
+    // envelope has per-job evidence instead of folklore. CARP-03 adds
+    // the delivery summary (plan + encode calls) in the same spirit.
+    return {
+      completed: true,
+      count: persisted.length,
+      subprocess: result.subprocess ?? null,
+      delivery: delivery
+        ? {
+            mode: delivery.mode,
+            fingerprint: delivery.fingerprint,
+            streamEncodeCalls: delivery.streamEncodeCalls,
+            verificationStatus: delivery.verificationStatus,
+          }
+        : null,
+    }
   } catch (error) {
     await payload
       .update({
