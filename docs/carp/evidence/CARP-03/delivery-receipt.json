@@ -160,10 +160,7 @@
         "plan": {
           "baseline": "reuse-original",
           "hls": "streamcopy",
-          "reasons": [
-            "compatible_faststart_original",
-            "compatible_streamcopy"
-          ]
+          "reasons": ["compatible_faststart_original", "compatible_streamcopy"]
         },
         "streamEncodeCalls": 0,
         "verificationStatus": "verified",
@@ -329,10 +326,7 @@
         "plan": {
           "baseline": "reuse-original",
           "hls": "streamcopy",
-          "reasons": [
-            "compatible_faststart_original",
-            "compatible_streamcopy"
-          ]
+          "reasons": ["compatible_faststart_original", "compatible_streamcopy"]
         },
         "streamEncodeCalls": 0,
         "verificationStatus": "verified",
