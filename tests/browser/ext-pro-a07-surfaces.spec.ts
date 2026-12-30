@@ -111,8 +111,10 @@ test('A07 surfaces: operator placement lifecycle by keyboard, public render, sit
     const list = await listResponse
     expect(list.status(), await list.text()).toBe(200)
     await expect(page.getByRole('heading', { name: 'Extension surfaces' })).toBeVisible()
-    await page.getByLabel('Slot', { exact: true }).selectOption('dashboard')
-    await page.getByLabel(/Contribution/).selectOption('example.health-check.dashboard-card')
+    await page.getByRole('combobox', { name: 'Slot', exact: true }).selectOption('dashboard')
+    await page
+      .getByRole('combobox', { name: 'Contribution', exact: true })
+      .selectOption('example.health-check.dashboard-card')
     await page.getByRole('button', { name: 'Place as draft' }).focus()
     await page.keyboard.press('Enter')
     const placement = page
@@ -124,7 +126,9 @@ test('A07 surfaces: operator placement lifecycle by keyboard, public render, sit
     // draws the same markup the public surface would.
     await placement.getByRole('button', { name: 'Publish', exact: true }).click()
     await expect(placement).toContainText('published')
-    await page.getByLabel('Preview slot').selectOption('dashboard')
+    await page
+      .getByRole('combobox', { name: 'Preview slot', exact: true })
+      .selectOption('dashboard')
     await page.getByRole('button', { name: /Preview/ }).click()
     await expect(page.getByRole('heading', { name: 'Extension health', exact: true })).toBeVisible()
 
