@@ -106,6 +106,26 @@ export function jobsQueueCap(queue: string, env: NodeJS.ProcessEnv = process.env
   return JOBS_QUEUE_CAPS[queue] ?? JOBS_QUEUE_CAPS.default
 }
 
+/**
+ * Payload's drizzle adapter builds JSON-path queries — the wrapper's
+ * dedupe and per-site counts query `input.<field>` — with a strict
+ * value allowlist (SAFE_STRING_REGEX in @payloadcms/drizzle's
+ * escapeSQLValue / createJSONQuery: word characters, space, and
+ * `@ . - + :`). A value outside it makes the adapter throw an
+ * APIError ("… is not allowed as a JSON query value") at query-build
+ * time. The media-variant idempotency key embeds a comma-joined
+ * recipe-fingerprint list, so it can never be matched through a
+ * JSON-path query; the wrapper must skip such queries instead of
+ * letting the adapter's validation error escape as an enqueue
+ * failure (the CARP-02 CI repair: med-03's regeneration route
+ * answered 500 where the pre-wrapper flow answered 202).
+ */
+const JSON_QUERY_SAFE_VALUE = /^[\w @.\-+:]*$/
+
+export function isJsonQuerySafeValue(value: string): boolean {
+  return JSON_QUERY_SAFE_VALUE.test(value)
+}
+
 /** The one pending definition shared by the hook, the wrapper and the depth assessor. */
 export function jobsPendingWhere(queue: string): Where {
   return {
@@ -420,7 +440,23 @@ export async function queueJobGuarded(
     // not new work. Pending-only on purpose — dedupe against
     // completed work stays a domain decision (variants keep their
     // any-state pre-check outside this call).
-    if (idempotencyKey && (taskSlug || args.workflow)) {
+    //
+    // Two bounds, both from the CARP-02 CI repair:
+    // - Fresh-row only: the match must be a row exactly as a fresh
+    //   enqueue left it (never claimed, never attempted). A row the
+    //   runner or a stale-claim reconciler has touched — claimed,
+    //   attempted, or reset with a backoff `waitUntil` — is a
+    //   redelivery in progress, and the domain contracts (video
+    //   stale-claim recovery, PERF-10/11) require a NEW row there:
+    //   collapsing recovery's re-enqueue into the stranded original
+    //   queued no replacement at all. Work-level dedupe for the
+    //   second row lives in the task handlers, as it did before
+    //   CARP-02.
+    // - JSON-safe keys only: a key outside the adapter's JSON query
+    //   allowlist can never match through this query and makes the
+    //   adapter throw instead (see isJsonQuerySafeValue) — skip the
+    //   query and let admission proceed to the count + enqueue.
+    if (idempotencyKey && isJsonQuerySafeValue(idempotencyKey) && (taskSlug || args.workflow)) {
       const existing = await tx.find({
         collection: 'payload-jobs',
         where: {
@@ -430,6 +466,8 @@ export async function queueJobGuarded(
               ? { taskSlug: { equals: taskSlug } }
               : { workflowSlug: { equals: args.workflow } },
             { 'input.idempotencyKey': { equals: idempotencyKey } },
+            { processing: { not_equals: true } },
+            { totalTried: { equals: 0 } },
           ],
         },
         limit: 1,
@@ -450,7 +488,10 @@ export async function queueJobGuarded(
     } as never)
     if (pending >= cap) throw new JobsQueueAdmissionError('queue_at_cap', queue, { cap, pending })
 
-    if (siteId) {
+    // Same JSON-path constraint as the dedupe: an unqueryable site
+    // id skips the per-site share (the queue-global cap above still
+    // applies) rather than failing the enqueue on adapter validation.
+    if (siteId && isJsonQuerySafeValue(siteId)) {
       const siteCap = jobsQueueSiteCap(queue)
       const { totalDocs: sitePending } = await tx.count({
         collection: 'payload-jobs',

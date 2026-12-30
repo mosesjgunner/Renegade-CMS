@@ -225,3 +225,73 @@ test/helper files (`tests/unit/carp02-job-admission.test.ts`,
 `tests/integration/carp02-job-admission.integration.test.ts`,
 `tests/helpers/carp02-admission-process.ts`) plus this record.
 No schema change; no migration added.
+
+## CI repair addendum (2026-12-30) — PR #447's first CI run on main
+
+CI run 52800121286 on main `36be021f` (the #447 merge) FAILED at the
+integration stage with exactly two failing tests. Both were
+reproduced locally on clean `36be021f`, both PASS on the parent
+`8d2d9bcd`, and both trace to the wrapper's new pending-only
+idempotency dedupe in `queueJobGuarded` — two distinct mechanisms:
+
+1. **rc318 video recovery** (`rc318-video-live.integration.test.ts`):
+   the dedupe returned the stranded original job as the answer.
+   `recoverStaleVideoJobs` resets a killed worker's job (claim
+   released, one attempt consumed, backoff `waitUntil` set — still
+   pending), then re-enqueues via `queueVideoProcessing` with the
+   same idempotency key. The dedupe matched the reset original, so
+   no replacement row was ever created ("Video recovery did not
+   queue a replacement"). The pre-CARP-02 raw enqueue always created
+   the replacement; work-level dedupe lives in the task handler by
+   design.
+2. **med-03 variant regeneration** (`med-03-variants.integration.
+test.ts`): the dedupe query itself threw. The variants
+   idempotency key embeds a comma-joined recipe-fingerprint list,
+   and Payload's drizzle adapter rejects values outside
+   `/^[\w @.\-+:]*$/` as JSON query values (APIError: "… is not
+   allowed as a JSON query value"). Unhandled, it escaped the
+   regeneration route as HTTP 500 where 202 was expected. The
+   domain's own any-state pre-check uses the same query but swallows
+   the error (`.catch(() => ({ docs: [] }))`), which is why the
+   pre-wrapper flow never surfaced it.
+
+**Fix** (`src/modules/operations/job-admission.ts`, repair branch
+`carp-02-ci-fix`): the dedupe now (a) matches only a row exactly as
+a fresh enqueue left it — `processing != true` and
+`totalTried = 0` added to the match, so any runner/reconciler
+contact makes a row ineligible and redelivery creates the new row
+the domain contracts require (concurrent duplicate submissions of
+a fresh row still collapse: scenario 3 unchanged); and (b) runs
+only when the key is a valid JSON query value per the adapter's
+allowlist (`isJsonQuerySafeValue`) — an unqueryable key skips the
+dedupe instead of throwing. The per-site count got the same guard
+for its `input.siteId` JSON-path query. Regression coverage:
+integration scenarios 3b (reconciler-touched redelivery is a new
+row) and 3c (comma-bearing key enqueues normally) in
+`carp02-job-admission.integration.test.ts`, plus three unit tests.
+
+**Repair verification** (local, this branch): the two failing
+files PASS; the admission suite is 15/15 (13 original + 3b + 3c);
+Batch A jobs/operations integration (hard07 admission + actions,
+operations-jobs, rc415, hard07 fairness + media-render recovery,
+hard14 queue alerts) green except rc415 (c) — see below; Batch B
+media/enqueue-caller integration 8 passed / 1 skipped / 1
+environmental failure (video-project-store's ffprobe fixture
+assertion `144/5` vs `30/1`, unrelated to enqueueing); full unit
+suite green (664 files — the 12 files that failed in a sparse
+checkout were all ENOENT artifacts of missing on-disk paths and
+pass with the paths present); fresh migrations, fixture seed and
+upgrade migrations PASS; format PASS; typecheck PASS; regression
+ratchets PASS; lint clean except the 2 known generated-SDK-dist
+errors documented above (clean-tree CI order is unaffected).
+
+**Not the fix's doing:** rc415 scenario (c) ("operations job
+stranded by a mid-job kill") failed twice locally with "Worker
+never entered the claimed handler" — the corpse there is queued
+with the RAW `payload.jobs.queue` and claimed by a child process
+via `runQueueOnce`; the wrapper is not in that path, the child's
+stderr was empty (no error, just a slow boot), and the same test
+passed on the pre-CARP-02 parent at 27.9s against its 30s marker
+window on this 1.5-CPU box shared with a second lane. Recorded as
+a load-sensitive child-boot race for CI (dedicated runner) to
+arbitrate; not chased with code.
