@@ -1,6 +1,7 @@
 import { default as default_b8ba1c28fa845c14fbdaef66f97a70a5 } from '../../../modules/admin/LayoutEditorLink'
 import { MediaEditActionField as MediaEditActionField_b8fb06bf180aabcfc9a9d6262740382d } from '@/modules/admin/MediaEditActionField'
 import { AiMediaActionField as AiMediaActionField_4db112374481e7b6e11792b2a6848818 } from '@/modules/admin/AiProposalActionField'
+import { PublishAction as PublishAction_b32e8b923a1c0d9c97a1026a950fb830 } from '@/modules/admin/PublishAction'
 import { ContentTypeEntry as ContentTypeEntry_af19509cc7e2972b7eebf0439ba9ff2b } from '@/modules/admin/ContentTypeEntry'
 import { HeadlineField as HeadlineField_e0dce7c87969ab3bd5bac2f97b2ab643 } from '@/modules/admin/HeadlineField'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -29,7 +30,6 @@ import { UnderlineFeatureClient as UnderlineFeatureClient_e70f5e05f09f93e00b997e
 import { BoldFeatureClient as BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { ItalicFeatureClient as ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { DraftAutosave as DraftAutosave_680602b5e517c9cbf57fd57a8397c7df } from '@/modules/admin/DraftAutosave'
-import { PublishAction as PublishAction_b32e8b923a1c0d9c97a1026a950fb830 } from '@/modules/admin/PublishAction'
 import { DiscoveryPanel as DiscoveryPanel_316962dfcaea97df226bfa41602339e9 } from '@/modules/admin/DiscoveryPanel'
 import { SemanticURLPreview as SemanticURLPreview_f958bb1a071e34731e46d51660a678dc } from '@/modules/admin/SemanticURLPreview'
 import { AiContentActionField as AiContentActionField_4db112374481e7b6e11792b2a6848818 } from '@/modules/admin/AiProposalActionField'
@@ -51,12 +51,8 @@ import { default as default_a5090419c79b8bec522e497f5c0c6ffe } from '../../../mo
 import { default as default_af555b1dcb5771f1609cd823e974f9d0 } from '../../../modules/admin/IndexingCenter'
 import { default as default_a494b3e100f193cf1bd4cbea3adab1b2 } from '../../../modules/admin/RedirectManager'
 import { default as default_96f804af486ed760e64b391474a4ed82 } from '../../../modules/admin/RenderedQualityCenter'
-import { default as default_f83c4f7c0cdcbc6ec7b78312628cd683 } from '../../../modules/admin/EditorialWorkflowCenter'
-import { default as default_39aa3fd1587c2b8ee4dc0f366466a053 } from '../../../modules/admin/ReleaseCenter'
-import { default as default_e75c2b8fe5fd91e268a943fe348e6b76 } from '../../../modules/admin/EmailComposer'
-import { default as default_ce6cee81687356be6c2aed9bcf1a86e2 } from '../../../modules/admin/AudienceCommandCenter'
+import { default as default_15dc9c0be86795a2b649484ba864c884 } from '../../../modules/admin/LaunchControlCenter'
 import { default as default_cdcc4abe0452dc0189a2217c0c556a53 } from '../../../modules/admin/CommunityModerationCenter'
-import { default as default_b38112a2c1e00aaa918e006e46305664 } from '../../../modules/admin/TelemetryCommandCenter'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
 /** @type import('payload').ImportMap */
@@ -64,6 +60,7 @@ export const importMap = {
   "./modules/admin/LayoutEditorLink#default": default_b8ba1c28fa845c14fbdaef66f97a70a5,
   "@/modules/admin/MediaEditActionField#MediaEditActionField": MediaEditActionField_b8fb06bf180aabcfc9a9d6262740382d,
   "@/modules/admin/AiProposalActionField#AiMediaActionField": AiMediaActionField_4db112374481e7b6e11792b2a6848818,
+  "@/modules/admin/PublishAction#PublishAction": PublishAction_b32e8b923a1c0d9c97a1026a950fb830,
   "@/modules/admin/ContentTypeEntry#ContentTypeEntry": ContentTypeEntry_af19509cc7e2972b7eebf0439ba9ff2b,
   "@/modules/admin/HeadlineField#HeadlineField": HeadlineField_e0dce7c87969ab3bd5bac2f97b2ab643,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
@@ -92,7 +89,6 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#BoldFeatureClient": BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#ItalicFeatureClient": ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@/modules/admin/DraftAutosave#DraftAutosave": DraftAutosave_680602b5e517c9cbf57fd57a8397c7df,
-  "@/modules/admin/PublishAction#PublishAction": PublishAction_b32e8b923a1c0d9c97a1026a950fb830,
   "@/modules/admin/DiscoveryPanel#DiscoveryPanel": DiscoveryPanel_316962dfcaea97df226bfa41602339e9,
   "@/modules/admin/SemanticURLPreview#SemanticURLPreview": SemanticURLPreview_f958bb1a071e34731e46d51660a678dc,
   "@/modules/admin/AiProposalActionField#AiContentActionField": AiContentActionField_4db112374481e7b6e11792b2a6848818,
@@ -114,11 +110,7 @@ export const importMap = {
   "./modules/admin/IndexingCenter#default": default_af555b1dcb5771f1609cd823e974f9d0,
   "./modules/admin/RedirectManager#default": default_a494b3e100f193cf1bd4cbea3adab1b2,
   "./modules/admin/RenderedQualityCenter#default": default_96f804af486ed760e64b391474a4ed82,
-  "./modules/admin/EditorialWorkflowCenter#default": default_f83c4f7c0cdcbc6ec7b78312628cd683,
-  "./modules/admin/ReleaseCenter#default": default_39aa3fd1587c2b8ee4dc0f366466a053,
-  "./modules/admin/EmailComposer#default": default_e75c2b8fe5fd91e268a943fe348e6b76,
-  "./modules/admin/AudienceCommandCenter#default": default_ce6cee81687356be6c2aed9bcf1a86e2,
+  "./modules/admin/LaunchControlCenter#default": default_15dc9c0be86795a2b649484ba864c884,
   "./modules/admin/CommunityModerationCenter#default": default_cdcc4abe0452dc0189a2217c0c556a53,
-  "./modules/admin/TelemetryCommandCenter#default": default_b38112a2c1e00aaa918e006e46305664,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
 }
