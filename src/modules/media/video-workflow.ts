@@ -5,6 +5,7 @@ import type { Payload } from 'payload'
 import type { AppConfig } from '../core/config'
 import { mediaStorage } from './storage'
 import { configuredVideoProcessor, localVideoRecipe } from './video'
+import { queueJobGuarded } from '../operations/job-admission'
 
 const id = (value: unknown) => String((value as { id?: string } | null)?.id ?? value ?? '')
 
@@ -212,7 +213,7 @@ export async function queueVideoProcessing(payload: Payload, videoAssetId: strin
   } as never)) as unknown as Record<string, unknown>
   const key = `video:${videoAssetId}:${id(asset.sourceAsset)}:${localVideoRecipe.key}:v${localVideoRecipe.version}`
   if (!payload.jobs?.queue) throw new Error('The media-heavy queue is unavailable.')
-  const queued = await payload.jobs.queue({
+  const queued = await queueJobGuarded(payload, {
     task: 'video-process',
     queue: 'media-heavy',
     input: {

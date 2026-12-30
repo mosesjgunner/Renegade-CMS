@@ -20,6 +20,7 @@ import { longEditProxyMaxFrames } from './video-project/long-edit-proxy-window'
 import { readEditProxyIndex } from './video-project/edit-proxy-index'
 import { cleanupExpiredLongEditSourceReceipts } from './video-project/long-edit-proxy-receipts'
 import { pipMaxInputBytes } from './video-project/picture-in-picture-index'
+import { queueJobGuarded } from '../operations/job-admission'
 
 const task = 'creator-edit-proxy'
 type Pin = EditProxyMaster
@@ -135,7 +136,7 @@ export async function queuePrivateEditProxy(
     )
       throw editConflict('The editing-copy processing limit has been reached.')
     const id = randomUUID()
-    const job = await payload.jobs.queue({
+    const job = await queueJobGuarded(payload, {
       task,
       queue: mediaEditQueue,
       input: { proxyId: id },

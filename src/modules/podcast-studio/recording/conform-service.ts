@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any -- Payload documents are runtime-shaped at this boundary. */
 /**
  * POD-11 (POD-REQ-25) — Guest-track conform JOB (SERVER).
@@ -520,7 +521,7 @@ export async function queuePodcastConformTrackTask(
     .catch(() => ({ docs: [] as any[] }))
   const active = (existing as any).docs.find((job: any) => !job.hasError && !job.completedAt)
   if (active) return { id: String(active.id), queued: false }
-  const job = await payload.jobs.queue({
+  const job = await queueJobGuarded(payload, {
     task: PODCAST_CONFORM_TRACK_TASK,
     queue: 'media',
     input: { ...input, idempotencyKey },

@@ -26,6 +26,7 @@ import { generatePeaksForAsset } from './peaks'
 import { processAssetVariants } from './variants'
 import { createPublicMediaIncidents, reconcileMediaUsages } from './workflow'
 import { processVideoAsset } from './video-workflow'
+import { jobsQueueScheduleGuard } from '../operations/job-admission'
 
 /**
  * PERF-10: bound libvips worker threads per Sharp operation in any
@@ -796,7 +797,9 @@ export const mediaTasks = [
     ],
     retries: { attempts: 2, backoff: { delay: 1_000, type: 'exponential' } },
     concurrency: () => 'media.podcast-recording-cleanup',
-    schedule: [{ cron: '41 3 * * *', queue: 'media' }],
+    schedule: [
+      { cron: '41 3 * * *', queue: 'media', hooks: { beforeSchedule: jobsQueueScheduleGuard } },
+    ],
     handler: async ({
       input,
       req,

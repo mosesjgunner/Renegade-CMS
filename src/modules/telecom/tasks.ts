@@ -1,3 +1,5 @@
+import { queueJobGuarded } from '../operations/job-admission'
+import { jobsQueueScheduleGuard } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { TaskConfig } from 'payload'
 import {
@@ -360,7 +362,7 @@ export const telecomDeliveryTask = {
           },
           overrideAccess: true,
         })
-        await req.payload.jobs.queue({
+        await queueJobGuarded(req.payload, {
           task: 'audience-telecom-delivery',
           input: { deliveryId: String(delivery.id) },
           queue: 'operations',
@@ -499,7 +501,7 @@ export const telecomDeliveryTask = {
             },
             overrideAccess: true,
           })
-          await req.payload.jobs.queue({
+          await queueJobGuarded(req.payload, {
             task: 'audience-telecom-delivery',
             input: { deliveryId: String(delivery.id) },
             queue: 'operations',
@@ -610,7 +612,13 @@ export const telecomDispatchTask = {
   outputSchema: [],
   retries: { attempts: 3, backoff: { delay: 1000, type: 'exponential' } },
   concurrency: () => 'audience.telecom-dispatch',
-  schedule: [{ cron: '*/30 * * * * *', queue: 'operations' }],
+  schedule: [
+    {
+      cron: '*/30 * * * * *',
+      queue: 'operations',
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }: { req: any }) => {
     const due = await req.payload.find({
       collection: 'telecom-messages',

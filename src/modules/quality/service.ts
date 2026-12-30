@@ -11,6 +11,7 @@ import {
   documentInternalLinks,
   type QualityFinding,
 } from './contracts'
+import { queueJobGuarded } from '../operations/job-admission'
 
 type Doc = Record<string, unknown>
 type QualityScanSummary = {
@@ -461,7 +462,7 @@ export async function queueQualityScan(
   } as never)) as unknown as Doc
   // The normal collection create path queues the same worker task.
   if (scan.job) return scan
-  const job = (await payload.jobs.queue({
+  const job = (await queueJobGuarded(payload, {
     task: 'quality-scan',
     input: { scanId: String(scan.id) },
     queue: OPERATIONS_QUEUE,

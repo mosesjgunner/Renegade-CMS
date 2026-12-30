@@ -19,6 +19,7 @@ import { digest } from '../identity/member-identity'
 import { subscriberSuppressionReason } from '../audience/service'
 import { resolveSiteSettings } from '../core/site-settings'
 import { withExecutionLock } from '../operations/execution-lock'
+import { jobsQueueScheduleGuard } from '../operations/job-admission'
 
 type Doc = Record<string, unknown>
 const query = <T = Doc>(payload: Payload, statement: string, values: unknown[] = []) =>
@@ -355,7 +356,13 @@ export const communityEmailTask = {
   label: 'Community email and digests',
   inputSchema: [],
   outputSchema: [],
-  schedule: [{ cron: '*/30 * * * * *', queue: 'operations' }],
+  schedule: [
+    {
+      cron: '*/30 * * * * *',
+      queue: 'operations',
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   concurrency: () => 'community-email-dispatch',
   handler: async ({ req }: { req: { payload: Payload } }) => {
     await withExecutionLock(req.payload, 'community-email-scan', async () => {

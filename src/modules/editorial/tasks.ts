@@ -12,6 +12,7 @@ import {
   cleanupOrphanedMessageAttachments,
   scanPendingMessageAttachments,
 } from '../community/message-attachments'
+import { jobsQueueScheduleGuard } from '../operations/job-admission'
 
 type EditorialPublishTask = {
   input: { articleId: string; actorId: string; key: string }
@@ -90,7 +91,13 @@ export const mediaUploadCleanupTask: TaskConfig = {
   outputSchema: [{ name: 'removed', type: 'number', required: true }],
   retries: { attempts: 2, backoff: { delay: 500, type: 'exponential' } },
   concurrency: () => 'media.upload.cleanup',
-  schedule: [{ cron: '11 */15 * * * *', queue: OPERATIONS_QUEUE }],
+  schedule: [
+    {
+      cron: '11 */15 * * * *',
+      queue: OPERATIONS_QUEUE,
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }) => {
     const config = loadConfig()
     await cleanupExpiredEditProxies(req.payload, config).catch((error) => {
@@ -107,7 +114,13 @@ export const messageAttachmentCleanupTask: TaskConfig = {
   outputSchema: [{ name: 'removed', type: 'number', required: true }],
   retries: { attempts: 2, backoff: { delay: 500, type: 'exponential' } },
   concurrency: () => 'community.message-attachment.cleanup',
-  schedule: [{ cron: '23 3 * * *', queue: OPERATIONS_QUEUE }],
+  schedule: [
+    {
+      cron: '23 3 * * *',
+      queue: OPERATIONS_QUEUE,
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }) => ({
     output: { removed: await cleanupOrphanedMessageAttachments(req.payload, loadConfig()) },
   }),
@@ -120,7 +133,13 @@ export const messageAttachmentScanTask: TaskConfig = {
   outputSchema: [{ name: 'scanned', type: 'number', required: true }],
   retries: { attempts: 2, backoff: { delay: 500, type: 'exponential' } },
   concurrency: () => 'community.message-attachment.scan',
-  schedule: [{ cron: '*/30 * * * * *', queue: OPERATIONS_QUEUE }],
+  schedule: [
+    {
+      cron: '*/30 * * * * *',
+      queue: OPERATIONS_QUEUE,
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }) => ({
     output: { scanned: await scanPendingMessageAttachments(req.payload, loadConfig()) },
   }),

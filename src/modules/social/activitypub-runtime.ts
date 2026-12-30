@@ -15,6 +15,7 @@ import {
   signingStringForRequest,
   verifyHttpSignature,
 } from './activitypub'
+import { queueJobGuarded } from '../operations/job-admission'
 
 type PayloadLike = Payload
 const objectId = (value: unknown) =>
@@ -295,7 +296,7 @@ export async function queueActivityDelivery(
       overrideAccess: true,
     }))
   if (!existing.docs[0])
-    await payload.jobs.queue({
+    await queueJobGuarded(payload, {
       task: 'network-delivery',
       input: { deliveryId: delivery.id },
       queue: 'operations',

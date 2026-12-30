@@ -1,5 +1,6 @@
 import type { TaskConfig } from 'payload'
 import { executeIntakeActions } from './form-runtime'
+import { jobsQueueScheduleGuard } from '../operations/job-admission'
 
 export const formIntakeTask = {
   slug: 'audience-form-intake',
@@ -8,7 +9,13 @@ export const formIntakeTask = {
   outputSchema: [],
   retries: { attempts: 3, backoff: { delay: 1000, type: 'exponential' } },
   concurrency: () => 'audience.form-intake',
-  schedule: [{ cron: '*/30 * * * * *', queue: 'operations' }],
+  schedule: [
+    {
+      cron: '*/30 * * * * *',
+      queue: 'operations',
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }: { req: { payload: import('payload').Payload } }) => {
     if (!req.payload.collections['form-submissions']) return { output: {} }
     const due = await req.payload.find({

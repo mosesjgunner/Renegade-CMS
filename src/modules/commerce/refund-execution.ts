@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Pool } from 'pg'
 import { reconcileCheckoutRefundPoints } from './loyalty-points'
@@ -199,11 +200,17 @@ async function persistRefundEffects(
           },
           overrideAccess: true,
         })
-        await payload.jobs.queue({
-          task: 'audience-email-delivery',
-          input: { deliveryId: String(delivery.id) },
-          queue: 'operations',
-        })
+        await queueJobGuarded(
+          payload,
+          {
+            task: 'audience-email-delivery',
+            input: { deliveryId: String(delivery.id) },
+            queue: 'operations',
+          },
+          // `payload` here is the transaction-bound proxy for the
+          // verified refund transaction; the wrapper joins it via req.
+          { req },
+        )
       }
     }
 

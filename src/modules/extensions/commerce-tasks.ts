@@ -1,3 +1,4 @@
+import { jobsQueueScheduleGuard } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any -- Payload task request types are collection-polymorphic. */
 import type { TaskConfig } from 'payload'
 
@@ -24,7 +25,9 @@ export const extensionCommerceDeliverTask = {
   outputSchema: [],
   retries: 0,
   concurrency: () => 'extension.commerce.deliver',
-  schedule: [{ cron: '* * * * *', queue: 'operations' }],
+  schedule: [
+    { cron: '* * * * *', queue: 'operations', hooks: { beforeSchedule: jobsQueueScheduleGuard } },
+  ],
   handler: async ({ req }: { req: any }) => {
     const service = await createPayloadCommerceService(req.payload)
     await service.pumpDeliveries()

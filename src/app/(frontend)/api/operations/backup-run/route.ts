@@ -5,6 +5,7 @@ import {
   latestBackupJobStatus,
 } from '@/modules/operations/backup-job'
 import { isOperator } from '@/modules/operations/diagnostics'
+import { JobsQueueAdmissionError, queueJobGuarded } from '@/modules/operations/job-admission'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,11 +37,20 @@ export async function POST(request: Request) {
   if (current.state === 'queued' || current.state === 'running') {
     return Response.json({ backupRun: current, coalesced: true }, { status: 200 })
   }
-  const job = await payload.jobs.queue({
-    task: OPERATIONAL_BACKUP_TASK_SLUG,
-    input: {},
-    queue: 'operations',
-  } as never)
+  let job
+  try {
+    job = await queueJobGuarded(payload, {
+      task: OPERATIONAL_BACKUP_TASK_SLUG,
+      input: {},
+      queue: 'operations',
+    } as never)
+  } catch (error) {
+    // CARP-02: admission refusal is explicit backpressure (503), not
+    // a server fault.
+    if (error instanceof JobsQueueAdmissionError)
+      return Response.json({ error: error.message }, { status: 503 })
+    throw error
+  }
   return Response.json(
     {
       backupRun: {

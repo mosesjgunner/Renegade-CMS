@@ -5,6 +5,7 @@ import {
   sweepDueListeningStreams,
   syncListeningStream,
 } from './listening'
+import { jobsQueueScheduleGuard } from '../operations/job-admission'
 
 /**
  * SOI-07 — listening jobs (charter §7 SOI-07; gates A23–A26).
@@ -35,7 +36,13 @@ export const socialListeningSyncSweepTask = {
   outputSchema: [],
   retries: { attempts: 3, backoff: { delay: 1000, type: 'exponential' } },
   concurrency: () => 'social.listening-sweep',
-  schedule: [{ cron: '0 */15 * * * *', queue: 'operations' }],
+  schedule: [
+    {
+      cron: '0 */15 * * * *',
+      queue: 'operations',
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }: { req: { payload: Payload } }) => {
     await sweepDueListeningStreams(req.payload)
     return { output: {} }
@@ -49,7 +56,13 @@ export const socialListeningDigestTask = {
   outputSchema: [],
   retries: { attempts: 3, backoff: { delay: 1000, type: 'exponential' } },
   concurrency: () => 'social.listening-digest',
-  schedule: [{ cron: '0 0 13 * * 1', queue: 'operations' }],
+  schedule: [
+    {
+      cron: '0 0 13 * * 1',
+      queue: 'operations',
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }: { req: { payload: Payload } }) => {
     await runListeningWeeklyDigest(req.payload)
     return { output: {} }

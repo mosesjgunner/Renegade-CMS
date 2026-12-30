@@ -43,6 +43,7 @@ import {
   verifyNativeStillSnapshot,
   type NativeStillSnapshot,
 } from './video-project/still-v2-render'
+import { queueJobGuarded } from '../operations/job-admission'
 
 const collection = 'media-edit-exports' as const
 const workerLock = 'creator-media-export:engine'
@@ -122,7 +123,7 @@ export async function readyNativeStillAsset(
 }
 
 async function enqueue(payload: Payload, row: MediaEditExport) {
-  const job = await payload.jobs.queue({
+  const job = await queueJobGuarded(payload, {
     task: mediaEditTaskSlug,
     queue: mediaEditQueue,
     input: { exportId: row.id },

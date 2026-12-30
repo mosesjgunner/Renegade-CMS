@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any -- Payload documents are runtime-shaped at this boundary. */
 import { createHash } from 'node:crypto'
 import type { Payload } from 'payload'
@@ -1713,7 +1714,7 @@ export async function sweepDueListeningStreams(
   for (const stream of due.docs as any[]) {
     if (queued >= limit) break
     if (stream.nextSyncAt && Date.parse(stream.nextSyncAt) > now.getTime()) continue
-    await payload.jobs.queue({
+    await queueJobGuarded(payload, {
       task: 'social-listening-sync',
       queue: 'operations',
       input: { streamId: String(stream.id) },

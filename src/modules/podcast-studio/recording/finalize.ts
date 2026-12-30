@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any -- Payload documents are runtime-shaped at this boundary. */
 /**
  * POD-09 — Recording finalizer (SERVER service).
@@ -730,7 +731,7 @@ export async function queuePodcastRecordingFinalizeTask(
     .catch(() => ({ docs: [] as Doc[] }))
   const active = existing.docs.find((job) => !job.hasError && !job.completedAt)
   if (active) return { id: String(active.id), queued: false }
-  const job = await payload.jobs.queue({
+  const job = await queueJobGuarded(payload, {
     task: PODCAST_RECORDING_FINALIZE_TASK,
     queue: 'media',
     input: { ...input, idempotencyKey },

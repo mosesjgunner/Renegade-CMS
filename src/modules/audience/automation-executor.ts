@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * RC3-19 (#30) — general automation execution.
@@ -369,7 +370,7 @@ async function sendApprovedMessage(
     },
     overrideAccess: true,
   })) as Doc
-  await payload.jobs.queue({
+  await queueJobGuarded(payload, {
     task: 'audience-email-delivery',
     input: { deliveryId: delivery.id },
     queue: 'operations',

@@ -1,4 +1,5 @@
 import { withExecutionLock } from '../operations/execution-lock'
+import { queueJobGuarded } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createHash, randomBytes } from 'node:crypto'
 
@@ -1247,7 +1248,7 @@ export async function scheduleEditorialPublication(
   })
   const currentRevisionId = idOf(persisted.article.currentRevision)
 
-  const queued = (await payload.jobs.queue({
+  const queued = (await queueJobGuarded(payload, {
     task: 'editorial-publish',
     input: { articleId: input.articleId, actorId: input.actor.id, key: input.idempotencyKey },
     queue: OPERATIONS_QUEUE,

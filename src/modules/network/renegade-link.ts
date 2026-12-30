@@ -9,6 +9,7 @@ import {
 import type { Payload } from 'payload'
 import { safeFetch } from '../core/external-boundary'
 import { isConfiguredLocalPeer } from './local-peer'
+import { queueJobGuarded } from '../operations/job-admission'
 
 /**
  * RC3-22 (#70) — Renegade-to-Renegade syndication, bounded E1 slice.
@@ -773,7 +774,7 @@ export async function sendSyndication(
       sequence: envelope.sequence,
     }
   }
-  await payload.jobs.queue({
+  await queueJobGuarded(payload, {
     task: 'renegade-delivery',
     input: { deliveryId: String(record.id) },
     queue: 'operations',

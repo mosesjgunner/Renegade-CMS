@@ -23,6 +23,7 @@ import {
 } from './media-edit-projects'
 import { mediaEditQueue } from './media-edit-recipe'
 import { relationId, uuid, type SubmissionActor } from './submission-targets'
+import { queueJobGuarded } from '../operations/job-admission'
 
 const slug = 'creator-synthetic-dub'
 const maxAudioBytes = 16 * 1024 * 1024
@@ -298,7 +299,7 @@ export async function dubAction(
       },
     })
     if (!docs.length)
-      await payload.jobs.queue({
+      await queueJobGuarded(payload, {
         task: slug,
         queue: mediaEditQueue,
         input: { dubId: row.id },

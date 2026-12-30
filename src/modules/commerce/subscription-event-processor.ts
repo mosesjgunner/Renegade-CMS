@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createLocalReq, type Payload } from 'payload'
 import { NextResponse } from 'next/server'
@@ -332,7 +333,7 @@ export async function processVerifiedSubscriptionEvent(
           if (firstPaidOrderId && payload.collections['automation-definitions']) {
             // The queue row shares the verified invoice transaction. A
             // failed commit must not leave a phantom marketing event.
-            await payload.jobs.queue({
+            await queueJobGuarded(payload, {
               task: 'audience-automation-resume',
               input: { membershipPurchaseOrderId: firstPaidOrderId },
               queue: 'operations',

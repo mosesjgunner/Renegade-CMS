@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Payload } from 'payload'
@@ -591,7 +592,7 @@ async function scheduleReleaseUnlocked(
     ]
   }
 
-  const queued = (await payload.jobs.queue({
+  const queued = (await queueJobGuarded(payload, {
     task: 'content-release-execute',
     input: {
       releaseId: input.releaseId,
@@ -952,7 +953,7 @@ export async function retryContentRelease(
   const unresolved = items.filter((item) => !['succeeded', 'skipped'].includes(item.status))
   if (!unresolved.length) return release
 
-  const queued = (await payload.jobs.queue({
+  const queued = (await queueJobGuarded(payload, {
     task: 'content-release-execute',
     input: {
       releaseId: String(release.id),

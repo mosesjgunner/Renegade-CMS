@@ -2,6 +2,7 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { withExecutionLock } from '@/modules/operations/execution-lock'
 import { samePublicOrigin } from '@/modules/public/site-scope'
+import { JobsQueueAdmissionError, queueJobGuarded } from '@/modules/operations/job-admission'
 
 export async function POST(request: Request) {
   const payload = await getPayload({ config })
@@ -38,14 +39,18 @@ export async function POST(request: Request) {
         },
         overrideAccess: true,
       })
-      await payload.jobs.queue({
+      await queueJobGuarded(payload, {
         task: 'audience-email-delivery',
         input: { deliveryId: String(delivery.id) },
         queue: 'operations',
       })
       return Response.json({ status: 'queued' })
     })
-  } catch {
+  } catch (error) {
+    // CARP-02: an admission refusal is explicit backpressure, not a
+    // bad request — surface it as 503 so the operator can retry later.
+    if (error instanceof JobsQueueAdmissionError)
+      return Response.json({ error: error.message }, { status: 503 })
     return Response.json({ error: 'Delivery unavailable.' }, { status: 400 })
   }
 }

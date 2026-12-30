@@ -5,6 +5,7 @@ import {
 } from '../modules/operations/operator-grants'
 import type { CollectionConfig, Field } from 'payload'
 import { ownerFields } from './canonical-shared'
+import { queueJobGuarded } from '@/modules/operations/job-admission'
 const base = (slug: string, title: string): CollectionConfig => ({
   slug,
   admin: { useAsTitle: title, group: 'Quality Center' },
@@ -55,7 +56,7 @@ export const QualityScans: CollectionConfig = {
     afterChange: [
       async ({ doc, operation, req }) => {
         if (operation !== 'create' || doc.status !== 'queued' || doc.job) return doc
-        const job = await req.payload.jobs.queue({
+        const job = await queueJobGuarded(req.payload, {
           task: 'quality-scan',
           input: { scanId: String(doc.id) },
           queue: 'operations',

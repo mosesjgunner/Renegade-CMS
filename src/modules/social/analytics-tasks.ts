@@ -2,6 +2,7 @@ import type { Payload, TaskConfig } from 'payload'
 
 import { sweepDueAnalyticsPolls } from './analytics-ingest'
 import { runAnalyticsWeeklySummary } from './analytics-report'
+import { jobsQueueScheduleGuard } from '../operations/job-admission'
 
 /**
  * SOI-09 — analytics jobs (charter §7 SOI-09; gates A30–A33).
@@ -20,7 +21,13 @@ export const socialAnalyticsPollSweepTask = {
   outputSchema: [],
   retries: { attempts: 3, backoff: { delay: 1000, type: 'exponential' } },
   concurrency: () => 'social.analytics-poll-sweep',
-  schedule: [{ cron: '0 0 */6 * * *', queue: 'operations' }],
+  schedule: [
+    {
+      cron: '0 0 */6 * * *',
+      queue: 'operations',
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }: { req: { payload: Payload } }) => {
     await sweepDueAnalyticsPolls(req.payload)
     return { output: {} }
@@ -34,7 +41,13 @@ export const socialAnalyticsSummaryTask = {
   outputSchema: [],
   retries: { attempts: 3, backoff: { delay: 1000, type: 'exponential' } },
   concurrency: () => 'social.analytics-summary',
-  schedule: [{ cron: '0 30 13 * * 1', queue: 'operations' }],
+  schedule: [
+    {
+      cron: '0 30 13 * * 1',
+      queue: 'operations',
+      hooks: { beforeSchedule: jobsQueueScheduleGuard },
+    },
+  ],
   handler: async ({ req }: { req: { payload: Payload } }) => {
     await runAnalyticsWeeklySummary(req.payload)
     return { output: {} }
