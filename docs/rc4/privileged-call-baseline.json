@@ -2459,8 +2459,8 @@
     {
       "file": "src/modules/media/workflow.ts",
       "class": "overrideAccess",
-      "count": 85,
-      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). APP-PRO R55: scoped publication reads only exact site/target media obligations and referenced assets, writes/prunes only publication-owned usage for that content, public serving resolves immutable published revision through the exact companion. No arbitrary caller-supplied site or asset read; canonical release or current public target checks precede these queries."
+      "count": 86,
+      "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services). APP-PRO R55: scoped publication reads only exact site/target media obligations and referenced assets, writes/prunes only publication-owned usage for that content, public serving resolves immutable published revision through the exact companion. No arbitrary caller-supplied site or asset read; canonical release or current public target checks precede these queries. CARP-04: +1 for the intake state restore in persistMediaUpload — when demand-driven derivative queueing is refused by admission, the asset created as processing is returned to ready by id inside the same service call that created it; no new read surface."
     },
     {
       "file": "src/modules/monetization/ads-service.ts",
