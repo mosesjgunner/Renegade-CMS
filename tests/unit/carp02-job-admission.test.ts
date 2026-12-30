@@ -188,6 +188,50 @@ describe('queueJobGuarded decision logic', () => {
     expect(d.count).not.toHaveBeenCalled()
   })
 
+  it('dedupe matches only a fresh row: the where excludes claimed or attempted jobs', async () => {
+    const d = makePayload({ pending: 4, dedupeDoc: { id: 'job-existing' } })
+    await queueJobGuarded(d.payload, {
+      task: 'media-variant-generate',
+      queue: 'media-heavy',
+      input: { idempotencyKey: 'variants:a1:sum:fp' },
+    })
+    expect(d.find).toHaveBeenCalledTimes(1)
+    const where = JSON.stringify((d.find.mock.calls[0] as unknown as [{ where: unknown }])[0].where)
+    // A row the runner or a stale-claim reconciler has touched is a
+    // redelivery in progress; recovery's re-enqueue must create a new
+    // row instead of collapsing into it (CARP-02 CI repair, rc318).
+    expect(where).toContain('totalTried')
+    expect(where).toContain('processing')
+  })
+
+  it('dedupe is skipped for a key outside the JSON query allowlist: no throw, enqueue proceeds', async () => {
+    const d = makePayload({ pending: 0, dedupeDoc: { id: 'job-existing' } })
+    const job = await queueJobGuarded(d.payload, {
+      task: 'media-variant-generate',
+      queue: 'media-heavy',
+      // The real variants key embeds a comma-joined recipe
+      // fingerprint list; the adapter throws on it as a JSON query
+      // value (CARP-02 CI repair, med-03).
+      input: { idempotencyKey: 'variants:a1:sha256:beef:fp1,fp2,fp3' },
+    })
+    expect(job.id).toBe('job-new')
+    expect(d.find).not.toHaveBeenCalled()
+    expect(d.queue).toHaveBeenCalledTimes(1)
+  })
+
+  it('per-site share is skipped for a site id outside the JSON query allowlist', async () => {
+    process.env.JOBS_QUEUE_SITE_CAP_MEDIA_HEAVY = '2'
+    const d = makePayload({ pending: 1, sitePending: 99 })
+    const job = await queueJobGuarded(d.payload, {
+      task: 'video-process',
+      queue: 'media-heavy',
+      input: { siteId: 'site,with,commas' },
+    })
+    expect(job.id).toBe('job-new')
+    // Only the queue-global count ran; the site count never queried.
+    expect(d.count).toHaveBeenCalledTimes(1)
+  })
+
   it('per-site share: a tenant at its site cap is refused even when the queue has room', async () => {
     process.env.JOBS_QUEUE_SITE_CAP_MEDIA_HEAVY = '2'
     const d = makePayload({ pending: 1, sitePending: 2 })

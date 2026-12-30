@@ -214,6 +214,55 @@ describe('CARP-02 guarded admission (real Postgres)', () => {
     expect(totalDocs).toBe(1)
   }, 120_000)
 
+  it('3b. redelivery after reconciler contact is a new row, not a dedupe answer (rc318 regression)', async () => {
+    const probe = freshProbe(10)
+    const args = {
+      task: 'video-process',
+      queue: probe,
+      input: { videoAssetId: 'v-recovery', idempotencyKey: 'video:v-recovery:src:recipe:v1' },
+    }
+    const original = track(await guarded(args))
+    // The stale-claim reconciler's reset shape: claim released, one
+    // attempt consumed, backoff waitUntil set — the row is still
+    // pending, so the pre-repair dedupe returned it as the answer and
+    // recovery queued no replacement.
+    await payload.update({
+      collection: 'payload-jobs',
+      id: original.id,
+      data: {
+        processing: false,
+        totalTried: 1,
+        waitUntil: new Date(Date.now() + 60_000).toISOString(),
+      } as never,
+      overrideAccess: true,
+    } as never)
+    const replacement = track(await guarded(args))
+    expect(String(replacement.id)).not.toBe(String(original.id))
+    expect(await pending(probe)).toBe(2)
+  }, 120_000)
+
+  it('3c. an idempotency key outside the JSON query allowlist enqueues normally (med-03 regression)', async () => {
+    const probe = freshProbe(10)
+    // The production variants key embeds a comma-joined recipe
+    // fingerprint list; the adapter rejects it as a JSON query
+    // value, which the pre-repair dedupe let escape as a 500.
+    const args = {
+      task: 'media-variant-generate',
+      queue: probe,
+      input: {
+        mediaAssetId: 'asset-y',
+        idempotencyKey: 'variants:asset-y:sha256:beef:fp1,fp2,fp3',
+      },
+    }
+    const first = track(await guarded(args))
+    expect(first.id).toBeTruthy()
+    // Dedupe is skipped for such keys, so a repeat call is a new row
+    // (the domain's own any-state pre-check owns that dedupe).
+    const second = track(await guarded(args))
+    expect(String(second.id)).not.toBe(String(first.id))
+    expect(await pending(probe)).toBe(2)
+  }, 120_000)
+
   it('4+5. a killed worker\u2019s claim holds its slot until the fenced reconciler releases it; a live claim is untouched', async () => {
     await clearPending(OPERATIONS_QUEUE)
     process.env.JOBS_QUEUE_CAP_OPERATIONS = '2'
