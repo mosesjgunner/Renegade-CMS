@@ -20,6 +20,7 @@ import { buildDryRunReport, normalizeRows, type TargetProbe } from './normalize'
 import { inspectMigrationUpload, MigrationInputError } from './parse'
 import * as ledger from './store'
 import { updateMigrationRecord, writeMigrationRecord, type WriterContext } from './writers'
+import { queueJobGuarded } from '../../operations/job-admission'
 
 /**
  * CSI-05A migration service — the Migration Center's engine room.
@@ -439,7 +440,7 @@ export async function startMigrationRun(
     siteId: project.siteId,
     createdById: actorId,
   })
-  await payload.jobs.queue({
+  await queueJobGuarded(payload, {
     task: 'migration-import-run',
     input: { runId: run.id },
     queue: 'operations',
@@ -713,7 +714,7 @@ export async function setMigrationRunControl(
     if (run.status !== 'paused')
       throw new MigrationInputError(`A ${run.status} run cannot be resumed.`)
     await ledger.updateRun(payload, runId, { status: 'running' })
-    await payload.jobs.queue({
+    await queueJobGuarded(payload, {
       task: 'migration-import-run',
       input: { runId },
       queue: 'operations',

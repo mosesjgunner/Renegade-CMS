@@ -1,8 +1,10 @@
 import { videoAssetBody } from '../creator-studio/video-export'
 import { youtubeApprovedSettings } from './adapters/youtube'
+import { jobsQueueScheduleGuard } from '../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any -- Payload relationship normalization at the worker boundary */
-import { createLocalReq, type Payload, type TaskConfig } from 'payload'
+import { createLocalReq, type Payload, type PayloadRequest, type TaskConfig } from 'payload'
 import { withExecutionLock } from '../operations/execution-lock'
+import { queueJobGuarded } from '../operations/job-admission'
 import { transactionPayload } from '../core/transaction-payload'
 import { messagingHalted } from '../core/messaging-halt'
 import { loadConfig } from '../core/config'
@@ -47,14 +49,17 @@ export type SocialDispatchInput = {
   operatorRequested?: boolean
 }
 
-async function atomic<T>(payload: Payload, operation: (tx: Payload) => Promise<T>): Promise<T> {
+async function atomic<T>(
+  payload: Payload,
+  operation: (tx: Payload, req?: PayloadRequest) => Promise<T>,
+): Promise<T> {
   if (!payload.db?.beginTransaction) return operation(payload) // in-memory contract doubles only
   const transactionID = await payload.db.beginTransaction()
   if (!transactionID) throw new Error('Social result persistence requires transactional storage.')
   const req = await createLocalReq({}, payload)
   req.transactionID = transactionID
   try {
-    const result = await operation(transactionPayload(payload, req))
+    const result = await operation(transactionPayload(payload, req), req)
     await payload.db.commitTransaction(transactionID)
     return result
   } catch (error) {
@@ -602,7 +607,7 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
       attempt < MAX_PROVIDER_ATTEMPTS
         ? new Date(Date.now() + retryDelayMs(result.error, attempt)).toISOString()
         : null
-    await atomic(payload, async (tx) => {
+    await atomic(payload, async (tx, atomicReq) => {
       await tx.update({
         collection: 'social-publish-attempts',
         id: audit.id,
@@ -750,26 +755,34 @@ export async function executeSocialQueueItem(payload: Payload, input: SocialDisp
             },
             overrideAccess: true,
           })
-          await tx.jobs.queue({
-            task: 'social-publish',
-            queue: 'operations',
-            input: {
-              queueItemId: String(nextQueue.id),
-              workerId: 'social-evergreen',
-              mode: 'dispatch',
+          await queueJobGuarded(
+            tx,
+            {
+              task: 'social-publish',
+              queue: 'operations',
+              input: {
+                queueItemId: String(nextQueue.id),
+                workerId: 'social-evergreen',
+                mode: 'dispatch',
+              },
+              waitUntil: new Date(nextScheduledFor),
             },
-            waitUntil: new Date(nextScheduledFor),
-          })
+            { req: atomicReq },
+          )
         }
       }
       await updateParent(tx, variant)
       if (nextAttemptAt && !degradeToHandoff)
-        await tx.jobs.queue({
-          task: 'social-publish',
-          queue: 'operations',
-          input: { queueItemId: String(queue.id), workerId: 'social-retry', mode: 'retry' },
-          waitUntil: new Date(nextAttemptAt),
-        })
+        await queueJobGuarded(
+          tx,
+          {
+            task: 'social-publish',
+            queue: 'operations',
+            input: { queueItemId: String(queue.id), workerId: 'social-retry', mode: 'retry' },
+            waitUntil: new Date(nextAttemptAt),
+          },
+          { req: atomicReq },
+        )
     })
     if (degradeToHandoff)
       return {
@@ -957,7 +970,9 @@ export const socialDigestTask = {
   outputSchema: [],
   retries: { attempts: 3, backoff: { delay: 1000, type: 'exponential' } },
   concurrency: () => 'social.digest',
-  schedule: [{ cron: '0 0 * * * *', queue: 'operations' }],
+  schedule: [
+    { cron: '0 0 * * * *', queue: 'operations', hooks: { beforeSchedule: jobsQueueScheduleGuard } },
+  ],
   handler: async ({ req }: { req: { payload: Payload } }) => {
     await runCommunityDigestTriggers(req.payload as never)
     return { output: {} }

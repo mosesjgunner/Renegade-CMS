@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any -- Payload documents are runtime-shaped at this boundary. */
 /**
  * POD-14 (POD-REQ-30, POD-REQ-31) — intelligence service (Payload layer).
@@ -406,7 +407,7 @@ export async function queueTranscriptionTask(
     .catch(() => ({ docs: [] as Doc[] }))
   const active = existing.docs.find((job: Doc) => !job.hasError && !job.completedAt)
   if (active) return { id: String(active.id), queued: false, idempotencyKey }
-  const job = await payload.jobs.queue({
+  const job = await queueJobGuarded(payload, {
     task: PODCAST_TRANSCRIBE_TASK,
     // HARD-07 F7-3: default to the drained `media` queue. Spreading the
     // caller's queue only when supplied let the episode route create

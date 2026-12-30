@@ -1,4 +1,5 @@
-﻿import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { queueJobGuarded } from '../operations/job-admission'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { Payload, TaskConfig } from 'payload'
@@ -121,7 +122,7 @@ export async function queueTranscriptAssist(
       },
     })
     if (!active.length)
-      await payload.jobs.queue({
+      await queueJobGuarded(payload, {
         task: slug,
         queue: mediaEditQueue,
         input: { assistId: row.id },

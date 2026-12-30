@@ -1,6 +1,7 @@
 import type { TaskConfig } from 'payload'
 import { executeMigrationRunBatch } from './service'
 import * as ledger from './store'
+import { queueJobGuarded } from '../../operations/job-admission'
 
 type MigrationImportRunTask = {
   input: { runId: string }
@@ -31,7 +32,7 @@ export const migrationImportRunTask: TaskConfig<MigrationImportRunTask> = {
     const runId = String(input.runId)
     const run = await executeMigrationRunBatch(req.payload, runId)
     if (run.status === 'running') {
-      await req.payload.jobs.queue({
+      await queueJobGuarded(req.payload, {
         task: 'migration-import-run',
         input: { runId },
         queue: 'operations',

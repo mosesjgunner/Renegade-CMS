@@ -7,7 +7,10 @@ import {
 
 /**
  * HARD-07 F7-8: per-queue admission caps at the jobs-collection create
- * hook — the one seam every `payload.jobs.queue` call passes through.
+ * hook — the seam for direct `payload.create` creates of payload-jobs.
+ * (The `payload.jobs.queue` path bypasses collection hooks on
+ * Payload 3.90.2; CARP-02 guards it with the atomic wrapper —
+ * see tests/unit/carp02-job-admission.test.ts.)
  */
 function hookArgs(over: Record<string, unknown> = {}) {
   const count = vi.fn(async (_args: Record<string, unknown>) => ({ totalDocs: 0 }))

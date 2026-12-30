@@ -15,6 +15,7 @@ import { loadGovernedAppImages } from './app-brand-assets'
 import { renderAndroidSourceKit } from './app-source-kit'
 import { withExecutionLock } from '../operations/execution-lock'
 import { jobsQueueCap } from '../operations/job-admission'
+import { queueJobGuarded } from '../operations/job-admission'
 export const APP_BUILD_QUEUE = 'app-build'
 export const APP_BUILD_TASK = 'app-builder-run'
 const uuid = z.string().uuid()
@@ -214,7 +215,7 @@ export async function recoverAppBuildDispatches(payload: Payload) {
         const signal = existing.docs[0]
         if (!signal.processing || Date.parse(signal.updatedAt) > Date.now() - 15 * 60_000) continue
       }
-      await payload.jobs.queue({
+      await queueJobGuarded(payload, {
         task: APP_BUILD_TASK,
         queue: APP_BUILD_QUEUE,
         input: { runId: row.id },

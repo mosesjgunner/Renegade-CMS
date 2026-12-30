@@ -27,6 +27,7 @@ import {
 } from '@/modules/social/whatsapp'
 import { maskPhoneNumber, whatsappWindowState } from '@/modules/social/whatsapp-rules'
 import '@/modules/social/engagement-register'
+import { queueJobGuarded } from '@/modules/operations/job-admission'
 
 /**
  * SOI-02 — inbound diagnostics + account verification (the
@@ -295,7 +296,7 @@ export async function POST(request: Request) {
     if (body.action === 'poll-now') {
       if (!body.stream)
         return NextResponse.json({ error: 'stream is required for poll-now.' }, { status: 400 })
-      await payload.jobs.queue({
+      await queueJobGuarded(payload, {
         task: 'social-inbound-poll',
         queue: 'operations',
         input: { accountId: body.accountId, stream: body.stream },

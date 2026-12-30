@@ -11,6 +11,7 @@ import { mediaEditQueue, recipeSchema } from './media-edit-recipe'
 import { dubAction, voiceOptions } from './synthetic-dub'
 import { queueTranscriptAssist } from './transcript-assist'
 import type { SubmissionActor } from './submission-targets'
+import { queueJobGuarded } from '../operations/job-admission'
 
 async function source(payload: Payload, actor: SubmissionActor, id: string) {
   const { asset } = await ownedEditSource(payload, actor, id)
@@ -145,7 +146,7 @@ export async function captionAction(
         },
       })
       if (docs[0]) return { id: docs[0].id }
-      const { id: jobId } = await payload.jobs.queue({
+      const { id: jobId } = await queueJobGuarded(payload, {
         task: 'media-peaks',
         queue: mediaEditQueue,
         input: {

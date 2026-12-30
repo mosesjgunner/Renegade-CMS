@@ -1,3 +1,4 @@
+import { queueJobGuarded } from '../../operations/job-admission'
 /* eslint-disable @typescript-eslint/no-explicit-any -- Payload documents are runtime-shaped at this boundary. */
 /**
  * POD-13 (POD-REQ-28, POD-REQ-29) — render service (Payload layer).
@@ -660,7 +661,7 @@ export async function queuePodcastRenderTask(
     .catch(() => ({ docs: [] as Doc[] }))
   const active = existing.docs.find((job) => !job.hasError && !job.completedAt)
   if (active) return { id: String(active.id), queued: false, idempotencyKey }
-  const job = await payload.jobs.queue({
+  const job = await queueJobGuarded(payload, {
     task: PODCAST_RENDER_TASK,
     queue: 'media',
     input: {
