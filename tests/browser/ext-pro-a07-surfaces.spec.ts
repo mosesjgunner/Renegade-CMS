@@ -129,7 +129,12 @@ test('A07 surfaces: operator placement lifecycle by keyboard, public render, sit
     await page
       .getByRole('combobox', { name: 'Preview slot', exact: true })
       .selectOption('dashboard')
-    await page.getByRole('button', { name: /Preview/ }).click()
+    const previewButton = page.getByRole('button', {
+      name: 'Preview (drafts included)',
+      exact: true,
+    })
+    await previewButton.focus()
+    await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: 'Extension health', exact: true })).toBeVisible()
 
     // Reload: the placement is persisted host data.
