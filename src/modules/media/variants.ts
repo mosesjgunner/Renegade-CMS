@@ -20,6 +20,9 @@ import {
   standardRecipes,
   formatMimeTypes,
   mediaVariantUrl,
+  publicationRecipeKeys,
+  contentRecipeKeys,
+  summarizeDerivativeStatus,
 } from './variant-contracts'
 
 export type {
@@ -31,7 +34,7 @@ export type {
   ExtractedMetadata,
   VariantGenerationResult,
 }
-export { standardRecipes, formatMimeTypes, mediaVariantUrl }
+export { standardRecipes, formatMimeTypes, mediaVariantUrl, summarizeDerivativeStatus }
 
 /**
  * A recipe is part of the identity of a rendition.  Keep this deliberately
@@ -383,6 +386,39 @@ export async function generateVariantBytes(input: {
 }
 
 /**
+ * CARP-04: demand-driven derivative scheduling is opt-in
+ * (`CARP_MEDIA_DEMAND_DRIVEN=on`, default off). Flag off, every helper
+ * below returns `undefined`, which queueAssetVariantGeneration treats
+ * as the legacy "all registered recipes" set — byte-for-byte the
+ * pre-CARP-04 intake behavior, and the rollback path.
+ */
+export function derivativeDemandDrivenEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const raw = (env.CARP_MEDIA_DEMAND_DRIVEN ?? '').trim().toLowerCase()
+  return raw === '1' || raw === 'true' || raw === 'on'
+}
+
+/**
+ * The recipe set media intake queues for a newly ingested image: with
+ * demand-driven scheduling, only publication-class renditions (hero,
+ * og) are built up front; editorial renditions wait for an editor to
+ * demand them and optional renditions for an explicit request.
+ */
+export function intakeRecipeKeys(): string[] | undefined {
+  return derivativeDemandDrivenEnabled() ? [...publicationRecipeKeys] : undefined
+}
+
+/**
+ * The recipe set demanded when an editor puts an asset into content:
+ * publication + editorial classes. Optional recipes are never implied
+ * by content use; they remain explicit-request only.
+ */
+export function contentRecipeKeysForDemand(): string[] | undefined {
+  return derivativeDemandDrivenEnabled() ? [...contentRecipeKeys] : undefined
+}
+
+/**
  * Create or return the durable processing record, then place the bounded task
  * onto the media queue.  A request never runs Sharp in the web process.
  */
@@ -402,9 +438,17 @@ export async function queueAssetVariantGeneration(
     depth: 0,
     overrideAccess: true,
   } as never)) as unknown as Record<string, unknown>
+  // CARP-04: fingerprints are joined with '+' rather than ',' so the
+  // key stays inside the drizzle adapter's safe JSON-query value set
+  // (/^[\w @.\-+:]*$/). A comma made the key unqueryable, which silently
+  // defeated the domain pre-check below and made the guarded wrapper's
+  // in-lock dedupe throw — intake queueing failed invisibly and the
+  // variants route answered 500 (the med-03 CI failure repaired in
+  // job-admission by PR #451; this keeps the variants key itself
+  // dedupe-able so the stampede collapse actually engages).
   const recipeContract = requestedKeys
     .map((key) => recipeFingerprint(standardRecipes[key]!))
-    .join(',')
+    .join('+')
   const idempotencyKey = `variants:${input.assetId}:${String(asset.checksum || 'unknown')}:${recipeContract}`
 
   if (!payload.jobs?.queue) {

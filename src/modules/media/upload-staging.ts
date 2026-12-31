@@ -11,6 +11,61 @@ import { MediaWorkflowError } from './workflow'
 
 export const uploadChunkLimit = 8 * 1024 * 1024
 export const uploadLifetimeMs = 24 * 60 * 60 * 1000
+
+/**
+ * CARP-04 — the frozen media intake contract published for CARP-06
+ * (Agent B). Version 1. B consumes this surface; changes go through A
+ * (change-request rule). The contract:
+ *
+ * - **Authorization:** every session operation is bound to the owning
+ *   member (a site role never grants another publisher's session) AND
+ *   requires `content.edit` on the session's site scope, checked before
+ *   any body bytes are accepted. Attachment of a finished asset to
+ *   content goes through `attachMediaToContent` under the same
+ *   permission; tombstoned/quarantined/failed assets refuse attach.
+ * - **Resumable upload:** `POST /api/media/sessions` creates a session
+ *   (expected size, optional expected `sha256:` checksum, filename
+ *   allowlist of extensions); `PATCH|PUT /api/media/sessions/[id]`
+ *   writes one chunk (`Content-Range` + chunk index header, body
+ *   bounded by `chunkLimitBytes`, chunk size from `uploadChunkSize`);
+ *   a chunk retry must carry identical bytes or it is refused 409;
+ *   `GET` returns safe resume metadata (received chunk indexes, never
+ *   physical paths); `POST` finalizes; `DELETE` cancels. Sessions live
+ *   `sessionLifetimeMs`, then staging is cleaned by the worker.
+ * - **Verified finalize:** assembly streams chunk files through one
+ *   incremental SHA-256 (never a whole-file buffer); every chunk's
+ *   recorded hash is re-verified during assembly; a declared expected
+ *   checksum mismatch fails finalize (400) and marks the session
+ *   failed with a user-visible reason. Finalize is restart-safe and
+ *   idempotent: the asset is recovered by `sourceUploadSessionId`
+ *   identity, never duplicated.
+ * - **Copies:** staged chunks assemble into exactly one `original`
+ *   object, which is moved (not copied) into content-addressed
+ *   storage; site-scoped checksum dedupe means identical bytes are
+ *   stored once per site.
+ * - **Derivative deferral:** variant generation is queued through the
+ *   CARP-02 guarded admission. `queue_at_cap` means defer with
+ *   alternatives, `queue_unavailable` means retry later; a refusal is
+ *   never a completed enqueue, and derivatives outstanding for that
+ *   reason report as deferred in the derivative status surface.
+ */
+export const MEDIA_INTAKE_CONTRACT_VERSION = 1
+export const mediaIntakeContract = Object.freeze({
+  version: MEDIA_INTAKE_CONTRACT_VERSION,
+  chunkLimitBytes: uploadChunkLimit,
+  sessionLifetimeMs: uploadLifetimeMs,
+  chunkHashAlgorithm: 'sha256',
+  checksumFormat: 'sha256:<64 lowercase hex>',
+  routes: Object.freeze({
+    createSession: 'POST /api/media/sessions',
+    readSession: 'GET /api/media/sessions/[id]',
+    writeChunk: 'PATCH|PUT /api/media/sessions/[id]',
+    finalizeSession: 'POST /api/media/sessions/[id]',
+    cancelSession: 'DELETE /api/media/sessions/[id]',
+    attach: 'POST /api/media/attach',
+    variants: 'GET|POST /api/media/[id]/variants',
+  }),
+})
 export const uploadSessionLock = (id: string) => `media-upload:${id}`
 let activeUploadMutations = 0
 

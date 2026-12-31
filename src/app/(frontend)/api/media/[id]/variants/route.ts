@@ -6,9 +6,12 @@ import { assertMediaPermission, MediaWorkflowError } from '@/modules/media/workf
 import {
   mediaVariantUrl,
   queueAssetVariantGeneration,
+  standardRecipes,
+  summarizeDerivativeStatus,
   type CropRectangle,
   type FocalPoint,
 } from '@/modules/media/variants'
+import { JobsQueueAdmissionError } from '@/modules/operations/job-admission'
 
 export const runtime = 'nodejs'
 
@@ -64,6 +67,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       return {
         id: String(v.id),
         recipeKey: String(v.recipeKey || 'custom'),
+        demand: standardRecipes[String(v.recipeKey || '')]?.demand ?? null,
         label: String(v.label || ''),
         format: String(v.format || 'webp'),
         width: v.width ? Number(v.width) : null,
@@ -110,6 +114,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         ),
       },
       variants,
+      // CARP-04: the user-visible derivative status surface. Every
+      // registered recipe reports its demand class and state, so a
+      // derivative that was deferred (never queued, or its queueing was
+      // refused by admission) is visible as outstanding instead of
+      // silently absent.
+      derivatives: summarizeDerivativeStatus(
+        variantsResult.docs as unknown as Record<string, unknown>[],
+      ),
       summary: {
         totalVariants: variants.length,
         readyVariants: readyVariants.length,
@@ -202,6 +214,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       { status: 202 },
     )
   } catch (error) {
+    // CARP-02 contract: an admission refusal is a deferral, not a
+    // failure — surface it as 503 with the typed code so callers defer
+    // with alternatives (queue_at_cap) or retry later
+    // (queue_unavailable) instead of treating it as a server error.
+    if (error instanceof JobsQueueAdmissionError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code, queue: error.queue },
+        { status: 503, headers: { 'Retry-After': '5' } },
+      )
+    }
     const status = error instanceof MediaWorkflowError ? error.status : 500
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Variant regeneration failed' },

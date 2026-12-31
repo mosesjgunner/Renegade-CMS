@@ -16,7 +16,11 @@ import {
   mediaObjectKey,
   mediaStorage,
 } from './storage'
-import { queueAssetVariantGeneration } from './variants'
+import {
+  contentRecipeKeysForDemand,
+  intakeRecipeKeys,
+  queueAssetVariantGeneration,
+} from './variants'
 import { recordMediaUsage } from './usage'
 import { validateWebVtt } from './video'
 
@@ -371,6 +375,16 @@ async function persistMediaUpload(
       : await storage.get(String(blob.storageKey)).then(Boolean, () => false)
     if (!exists) await put(String(blob.storageKey))
   }
+  // CARP-04: with demand-driven scheduling on, a raster image's
+  // publication-class renditions are queued at intake and the asset is
+  // not 'ready' until they exist — `processAssetVariants` writes the
+  // terminal state when the queued work completes. Flag off, the asset
+  // is created 'ready' exactly as before.
+  const willQueueVariants =
+    inspection.kind === 'image' &&
+    inspection.mimeType !== 'image/svg+xml' &&
+    typeof payload.jobs?.queue === 'function'
+  const intakeKeys = willQueueVariants ? intakeRecipeKeys() : undefined
   try {
     const asset = await payload.create({
       collection: 'media-assets',
@@ -412,20 +426,32 @@ async function persistMediaUpload(
         retentionMode: 'permanent',
         retentionHold: 'none',
         removeFromDiscovery: false,
-        processingState: 'ready',
+        processingState: intakeKeys ? 'processing' : 'ready',
         publicPolicy: reviewed?.private ? 'private' : 'published-use',
       },
     } as never)
-    if (
-      inspection.kind === 'image' &&
-      inspection.mimeType !== 'image/svg+xml' &&
-      typeof payload.jobs?.queue === 'function'
-    ) {
+    if (willQueueVariants) {
       // The original is committed and remains private before any expensive
       // decode starts.  Variant work is durable and worker-owned.
-      await queueAssetVariantGeneration(payload, {
+      const queued = await queueAssetVariantGeneration(payload, {
         assetId: String((asset as unknown as Doc).id),
-      }).catch(() => undefined)
+        recipeKeys: intakeKeys,
+      }).catch(() => null)
+      if (!queued && intakeKeys) {
+        // Admission refused or the queue was unavailable: no job exists,
+        // so restore the pre-CARP-04 observable state instead of leaving
+        // the asset stranded in 'processing'. The missing publication
+        // renditions stay visible through the derivative status surface
+        // (they report as deferred, never silently ready).
+        await payload
+          .update({
+            collection: 'media-assets',
+            id: String((asset as unknown as Doc).id),
+            overrideAccess: true,
+            data: { processingState: 'ready' },
+          } as never)
+          .catch(() => undefined)
+      }
     }
     return asset
   } catch (error) {
@@ -533,6 +559,27 @@ export async function attachMediaToContent(
     lastReconciledAt: new Date().toISOString(),
   }
   await recordMediaUsage(payload, data)
+  // CARP-04: attaching an image to content is the editorial demand
+  // signal for its publication + editorial renditions. Queue exactly
+  // that set through the guarded admission path; the in-lock
+  // idempotency dedupe collapses concurrent attaches/publishes onto a
+  // single job, and PERF-10 reuse means already-ready renditions are
+  // never re-encoded. Optional recipes are never implied by content
+  // use. Best-effort by design: the attach itself already succeeded,
+  // and a refused queue leaves the derivatives visibly deferred in the
+  // derivative status surface.
+  const demandedKeys = contentRecipeKeysForDemand()
+  if (
+    demandedKeys &&
+    media.kind === 'image' &&
+    !String(media.mimeType || '').includes('svg') &&
+    typeof payload.jobs?.queue === 'function'
+  ) {
+    await queueAssetVariantGeneration(payload, {
+      assetId: input.mediaId,
+      recipeKeys: demandedKeys,
+    }).catch(() => undefined)
+  }
   return updated
 }
 
