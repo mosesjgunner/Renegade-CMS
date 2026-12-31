@@ -59,3 +59,17 @@ slice (`src/modules/creator-studio/carp/`):
   with A at the 06 kickoff, per the workbook's task-sized PR rule.
 - Browser evidence for 06 inherits the 05B proof: no real-browser
   claim until a receipt exists.
+
+## Reconciliation against shipped CARP-04 (2026-12-30)
+
+CARP-04 is on main (`0c61968b`). The shipped derivative contract
+(`src/modules/media/variant-contracts.ts`) governs **image variant
+recipes** (webp/avif/jpeg/png, fit/crop/focal) with the demand
+classes above as recipe sets (`recipesForDemand`); intake v1 lives
+in `upload-staging.ts` beside it. The video path runs through
+CARP-03's delivery (`src/modules/media/video-delivery.ts`) and the
+compute-policy contract. The 06 plan above stands with that
+correction: demand classes and dedupe bind to the media derivative
+system as shipped, and the browser export wires through the 05B
+export plan (`carp/export-plan.ts`), whose server route is the
+existing guarded `creator-media-export` enqueue.
