@@ -216,7 +216,7 @@ export async function nativeStaffJobActions(
             ':' +
             row.checksum +
             ':' +
-            keys.map((k) => recipeFingerprint(standardRecipes[k]!)).join(',')
+            keys.map((k) => recipeFingerprint(standardRecipes[k]!)).join('+')
         )
       }
       const v = Peaks.safeParse(row.input)
