@@ -1,0 +1,71 @@
+{
+  "lane": "CARP-09/11 prep",
+  "generatedFromSha": "9c026cdc63914fc4da2cc961acd8075d99d9656c",
+  "generator": "tests/fixtures/carp-0911-prep/generate.ts",
+  "node": "v24.22.1",
+  "sharp": {
+    "aom": "3.15.1",
+    "archive": "3.8.9",
+    "cairo": "1.18.6",
+    "cgif": "0.5.4",
+    "exif": "0.6.26",
+    "expat": "2.8.5",
+    "ffi": "3.8.0",
+    "fontconfig": "2.18.3",
+    "freetype": "2.14.3",
+    "fribidi": "1.0.17",
+    "glib": "2.90.0",
+    "harfbuzz": "14.5.0",
+    "heif": "1.23.5",
+    "highway": "1.4.0",
+    "imagequant": "2.4.1",
+    "lcms": "2.19.1",
+    "mozjpeg": "0826579",
+    "pango": "1.58.2",
+    "pixman": "0.46.4",
+    "png": "1.6.58",
+    "proxy-libintl": "0.5",
+    "rsvg": "2.63.2",
+    "tiff": "4.7.2",
+    "uhdr": "2.0.2",
+    "vips": "8.18.7",
+    "webp": "1.6.0",
+    "xml2": "2.15.4",
+    "zlib-ng": "2.3.3",
+    "sharp": "0.35.5"
+  },
+  "fixtures": {
+    "graphics/document.json": {
+      "bytes": 927,
+      "sha256": "sha256:fdd4a0b11cc4176a215721f94d64a8abd1f530c2f3802040922798180b0c843b"
+    },
+    "graphics/source.png": {
+      "bytes": 115447,
+      "sha256": "sha256:14e224eca7a5d5186f5756544545ee4ca45ef7a2437c59cee91a53f44d3a52d6"
+    },
+    "graphics/overlay.svg": {
+      "bytes": 301,
+      "sha256": "sha256:b5c25f1632b79b194d769c8a172210b1cf9bc8e597ae4c6d24e908cd13f1a23a"
+    },
+    "graphics/reference-render.json": {
+      "bytes": 837,
+      "sha256": "sha256:63ee314df86974060fe4daddc4e9922b80815964fb89b290c83c678874a523c3"
+    },
+    "waveform/source.wav": {
+      "bytes": 240044,
+      "sha256": "sha256:f391159819250650c8b2488f6484a149e8b95d8bce868353d6f1152013f49c2d"
+    },
+    "waveform/reference-peaks.json": {
+      "bytes": 4964,
+      "sha256": "sha256:0c8c03a26f95cd5b6e11d6d4e8483af6afe24281d2030d6f02f59844177f1269"
+    },
+    "social/cases.json": {
+      "bytes": 2501,
+      "sha256": "sha256:09a2160ce4e9a0b4770b91016fcd1d317229c3ca12e9b74474581d08846f0558"
+    },
+    "social/reference-plans.json": {
+      "bytes": 5178,
+      "sha256": "sha256:93363b200279968293803e01146ed0c03878a9a6981be8686f27e47a0843073e"
+    }
+  }
+}

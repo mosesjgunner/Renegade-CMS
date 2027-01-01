@@ -1,0 +1,109 @@
+[
+  {
+    "id": "in-bounds-jpeg-bluesky",
+    "network": "bluesky",
+    "asset": {
+      "id": "carp-0911-social-1",
+      "fileName": "landscape.jpg",
+      "mimeType": "image/jpeg",
+      "fileSizeBytes": 400000,
+      "width": 1200,
+      "height": 630,
+      "aspectRatio": 1.9047619047619047
+    }
+  },
+  {
+    "id": "png-instagram-conversion",
+    "network": "instagram",
+    "asset": {
+      "id": "carp-0911-social-2",
+      "fileName": "square.png",
+      "mimeType": "image/png",
+      "fileSizeBytes": 2000000,
+      "width": 1080,
+      "height": 1080,
+      "aspectRatio": 1
+    }
+  },
+  {
+    "id": "oversize-png-bluesky-blocker",
+    "network": "bluesky",
+    "asset": {
+      "id": "carp-0911-social-3",
+      "fileName": "huge.png",
+      "mimeType": "image/png",
+      "fileSizeBytes": 1500000,
+      "width": 2400,
+      "height": 1350,
+      "aspectRatio": 1.7777777777777777
+    }
+  },
+  {
+    "id": "vertical-video-tiktok",
+    "network": "tiktok",
+    "asset": {
+      "id": "carp-0911-social-4",
+      "fileName": "vertical.mp4",
+      "mimeType": "video/mp4",
+      "fileSizeBytes": 20000000,
+      "width": 1080,
+      "height": 1920,
+      "aspectRatio": 0.5625,
+      "durationSeconds": 60
+    }
+  },
+  {
+    "id": "landscape-video-tiktok-resize",
+    "network": "tiktok",
+    "asset": {
+      "id": "carp-0911-social-5",
+      "fileName": "landscape.mp4",
+      "mimeType": "video/mp4",
+      "fileSizeBytes": 12000000,
+      "width": 1920,
+      "height": 1080,
+      "aspectRatio": 1.7777777777777777,
+      "durationSeconds": 30
+    }
+  },
+  {
+    "id": "long-video-x-blocker",
+    "network": "x",
+    "asset": {
+      "id": "carp-0911-social-6",
+      "fileName": "long.mp4",
+      "mimeType": "video/mp4",
+      "fileSizeBytes": 100000000,
+      "width": 1920,
+      "height": 1080,
+      "aspectRatio": 1.7777777777777777,
+      "durationSeconds": 200
+    }
+  },
+  {
+    "id": "webp-threads-conversion",
+    "network": "threads",
+    "asset": {
+      "id": "carp-0911-social-7",
+      "fileName": "portrait.webp",
+      "mimeType": "image/webp",
+      "fileSizeBytes": 900000,
+      "width": 1080,
+      "height": 1350,
+      "aspectRatio": 0.8
+    }
+  },
+  {
+    "id": "portrait-pinterest-preferred",
+    "network": "pinterest",
+    "asset": {
+      "id": "carp-0911-social-8",
+      "fileName": "pin.jpg",
+      "mimeType": "image/jpeg",
+      "fileSizeBytes": 500000,
+      "width": 1000,
+      "height": 1500,
+      "aspectRatio": 0.6666666666666666
+    }
+  }
+]

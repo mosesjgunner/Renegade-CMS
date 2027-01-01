@@ -38,6 +38,11 @@ docs/rc/evidence/
 tests/fixtures/grammar/corpus-blind.json
 tests/fixtures/grammar/corpus-tuning.json
 
+# CARP-09/11 prep fixtures are byte-pinned by SHA-256 in their
+# manifest.json and re-derived by tests/unit/carp0911-prep-fixtures.test.ts;
+# preserve the generator's exact bytes.
+tests/fixtures/carp-0911-prep/
+
 # RC3 podcast prototype fixtures, copied verbatim from the R&D evidence pack;
 # preserve original evidence bytes (see tests/fixtures/podcast-studio/PROVENANCE.md).
 tests/fixtures/podcast-studio/edl-pt-c.json
