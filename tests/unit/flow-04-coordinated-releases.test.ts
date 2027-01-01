@@ -488,7 +488,9 @@ describe('FLOW-04 Coordinated Releases Comprehensive Unit Suite', () => {
       const waivedSnapshot = await waiveGateRule(payload, release.id, {
         ruleId: 'rule-quality-center',
         reason: 'Legal disclaimer waived by General Counsel for initial embargoed press preview',
-        expiresAt: '2026-12-31T23:59:59.000Z',
+        // Time-relative on purpose: waiveGateRule requires a future
+        // instant against the wall clock; a hard-coded date expires.
+        expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
         actor: { id: 'user-pub', role: 'publisher' },
       })
 
