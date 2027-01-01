@@ -27,6 +27,30 @@
       "justification": "Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
     },
     {
+      "file": "src/app/(frontend)/api/admin/ai-edit/[id]/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "AI-EDIT slice 1: approve/decline/undo route — authenticates the operator in-handler (payload.auth, owner/administrator/staff role, operator site grant) before any decision; approval additionally requires the hash of the exact draft shown. Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/ai-edit/email/confirm/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "AI-EDIT slice 1: email-in magic-link confirmation — the one-time token (hash-stored, one-hour expiry, single use) IS the credential; confirmation only unlocks drafting, never applies. Inventoried as a deliberate admin surface."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/ai-edit/email/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "AI-EDIT slice 1: email-in intake for the mail pipeline — allowlist-gated in the service (owner/administrator account with site access) before any record exists; intake can only create an awaiting-confirmation record, never a draft or an apply. Inventoried as a deliberate admin surface."
+    },
+    {
+      "file": "src/app/(frontend)/api/admin/ai-edit/route.ts",
+      "class": "adminRoute",
+      "count": 1,
+      "justification": "AI-EDIT slice 1: prompt/history route — authenticates the operator in-handler (payload.auth, owner/administrator/staff role, operator site grant) before drafting or listing. Admin API route: authenticates the operator in-handler (payload.auth plus role/grant checks — spot-checked across the admin tree) before acting; inventoried so any new admin surface is a deliberate, reviewed addition."
+    },
+    {
       "file": "src/app/(frontend)/api/admin/ai/connections/route.ts",
       "class": "adminRoute",
       "count": 1,
@@ -1663,6 +1687,12 @@
       "class": "overrideAccess",
       "count": 1,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
+    },
+    {
+      "file": "src/modules/ai-edit/service.ts",
+      "class": "overrideAccess",
+      "count": 20,
+      "justification": "AI-EDIT slice 1 service: server-side only, called from the gated ai-edit routes; every read/write is site-scoped in code (connection, target, request and ledger rows are verified against the request's site before use), the ai-edit collections deny all client access, and content applies go through overrideAccess:false so collection access still applies to the canonical write."
     },
     {
       "file": "src/modules/ai/connections.ts",

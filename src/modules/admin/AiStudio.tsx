@@ -166,6 +166,10 @@ export default function AiStudio() {
           siteId,
           allowedTasks: [
             ...tasks.map(([key]) => key),
+            // AI-EDIT slice 1: every owner connection may serve the
+            // phone editing surface (its own panel, not this studio's
+            // workflow list) unless the owner removes it by hand.
+            'ai-edit.content',
             ...(allowSiteDesign ? ['site.design-draft', 'site.improve-section'] : []),
           ],
         }),

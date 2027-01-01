@@ -38,6 +38,7 @@ export type AiTaskKey =
   | 'inbox.triage'
   | 'site.design-draft'
   | 'site.improve-section'
+  | 'ai-edit.content'
 export type AiTaskDefinition = {
   key: AiTaskKey
   capability: 'ai.text.rewrite' | 'ai.text.structured' | 'ai.image.assist'
@@ -141,6 +142,15 @@ export const AI_TASKS: Readonly<Record<AiTaskKey, AiTaskDefinition>> = Object.fr
     'site.improve-section',
     task('site.improve-section', 'ai.text.structured', ['design-brief', 'design-section']),
   ],
+  // AI-EDIT slice 1: a plain-language owner request plus the target's
+  // current plain-text snapshot in, one bounded content-edit proposal
+  // out. The proposal is validated in the gateway and applied only
+  // through the ai-edit draft → approve → undo flow; the gateway
+  // itself still never writes.
+  [
+    'ai-edit.content',
+    task('ai-edit.content', 'ai.text.structured', ['ai-edit-request', 'article']),
+  ],
 ]) as Record<AiTaskKey, AiTaskDefinition>
 export type AiContextControls = {
   includeArticle: boolean
@@ -171,6 +181,10 @@ export type AiContext = {
   privateNotes?: string
   designBrief?: string
   designSection?: { kind: string; heading: string; body: string }
+  /** AI-EDIT slice 1: the owner's plain-language edit request (data only). */
+  editRequest?: string
+  /** AI-EDIT slice 1: plain-text snapshot of the target being edited, if any. */
+  editTarget?: string
   visiblePosts?: readonly {
     id: string
     text: string
