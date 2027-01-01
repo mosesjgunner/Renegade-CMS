@@ -49,7 +49,7 @@ const ctx = (over: Partial<SelectionContext> = {}): SelectionContext => ({
   client: {
     present: true,
     hasSource: true,
-    capabilityHint: { tier: 'full', confidence: 'verified' },
+    capabilityHint: true,
     verifiedCompatible: true,
     authorized: true,
   },
@@ -87,6 +87,7 @@ describe('planStudioExport', () => {
         client: {
           present: false,
           hasSource: false,
+          capabilityHint: false,
           verifiedCompatible: false,
           authorized: false,
         },

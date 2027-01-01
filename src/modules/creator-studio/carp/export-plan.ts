@@ -19,8 +19,8 @@
 import {
   computeWorkFingerprint,
   selectExecution,
-  type ComputePolicy,
-  type ExecutionDecision,
+  type Decision,
+  type ResolvedComputePolicy,
   type SelectionContext,
   type WorkSpec,
 } from '../../core/compute-policy'
@@ -30,13 +30,13 @@ export type StudioExportRoute = 'client' | 'server' | 'deferred' | 'refused'
 
 export type StudioExportPlan = {
   fingerprint: string
-  decision: ExecutionDecision
+  decision: Decision
   route: StudioExportRoute
 }
 
 export function planStudioExport(input: {
   spec: WorkSpec
-  policy: ComputePolicy
+  policy: ResolvedComputePolicy
   context: SelectionContext
 }): StudioExportPlan {
   const decision = selectExecution(input.spec, input.policy, input.context)
