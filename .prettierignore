@@ -70,3 +70,6 @@ docs/v1/perf/evidence/PERF-01/knip-analysis-production.json
 # .ts sources beside them; formatting the sources is what counts.
 tests/carp/proofs/carp05b/proof-main.js
 tests/carp/proofs/carp05b/proof-worker.js
+
+# CARP-06 browser-proof bundle is esbuild output, same rule as CARP-05B.
+tests/carp/proofs/carp06/proof-main.js
