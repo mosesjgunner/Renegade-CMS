@@ -60,3 +60,8 @@ docs/v1/ux/evidence/
 # preserve the raw bytes exactly as Knip produced them.
 docs/v1/perf/evidence/PERF-01/knip-analysis-configured.json
 docs/v1/perf/evidence/PERF-01/knip-analysis-production.json
+
+# CARP-05B browser-proof bundles are esbuild output regenerated from the
+# .ts sources beside them; formatting the sources is what counts.
+tests/carp/proofs/carp05b/proof-main.js
+tests/carp/proofs/carp05b/proof-worker.js
