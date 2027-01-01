@@ -261,7 +261,9 @@ describe('SOI-05 — CAS transitions and the reopen rule (A17)', () => {
       conversationId: directConversationId,
       expectedVersion: Number(detail.conversation.version),
       action: 'snooze',
-      snoozeUntil: '2027-01-01T00:00:00.000Z',
+      // Time-relative on purpose: the snooze transition requires a
+      // snoozeUntil in the future against the wall clock.
+      snoozeUntil: new Date(Date.now() + 86_400_000).toISOString(),
     })
     const snoozed: any = await payload.findByID({
       collection: 'social-conversations',

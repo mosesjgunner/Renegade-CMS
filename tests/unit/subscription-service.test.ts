@@ -31,8 +31,10 @@ const sub = {
   provider: { key: 'stripe-test' },
   state: 'active' as const,
   source: 'provider' as const,
-  currentPeriodStart: '2026-01-01T00:00:00Z',
-  currentPeriodEnd: '2027-01-01T00:00:00Z',
+  // Time-relative on purpose: the service reads the wall clock, so a
+  // hard-coded period end becomes a date bomb the day it passes.
+  currentPeriodStart: new Date(Date.now() - 86_400_000).toISOString(),
+  currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000).toISOString(),
   cancelAtPeriodEnd: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
