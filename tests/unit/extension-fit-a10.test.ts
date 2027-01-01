@@ -113,10 +113,15 @@ describe('A10 fit map — the shared inventory still holds every native module',
     // selected 131/2/39, all 289/3/63. Boot counts = gated counts +
     // the 5 Payload-internal collections and 1 jobs-stats global the
     // config adds after gating, so the gated A00 equivalents are
-    // floor 87/1/30, selected 126/1/39, all 284/2/63.
-    expect(floorCounts).toEqual({ collections: 87, globals: 1, tasks: 30 })
+    // floor 87/1/30, selected 126/1/39, all 284/2/63. AI-EDIT slice 1
+    // (2026-12-28) then adds its pair — `ai-edit-requests` and
+    // `ai-edit-spend` — as deliberate FLOOR residents (ungated, inert
+    // until the owner connects a provider key; see module-registry.ts),
+    // so every profile's collection count rises by exactly 2:
+    // floor 89, selected 128, all 295. No globals, no tasks.
+    expect(floorCounts).toEqual({ collections: 89, globals: 1, tasks: 30 })
     expect(counts(gate(parseEnabledModules('commerce,newsletter')))).toEqual({
-      collections: 126,
+      collections: 128,
       globals: 1,
       tasks: 39,
     })
@@ -125,9 +130,10 @@ describe('A10 fit map — the shared inventory still holds every native module',
     // A07 surfaces +2 collections, A08 workflows +2 collections/+2
     // tasks, A09 commerce +5 collections/+1 task → 284+9 / 63+3 —
     // plus APP-PRO's app-builder module on main: +1 task, no
-    // collections → tasks 63+3+1 = 67.
+    // collections → tasks 63+3+1 = 67 — plus the AI-EDIT floor pair
+    // above: collections 293+2 = 295.
     expect(counts(gate(parseEnabledModules('all')))).toEqual({
-      collections: 293,
+      collections: 295,
       globals: 2,
       tasks: 67,
     })

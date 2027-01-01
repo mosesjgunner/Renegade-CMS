@@ -1474,6 +1474,11 @@ export const migrations = [
     down: appBuilderArtifacts.down,
     name: '20261229_080000_app_builder_artifacts',
   },
+  {
+    up: aiEditSlice1.up,
+    down: aiEditSlice1.down,
+    name: '20261228_120000_ai_edit_slice1',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1615,3 +1620,5 @@ import * as appBuilderSigningProfiles from './20261228_140000_app_builder_signin
 import * as appBuilderSubmissionPackets from './20261228_150000_app_builder_submission_packets'
 
 import * as appBuilderArtifacts from './20261229_080000_app_builder_artifacts'
+
+import * as aiEditSlice1 from './20261228_120000_ai_edit_slice1'

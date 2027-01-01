@@ -50,6 +50,11 @@ import type { PayloadRegistrations } from './core/payload-domains'
  * id. If that trade is ever wanted, it is a product decision to make on its
  * own, not a registry cleanup.
  *
+ * AI-EDIT slice 1 (2026-12-28): `ai-edit-requests` and `ai-edit-spend`
+ * join the same floor family on the same reasoning — the surface is
+ * ungated (pre-clear default 7) and inert until the owner connects
+ * their own provider key, so no module gate applies.
+ *
  * The PostgreSQL guard
  * --------------------
  * PostgreSQL caps a single function call at 100 arguments. Payload's built-in
