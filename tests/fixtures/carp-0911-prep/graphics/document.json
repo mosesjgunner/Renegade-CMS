@@ -1,0 +1,40 @@
+{
+  "document": {
+    "id": "carp-0911-prep-graphic-document",
+    "sourceMediaAssetId": "carp-0911-prep-source-asset",
+    "sourceRevision": "sha256:7ce1808f31826988cfa7626ae064d01078790844265fb62b48ebe1e349018ffe",
+    "layers": [
+      {
+        "id": "template",
+        "name": "og",
+        "opacity": 1,
+        "recipe": {
+          "version": 1,
+          "edits": [
+            {
+              "type": "text",
+              "value": "CARP synthetic fixture graphic",
+              "x": 60,
+              "y": 60,
+              "font": "Brand Sans",
+              "color": "#ffffff"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "derivativeRecipe": {
+    "version": 1,
+    "template": "og",
+    "canvas": {
+      "width": 1200,
+      "height": 630
+    },
+    "text": "CARP synthetic fixture graphic",
+    "brandKitId": null,
+    "layoutVariant": "graphics.og.v1"
+  },
+  "template": "og",
+  "preset": "og"
+}

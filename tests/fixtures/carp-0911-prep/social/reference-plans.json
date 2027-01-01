@@ -1,0 +1,201 @@
+[
+  {
+    "caseId": "in-bounds-jpeg-bluesky",
+    "plan": {
+      "targetNetwork": "bluesky",
+      "needsResize": false,
+      "targetAspectRatio": {
+        "min": 0.5,
+        "max": 2.5
+      },
+      "needsFormatConversion": false,
+      "targetMimeType": "image/jpeg",
+      "needsCompression": false,
+      "maxFileSizeBytes": 1000000,
+      "actionSummary": []
+    },
+    "validation": {
+      "isValid": true,
+      "blockers": [],
+      "warnings": []
+    }
+  },
+  {
+    "caseId": "png-instagram-conversion",
+    "plan": {
+      "targetNetwork": "instagram",
+      "needsResize": false,
+      "targetAspectRatio": {
+        "min": 0.8,
+        "max": 1.91,
+        "preferred": "PORTRAIT_4_5"
+      },
+      "needsFormatConversion": true,
+      "targetMimeType": "image/jpeg",
+      "needsCompression": false,
+      "maxFileSizeBytes": 8388608,
+      "actionSummary": [
+        "Convert image/png to image/jpeg for instagram"
+      ]
+    },
+    "validation": {
+      "isValid": true,
+      "blockers": [],
+      "warnings": [
+        "File format image/png is not natively supported by instagram; requires automated conversion."
+      ]
+    }
+  },
+  {
+    "caseId": "oversize-png-bluesky-blocker",
+    "plan": {
+      "targetNetwork": "bluesky",
+      "needsResize": false,
+      "targetAspectRatio": {
+        "min": 0.5,
+        "max": 2.5
+      },
+      "needsFormatConversion": false,
+      "targetMimeType": "image/png",
+      "needsCompression": true,
+      "maxFileSizeBytes": 1000000,
+      "actionSummary": [
+        "Compress image from 1500000 bytes to satisfy bluesky's limit of 1000000 bytes"
+      ]
+    },
+    "validation": {
+      "isValid": false,
+      "blockers": [
+        "File size (1500000 bytes) exceeds Bluesky's strict 1,000,000 byte limit."
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "caseId": "vertical-video-tiktok",
+    "plan": {
+      "targetNetwork": "tiktok",
+      "needsResize": false,
+      "targetAspectRatio": {
+        "min": 0.5,
+        "max": 0.6,
+        "preferred": "VERTICAL_9_16"
+      },
+      "needsFormatConversion": true,
+      "targetMimeType": "image/jpeg",
+      "needsCompression": true,
+      "maxFileSizeBytes": 10485760,
+      "actionSummary": [
+        "Convert video/mp4 to image/jpeg for tiktok",
+        "Compress image from 20000000 bytes to satisfy tiktok's limit of 10485760 bytes"
+      ]
+    },
+    "validation": {
+      "isValid": true,
+      "blockers": [],
+      "warnings": []
+    }
+  },
+  {
+    "caseId": "landscape-video-tiktok-resize",
+    "plan": {
+      "targetNetwork": "tiktok",
+      "needsResize": true,
+      "targetAspectRatio": {
+        "min": 0.5,
+        "max": 0.6,
+        "preferred": "VERTICAL_9_16"
+      },
+      "needsFormatConversion": true,
+      "targetMimeType": "image/jpeg",
+      "needsCompression": true,
+      "maxFileSizeBytes": 10485760,
+      "actionSummary": [
+        "Convert video/mp4 to image/jpeg for tiktok",
+        "Compress image from 12000000 bytes to satisfy tiktok's limit of 10485760 bytes",
+        "Adjust aspect ratio 1.78 to fall within tiktok bounds [0.5..0.6]"
+      ]
+    },
+    "validation": {
+      "isValid": false,
+      "blockers": [
+        "Aspect ratio (1.7777777777777777) is out of permissible range (0.5 - 0.6) for tiktok."
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "caseId": "long-video-x-blocker",
+    "plan": {
+      "targetNetwork": "x",
+      "needsResize": false,
+      "targetAspectRatio": {
+        "min": 0.5,
+        "max": 2.5
+      },
+      "needsFormatConversion": true,
+      "targetMimeType": "image/jpeg",
+      "needsCompression": true,
+      "maxFileSizeBytes": 5242880,
+      "actionSummary": [
+        "Convert video/mp4 to image/jpeg for x",
+        "Compress image from 100000000 bytes to satisfy x's limit of 5242880 bytes"
+      ]
+    },
+    "validation": {
+      "isValid": false,
+      "blockers": [
+        "Video duration (200s) exceeds x limit of 140s."
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "caseId": "webp-threads-conversion",
+    "plan": {
+      "targetNetwork": "threads",
+      "needsResize": false,
+      "targetAspectRatio": {
+        "min": 0.8,
+        "max": 1.91,
+        "preferred": "SQUARE_1_1"
+      },
+      "needsFormatConversion": true,
+      "targetMimeType": "image/jpeg",
+      "needsCompression": false,
+      "maxFileSizeBytes": 8388608,
+      "actionSummary": [
+        "Convert image/webp to image/jpeg for threads"
+      ]
+    },
+    "validation": {
+      "isValid": true,
+      "blockers": [],
+      "warnings": [
+        "File format image/webp is not natively supported by threads; requires automated conversion."
+      ]
+    }
+  },
+  {
+    "caseId": "portrait-pinterest-preferred",
+    "plan": {
+      "targetNetwork": "pinterest",
+      "needsResize": false,
+      "targetAspectRatio": {
+        "min": 0.5,
+        "max": 1,
+        "preferred": "VERTICAL_2_3"
+      },
+      "needsFormatConversion": false,
+      "targetMimeType": "image/jpeg",
+      "needsCompression": false,
+      "maxFileSizeBytes": 10485760,
+      "actionSummary": []
+    },
+    "validation": {
+      "isValid": true,
+      "blockers": [],
+      "warnings": []
+    }
+  }
+]

@@ -1,0 +1,260 @@
+{
+  "lane": "CARP-11 prep — remaining encode/job callsite inventory",
+  "generatedFromSha": "9c026cdc63914fc4da2cc961acd8075d99d9656c",
+  "generator": "docs/carp/evidence/CARP-11/generate-inventory.mjs",
+  "counts": {
+    "sharpFiles": 11,
+    "sharpCallLines": 17,
+    "ffmpegResolverFiles": 20,
+    "taskSlugs": 57,
+    "guardedEnqueueFiles": 44,
+    "rawJobsQueueLines": 8
+  },
+  "sharp": [
+    {
+      "file": "src/modules/app-builder/android-template.ts",
+      "lines": [44]
+    },
+    {
+      "file": "src/modules/app-builder/ios-template.ts",
+      "lines": [424, 440]
+    },
+    {
+      "file": "src/modules/commerce/fulfillment-mapping.ts",
+      "lines": [264, 266]
+    },
+    {
+      "file": "src/modules/creator-studio/media-edit-stills.ts",
+      "lines": [37]
+    },
+    {
+      "file": "src/modules/creator-studio/studio-upload.ts",
+      "lines": [145]
+    },
+    {
+      "file": "src/modules/creator-studio/submission-source.ts",
+      "lines": [106, 107, 152]
+    },
+    {
+      "file": "src/modules/creator-studio/submissions.ts",
+      "lines": [689]
+    },
+    {
+      "file": "src/modules/creator-studio/video-project/still-v2-render.ts",
+      "lines": [506]
+    },
+    {
+      "file": "src/modules/graphics/render.ts",
+      "lines": [167]
+    },
+    {
+      "file": "src/modules/media/variants.ts",
+      "lines": [179, 325, 646]
+    },
+    {
+      "file": "src/modules/provenance/ipfs/snapshot.ts",
+      "lines": [101]
+    }
+  ],
+  "sharpImporters": [
+    "src/modules/app-builder/android-template.ts",
+    "src/modules/app-builder/ios-template.ts",
+    "src/modules/commerce/fulfillment-mapping.ts",
+    "src/modules/creator-studio/media-edit-stills.ts",
+    "src/modules/creator-studio/studio-upload.ts",
+    "src/modules/creator-studio/submission-source.ts",
+    "src/modules/creator-studio/submissions.ts",
+    "src/modules/creator-studio/video-project/still-v2-render.ts",
+    "src/modules/graphics/render.ts",
+    "src/modules/media/tasks.ts",
+    "src/modules/media/variants.ts",
+    "src/modules/provenance/ipfs/snapshot.ts"
+  ],
+  "ffmpegResolverImporters": [
+    "src/modules/creator-studio/capture-service.ts",
+    "src/modules/creator-studio/media-edit-render.ts",
+    "src/modules/creator-studio/submission-source.ts",
+    "src/modules/creator-studio/video-project/edit-proxy-worker.ts",
+    "src/modules/creator-studio/video-project/long-edit-proxy-snapshot.ts",
+    "src/modules/creator-studio/video-project/picture-in-picture-preflight.ts",
+    "src/modules/creator-studio/video-project/slip-source-proof.ts",
+    "src/modules/creator-studio/video-project/still-v2-render.ts",
+    "src/modules/media/ffmpeg.ts",
+    "src/modules/media/peaks.ts",
+    "src/modules/media/video.ts",
+    "src/modules/podcast-studio/intelligence/audio-health.ts",
+    "src/modules/podcast-studio/intelligence/cleanup.ts",
+    "src/modules/podcast-studio/intelligence/service.ts",
+    "src/modules/podcast-studio/live/relay-process.ts",
+    "src/modules/podcast-studio/recording/conform-service.ts",
+    "src/modules/podcast-studio/render/leveling.ts",
+    "src/modules/podcast-studio/render/render.ts",
+    "src/modules/podcast-studio/render/video.ts",
+    "src/scripts/verify-med05-video.ts"
+  ],
+  "ffmpegSpawnLines": [
+    {
+      "file": "src/modules/creator-studio/video-project/still-v2-render.ts",
+      "lines": [734]
+    },
+    {
+      "file": "src/modules/media/ffmpeg.ts",
+      "lines": [106]
+    },
+    {
+      "file": "src/modules/media/peaks.ts",
+      "lines": [188]
+    },
+    {
+      "file": "src/modules/media/video.ts",
+      "lines": [110, 149, 221]
+    },
+    {
+      "file": "src/modules/podcast-studio/intelligence/audio-health.ts",
+      "lines": [261, 331]
+    },
+    {
+      "file": "src/modules/podcast-studio/intelligence/cleanup.ts",
+      "lines": [164]
+    },
+    {
+      "file": "src/modules/podcast-studio/live/relay-process.ts",
+      "lines": [18]
+    },
+    {
+      "file": "src/modules/podcast-studio/recording/conform-service.ts",
+      "lines": [149]
+    },
+    {
+      "file": "src/modules/podcast-studio/render/leveling.ts",
+      "lines": [214]
+    },
+    {
+      "file": "src/modules/podcast-studio/render/render.ts",
+      "lines": [288, 1026]
+    },
+    {
+      "file": "src/modules/podcast-studio/render/video.ts",
+      "lines": [70]
+    },
+    {
+      "file": "src/scripts/verify-med05-video.ts",
+      "lines": [13]
+    }
+  ],
+  "taskSlugs": {
+    "analytics-retention-cleanup": ["src/modules/analytics/tasks.ts"],
+    "analytics-rollup-aggregation": ["src/modules/analytics/tasks.ts"],
+    "audience-form-intake": ["src/modules/audience/form-tasks.ts"],
+    "audience-email-delivery": ["src/modules/audience/tasks.ts"],
+    "audience-newsletter-dispatch": ["src/modules/audience/tasks.ts"],
+    "audience-automation-resume": ["src/modules/audience/tasks.ts"],
+    "commerce-abandon-checkouts": ["src/modules/commerce/tasks.ts"],
+    "commerce-process-payment-event": ["src/modules/commerce/tasks.ts"],
+    "commerce-reconcile-payments": ["src/modules/commerce/tasks.ts"],
+    "commerce-reconcile-subscriptions": ["src/modules/commerce/tasks.ts"],
+    "commerce-reconcile-referrals": ["src/modules/commerce/tasks.ts"],
+    "editorial-publish": ["src/modules/editorial/tasks.ts"],
+    "media-upload-cleanup": ["src/modules/editorial/tasks.ts"],
+    "community-message-attachment-cleanup": ["src/modules/editorial/tasks.ts"],
+    "community-message-attachment-scan": ["src/modules/editorial/tasks.ts"],
+    "extension-commerce-deliver": ["src/modules/extensions/commerce-tasks.ts"],
+    "extension-workflow-run": ["src/modules/extensions/workflow-tasks.ts"],
+    "extension-workflow-dispatch": ["src/modules/extensions/workflow-tasks.ts"],
+    "video-process": ["src/modules/media/tasks.ts"],
+    "media-usage-reconcile": ["src/modules/media/tasks.ts"],
+    "podcast-import-media": ["src/modules/media/tasks.ts"],
+    "podcast-recording-finalize": ["src/modules/media/tasks.ts"],
+    "podcast-conform-track": ["src/modules/media/tasks.ts"],
+    "podcast-render": ["src/modules/media/tasks.ts"],
+    "podcast-transcribe": ["src/modules/media/tasks.ts"],
+    "podcast-recording-cleanup": ["src/modules/media/tasks.ts"],
+    "media-peaks": ["src/modules/media/tasks.ts"],
+    "audio-recipe-task": ["src/modules/media/tasks.ts"],
+    "network-delivery": ["src/modules/network/tasks.ts"],
+    "network-settings": ["src/modules/network/tasks.ts"],
+    "renegade-delivery": ["src/modules/network/tasks.ts"],
+    "operations-heartbeat": ["src/modules/operations/tasks.ts"],
+    "operations-forced-failure": ["src/modules/operations/tasks.ts"],
+    "execution-outbox-dispatch": ["src/modules/operations/tasks.ts"],
+    "execution-outbox-handle": ["src/modules/operations/tasks.ts"],
+    "webhook-delivery-dispatch": ["src/modules/operations/tasks.ts"],
+    "operations-backup": ["src/modules/operations/tasks.ts"],
+    "operations-jobs-retention": ["src/modules/operations/tasks.ts"],
+    "operations-queue-depth-sample": ["src/modules/operations/tasks.ts"],
+    "operations-audit-retention": ["src/modules/operations/tasks.ts"],
+    "migration-import-run": ["src/modules/portability/migration/tasks.ts"],
+    "quality-scan": ["src/modules/quality/tasks.ts"],
+    "content-release-execute": ["src/modules/releases/tasks.ts"],
+    "social-action-execute": ["src/modules/social/action-intent-tasks.ts"],
+    "social-analytics-poll-sweep": ["src/modules/social/analytics-tasks.ts"],
+    "social-analytics-summary": ["src/modules/social/analytics-tasks.ts"],
+    "social-inbound-project": ["src/modules/social/inbound-tasks.ts"],
+    "social-inbound-poll": ["src/modules/social/inbound-tasks.ts"],
+    "social-inbound-poll-sweep": ["src/modules/social/inbound-tasks.ts"],
+    "social-inbound-retention": ["src/modules/social/inbound-tasks.ts"],
+    "social-listening-sync": ["src/modules/social/listening-tasks.ts"],
+    "social-listening-sync-sweep": ["src/modules/social/listening-tasks.ts"],
+    "social-listening-digest": ["src/modules/social/listening-tasks.ts"],
+    "social-publish": ["src/modules/social/tasks.ts"],
+    "social-digest": ["src/modules/social/tasks.ts"],
+    "audience-telecom-delivery": ["src/modules/telecom/tasks.ts"],
+    "audience-telecom-dispatch": ["src/modules/telecom/tasks.ts"]
+  },
+  "guardedEnqueueFiles": [
+    "src/app/(frontend)/api/admin/audience/retry/route.ts",
+    "src/app/(frontend)/api/admin/commerce/affiliate/route.ts",
+    "src/app/(frontend)/api/admin/commerce/webhooks/[eventId]/retry/route.ts",
+    "src/app/(frontend)/api/admin/social/drafts/route.ts",
+    "src/app/(frontend)/api/admin/social/inbound/route.ts",
+    "src/app/(frontend)/api/operations/backup-run/route.ts",
+    "src/collections/Quality.ts",
+    "src/modules/app-builder/build-worker.ts",
+    "src/modules/audience/automation-executor.ts",
+    "src/modules/audience/service.ts",
+    "src/modules/commerce/refund-execution.ts",
+    "src/modules/commerce/subscription-event-processor.ts",
+    "src/modules/commerce/tasks.ts",
+    "src/modules/creator-studio/edit-proxy-jobs.ts",
+    "src/modules/creator-studio/media-edit-captions.ts",
+    "src/modules/creator-studio/media-edit-exports.ts",
+    "src/modules/creator-studio/synthetic-dub.ts",
+    "src/modules/creator-studio/transcript-assist.ts",
+    "src/modules/editorial/persistence.ts",
+    "src/modules/extensions/workflow-service.ts",
+    "src/modules/media/command-center.ts",
+    "src/modules/media/variants.ts",
+    "src/modules/media/video-workflow.ts",
+    "src/modules/network/renegade-link.ts",
+    "src/modules/operations/job-admission.ts",
+    "src/modules/operations/tasks.ts",
+    "src/modules/podcast-studio/import-media.ts",
+    "src/modules/podcast-studio/intelligence/service.ts",
+    "src/modules/podcast-studio/recording/conform-service.ts",
+    "src/modules/podcast-studio/recording/finalize.ts",
+    "src/modules/podcast-studio/render/render-service.ts",
+    "src/modules/portability/migration/service.ts",
+    "src/modules/portability/migration/tasks.ts",
+    "src/modules/quality/service.ts",
+    "src/modules/releases/service.ts",
+    "src/modules/social/activitypub-runtime.ts",
+    "src/modules/social/inbound-poll.ts",
+    "src/modules/social/listening.ts",
+    "src/modules/social/publishing.ts",
+    "src/modules/social/tasks.ts",
+    "src/modules/telecom/service.ts",
+    "src/modules/telecom/tasks.ts",
+    "src/payload.config.ts",
+    "src/scripts/perf14-queue-soak.ts"
+  ],
+  "rawJobsQueueLines": [
+    "src/modules/operations/job-admission.ts:384:  const rawQueue = () => payload.jobs.queue(args as never)",
+    "src/modules/operations/job-admission.ts:513:    const job = await tx.jobs.queue({ ...args, req: txReq } as never)",
+    "src/scripts/hard09-snapshot.ts:215:      ).jobs.queue({ task: 'operations-backup', input: {} })",
+    "src/scripts/hard12-drills.ts:101:  await payload.jobs.queue({ task: 'operations-heartbeat', input: {}, queue: 'operations' })",
+    "src/scripts/hard14-soak.ts:128:      await payload.jobs.queue({",
+    "src/scripts/hard14-soak.ts:134:    await payload.jobs.queue({",
+    "src/scripts/perf14-queue-soak.ts:113:    const job = await payload.jobs.queue({",
+    "src/scripts/perf14-queue-soak.ts:122:    const job = await payload.jobs.queue({"
+  ]
+}

@@ -1,0 +1,6 @@
+# The raw binary fixtures are committed base64-encoded (the .b64
+# companions — see README.md and decode.ts). These materialized copies
+# are produced by `generate.ts --decode` (and automatically by the
+# validation suite's setup) and are never tracked.
+graphics/source.png
+waveform/source.wav

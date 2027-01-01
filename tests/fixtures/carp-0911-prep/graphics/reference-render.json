@@ -1,0 +1,24 @@
+{
+  "canvas": {
+    "width": 1200,
+    "height": 630
+  },
+  "format": "png",
+  "width": 1200,
+  "height": 630,
+  "bytes": 194888,
+  "sha256": "sha256:eba6595854573d3e915d38df26a6f435633b5f4e57bc3e7246e93c0edad31d21",
+  "maxImagePixels": 50000000,
+  "fontStack": {
+    "request": {
+      "family": "sans-serif",
+      "weight": "bold"
+    },
+    "resolvedByFontconfig": {
+      "family": "Noto Sans",
+      "style": "Bold",
+      "file": "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"
+    }
+  },
+  "note": "Digest pins the pinned-Sharp (libvips) toolchain in this tree and the host font stack recorded in fontStack. A future Sharp/libvips upgrade may legitimately change pixels; CARP-09 then re-baselines this file with the reason recorded, or falls back to the tolerance comparison designed in docs/carp/evidence/CARP-09/PREP.md."
+}
