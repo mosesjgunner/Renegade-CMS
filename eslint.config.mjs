@@ -14,6 +14,11 @@ const eslintConfig = [
       'public/vendor/**',
       'src/payload-types.ts',
       'src/app/(payload)/admin/importMap.js',
+      // Compiled proof bundles are generated output (esbuild), not source;
+      // same rule as .prettierignore.
+      'tests/carp/proofs/carp05b/proof-main.js',
+      'tests/carp/proofs/carp05b/proof-worker.js',
+      'tests/carp/proofs/carp06/proof-main.js',
     ],
   },
   {
