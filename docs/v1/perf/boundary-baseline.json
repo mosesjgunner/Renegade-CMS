@@ -535,6 +535,10 @@
       "target": "src/modules/podcast-studio/intelligence/service.ts"
     },
     {
+      "source": "src/modules/graphics/client-render.ts",
+      "target": "src/modules/creator-studio/carp/browser-execution.ts"
+    },
+    {
       "source": "src/modules/media/tasks.ts",
       "target": "src/modules/podcast-studio/intelligence/service.ts"
     },

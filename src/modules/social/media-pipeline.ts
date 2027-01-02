@@ -166,6 +166,16 @@ export const PLATFORM_MEDIA_RULES: Record<
 
 /**
  * Plans necessary transformations (resizing, format conversion, compression) for a given media asset and target network.
+ *
+ * CARP-09 fix: the plan is media-kind aware. Before, every asset was
+ * checked against the image rules, so a network-legal video planned
+ * as "convert to image/jpeg" against the (far smaller) image byte
+ * limit — the CARP-09/11 prep fixtures pinned the mis-plan
+ * (`vertical-video-tiktok`, `long-video-x-blocker`). Video assets now
+ * plan against `allowedVideoMimes` / `maxVideoBytes` /
+ * `maxVideoDurationSeconds`, mirroring the kind branch
+ * `validateMediaForNetwork` already had. Image planning is unchanged,
+ * byte for byte.
  */
 export function planMediaAdaptation(
   asset: MediaAssetMetadata,
@@ -173,23 +183,27 @@ export function planMediaAdaptation(
 ): MediaAdaptationPlan {
   const rules = PLATFORM_MEDIA_RULES[targetNetwork] || PLATFORM_MEDIA_RULES.manual
   const actionSummary: string[] = []
+  const isVideo = asset.mimeType.startsWith('video/')
+  const kind = isVideo ? 'video' : 'image'
+  const allowedMimes = isVideo ? rules.allowedVideoMimes : rules.allowedImageMimes
+  const maxBytes = isVideo ? rules.maxVideoBytes : rules.maxImageBytes
 
   let needsFormatConversion = false
   let targetMimeType = asset.mimeType
 
-  // 1. Format check
-  if (!rules.allowedImageMimes.includes(asset.mimeType)) {
+  // 1. Format check (against the asset kind's own allowlist)
+  if (!allowedMimes.includes(asset.mimeType)) {
     needsFormatConversion = true
-    targetMimeType = 'image/jpeg' // Safe universal fallback
-    actionSummary.push(`Convert ${asset.mimeType} to image/jpeg for ${targetNetwork}`)
+    targetMimeType = isVideo ? 'video/mp4' : 'image/jpeg' // Safe universal fallbacks
+    actionSummary.push(`Convert ${asset.mimeType} to ${targetMimeType} for ${targetNetwork}`)
   }
 
-  // 2. Size / compression check
+  // 2. Size / compression check (against the asset kind's own limit)
   let needsCompression = false
-  if (asset.fileSizeBytes > rules.maxImageBytes) {
+  if (asset.fileSizeBytes > maxBytes) {
     needsCompression = true
     actionSummary.push(
-      `Compress image from ${asset.fileSizeBytes} bytes to satisfy ${targetNetwork}'s limit of ${rules.maxImageBytes} bytes`,
+      `Compress ${kind} from ${asset.fileSizeBytes} bytes to satisfy ${targetNetwork}'s limit of ${maxBytes} bytes`,
     )
   }
 
@@ -207,6 +221,15 @@ export function planMediaAdaptation(
     }
   }
 
+  // 4. Duration check (video only): no resize/convert/compress fixes
+  // an over-long video, so the plan names the shortening honestly
+  // instead of pretending a transcode solves it.
+  if (isVideo && asset.durationSeconds && asset.durationSeconds > rules.maxVideoDurationSeconds) {
+    actionSummary.push(
+      `Shorten video from ${asset.durationSeconds}s to satisfy ${targetNetwork}'s limit of ${rules.maxVideoDurationSeconds}s`,
+    )
+  }
+
   return {
     targetNetwork,
     needsResize,
@@ -214,7 +237,7 @@ export function planMediaAdaptation(
     needsFormatConversion,
     targetMimeType,
     needsCompression,
-    maxFileSizeBytes: rules.maxImageBytes,
+    maxFileSizeBytes: maxBytes,
     actionSummary,
   }
 }

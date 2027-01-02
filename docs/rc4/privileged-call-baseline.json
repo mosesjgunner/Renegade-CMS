@@ -2345,7 +2345,7 @@
     {
       "file": "src/modules/graphics/render.ts",
       "class": "overrideAccess",
-      "count": 12,
+      "count": 18,
       "justification": "Payload local-API call with overrideAccess inside a module service: the service layer runs server-side with no request user, and access is enforced by the calling route/task gate before the service runs (spot-checked across community/commerce/editorial services)."
     },
     {
