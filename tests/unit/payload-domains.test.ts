@@ -108,6 +108,7 @@ describe('Payload domain registration', () => {
         'audio-recipe-task',
         'video-process',
         'media-peaks',
+        'graphic-render',
         'podcast-conform-track',
         'podcast-import-media',
         'podcast-recording-cleanup',

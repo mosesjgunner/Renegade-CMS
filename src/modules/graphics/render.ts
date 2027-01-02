@@ -20,6 +20,16 @@
  * Both operations are idempotent: re-rendering a derivative that
  * already has an output returns the existing output, and re-approving
  * an approved derivative is a no-op.
+ *
+ * CARP-09 — the render leaves the web request. `renderGraphicDerivative`
+ * above is now the queued worker's core (task slug `graphic-render`)
+ * and the flag-off legacy path. `requestGraphicRender` is the web
+ * path's only entry: with `CARP_GRAPHICS_QUEUED_RENDER` on it either
+ * enqueues the server render (guarded admission, CARP-02) or attaches
+ * a browser-rendered output that arrived through media intake, after
+ * server-side format verification — the request itself never runs a
+ * Sharp encode. Flag off restores the exact pre-CARP-09 behaviour
+ * (in-request render), which is the rollback.
  */
 import { createHash } from 'node:crypto'
 import type { Payload } from 'payload'
@@ -29,66 +39,21 @@ import { loadConfig } from '../core/config'
 import { MAX_IMAGE_PIXELS, mediaObjectKey, mediaStorage } from '../media/storage'
 import { recordMediaUsage } from '../media/usage'
 import { mediaRightsIssue, type DamMetadata } from '../media/workflow'
+import { queueJobGuarded } from '../operations/job-admission'
+import { graphicOverlaySvgText, parseGraphicRecipe } from './recipe-render'
 
 type Doc = Record<string, any>
 
 const id = (value: unknown): string => String((value as { id?: string } | null)?.id ?? value ?? '')
 
-const escapeXml = (text: string): string =>
-  text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;')
-
-const wrapText = (text: string, maxChars: number, maxLines: number): string[] => {
-  const words = text.split(/\s+/).filter(Boolean)
-  const lines: string[] = []
-  let line = ''
-  let placed = 0
-  for (const word of words) {
-    const candidate = line ? `${line} ${word}` : word
-    if (candidate.length > maxChars && line) {
-      lines.push(line)
-      line = word
-      placed += 1
-      if (lines.length === maxLines) break
-    } else {
-      line = candidate
-      placed += 1
-    }
-  }
-  if (line && lines.length < maxLines) {
-    lines.push(line)
-    placed += 1
-  }
-  if (!lines.length) return ['']
-  // Words that did not fit are marked with an ellipsis on the last line.
-  if (placed < words.length) lines[lines.length - 1] = `${lines[lines.length - 1]}…`
-  return lines
-}
-
-/** Pure overlay builder: a lower-third band with the recipe text. */
+/**
+ * Pure overlay builder: a lower-third band with the recipe text.
+ * CARP-09: the builder itself moved to `recipe-render.ts` (pure,
+ * shared with the browser Canvas renderer); this Buffer form remains
+ * the server/Sharp-facing export it has always been.
+ */
 export function graphicOverlaySvg(input: { width: number; height: number; text: string }): Buffer {
-  const { width, height } = input
-  const fontSize = Math.max(24, Math.round(width * 0.042))
-  const lineHeight = Math.round(fontSize * 1.25)
-  const maxChars = Math.max(12, Math.floor(width / (fontSize * 0.52)))
-  const lines = wrapText(input.text, maxChars, 3)
-  const bandHeight = Math.min(
-    height,
-    Math.round(height * 0.16) + lines.length * lineHeight + Math.round(fontSize * 0.6),
-  )
-  const firstBaseline = height - bandHeight + fontSize + Math.round(fontSize * 0.35)
-  const tspans = lines
-    .map(
-      (line, index) =>
-        `<tspan x="60" ${index === 0 ? `y="${firstBaseline}"` : `dy="${lineHeight}"`}>${escapeXml(line)}</tspan>`,
-    )
-    .join('')
-  const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="${height - bandHeight}" width="${width}" height="${bandHeight}" fill="#000000" fill-opacity="0.55"/><text font-family="sans-serif" font-size="${fontSize}" font-weight="bold" fill="#ffffff">${tspans}</text></svg>`
-  return Buffer.from(svg)
+  return Buffer.from(graphicOverlaySvgText(input))
 }
 
 async function loadDerivative(payload: Payload, derivativeId: string): Promise<Doc> {
@@ -158,12 +123,7 @@ export async function renderGraphicDerivative(
   const storage = mediaStorage(config)
   const sourceBytes = await storage.get(String(blob.storageKey))
   if (!sourceBytes) throw new Error('Source media bytes are unavailable for graphic render.')
-  const recipe = (derivative.recipe ?? {}) as {
-    canvas?: { width?: number; height?: number }
-    text?: string
-  }
-  const width = Number(recipe.canvas?.width) || 1080
-  const height = Number(recipe.canvas?.height) || 1080
+  const { width, height, text } = parseGraphicRecipe(derivative.recipe)
   const rendered = await sharp(sourceBytes, {
     failOn: 'error',
     // PERF-10: this encode runs inside a request — bound the decoded
@@ -172,7 +132,7 @@ export async function renderGraphicDerivative(
   })
     .timeout({ seconds: 30 })
     .resize(width, height, { fit: 'cover' })
-    .composite([{ input: graphicOverlaySvg({ width, height, text: String(recipe.text ?? '') }) }])
+    .composite([{ input: graphicOverlaySvg({ width, height, text }) }])
     .png()
     .toBuffer({ resolveWithObject: true })
   const bytes = new Uint8Array(rendered.data)
@@ -233,7 +193,7 @@ export async function renderGraphicDerivative(
       width: rendered.info.width,
       height: rendered.info.height,
       checksum,
-      altText: String(recipe.text ?? '') || null,
+      altText: text || null,
       retentionMode: 'permanent',
       retentionHold: 'none',
       removeFromDiscovery: false,
@@ -323,4 +283,283 @@ export async function approveGraphicDerivative(
     approvedForPublic: true,
   })
   return { derivative: updated, alreadyApproved: false as const }
+}
+
+/* ------------------------------------------------------------------ */
+/* CARP-09 — queued render + client-render attach                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Opt-in rollout (CARP-ADR-01: opt-in-first), following the CARP-03/04
+ * env idiom: `CARP_GRAPHICS_QUEUED_RENDER=on`, default off. Off, the
+ * render route keeps the exact pre-CARP-09 in-request behaviour.
+ */
+export function graphicQueuedRenderEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const raw = (env.CARP_GRAPHICS_QUEUED_RENDER ?? '').trim().toLowerCase()
+  return raw === '1' || raw === 'true' || raw === 'on'
+}
+
+async function loadSourceAsset(payload: Payload, sourceMediaId: string): Promise<Doc> {
+  const source = (await payload
+    .findByID({
+      collection: 'media-assets',
+      id: sourceMediaId,
+      depth: 0,
+      overrideAccess: true,
+    } as never)
+    .catch(() => null)) as Doc | null
+  if (!source) throw new Error('Graphic source asset not found.')
+  return source
+}
+
+/**
+ * The pre-flight both CARP-09 request paths share: the derivative must
+ * be renderable and its source's rights must be live *now* (the queued
+ * worker and the approval boundary re-check again — rights can lapse
+ * between request and execution).
+ */
+async function loadRenderableDerivative(payload: Payload, derivativeId: string) {
+  const derivative = await loadDerivative(payload, derivativeId)
+  if (derivative.status === 'superseded' || derivative.status === 'failed')
+    throw new Error(`A ${String(derivative.status)} derivative cannot be rendered.`)
+  const source = await loadSourceAsset(payload, id(derivative.sourceMedia))
+  const rightsIssue = mediaRightsIssue(source as DamMetadata)
+  if (rightsIssue) throw new Error(`Graphic render refused: ${rightsIssue}`)
+  return { derivative, source }
+}
+
+async function loadExistingOutput(payload: Payload, derivative: Doc) {
+  const existing = (await payload.findByID({
+    collection: 'media-assets',
+    id: id(derivative.asset),
+    depth: 0,
+    overrideAccess: true,
+  } as never)) as Doc
+  return existing
+}
+
+/**
+ * Enqueues the server reference render (task `graphic-render`, queue
+ * `media`) through the CARP-02 guarded admission. Idempotent at the
+ * work level: an already-rendered derivative returns its output, and
+ * guarded admission dedupes a still-pending identical enqueue.
+ */
+export async function queueGraphicRender(
+  payload: Payload,
+  input: { derivativeId: string; actorId: string },
+) {
+  const { derivative, source } = await loadRenderableDerivative(payload, input.derivativeId)
+  if (id(derivative.asset)) {
+    const asset = await loadExistingOutput(payload, derivative)
+    return { derivative, asset, alreadyRendered: true as const, jobId: null as string | null }
+  }
+  const queued = (await queueJobGuarded(payload, {
+    task: 'graphic-render',
+    queue: 'media',
+    input: {
+      derivativeId: String(derivative.id),
+      actorId: input.actorId,
+      idempotencyKey: `graphic-render:${String(derivative.id)}`,
+    },
+  } as never)) as unknown as { id: string | number }
+  return {
+    derivative,
+    asset: null as Doc | null,
+    alreadyRendered: false as const,
+    jobId: String(queued.id),
+    siteId: id(source.site),
+  }
+}
+
+/**
+ * Attaches a browser-rendered graphic (produced by `client-render.ts`
+ * and delivered through the CARP-04 media intake, so its bytes are
+ * already stored once, content-addressed) as the derivative's output.
+ *
+ * The client's bytes are never trusted: the server verifies the
+ * attached asset is a PNG whose dimensions exactly match the recipe
+ * canvas (a bounded metadata read — no encode), that it belongs to
+ * the source's site, and that the source's rights are live. A passing
+ * asset is labelled user-authored and format-verified in its
+ * provenance metadata; approval still re-checks rights afterwards,
+ * exactly as for a server render. Verification failure refuses with
+ * the named reason and links nothing.
+ */
+export async function attachClientGraphicRender(
+  payload: Payload,
+  input: { derivativeId: string; clientAssetId: string; actorId: string },
+) {
+  const { derivative, source } = await loadRenderableDerivative(payload, input.derivativeId)
+  if (id(derivative.asset)) {
+    const asset = await loadExistingOutput(payload, derivative)
+    return { derivative, asset, alreadyRendered: true as const }
+  }
+  const candidate = (await payload
+    .findByID({
+      collection: 'media-assets',
+      id: input.clientAssetId,
+      depth: 0,
+      overrideAccess: true,
+    } as never)
+    .catch(() => null)) as Doc | null
+  if (!candidate) throw new Error('Client-rendered asset not found.')
+  if (id(candidate.id) === id(source.id))
+    throw new Error('Client render refused: the output cannot be the source asset itself.')
+  if (id(candidate.site) !== id(source.site))
+    throw new Error('Client render refused: the rendered asset belongs to another site.')
+  if (String(candidate.mimeType) !== 'image/png')
+    throw new Error(
+      `Client render refused: expected an image/png output, got ${String(candidate.mimeType)}.`,
+    )
+  const blob = (await payload.findByID({
+    collection: 'media-blobs',
+    id: id(candidate.originalBlob),
+    depth: 0,
+    overrideAccess: true,
+  } as never)) as Doc
+  const config = loadConfig()
+  const storage = mediaStorage(config)
+  const bytes = await storage.get(String(blob.storageKey))
+  if (!bytes) throw new Error('Client-rendered bytes are unavailable for verification.')
+  // Bounded verification only: metadata of the produced PNG, never a
+  // re-encode. A tampered or mis-sized client output stops here.
+  const metadata = await sharp(bytes, { failOn: 'error', limitInputPixels: MAX_IMAGE_PIXELS })
+    .metadata()
+    .catch(() => null)
+  const recipe = parseGraphicRecipe(derivative.recipe)
+  if (!metadata || metadata.format !== 'png')
+    throw new Error('Client render refused: the attached bytes are not a valid PNG.')
+  if (metadata.width !== recipe.width || metadata.height !== recipe.height)
+    throw new Error(
+      `Client render refused: output is ${metadata.width ?? '?'}x${metadata.height ?? '?'} but the recipe canvas is ${recipe.width}x${recipe.height}.`,
+    )
+  const labelled = (await payload.update({
+    collection: 'media-assets',
+    id: String(candidate.id),
+    data: {
+      customMetadata: {
+        ...((candidate.customMetadata as Record<string, unknown> | null) ?? {}),
+        graphicDerivative: String(derivative.id),
+        graphicDocument: id(derivative.document),
+        sourceMedia: id(source.id),
+        graphicRenderProvenance: 'client',
+        graphicRenderVerification: 'format-verified',
+      },
+    },
+    overrideAccess: true,
+  } as never)) as Doc
+  const usageReferences = Array.isArray(derivative.usageReferences)
+    ? derivative.usageReferences
+    : []
+  const updated = (await payload.update({
+    collection: 'media-derivatives',
+    id: String(derivative.id),
+    data: {
+      asset: String(labelled.id),
+      usageReferences: [
+        ...usageReferences,
+        { type: 'graphic-output', assetId: String(labelled.id), at: new Date().toISOString() },
+      ],
+    },
+    overrideAccess: true,
+  } as never)) as Doc
+  await appendDocumentHistory(payload, id(derivative.document), {
+    action: 'graphic.rendered',
+    actorId: input.actorId,
+    at: new Date().toISOString(),
+    derivativeId: String(derivative.id),
+    assetId: String(labelled.id),
+    provenance: 'client',
+    verification: 'format-verified',
+  })
+  await recordMediaUsage(payload, {
+    site: id(source.site),
+    media: String(labelled.id),
+    usedBy: { relationTo: 'graphic-documents', value: id(derivative.document) },
+    usageKey: `graphic-output:${String(derivative.id)}`,
+    targetType: 'media-derivative',
+    targetId: String(derivative.id),
+    purpose: 'cover',
+    lifecycle: 'draft',
+    approvedForPublic: false,
+  })
+  return { derivative: updated, asset: labelled, alreadyRendered: false as const }
+}
+
+export type GraphicRenderRequestResult =
+  | {
+      outcome: 'rendered'
+      derivative: Doc
+      asset: Doc
+      alreadyRendered: boolean
+    }
+  | {
+      outcome: 'queued'
+      derivative: Doc
+      asset: null
+      alreadyRendered: false
+      jobId: string
+    }
+  | {
+      outcome: 'attached'
+      derivative: Doc
+      asset: Doc
+      alreadyRendered: boolean
+    }
+
+/**
+ * The render route's single entry point. Flag off (default): the
+ * legacy in-request server render, byte-for-byte the pre-CARP-09
+ * behaviour. Flag on: no Sharp encode runs in the request — a
+ * `clientAssetId` attaches a verified browser render, anything else
+ * enqueues the server reference render for the worker.
+ */
+export async function requestGraphicRender(
+  payload: Payload,
+  input: { derivativeId: string; actorId: string; clientAssetId?: string },
+): Promise<GraphicRenderRequestResult> {
+  if (!graphicQueuedRenderEnabled()) {
+    if (input.clientAssetId)
+      throw new Error(
+        'Client graphic renders are not enabled on this install (CARP_GRAPHICS_QUEUED_RENDER is off).',
+      )
+    const rendered = await renderGraphicDerivative(payload, input)
+    return {
+      outcome: 'rendered',
+      derivative: rendered.derivative as Doc,
+      asset: rendered.asset as Doc,
+      alreadyRendered: rendered.alreadyRendered,
+    }
+  }
+  if (input.clientAssetId) {
+    const attached = await attachClientGraphicRender(payload, {
+      derivativeId: input.derivativeId,
+      clientAssetId: input.clientAssetId,
+      actorId: input.actorId,
+    })
+    return {
+      outcome: 'attached',
+      derivative: attached.derivative,
+      asset: attached.asset,
+      alreadyRendered: attached.alreadyRendered,
+    }
+  }
+  const queued = await queueGraphicRender(payload, input)
+  if (queued.alreadyRendered) {
+    return {
+      outcome: 'rendered',
+      derivative: queued.derivative,
+      asset: queued.asset as Doc,
+      alreadyRendered: true,
+    }
+  }
+  return {
+    outcome: 'queued',
+    derivative: queued.derivative,
+    asset: null,
+    alreadyRendered: false,
+    jobId: queued.jobId as string,
+  }
 }

@@ -6,13 +6,20 @@ import {
   presentGraphicOutput,
   GraphicsDocumentError,
 } from '@/modules/graphics/documents'
-import { renderGraphicDerivative } from '@/modules/graphics/render'
+import { requestGraphicRender } from '@/modules/graphics/render'
 
 import { graphicsContext, graphicsErrorResponse } from '../../../_shared'
 
 export const runtime = 'nodejs'
 
-/** Render the document's derivative to a real media asset (rights re-checked in the service). */
+/**
+ * Render the document's derivative to a real media asset (rights
+ * re-checked in the service). CARP-09: this route never runs an encode
+ * itself beyond the flag-off legacy path — with
+ * CARP_GRAPHICS_QUEUED_RENDER on, the request either enqueues the
+ * server render (202) or attaches a verified browser render whose
+ * bytes arrived through media intake.
+ */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const gate = await graphicsContext(request)
   if ('response' in gate) return gate.response
@@ -27,18 +34,35 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     })
     const derivative = await findGraphicDerivativeForDocument(payload, id)
     if (!derivative) throw new GraphicsDocumentError('Graphic derivative not found.', 404)
-    const rendered = await renderGraphicDerivative(payload, {
+    const result = await requestGraphicRender(payload, {
       derivativeId: String(derivative.id),
       actorId,
+      clientAssetId: typeof body.clientAssetId === 'string' ? body.clientAssetId : undefined,
     })
+    if (result.outcome === 'queued') {
+      return NextResponse.json(
+        {
+          derivative: {
+            id: String(result.derivative.id),
+            status: String(result.derivative.status ?? 'pending'),
+            assetId: null,
+          },
+          output: null,
+          queued: true,
+          jobId: result.jobId,
+        },
+        { status: 202 },
+      )
+    }
     return NextResponse.json({
       derivative: {
-        id: String(rendered.derivative.id),
-        status: String(rendered.derivative.status ?? 'pending'),
-        assetId: String(rendered.asset.id),
+        id: String(result.derivative.id),
+        status: String(result.derivative.status ?? 'pending'),
+        assetId: String(result.asset.id),
       },
-      output: await presentGraphicOutput(payload, rendered.derivative as never),
-      alreadyRendered: rendered.alreadyRendered,
+      output: await presentGraphicOutput(payload, result.derivative as never),
+      alreadyRendered: result.alreadyRendered,
+      provenance: result.outcome === 'attached' ? 'client' : 'server',
     })
   } catch (error) {
     return graphicsErrorResponse(error)

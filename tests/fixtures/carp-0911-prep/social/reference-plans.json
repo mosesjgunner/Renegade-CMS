@@ -81,14 +81,11 @@
         "max": 0.6,
         "preferred": "VERTICAL_9_16"
       },
-      "needsFormatConversion": true,
-      "targetMimeType": "image/jpeg",
-      "needsCompression": true,
-      "maxFileSizeBytes": 10485760,
-      "actionSummary": [
-        "Convert video/mp4 to image/jpeg for tiktok",
-        "Compress image from 20000000 bytes to satisfy tiktok's limit of 10485760 bytes"
-      ]
+      "needsFormatConversion": false,
+      "targetMimeType": "video/mp4",
+      "needsCompression": false,
+      "maxFileSizeBytes": 4294967296,
+      "actionSummary": []
     },
     "validation": {
       "isValid": true,
@@ -106,13 +103,11 @@
         "max": 0.6,
         "preferred": "VERTICAL_9_16"
       },
-      "needsFormatConversion": true,
-      "targetMimeType": "image/jpeg",
-      "needsCompression": true,
-      "maxFileSizeBytes": 10485760,
+      "needsFormatConversion": false,
+      "targetMimeType": "video/mp4",
+      "needsCompression": false,
+      "maxFileSizeBytes": 4294967296,
       "actionSummary": [
-        "Convert video/mp4 to image/jpeg for tiktok",
-        "Compress image from 12000000 bytes to satisfy tiktok's limit of 10485760 bytes",
         "Adjust aspect ratio 1.78 to fall within tiktok bounds [0.5..0.6]"
       ]
     },
@@ -133,13 +128,12 @@
         "min": 0.5,
         "max": 2.5
       },
-      "needsFormatConversion": true,
-      "targetMimeType": "image/jpeg",
-      "needsCompression": true,
-      "maxFileSizeBytes": 5242880,
+      "needsFormatConversion": false,
+      "targetMimeType": "video/mp4",
+      "needsCompression": false,
+      "maxFileSizeBytes": 536870912,
       "actionSummary": [
-        "Convert video/mp4 to image/jpeg for x",
-        "Compress image from 100000000 bytes to satisfy x's limit of 5242880 bytes"
+        "Shorten video from 200s to satisfy x's limit of 140s"
       ]
     },
     "validation": {

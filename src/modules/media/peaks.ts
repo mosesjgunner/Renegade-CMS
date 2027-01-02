@@ -11,6 +11,14 @@
  * the PCM to min/max pairs, and stores the result on the asset's
  * `waveformPeaks` json field.
  *
+ * CARP-09 split: the format-v1 constants, the `WaveformPeaksData`
+ * shape and the pure reduction now live in `peaks-core.ts` (no Node
+ * imports) and are re-exported here unchanged, so the browser preview
+ * in `peaks-local.ts` reduces with the identical math. The POD-08 rule
+ * above still governs the stored artifact: local peaks are an
+ * advisory preview only — this module's queued path remains the sole
+ * writer of the canonical `waveformPeaks`.
+ *
  * Peaks format (version 1):
  * - `peaksPerSecond: 100` — the stated resolution: 100 min/max pairs
  *   per second of audio (480-sample buckets at the 48 kHz working
@@ -38,79 +46,25 @@ import type { Payload } from 'payload'
 import { trackSubprocess, type SubprocessMetrics } from '../core/subprocess-metrics'
 import type { AppConfig } from '../core/config'
 import { resolveFfmpegBinary } from './ffmpeg'
+import {
+  PEAKS_FORMAT_VERSION,
+  PEAKS_PER_SECOND,
+  PEAKS_SAMPLE_RATE,
+  roundPeak,
+  type WaveformPeaksData,
+} from './peaks-core'
 import { mediaStorage, type MediaStorage } from './storage'
 import { TailBuffer } from './tail-buffer'
 import { MediaWorkflowError } from './workflow'
 
-export const PEAKS_FORMAT_VERSION = 1
-export const PEAKS_PER_SECOND = 100
-export const PEAKS_SAMPLE_RATE = 48000
-
-export type WaveformPeaksData = {
-  version: typeof PEAKS_FORMAT_VERSION
-  /** Stated resolution: min/max pairs per second of audio. */
-  peaksPerSecond: typeof PEAKS_PER_SECOND
-  /** Sample rate the peaks were reduced from (the POD-00 working rate). */
-  sampleRate: typeof PEAKS_SAMPLE_RATE
-  durationSec: number
-  sourceChecksum: string
-  min: number[]
-  max: number[]
-}
-
-const round4 = (value: number): number => Math.round(value * 10000) / 10000
-
-/**
- * Pure peaks reduction: channel PCM (float, -1..1) → min/max pairs at
- * PEAKS_PER_SECOND. Channels merge by extremes. Deterministic: the
- * same PCM always produces byte-identical peaks (idempotence).
- */
-export function computePeaksFromPcm(
-  channels: Float32Array[],
-  sampleRate: number,
-  sourceChecksum: string,
-): WaveformPeaksData {
-  if (channels.length === 0 || channels[0].length === 0) {
-    return {
-      version: PEAKS_FORMAT_VERSION,
-      peaksPerSecond: PEAKS_PER_SECOND,
-      sampleRate: PEAKS_SAMPLE_RATE,
-      durationSec: 0,
-      sourceChecksum,
-      min: [],
-      max: [],
-    }
-  }
-  const frames = channels[0].length
-  const bucketFrames = Math.max(1, Math.round(sampleRate / PEAKS_PER_SECOND))
-  const peakCount = Math.ceil(frames / bucketFrames)
-  const min: number[] = new Array(peakCount).fill(0)
-  const max: number[] = new Array(peakCount).fill(0)
-  for (let peak = 0; peak < peakCount; peak++) {
-    const start = peak * bucketFrames
-    const end = Math.min(frames, start + bucketFrames)
-    let lo = Infinity
-    let hi = -Infinity
-    for (const channel of channels) {
-      for (let i = start; i < end; i++) {
-        const sample = channel[i]
-        if (sample < lo) lo = sample
-        if (sample > hi) hi = sample
-      }
-    }
-    min[peak] = round4(Number.isFinite(lo) ? lo : 0)
-    max[peak] = round4(Number.isFinite(hi) ? hi : 0)
-  }
-  return {
-    version: PEAKS_FORMAT_VERSION,
-    peaksPerSecond: PEAKS_PER_SECOND,
-    sampleRate: PEAKS_SAMPLE_RATE,
-    durationSec: Math.round((frames / sampleRate) * 1000) / 1000,
-    sourceChecksum,
-    min,
-    max,
-  }
-}
+export {
+  PEAKS_FORMAT_VERSION,
+  PEAKS_PER_SECOND,
+  PEAKS_SAMPLE_RATE,
+  computePeaksFromPcm,
+  s16leToChannels,
+  type WaveformPeaksData,
+} from './peaks-core'
 
 /**
  * Streaming peaks reducer (PERF-11 F-B2): consumes s16le mono PCM in
@@ -153,8 +107,8 @@ export class PeaksStreamReducer {
   }
 
   private flushBucket(): void {
-    this.min.push(round4(Number.isFinite(this.bucketMin) ? this.bucketMin : 0))
-    this.max.push(round4(Number.isFinite(this.bucketMax) ? this.bucketMax : 0))
+    this.min.push(roundPeak(Number.isFinite(this.bucketMin) ? this.bucketMin : 0))
+    this.max.push(roundPeak(Number.isFinite(this.bucketMax) ? this.bucketMax : 0))
     this.bucketMin = Infinity
     this.bucketMax = -Infinity
     this.bucketCount = 0

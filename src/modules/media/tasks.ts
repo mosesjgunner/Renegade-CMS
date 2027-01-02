@@ -317,6 +317,7 @@ export const MEDIA_QUEUE_STALE_CLAIM_FAMILIES: ReadonlyArray<{
   { taskSlug: 'podcast-recording-finalize', maxAttempts: 3, minStaleMs: 30 * 60_000 },
   { taskSlug: 'podcast-conform-track', maxAttempts: 3, minStaleMs: 30 * 60_000 },
   { taskSlug: 'media-peaks', maxAttempts: 3, minStaleMs: 15 * 60_000 },
+  { taskSlug: 'graphic-render', maxAttempts: 3, minStaleMs: 15 * 60_000 },
   { taskSlug: 'audio-recipe-task', maxAttempts: 3, minStaleMs: 15 * 60_000 },
   { taskSlug: 'media-usage-reconcile', maxAttempts: 3, minStaleMs: 15 * 60_000 },
   { taskSlug: 'podcast-recording-cleanup', maxAttempts: 2, minStaleMs: 15 * 60_000 },
@@ -881,6 +882,50 @@ export const mediaTasks = [
           subprocessPeakRssBytes: peaksSubprocess.peakRssBytes,
           subprocessCpuMs: peaksSubprocess.cpuMs,
           subprocessWallMs: peaksSubprocess.wallMs,
+        },
+      }
+    },
+  } as unknown as TaskConfig<MediaTask>,
+  {
+    // CARP-09: the server reference render for one graphic derivative,
+    // moved out of the web request. Thin wrapper over
+    // renderGraphicDerivative — idempotent per derivative (an
+    // already-rendered derivative returns its output), rights are
+    // re-checked inside at execution time.
+    slug: 'graphic-render',
+    label: 'Render graphic derivative',
+    inputSchema: [
+      { name: 'derivativeId', type: 'text', required: true },
+      { name: 'actorId', type: 'text', required: true },
+      { name: 'idempotencyKey', type: 'text', required: true },
+    ],
+    outputSchema: [
+      { name: 'derivativeId', type: 'text', required: true },
+      { name: 'assetId', type: 'text' },
+      { name: 'completed', type: 'checkbox', required: true },
+      { name: 'alreadyRendered', type: 'checkbox' },
+    ],
+    retries: { attempts: 3, backoff: { delay: 1_000, type: 'exponential' } },
+    concurrency: ({ input }: { input: { derivativeId: string } }) =>
+      `graphics.render:${input.derivativeId}`,
+    handler: async ({
+      input,
+      req,
+    }: {
+      input: { derivativeId: string; actorId: string; idempotencyKey: string }
+      req: { payload: import('payload').Payload }
+    }) => {
+      const { renderGraphicDerivative } = await import('../graphics/render')
+      const rendered = await renderGraphicDerivative(req.payload, {
+        derivativeId: input.derivativeId,
+        actorId: input.actorId,
+      })
+      return {
+        output: {
+          derivativeId: input.derivativeId,
+          assetId: String((rendered.asset as { id?: unknown })?.id ?? ''),
+          completed: true,
+          alreadyRendered: rendered.alreadyRendered,
         },
       }
     },

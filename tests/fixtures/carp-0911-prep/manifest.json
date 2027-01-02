@@ -1,6 +1,6 @@
 {
   "lane": "CARP-09/11 prep",
-  "generatedFromSha": "9c026cdc63914fc4da2cc961acd8075d99d9656c",
+  "generatedFromSha": "056625c1abfd583c42f7fc6b107e466100f71739",
   "generator": "tests/fixtures/carp-0911-prep/generate.ts",
   "node": "v24.22.1",
   "sharp": {
@@ -64,8 +64,8 @@
       "sha256": "sha256:09a2160ce4e9a0b4770b91016fcd1d317229c3ca12e9b74474581d08846f0558"
     },
     "social/reference-plans.json": {
-      "bytes": 5178,
-      "sha256": "sha256:93363b200279968293803e01146ed0c03878a9a6981be8686f27e47a0843073e"
+      "bytes": 4823,
+      "sha256": "sha256:7935f014176d9c078ff255df5f3113adf7000894c13966da9dd4fc117666582c"
     }
   }
 }

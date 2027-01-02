@@ -1479,6 +1479,11 @@ export const migrations = [
     down: aiEditSlice1.down,
     name: '20261228_120000_ai_edit_slice1',
   },
+  {
+    up: carp09GraphicRenderTask.up,
+    down: carp09GraphicRenderTask.down,
+    name: '20270101_120000_carp09_graphic_render_task',
+  },
 ]
 import * as cre05MediaEdits from './20261122_160000_cre05_media_edits'
 import * as cre03Portfolios from './20261122_150000_cre03_portfolios'
@@ -1622,3 +1627,5 @@ import * as appBuilderSubmissionPackets from './20261228_150000_app_builder_subm
 import * as appBuilderArtifacts from './20261229_080000_app_builder_artifacts'
 
 import * as aiEditSlice1 from './20261228_120000_ai_edit_slice1'
+
+import * as carp09GraphicRenderTask from './20270101_120000_carp09_graphic_render_task'

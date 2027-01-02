@@ -119,11 +119,15 @@ describe('A10 fit map — the shared inventory still holds every native module',
     // until the owner connects a provider key; see module-registry.ts),
     // so every profile's collection count rises by exactly 2:
     // floor 89, selected 128, all 295. No globals, no tasks.
-    expect(floorCounts).toEqual({ collections: 89, globals: 1, tasks: 30 })
+    // CARP-09 (2027-01-01) then adds one FLOOR task — `graphic-render`,
+    // the queued server reference render for graphic derivatives, in
+    // the media domain — so every profile's task count rises by
+    // exactly 1: floor 31, selected 40, all 68.
+    expect(floorCounts).toEqual({ collections: 89, globals: 1, tasks: 31 })
     expect(counts(gate(parseEnabledModules('commerce,newsletter')))).toEqual({
       collections: 128,
       globals: 1,
-      tasks: 39,
+      tasks: 40,
     })
     // All-profile delta since A00 is exactly the EXTENSION-PRO passes'
     // additions, every one claimed by the `integrations` module:
@@ -131,11 +135,12 @@ describe('A10 fit map — the shared inventory still holds every native module',
     // tasks, A09 commerce +5 collections/+1 task → 284+9 / 63+3 —
     // plus APP-PRO's app-builder module on main: +1 task, no
     // collections → tasks 63+3+1 = 67 — plus the AI-EDIT floor pair
-    // above: collections 293+2 = 295.
+    // above: collections 293+2 = 295 — plus CARP-09's floor task
+    // above: tasks 67+1 = 68.
     expect(counts(gate(parseEnabledModules('all')))).toEqual({
       collections: 295,
       globals: 2,
-      tasks: 67,
+      tasks: 68,
     })
     const integrations = OPTIONAL_MODULES.find((entry) => entry.id === 'integrations')!
     expect(integrations.collections).toHaveLength(15)
